@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
 
 import { _electron as electron, type ElectronApplication } from 'playwright'
 
@@ -30,6 +31,7 @@ describe.each([1, 1.25, 1.5, 2])(
     beforeEach(async () => {
       profile = await mkdtemp(join(tmpdir(), 'cleancode-raster-'))
       application = await electron.launch({
+        env: createElectronTestEnvironment(),
         args: [
           join(process.cwd(), 'tests', 'fixtures', 'terminalRasterBrowser.mjs'),
           `--user-data-dir=${profile}`,

@@ -157,7 +157,7 @@ Vitest 命令保留标准控制台结果，并把 JSON 报告写入被 Git 忽�
 
 E2E 分片由 `tests/support/e2eSequencer.ts` 使用同一份平台历史样本 `tests/fixtures/e2eDurations.json` 确定性分配。历史记录只提供耗时权重；测试集合始终来自 Vitest 实际发现结果。新文件使用历史中位数估算，已删除文件不得复活，输入顺序不影响分配，分片并集必须完整且无重复。更新权重时记录来源 commit/run，不能从未审查的远程 cache 直接决定测试是否执行。`test-shard-assignment.spec.ts` 覆盖多种分片数、未知文件、失效权重、输入顺序和完整当前套件。
 
-当前耗时权重来自完整通过的 `39841679402`（commit `ec7b2681`）。Linux 与 macOS 保持 4 / 6 片；Windows 从 8 片收敛到 6 片，按该轮文件耗时估算每片执行约 195–199 秒，以 2–4 分钟测试执行时间为目标。安装、下载与恢复产物另计，不承诺完整 job 在 4 分钟内；实际耗时仍需原生 CI 验证。Windows contract/unit 与 native integration 继续各保留两片，不能通过合并分片掩盖文件锁或资源清理竞态。入口 workflow 传入各平台连续的一基分片索引，执行命令的总数取该 matrix 的实际 job 总数，避免索引与分母分别维护。每个 runner 内保持串行，平台间共享的只有不可变构建产物；允许 runner 全并发，但实际排队仍受 GitHub 配额和平台容量限制。增加 runner 会增加安装与准备开销，验收同时看墙钟时间和 runner 总分钟数。
+当前耗时权重取自完整通过的三平台 E2E 运行 `46259075553`（commit `1cf65df8`）。16 份报告在每个平台各覆盖全部 39 个文件一次。按该轮文件耗时回放，Linux 4 片约 203–205 秒，macOS 6 片约 197–201 秒，Windows 6 片约 217–220 秒。估算只计文件执行时间；新权重下的实际 job 耗时还取决于安装、产物恢复及 runner 负载，需由后续原生 CI 验证。Windows contract/unit 与 native integration 继续各保留两片，不能通过合并分片掩盖文件锁或资源清理竞态。入口 workflow 传入各平台连续的一基分片索引，执行命令的总数取该 matrix 的实际 job 总数，避免索引与分母分别维护。每个 runner 内保持串行，平台间共享的只有不可变构建产物；允许 runner 全并发，但实际排队仍受 GitHub 配额和平台容量限制。增加 runner 会增加安装与准备开销，验收同时看墙钟时间和 runner 总分钟数。
 
 ### 画布交互回归分层
 

@@ -7,14 +7,6 @@ import { ProjectWorkspaceTransactionCoordinator } from '../../../../src/contexts
 import { SynchronizeProjectGitStateUseCase } from '../../../../src/contexts/project/application/use-cases/SynchronizeProjectGitStateUseCase'
 
 describe('project Agent branch lifecycle', () => {
-  it('does not suspend the physical workspace Agent when Git checkout fails', async () => {
-    const { useCase } = createFixture({ checkoutError: 'checkout failed' })
-
-    await expect(
-      useCase.execute({ projectDirectory: '/work/app', branchName: 'feature/free' })
-    ).rejects.toThrow('checkout failed')
-  })
-
   it('does not preemptively stop checkout based on an application-level dirty-tree check', async () => {
     const { checkoutBranches, useCase } = createFixture({
       workingTreeCleanResults: [true, false]

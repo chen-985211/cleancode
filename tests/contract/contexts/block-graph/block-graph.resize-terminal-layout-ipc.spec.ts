@@ -3,35 +3,8 @@ import {
   registerBlockGraphIpcHandlers,
   type BlockGraphIpcHandlersInput
 } from '../../../../src/platform/electron-main/blockGraphIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { createIpcSenderEvent, FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
-
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(channel: string, command: unknown): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-    if (!handler) throw new Error(`No handler registered for ${channel}`)
-
-    return handler({ sender: { isDestroyed: () => false, send: vi.fn() } }, command) as Promise<
-      IpcInvokeResult<TResult>
-    >
-  }
-
-  hasHandler(channel: string): boolean {
-    return this.handlers.has(channel)
-  }
-}
 
 const silentLogger: Logger = {
   debug: () => undefined,
@@ -42,7 +15,7 @@ const silentLogger: Logger = {
 
 describe('block graph terminal resize IPC contract', () => {
   it('does not expose a full graph snapshot overwrite channel', () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
 
     registerBlockGraphIpcHandlers({
       ipcMain,
@@ -55,7 +28,7 @@ describe('block graph terminal resize IPC contract', () => {
   it.each([undefined, false, true])(
     'passes the expanded rectangle and independent disclosure=%s through IPC',
     async (isCollapsed) => {
-      const ipcMain = new FakeIpcMain()
+      const ipcMain = new FakeIpcMain(createIpcSenderEvent)
       const resizeTerminalBlock = vi.fn(async () => createGraphSnapshot())
       registerBlockGraphIpcHandlers({
         ipcMain,
@@ -86,7 +59,7 @@ describe('block graph terminal resize IPC contract', () => {
   )
 
   it('passes one complete terminal definition through the atomic update channel', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const updateTerminalDefinition = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       ipcMain,
@@ -120,7 +93,7 @@ describe('block graph terminal resize IPC contract', () => {
   })
 
   it('rejects malformed terminal definitions before invoking the use case', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const updateTerminalDefinition = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       ipcMain,
@@ -143,7 +116,7 @@ describe('block graph terminal resize IPC contract', () => {
   })
 
   it('validates quick execution add, binding, clearing, and reorder commands at the IPC boundary', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const addQuickExecutionTarget = vi.fn(async () => createGraphSnapshot())
     const bindQuickExecutionSlot = vi.fn(async () => createGraphSnapshot())
     const clearQuickExecutionSlot = vi.fn(async () => createGraphSnapshot())

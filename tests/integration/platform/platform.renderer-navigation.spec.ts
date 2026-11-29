@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { createElectronTestEnvironment } from '../../support/electronTestEnvironment'
 
 import ts from 'typescript'
 
@@ -29,8 +30,6 @@ describe('Electron renderer navigation', () => {
           compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
         }).outputText
       )
-      const env = { ...process.env }
-      delete env.ELECTRON_RUN_AS_NODE
       const { stdout } = await execFileAsync(
         require('electron') as string,
         [
@@ -41,7 +40,7 @@ describe('Electron renderer navigation', () => {
           // This flag is confined to the isolated fixture process.
           ...(process.platform === 'linux' ? ['--no-sandbox'] : [])
         ],
-        { env, timeout: 25_000, maxBuffer: 1024 * 1024 }
+        { env: createElectronTestEnvironment(), timeout: 25_000, maxBuffer: 1024 * 1024 }
       )
       const report = JSON.parse(stdout.trim())
 

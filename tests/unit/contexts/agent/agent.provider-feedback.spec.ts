@@ -64,12 +64,7 @@ describe('Agent Provider feedback policy', () => {
     }
   )
 
-  it.each([
-    ['Agent removal'],
-    ['CleanCode MCP capability toggle'],
-    ['workspace ownership handover'],
-    ['application quit']
-  ] as const)('stays completely quiet after a stop the user requested for %s', () => {
+  it('stays quiet when the terminal exited after a requested stop', () => {
     const feedback = deriveAgentProviderFeedback({
       attachment: { status: 'idle' },
       runtime: runtime({

@@ -4,7 +4,7 @@ import type {
 } from '../../../../src/contexts/block-graph/domain/aggregates/BlockTemplateTypes'
 import type { BlockGraphSnapshot } from '../../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import { registerBlockTemplateIpcHandlers } from '../../../../src/platform/electron-main/blockTemplateIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 describe('block template IPC contract', () => {
@@ -135,26 +135,6 @@ describe('block template IPC contract', () => {
     expect(instantiateBlockTemplate).not.toHaveBeenCalled()
   })
 })
-
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(channel: string, command: unknown): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-    if (!handler) throw new Error(`No handler registered for ${channel}`)
-    return handler({}, command) as Promise<IpcInvokeResult<TResult>>
-  }
-}
 
 const silentLogger: Logger = {
   debug: () => undefined,

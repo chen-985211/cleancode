@@ -10,6 +10,7 @@ import {
 import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/presentation/terminalMetadataLayout'
 import { pollUntilState } from '../../../support/e2ePolling'
+import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
 
 let application: ElectronApplication | undefined
 let server: ViteDevServer | undefined
@@ -27,19 +28,12 @@ beforeAll(async () => {
     server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }
   })
   await server.listen()
-  const environment = Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] =>
-        entry[1] !== undefined &&
-        !['ELECTRON_RUN_AS_NODE', 'CLEANCODE_RASTER_WINDOW_MODE'].includes(entry[0])
-    )
-  )
   application = await electron.launch({
     args: [
       join(process.cwd(), 'tests/fixtures/terminalRasterBrowser.mjs'),
       `--user-data-dir=${profile}`
     ],
-    env: environment
+    env: createElectronTestEnvironment(process.env, { CLEANCODE_RASTER_WINDOW_MODE: undefined })
   })
   page = await application.firstWindow()
   page.setDefaultTimeout(5_000)

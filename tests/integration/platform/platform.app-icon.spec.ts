@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication } from 'playwright'
+import { createElectronTestEnvironment } from '../../support/electronTestEnvironment'
 
 import { resolveAppIconPath } from '../../../src/platform/electron-main/appIconPath'
 
@@ -122,6 +123,7 @@ describe('platform app icon', () => {
       let application: ElectronApplication | undefined
       try {
         application = await electron.launch({
+          env: createElectronTestEnvironment(),
           args: [
             join(process.cwd(), 'tests', 'fixtures', 'terminalRasterBrowser.mjs'),
             `--user-data-dir=${profile}`,

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/agentWorkspacePresentation'
+import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
 
 let application: ElectronApplication | undefined
 let server: ViteDevServer | undefined
@@ -18,6 +19,7 @@ beforeAll(async () => {
   })
   await server.listen()
   application = await electron.launch({
+    env: createElectronTestEnvironment(),
     args: [
       join(process.cwd(), 'tests/fixtures/terminalRasterBrowser.mjs'),
       `--user-data-dir=${profile}`

@@ -167,37 +167,8 @@ describe('terminal group use cases', () => {
     expect(repository.savedGraph?.toSnapshot()).toEqual(updatedGraph)
   })
 
-  it('rolls back an MCP membership move when the anchored combination would cover an Agent', async () => {
-    const graph = BlockGraph.createDefault({ projectId: 'project-1', workspaceId: 'main' })
-    graph.createTerminalBlock({
-      description: '',
-      id: 'incoming-terminal',
-      name: 'Incoming',
-      position: { x: 2_000, y: 100 }
-    })
-    graph.createTerminalGroup({
-      id: 'anchored-group',
-      name: 'Anchored',
-      position: { x: 100, y: 100 }
-    })
-    const repository = new InMemoryBlockGraphRepository(graph)
-    const before = repository.savedGraph?.toSnapshot()
-
-    await expect(
-      new MoveTerminalWorkflowToGroupUseCase(repository).execute({
-        blockId: 'incoming-terminal',
-        canvasRegions: [region(700, 100, 500, 600)],
-        projectDirectory: '/tmp/project',
-        targetTerminalGroupId: 'anchored-group',
-        workspaceId: 'main'
-      })
-    ).rejects.toSatisfy(
-      (error: unknown) => getAppErrorCode(error) === 'TERMINAL_GROUP_LAYOUT_CONFLICT'
-    )
-    expect(repository.savedGraph?.toSnapshot()).toEqual(before)
-  })
-
   it.each([
+    { obstacle: 'Agent', canvasRegions: [region(700, 100, 500, 600)] },
     {
       createObstacle(graph: BlockGraph) {
         graph.createTerminalBlock({
@@ -207,6 +178,7 @@ describe('terminal group use cases', () => {
           position: { x: 700, y: 100 }
         })
       },
+      canvasRegions: [],
       obstacle: 'top-level terminal'
     },
     {
@@ -217,11 +189,12 @@ describe('terminal group use cases', () => {
           position: { x: 700, y: 100 }
         })
       },
+      canvasRegions: [],
       obstacle: 'external group'
     }
   ])(
-    'rolls back an MCP membership move when the anchored combination would cover an $obstacle',
-    async ({ createObstacle }) => {
+    'rolls back an MCP membership move when the anchored combination would cover the $obstacle',
+    async ({ canvasRegions, createObstacle }) => {
       const graph = BlockGraph.createDefault({ projectId: 'project-1', workspaceId: 'main' })
       graph.createTerminalBlock({
         description: '',
@@ -234,14 +207,14 @@ describe('terminal group use cases', () => {
         name: 'Anchored',
         position: { x: 100, y: 100 }
       })
-      createObstacle(graph)
+      createObstacle?.(graph)
       const repository = new InMemoryBlockGraphRepository(graph)
       const before = repository.savedGraph?.toSnapshot()
 
       await expect(
         new MoveTerminalWorkflowToGroupUseCase(repository).execute({
           blockId: 'incoming-terminal',
-          canvasRegions: [],
+          canvasRegions,
           projectDirectory: '/tmp/project',
           targetTerminalGroupId: 'anchored-group',
           workspaceId: 'main'

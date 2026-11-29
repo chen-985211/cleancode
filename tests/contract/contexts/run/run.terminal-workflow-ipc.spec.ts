@@ -1,7 +1,17 @@
 import type { WorkflowRunSnapshot } from '../../../../src/contexts/run/application/dto/WorkflowRunSnapshot'
 import { registerTerminalWorkflowIpcHandlers } from '../../../../src/platform/electron-main/terminalWorkflowIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
+
+const fullWorkflowCommand = {
+  projectId: 'project-1',
+  projectDirectory: '/project',
+  workspaceId: 'main',
+  workspaceDirectory: '/project',
+  gitBranch: 'main',
+  terminalSourceTheme: 'dark' as const,
+  scope: { type: 'full' as const }
+}
 
 describe('terminal workflow IPC contract', () => {
   it('passes full workflow start commands and returns the run snapshot', async () => {
@@ -12,23 +22,24 @@ describe('terminal workflow IPC contract', () => {
       logger: silentLogger,
       workflowService: { start, stop: vi.fn(), getRuns: vi.fn() }
     })
-    const command = {
-      projectId: 'project-1',
-      projectDirectory: '/project',
-      workspaceId: 'main',
-      workspaceDirectory: '/project',
-      gitBranch: 'main',
-      terminalSourceTheme: 'dark' as const,
-      scope: { type: 'full' as const }
-    }
 
     await expect(
-      ipcMain.invoke<WorkflowRunSnapshot>('cleancode:start-terminal-workflow', command)
+      ipcMain.invoke<WorkflowRunSnapshot>('cleancode:start-terminal-workflow', fullWorkflowCommand)
     ).resolves.toEqual({ ok: true, value: createRun() })
-    expect(start).toHaveBeenCalledWith({ ...command, workingDirectory: command.workspaceDirectory })
+    expect(start).toHaveBeenCalledWith({
+      ...fullWorkflowCommand,
+      workingDirectory: fullWorkflowCommand.workspaceDirectory
+    })
   })
 
-  it('rejects malformed workflow identities before invoking the service', async () => {
+  it.each([
+    { reason: 'missing project identity', change: { projectId: undefined } },
+    { reason: 'invalid source theme', change: { terminalSourceTheme: 'sepia' } },
+    {
+      reason: 'blank group identity',
+      change: { scope: { type: 'terminal-group', terminalGroupId: '  ' } }
+    }
+  ])('rejects $reason before starting the workflow', async ({ change }) => {
     const ipcMain = new FakeIpcMain()
     const start = vi.fn(async () => createRun())
     registerTerminalWorkflowIpcHandlers({
@@ -36,41 +47,8 @@ describe('terminal workflow IPC contract', () => {
       logger: silentLogger,
       workflowService: { start, stop: vi.fn(), getRuns: vi.fn() }
     })
-
     await expect(
-      ipcMain.invoke('cleancode:start-terminal-workflow', {
-        projectDirectory: '/project',
-        workspaceId: 'main',
-        workspaceDirectory: '/project',
-        gitBranch: 'main',
-        scope: { type: 'full' }
-      })
-    ).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'INVALID_IPC_COMMAND', isExpected: true }
-    })
-    expect(start).not.toHaveBeenCalled()
-  })
-
-  it('rejects an invalid workflow terminal source theme', async () => {
-    const ipcMain = new FakeIpcMain()
-    const start = vi.fn(async () => createRun())
-    registerTerminalWorkflowIpcHandlers({
-      ipcMain,
-      logger: silentLogger,
-      workflowService: { start, stop: vi.fn(), getRuns: vi.fn() }
-    })
-
-    await expect(
-      ipcMain.invoke('cleancode:start-terminal-workflow', {
-        projectId: 'project-1',
-        projectDirectory: '/project',
-        workspaceId: 'main',
-        workspaceDirectory: '/project',
-        gitBranch: 'main',
-        terminalSourceTheme: 'sepia',
-        scope: { type: 'full' }
-      })
+      ipcMain.invoke('cleancode:start-terminal-workflow', { ...fullWorkflowCommand, ...change })
     ).resolves.toMatchObject({
       ok: false,
       error: { code: 'INVALID_IPC_COMMAND', isExpected: true }
@@ -105,32 +83,6 @@ describe('terminal workflow IPC contract', () => {
       ...command,
       workingDirectory: command.workspaceDirectory
     })
-  })
-
-  it('rejects terminal combination scopes without an identity', async () => {
-    const ipcMain = new FakeIpcMain()
-    const start = vi.fn(async () => createRun())
-    registerTerminalWorkflowIpcHandlers({
-      ipcMain,
-      logger: silentLogger,
-      workflowService: { start, stop: vi.fn(), getRuns: vi.fn() }
-    })
-
-    await expect(
-      ipcMain.invoke('cleancode:start-terminal-workflow', {
-        projectId: 'project-1',
-        projectDirectory: '/project',
-        workspaceId: 'main',
-        workspaceDirectory: '/project',
-        gitBranch: 'main',
-        terminalSourceTheme: 'dark',
-        scope: { type: 'terminal-group', terminalGroupId: '  ' }
-      })
-    ).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'INVALID_IPC_COMMAND', isExpected: true }
-    })
-    expect(start).not.toHaveBeenCalled()
   })
 
   it('passes exact block-set workflow scopes and rejects empty sets', async () => {
@@ -214,26 +166,6 @@ describe('terminal workflow IPC contract', () => {
     expect(getRuns).toHaveBeenCalledWith(command)
   })
 })
-
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(channel: string, command: unknown): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-    if (!handler) throw new Error(`No handler registered for ${channel}`)
-    return handler({}, command) as Promise<IpcInvokeResult<TResult>>
-  }
-}
 
 const silentLogger: Logger = {
   debug: () => undefined,

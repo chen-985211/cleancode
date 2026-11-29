@@ -2,7 +2,8 @@ import type { BlockGraphSnapshot } from '../../../../src/contexts/block-graph/ap
 import type { GitBranchNavigationItemSnapshot } from '../../../../src/contexts/project/application/dto/GitBranchNavigationSnapshot'
 import type { ProjectSnapshot } from '../../../../src/contexts/project/application/dto/ProjectSnapshot'
 import { registerProjectIpcHandlers } from '../../../../src/platform/electron-main/projectIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import type { IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 interface WorkbenchSnapshot {
@@ -133,30 +134,6 @@ function createWorkbenchSnapshot(): WorkbenchSnapshot {
       blocks: [],
       terminalGroups: []
     }
-  }
-}
-
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(channel: string, command?: unknown): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-
-    if (!handler) {
-      throw new Error(`No handler registered for ${channel}`)
-    }
-
-    return handler({}, command) as Promise<IpcInvokeResult<TResult>>
   }
 }
 
