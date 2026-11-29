@@ -48,11 +48,13 @@ pnpm dev
 
 ## 验证
 
-修改生产代码、测试、配置、工程工具或依赖时，运行：
+TDD 迭代时直接运行能证明当前行为的测试。改完生产代码、测试、配置、工程工具或依赖后，运行本地快速验证。
 
 ```sh
-pnpm pre-commit
+pnpm verify:quick
 ```
+
+该命令执行代码质量、项目 Harness 和专项测试。新增及改动的测试会自动运行。用已有测试验证本次功能时，显式传入文件，例如 `pnpm verify:quick tests/unit/support/check-i18n.spec.ts`。可以一次传入多个文件。
 
 修改构建、打包、Electron 入口、Vite 配置或运行时装配时，还需要运行：
 
@@ -68,7 +70,7 @@ pnpm exec prettier --check <本次修改的 Markdown 文件>
 git diff --check
 ```
 
-开发过程中可以使用范围更小的测试快速反馈，但它们不能替代最终要求的完整门禁。
+每个 PR 和 `main` 由 CI 执行三平台完整门禁。需要在本机重现全量验证时运行 `pnpm verify:full`。
 
 ## 提交 Pull Request
 

@@ -160,9 +160,7 @@ pnpm dev
 ### 자주 사용하는 검사
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick
 ```
 
 ### 로컬 빌드

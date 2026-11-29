@@ -193,7 +193,7 @@ Agent 应用级偏好继续使用独立的 schema v1 JSON。`mcpToolCategories` 
 - `check:test-stability`：使用 TypeScript AST 阻止 Electron E2E 固定等待、原始 timer sleep、直接 `expect.poll` / `vi.waitUntil`、自动重试和捕获后重复场景动作；Node 侧状态轮询统一由测试支撑收口并保留最后观测诊断。
 - `check:docs`：检查本地文档链接、Markdown 锚点、`docs` 目录归属和文档中心索引覆盖。
 
-本地普通改动门禁通过 `pnpm pre-commit` 执行，覆盖静态检查、全部 contract/unit/integration 和关键路径 smoke；高风险改动通过 `pnpm verify:full` 执行全部静态检查和完整 Electron E2E，风险规则由开发协作规范维护。执行顺序以根目录 `package.json` 为准，contract 优先反馈。CI 对每个 Pull Request 和 `main` 完整运行三平台快速质量检查、独立原生 integration 和 E2E 分片，不使用路径过滤；每个平台的 `pnpm build` 只在 E2E build job 执行一次，原生产物被该平台消费者复用。Vitest JSON 耗时报告和栅格阶段计时通过 `pnpm report:test-timings` 汇总，CI 保留首轮结果，不以 retry 隐藏失败。
+本地 TDD 收尾使用 `pnpm verify:quick`（兼容 `pnpm pre-commit`）。格式和 ESLint 检查改动文件，类型和未使用代码检查覆盖全项目。`pnpm check:harness` 集中执行项目规则，也由 CI 的 `pnpm check:quality` 调用。专项测试按改动与显式文件路径选择，选择依据见[开发协作规范](development.md#质量门禁规则)。CI 对每个 Pull Request 和 `main` 完整运行三平台静态检查、所有低层测试和 E2E 分片。每个平台的 `pnpm build` 只在 E2E build job 执行一次，原生产物由同平台消费者复用。Vitest JSON 耗时报告和栅格阶段计时通过 `pnpm report:test-timings` 汇总。CI 保留首轮结果，不以 retry 隐藏失败。
 
 ## 候选技术与触发条件
 

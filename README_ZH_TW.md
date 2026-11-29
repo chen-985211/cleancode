@@ -160,9 +160,7 @@ pnpm dev
 ### 常用檢查
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick
 ```
 
 ### 本機建置

@@ -176,9 +176,7 @@ pnpm dev
 ### 常用检查
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick
 ```
 
 ### 本地打包

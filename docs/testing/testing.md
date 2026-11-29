@@ -101,9 +101,9 @@ cleancode 是 Electron 应用。检查或验收组件的样式、信息层级、
 
 ## 测试门禁
 
-应用开发测试必须纳入本地统一质量门禁。
+TDD 迭代中直接运行当前行为的测试，改动完成后运行 `pnpm verify:quick`。本地依次检查代码质量、项目 Harness 和本次改动的专项测试。可沿用 `pnpm pre-commit` 调用同一入口。
 
-本地普通改动通过 `pnpm pre-commit` 执行全部静态检查、全部低层测试和现有关键路径 smoke；高风险改动通过 `pnpm verify:full` 执行全部静态检查和完整 Electron E2E。具体风险分级由开发协作规范维护。完整门禁包含普通门禁的测试集合，同一内容无需重复运行两者。
+专项测试合并两组文件。第一组是相对 `HEAD` 新增、修改或重命名后仍存在的 spec，包括暂存、未暂存和未跟踪文件。第二组是命令行显式指定的已有 spec，可一次传入多个完整文件路径。已有用例足以证明改动时直接传它的路径。删除或下沉测试时传承接覆盖的用例。修改共享支撑或动态边界时，要主动选实际受影响的消费者。代码改动没有选中测试、路径拼错或任一检查失败，命令均返回失败。已提交的改动可以显式传入专项测试重新验证。
 
 测试命令和门禁顺序的可执行事实来源是根目录 `package.json`。
 
@@ -119,7 +119,7 @@ cleancode 是 Electron 应用。检查或验收组件的样式、信息层级、
 
 Agent Provider-neutral Presentation 门禁必须通过 `pnpm check:agent-provider-boundary` 执行。它必须从内建 contribution 的静态 descriptor 自动发现当前和未来 Provider ID，拒绝生产表现层中的品牌 ID 与具体 Provider infrastructure 引用，并在无法发现 ID 时失败关闭；`tests/unit/support/check-agent-provider-boundary.spec.ts` 锁定未知 Provider、TSX/CSS、import、legacy 例外和发现失败边界。Provider registry 与组件仍须分别使用行为测试证明未知 descriptor 能沿通用路径工作，静态门禁不能替代 capability 降级与 attach/retry 测试。
 
-`pnpm test` 是本地快速测试门禁，优先执行快速契约边界，再运行其他低层测试和 smoke：
+`pnpm test` 可单独执行全部低层测试和关键 smoke：
 
 ```txt
 pnpm test:contract
@@ -131,9 +131,9 @@ pnpm test:integration
 pnpm test:e2e:smoke
 ```
 
-底层测试必须先失败先反馈。本地 integration 最多并行两个测试文件，限制真实子进程、PTY 和 Electron 的同时启动量；CI integration 保持文件串行。并发数需要结合首轮失败率和墙钟时间调整，不能把 worker 数直接等同于可用 CPU 核数。`smoke` 标签只允许用于少量关键跨上下文主路径，不能把边界分支、视觉细节或历史重复测试重新带回本地快速门禁。
+底层测试必须先失败先反馈。本地 integration 最多并行两个测试文件，限制真实子进程、PTY 和 Electron 的同时启动量；CI integration 保持文件串行。并发数需要结合首轮失败率和墙钟时间调整，不能把 worker 数直接等同于可用 CPU 核数。`smoke` 标签只用于少量关键跨上下文主路径。本地快速验证需要真实 Electron 时，按文件定向执行，沿用 E2E 专用配置和串行约束。
 
-`pnpm test:full` 按相同顺序运行 contract、unit、integration 和完整 `pnpm test:e2e`，并由高风险完整门禁 `pnpm verify:full` 调用。完整 Electron E2E 也由 [Electron E2E workflow](../../.github/workflows/e2e.yml) 在每个 Pull Request 和 `main` 分支上执行；发布前或排查整套交互时可以单独使用 `pnpm test:full`。CI 可以把完整 E2E 分到独立 runner，但每个 runner 内仍必须串行执行，不能让系统剪贴板、端口或 Electron profile 在同一环境中竞争。
+`pnpm test:full` 按相同顺序运行 contract、unit、integration 和完整 `pnpm test:e2e`，由完整门禁 `pnpm verify:full` 调用。完整 Electron E2E 也由 [Electron E2E workflow](../../.github/workflows/e2e.yml) 在每个 Pull Request 和 `main` 分支上执行；发布前或排查整套交互时可以单独使用 `pnpm test:full`。CI 可以把完整 E2E 分到独立 runner，但每个 runner 内仍必须串行执行，不能让系统剪贴板、端口或 Electron profile 在同一环境中竞争。
 
 任何新增测试类型、调整测试目录或改变快速/完整门禁时，都必须同步维护 `package.json`、对应 CI workflow 和本文档。
 

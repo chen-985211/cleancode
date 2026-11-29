@@ -160,9 +160,7 @@ pnpm dev
 ### よく使うチェック
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick
 ```
 
 ### ローカルでビルド

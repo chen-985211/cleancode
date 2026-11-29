@@ -200,14 +200,14 @@ E2E 失败诊断至少要回答：
 
 ## 重复运行不是重试
 
-修复 flaky 后，应在关闭 retry 的前提下重复运行目标场景，再重复运行完整套件。
+修复 flaky 后，在关闭 retry 的前提下重复运行目标场景，并由 CI 的完整套件验证与其他场景的相互影响。
 
 - **压力复跑**：每次首次失败都会立即暴露，用于估计改造后的稳定性。
 - **自动重试**：第一次失败后隐藏失败并再次执行，不能证明竞态已经消失。
 
-压力复跑通过后仍要执行 `pnpm verify:full` 完整门禁。若完整套件失败而单测稳定，应优先检查重复构建、资源残留、共享状态和运行顺序，不应直接扩大 timeout。
+压力复跑通过后，在本机用 `pnpm verify:quick` 收尾，并把相关 E2E 文件作为专项测试。若 CI 完整套件失败而专项测试稳定，可在本机运行 `pnpm verify:full` 复现，优先检查重复构建、资源残留、共享状态和运行顺序。
 
-日常本地反馈使用 `pnpm test`，其 Electron 部分只执行标记为 `smoke` 的关键跨上下文路径；完整回归使用 `pnpm test:full`，高风险完整质量门禁使用 `pnpm verify:full`。每个 Pull Request 和 `main` 分支必须由 CI 在 macOS、Linux 和 Windows 的独立 runners 上分片运行完整 `pnpm test:e2e`，每个 shard 内仍关闭文件并行和自动重试。不能用增加 smoke 数量替代低层测试，也不能因为完整套件进入 CI 就降低首次失败的诊断要求。
+`pnpm test:e2e:smoke` 可单独执行标记为 `smoke` 的关键跨上下文路径。每个 Pull Request 和 `main` 分支由 CI 在 macOS、Linux 和 Windows 的独立 runners 上分片运行完整 `pnpm test:e2e`，每个 shard 内关闭文件并行和自动重试。
 
 ## 何时提取测试支撑代码
 
@@ -253,6 +253,6 @@ E2E 失败诊断至少要回答：
 - [ ] 非被测外部环境已替换成最小确定性 fixture。
 - [ ] 只共享不可变构建成本，可变进程、目录和状态按场景隔离。
 - [ ] 诊断在清理前采集，进程和临时状态在嵌套 `finally` 中释放。
-- [ ] retry 关闭，目标场景和完整套件均完成压力复跑。
+- [ ] retry 关闭，修复过的 flaky 场景已在本地压力复跑，完整套件通过 CI 验证。
 - [ ] 失败产物位于 Git 忽略目录，没有污染业务目录或 fixture。
 - [ ] 已按[测试规范](testing.md)和[开发协作规范](../engineering/development.md)运行目标验证与统一门禁。

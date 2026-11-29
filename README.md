@@ -170,9 +170,7 @@ pnpm dev
 ### Common Checks
 
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick
 ```
 
 ### Build Locally

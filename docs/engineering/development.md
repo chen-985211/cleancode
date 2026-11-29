@@ -398,19 +398,21 @@ Large Change 或运行时风险变更必须显式检查以下事项，并在最�
 
 ## 质量门禁规则
 
-开发协作 AI 修改生产代码、测试代码、构建配置、工具配置或依赖后，普通改动必须运行 `pnpm pre-commit`，覆盖全部静态检查、contract、unit、integration 和现有关键路径 Electron smoke。
+TDD 的 Red、Green、Refactor 阶段直接运行能证明本次行为的专项测试。生产代码、测试、工程工具、配置或依赖改完后，运行一次 `pnpm verify:quick` 完成本地验收。它包含三类检查。
 
-以下高风险变更必须运行 `pnpm verify:full`：PTY/Provider 生命周期、持久化与恢复、IPC/preload 或运行时协议、构建/打包/依赖与 Electron 边界、跨上下文核心用户流程，以及 E2E fixture、测试运行支撑、分片、CI workflow 和门禁规则。`pnpm verify:full` 覆盖全部静态检查和完整测试套件，结果可替代同一工作区内容的 `pnpm pre-commit`，无需先重复运行 smoke。测试支撑中的纯注释或纯格式化不升级风险。
+| 类别               | 每次开发收尾要验证的内容                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 代码质量           | 检查 Git 差异、改动文件的格式与 ESLint，并执行全项目类型检查和 Knip。格式、Lint 配置或工具依赖变化时扩大对应检查范围。                                                       |
+| 项目 Harness       | 运行完整的 `pnpm check:harness`。架构依赖方向、Provider 边界、日志、主题、动效、i18n、可移植路径、测试稳定性、依赖版本、文件行数和文档规则对每次开发都适用。                 |
+| 本次改动的专项测试 | 自动运行当前工作区新增、修改或重命名的测试文件。按行为补充已有的专项文件，例如 `pnpm verify:quick tests/unit/support/check-i18n.spec.ts`。完成说明须写清所选测试证明了什么。 |
 
-开发过程先运行能证明本次改动的目标测试；这不能替代完成阶段门禁。每个 PR 和 main 仍由 CI 在三个原生平台完整验收；本地相关测试选择不能替代 IPC、动态加载、外部 fixture 等完整边界验证。
+选择能证明风险的最低层。IPC/preload 或 Provider 协议选对应 contract，持久化、恢复或真实 PTY 选相关 integration，需要真实 Electron 才能证明的关键链路选对应 E2E。调整 fixture、公共测试支撑、CI 分片或门禁本身时，选择实际消费它的测试或对应工具回归。删除或下沉测试时运行承接覆盖的测试。不同风险可以同时命中多个层级。
 
-仅修改根目录 `package.json` 顶层 `version` 时，该字段不视为本节所称的构建配置、工具配置或依赖变更，不要求运行 `pnpm pre-commit` 或 `pnpm build`。这类改动必须至少确认 `package.json` 可以解析、版本值与目标一致，并执行 `git diff --check`；如果同一变更还修改依赖、脚本、锁文件、构建/打包配置、发布 workflow、生产代码或测试代码，例外失效并恢复对应完整门禁。版本号改动不会让同一工作区内的纯 Markdown 改动失去下述文档验证例外。
+每个 PR 和 `main` 由 CI 在 macOS、Linux 和 Windows 执行全量质量、测试和构建。发布前或复现整套回归时可在本机运行 `pnpm verify:full`。`pnpm pre-commit` 是 `verify:quick` 的兼容入口，命令以根目录 `package.json` 为准。
 
-`pnpm pre-commit` 是本地普通改动门禁，`pnpm verify:full` 是高风险改动的完整门禁。两者的可执行事实来源是根目录 `package.json`。
+本地验收结果绑定到运行时的工作区内容和已验证的行为。相关内容未变时，暂存、提交和后续协作回合复用已有结果。相关内容变化后重新运行快速验证。若已有同一内容的全量验证结果，可直接复用。
 
-本地门禁的结果绑定到执行时的相关工作区内容及其验证层级。门禁通过后，如果生产代码、测试代码、构建配置、工具配置和依赖均未再变化，后续暂存、提交或新的协作回合必须复用该结果，不得仅因任务进入提交阶段而重复运行。上述任一内容发生变化时，已有结果失效，必须重新执行适用层级的门禁。开发过程中单独运行门禁内的子命令可以用于快速反馈，但不能替代改动完成后的 `pnpm pre-commit` 或高风险 `pnpm verify:full`。
-
-仅修改 Markdown 文档，且没有同时修改生产代码、测试代码、构建配置、工具配置或依赖时，不要求运行 `pnpm pre-commit`。纯文档改动必须运行 `pnpm check:docs`、对改动文档执行 Prettier 格式检查，并执行 `git diff --check`；如果同一工作区已有尚未通过适用层级门禁的非文档改动，仍须按前述规则完成对应门禁。
+纯 Markdown 修改执行文档门禁、改动文档的 Prettier 格式检查和 `git diff --check HEAD`。仅修改根目录 `package.json` 顶层 `version` 时，确认 JSON 可解析、版本符合目标并检查 Git 差异。`pnpm verify:quick` 能识别这两种情况，也支持同时修改 Markdown 和版本号。同一工作区还包含其他待验证改动时，执行上述三类检查。
 
 主题静态门禁由 `pnpm check:theme` 执行；检查范围、允许项和可执行规则以 `scripts/check-theme.mjs` 为准。
 
@@ -424,7 +426,7 @@ Agent Provider-neutral Presentation 静态门禁由 `pnpm check:agent-provider-b
 
 依赖变更必须保持精确版本，并通过 `pnpm check:deps`。
 
-涉及构建、打包、Electron 入口、Vite 配置或运行时装配的变更，除 `pnpm verify:full` 外还必须运行 `pnpm build`。
+涉及构建、打包、Electron 入口、Vite 配置或运行时装配的变更，还必须运行 `pnpm build` 验证实际构建产物。
 
 ## 输出要求
 
