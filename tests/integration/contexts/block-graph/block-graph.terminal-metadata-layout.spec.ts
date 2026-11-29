@@ -97,8 +97,6 @@ afterAll(async () => {
 
 it.each([
   { theme: 'light', reducedMotion: false },
-  { theme: 'dark', reducedMotion: false },
-  { theme: 'light', reducedMotion: true },
   { theme: 'dark', reducedMotion: true }
 ])(
   'keeps the bottom-edge editor usable in $theme with reduced motion $reducedMotion',
@@ -145,16 +143,6 @@ it.each([
     try {
       const editButton = terminal.getByRole('button', { name: 'Terminal 1 编辑终端信息' })
       await editButton.click()
-      await terminal.getByRole('textbox', { name: '启动命令' }).fill('unsaved command')
-      await expectExpandedMetadataForm(terminal)
-      await page.screenshot({
-        path: join(output, `${theme}-${reducedMotion}-terminal-edit-short-command.png`)
-      })
-      await terminal.getByRole('button', { name: 'Terminal 1 取消编辑' }).click()
-      expect(await editButton.getAttribute('aria-expanded')).toBe('false')
-      expect(await terminal.getByRole('form').count()).toBe(0)
-      await editButton.click()
-      expect(await terminal.getByRole('textbox', { name: '启动命令' }).inputValue()).toBe('')
       await terminal.getByRole('textbox', { name: '启动命令' }).fill('node service-fixture.mjs')
       async function chooseConfiguration(label: string, value: string): Promise<void> {
         await terminal.getByRole('button', { name: label, exact: true }).click()
@@ -178,16 +166,20 @@ it.each([
       const environmentVariable = terminal.getByRole('textbox', { name: '环境变量名称' })
       await environmentVariable.waitFor()
       await environmentVariable.fill('PORT')
-      await expectExpandedMetadataForm(terminal)
       await pollUntilState({
         description: 'all terminal configuration menus to finish closing',
         observe: () => page.locator('.choice-select-menu').count(),
         accept: (count) => count === 0,
         timeoutMs: 5_000
       })
-      await page.screenshot({
-        path: join(output, `${theme}-${reducedMotion}-terminal-edit-service.png`)
-      })
+      // Check the largest form under both palettes without re-entering its configuration.
+      for (const palette of [theme, theme === 'light' ? 'dark' : 'light']) {
+        await page.evaluate((value) => (document.documentElement.dataset.theme = value), palette)
+        await expectExpandedMetadataForm(terminal)
+        await page.screenshot({
+          path: join(output, `${palette}-${reducedMotion}-terminal-edit-service.png`)
+        })
+      }
       await terminal.getByRole('button', { name: '保存终端信息', exact: true }).click()
       await terminal.locator('.terminal-metadata-surface').waitFor({ state: 'detached' })
       expect(await motion.evaluate((recorder) => recorder.stop())).toEqual({

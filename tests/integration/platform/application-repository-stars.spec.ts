@@ -1,4 +1,5 @@
-import { createServer, type Server } from 'node:http'
+import { once } from 'node:events'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 
 import { createApplicationRepositoryStarsReader } from '../../../src/platform/electron-main/applicationRepositoryStars'
 
@@ -37,10 +38,22 @@ describe('application repository stars HTTP integration', () => {
   })
 
   it('aborts a real stalled HTTP request at the query deadline', async () => {
-    const read = createApplicationRepositoryStarsReader({
-      request: (_url, options) => fetch(`${endpoint}/stalled`, options)
-    })
-    await expect(read()).rejects.toMatchObject({ code: 'GITHUB_REQUEST_FAILED' })
-    expect(requests).toBe(1)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const received = new Promise<ServerResponse>((resolve) => {
+        server.once('request', (_request, response) => resolve(response))
+      })
+      const read = createApplicationRepositoryStarsReader({
+        request: (_url, options) => fetch(`${endpoint}/stalled`, options)
+      })
+      const failure = expect(read()).rejects.toMatchObject({ code: 'GITHUB_REQUEST_FAILED' })
+      const closed = once(await received, 'close')
+      await vi.advanceTimersByTimeAsync(5_000)
+      await failure
+      await closed
+      expect(requests).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   }, 10_000)
 })

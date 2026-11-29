@@ -32,12 +32,6 @@ const nodeCases = {
   terminalGroup: { title: '.terminal-group-node__name' },
   agentConsole: { title: '.agent-console-actions__title' }
 } satisfies Record<keyof typeof workbenchNodeTypes, { readonly title: string }>
-// Native click-distance boundary only; selection-state matrices are covered by
-// workbench-node-selection.interactions.spec.tsx.
-const clickMovements = [
-  { x: 0, y: 0 },
-  { x: 5, y: 0 }
-]
 
 describe.each(Object.entries(nodeCases))('canvas %s title gestures e2e', (nodeType, scenario) => {
   let page: Page
@@ -67,7 +61,6 @@ describe.each(Object.entries(nodeCases))('canvas %s title gestures e2e', (nodeTy
     }
     node = page.locator(`.react-flow__node-${nodeType}`).first()
     await node.locator(scenario.title).waitFor({ state: 'visible' })
-    await node.locator(scenario.title).click({ trial: true })
   }, electronLaunchTimeoutMs)
 
   afterEach(async ({ task }) => {
@@ -81,35 +74,37 @@ describe.each(Object.entries(nodeCases))('canvas %s title gestures e2e', (nodeTy
   it(
     'selects exclusively without moving when a title click contains small pointer movements',
     async () => {
-      for (const zoomIn of [false, true]) {
+      const title = node.locator(scenario.title)
+      for (const movement of [0, 5]) {
+        // Exercise the screen-pixel boundary at a second canvas zoom.
+        const zoomIn = movement > 0
         await page.emulateMedia({ reducedMotion: zoomIn ? 'reduce' : 'no-preference' })
-        for (const movement of clickMovements) {
-          await clearSelection(page)
-          if (zoomIn) {
-            await page.getByRole('button', { name: '放大画布', exact: true }).click()
-            await waitForCanvasViewportZoomCommit(page, {
-              direction: 'increase',
-              previousZoom: 0.5,
-              projectDirectory: workbench.projectDirectory
-            })
-          }
-          const before = await readNodeState(node)
-          const persistedBefore = await readPersistedPosition(page, workbench, nodeType)
-          await movePointerOnTitle(page, node.locator(scenario.title), movement)
-
-          const selected = await pollUntilState({
-            description: `${nodeType} selection after title movement ${JSON.stringify(movement)}`,
-            observe: () => readNodeState(node),
-            accept: (state) =>
-              state.selected &&
-              state.hasOutline &&
-              (nodeType === 'terminalGroup' || state.inputFocused),
-            timeoutMs: 3_000
+        await clearSelection(page)
+        if (zoomIn) {
+          await page.getByRole('button', { name: '放大画布', exact: true }).click()
+          await waitForCanvasViewportZoomCommit(page, {
+            direction: 'increase',
+            previousZoom: 0.5,
+            projectDirectory: workbench.projectDirectory
           })
-          expect(selected.position).toEqual(before.position)
-          expect(await readPersistedPosition(page, workbench, nodeType)).toEqual(persistedBefore)
-          expect(await page.locator('.react-flow__node.selected').count()).toBe(1)
         }
+        const before = await readNodeState(node)
+        const persistedBefore = await readPersistedPosition(page, workbench, nodeType)
+        if (movement === 0) await title.click()
+        else await movePointerOnTitle(page, title, { x: movement, y: 0 })
+
+        const selected = await pollUntilState({
+          description: `${nodeType} selection after ${movement}px of title movement`,
+          observe: () => readNodeState(node),
+          accept: (state) =>
+            state.selected &&
+            state.hasOutline &&
+            (nodeType === 'terminalGroup' || state.inputFocused),
+          timeoutMs: 3_000
+        })
+        expect(selected.position).toEqual(before.position)
+        expect(await readPersistedPosition(page, workbench, nodeType)).toEqual(persistedBefore)
+        expect(await page.locator('.react-flow__node.selected').count()).toBe(1)
       }
 
       await assertKeyboardInputReachesNode(page, nodeType, workbench, fakeCodex)

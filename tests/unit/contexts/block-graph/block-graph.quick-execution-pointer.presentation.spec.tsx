@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import type { BlockGraphSnapshot } from '../../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import { QuickExecutionBar } from '../../../../src/contexts/block-graph/presentation/components/QuickExecutionBar'
@@ -35,62 +35,70 @@ describe('quick execution pointer sorting', () => {
       })
     }
   )
-  it.each(['pointer', 'focus'])(
-    'resumes hover only after fresh %s input following a return',
-    async (input) => {
-      mount()
-      const source = slot(2)
-      const root = document.querySelector('[data-quick-execution-bar]')!
-      fireEvent.pointerDown(source, pointer(155, 210))
-      fireEvent.pointerMove(window, pointer(500, 180))
-      fireEvent.pointerUp(window, pointer(500, 180))
-      expect(root).toHaveAttribute('data-quick-execution-quiet-hover')
-      await waitFor(() =>
-        expect(document.querySelector('[data-quick-execution-return-animation]')).toBeNull()
-      )
-      expect(root).toHaveAttribute('data-quick-execution-quiet-hover')
-      if (input === 'pointer') fireEvent.pointerMove(source, pointer(155, 210))
-      else fireEvent.focus(source.querySelector('button')!)
-      expect(root).not.toHaveAttribute('data-quick-execution-quiet-hover')
-    }
-  )
-  it.each(
-    [false, true].flatMap((arranging) =>
-      [
-        { release: 'source', x: 155, y: 210, target: null },
-        { release: 'outside', x: 500, y: 100, target: null },
-        { release: 'swap', x: 245, y: 210, target: 4 }
-      ].map((scenario) => ({ ...scenario, arranging }))
-    )
-  )(
-    'restores keyboard tooltips after a $release release (arranging: $arranging)',
-    async ({ arranging, x, y, target }) => {
-      const { onFocus, onReorder } = mount()
-      if (arranging) openArrangement()
-      const source = slot(2)
-      const button = source.querySelector('button')!
-      fireEvent.pointerDown(button, pointer(155, 210))
-      act(() => button.focus())
-      fireEvent.pointerMove(window, pointer(175, 190))
-      // Pointer capture delivers the release to the source even outside its bounds.
-      fireEvent.pointerUp(source, pointer(x, y))
-      fireEvent.click(button, { detail: 1 })
-      expect(onFocus).not.toHaveBeenCalled()
-      if (target === null) expect(onReorder).not.toHaveBeenCalled()
-      else expect(onReorder).toHaveBeenCalledExactlyOnceWith(2, target)
-      await waitFor(() =>
-        expect(document.querySelector('[data-quick-execution-return-animation]')).toBeNull()
-      )
+  describe('feedback after a pointer release', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
 
-      act(() => button.blur())
-      fireEvent.keyDown(document, { key: 'Tab' })
-      act(() => button.focus())
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(
-        '已绑定终端「Worker」。按 ⌘2 执行此快捷位；单击定位视图，双击直接运行。'
+    it.each(['pointer', 'focus'])(
+      'resumes hover only after fresh %s input following a return',
+      async (input) => {
+        mount()
+        const source = slot(2)
+        const root = document.querySelector('[data-quick-execution-bar]')!
+        fireEvent.pointerDown(source, pointer(155, 210))
+        fireEvent.pointerMove(window, pointer(500, 180))
+        fireEvent.pointerUp(window, pointer(500, 180))
+        expect(root).toHaveAttribute('data-quick-execution-quiet-hover')
+        await act(async () => vi.runAllTimersAsync())
+        expect(document.querySelector('[data-quick-execution-return-animation]')).toBeNull()
+        expect(root).toHaveAttribute('data-quick-execution-quiet-hover')
+        if (input === 'pointer') fireEvent.pointerMove(source, pointer(155, 210))
+        else fireEvent.focus(source.querySelector('button')!)
+        expect(root).not.toHaveAttribute('data-quick-execution-quiet-hover')
+      }
+    )
+    it.each(
+      [false, true].flatMap((arranging) =>
+        [
+          { release: 'source', x: 155, y: 210, target: null },
+          { release: 'outside', x: 500, y: 100, target: null },
+          { release: 'swap', x: 245, y: 210, target: 4 }
+        ].map((scenario) => ({ ...scenario, arranging }))
       )
-      expect(onFocus).not.toHaveBeenCalled()
-    }
-  )
+    )(
+      'restores keyboard tooltips after a $release release (arranging: $arranging)',
+      async ({ arranging, x, y, target }) => {
+        const { onFocus, onReorder } = mount()
+        if (arranging) openArrangement()
+        const source = slot(2)
+        const button = source.querySelector('button')!
+        fireEvent.pointerDown(button, pointer(155, 210))
+        act(() => button.focus())
+        fireEvent.pointerMove(window, pointer(175, 190))
+        // Pointer capture delivers the release to the source even outside its bounds.
+        fireEvent.pointerUp(source, pointer(x, y))
+        fireEvent.click(button, { detail: 1 })
+        expect(onFocus).not.toHaveBeenCalled()
+        if (target === null) expect(onReorder).not.toHaveBeenCalled()
+        else expect(onReorder).toHaveBeenCalledExactlyOnceWith(2, target)
+        await act(async () => vi.runAllTimersAsync())
+        expect(document.querySelector('[data-quick-execution-return-animation]')).toBeNull()
+
+        act(() => button.blur())
+        fireEvent.keyDown(document, { key: 'Tab' })
+        act(() => button.focus())
+        await act(async () => vi.runAllTimersAsync())
+        expect(screen.getByRole('tooltip')).toHaveTextContent(
+          '已绑定终端「Worker」。按 ⌘2 执行此快捷位；单击定位视图，双击直接运行。'
+        )
+        expect(onFocus).not.toHaveBeenCalled()
+      }
+    )
+  })
   it('keeps clicks below the drag threshold and follows the original grab point directly', () => {
     const { onFocus, onReorder } = mount()
     const source = slot(2)

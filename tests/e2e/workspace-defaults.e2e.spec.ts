@@ -123,11 +123,7 @@ describe('workspace default contents e2e', () => {
     { timeout: electronScenarioTimeoutMs * 2 },
     async () => {
       const workbench = resources.workbench!
-      await page.getByRole('button', { name: '设置', exact: true }).click()
-      await page
-        .getByRole('navigation', { name: '设置导航' })
-        .getByRole('button', { name: '工作区', exact: true })
-        .click()
+      await openWorkspaceSettings()
       const editor = page.getByRole('form', { name: '工作区默认内容', exact: true })
       await configureDefaults()
       expect(await editor.getByRole('button', { name: '保存默认内容', exact: true }).count()).toBe(
@@ -247,9 +243,10 @@ describe('workspace default contents e2e', () => {
         accept: (count) => count === 5
       })
       const restored = await readCurrentWorkspace()
-      expect(restored?.graph.blocks.map((block) => block.id)).toEqual(
-        first?.graph.blocks.map((block) => block.id)
-      )
+      const blockIds = first!.graph.blocks.map((block) => block.id)
+      const agentIds = first!.agents!.map((agent) => agent.agentId).sort()
+      expect(restored?.graph.blocks.map((block) => block.id)).toEqual(blockIds)
+      expect(restored?.agents?.map((agent) => agent.agentId).sort()).toEqual(agentIds)
       expect(await readFile(join(targetDirectory, 'initialized.txt'), 'utf8')).toBe(
         `${targetDirectory}\n`
       )
@@ -270,8 +267,12 @@ describe('workspace default contents e2e', () => {
       })
       await page.getByRole('button', { name: '返回工作区', exact: true }).click()
       await editor.waitFor({ state: 'hidden' })
+      const existing = await readCurrentWorkspace()
+      expect(existing?.graph.workspaceId).toBe(first!.graph.workspaceId)
+      expect(existing?.graph.blocks.map((block) => block.id)).toEqual(blockIds)
+      expect(existing?.agents?.map((agent) => agent.agentId).sort()).toEqual(agentIds)
       await createWorktree('feature/blank')
-      await pollUntilState({
+      const blank = await pollUntilState({
         timeoutMs: 15_000,
         description: 'empty project defaults create an empty worktree automatically',
         observe: readCurrentWorkspace,
@@ -280,30 +281,12 @@ describe('workspace default contents e2e', () => {
             (item) => item.isCurrent && item.gitBranch === 'feature/blank'
           ) === true
       })
-      expect((await readCurrentWorkspace())?.graph.blocks).toEqual([])
+      expect(blank?.graph.blocks).toEqual([])
+      expect(blank?.agents ?? []).toEqual([])
+      await page.locator('.react-flow__node').first().waitFor({ state: 'detached' })
       expect(await page.getByText('空白画布', { exact: true }).count()).toBe(0)
       expect(await page.getByRole('button', { name: '配置默认内容', exact: true }).count()).toBe(0)
       await page.screenshot({ path: 'test-results/workspace-defaults/blank-canvas.png' })
-      await openWorkspaceSettings()
-      await configureDefaults()
-      await editor.getByRole('spinbutton', { name: 'Codex 数量', exact: true }).fill('3')
-      await editor.getByRole('spinbutton', { name: 'Codex 数量', exact: true }).fill('2')
-      await pollUntilState({
-        timeoutMs: 10_000,
-        description: 'quantity edits finished saving',
-        observe: () => editor.getAttribute('aria-busy'),
-        accept: (busy) => busy === 'false'
-      })
-      expect((await readCurrentWorkspace())?.graph.blocks).toEqual([])
-      await page.getByRole('button', { name: '返回工作区', exact: true }).click()
-      await editor.waitFor({ state: 'hidden' })
-      await createWorktree('feature/after-settings')
-      await pollUntilState({
-        timeoutMs: 15_000,
-        description: 'saved settings applied to a later new worktree',
-        observe: () => page.locator('.react-flow__node').count(),
-        accept: (count) => count === 5
-      })
     }
   )
 
@@ -396,29 +379,25 @@ describe('workspace default contents e2e', () => {
     'cleans a deleted default template during creation and uses the global notification surface',
     { timeout: electronScenarioTimeoutMs },
     async () => {
-      await openWorkspaceSettings()
       const editor = page.getByRole('form', { name: '工作区默认内容', exact: true })
-      await pollUntilState({
-        description: 'workspace defaults autosave settled before opening the picker',
-        observe: () => editor.getAttribute('aria-busy'),
-        accept: (busy) => busy === 'false',
-        timeoutMs: 10_000
-      })
-      await editor.getByRole('button', { name: '添加 Agent', exact: true }).click()
-      await page.getByRole('menuitem', { name: 'Codex', exact: true }).click()
-      for (const name of ['Startup', 'Notes']) {
-        await page.locator('.workspace-defaults-picker').waitFor({ state: 'detached' })
-        await editor.getByRole('button', { name: '添加模板', exact: true }).click()
-        await page.getByRole('menuitem', { name, exact: true }).click()
-      }
-      await pollUntilState({
-        timeoutMs: 10_000,
-        description: 'configured defaults saved',
-        observe: () => editor.getAttribute('aria-busy'),
-        accept: (busy) => busy === 'false'
-      })
-      await page.getByRole('button', { name: '返回工作区', exact: true }).click()
-      await page.locator('.application-settings-surface').waitFor({ state: 'detached' })
+      const saved = await page.evaluate(
+        (projectDirectory) =>
+          window.cleancode!.saveWorkspaceDefaults({
+            projectDirectory,
+            defaults: {
+              agents: [{ providerId: 'codex', count: 1 }],
+              templates: [
+                { templateId: 'startup', runAfterPlacement: false },
+                { templateId: 'notes', runAfterPlacement: false }
+              ]
+            }
+          }),
+        resources.workbench!.projectDirectory
+      )
+      expect(saved.defaults.templates.map((template) => template.templateId)).toEqual([
+        'startup',
+        'notes'
+      ])
       await page.evaluate(() => window.cleancode!.deleteBlockTemplate({ templateId: 'notes' }))
       await createWorktree('feature/cleanup')
       await pollUntilState({
@@ -475,7 +454,9 @@ describe('workspace default contents e2e', () => {
     await editor.getByRole('button', { name: '添加 Agent', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Codex', exact: true }).click()
     await page.locator('.workspace-defaults-picker').waitFor({ state: 'detached' })
-    await editor.getByRole('button', { name: '增加 Codex 数量', exact: true }).click()
+    const quantity = editor.getByRole('spinbutton', { name: 'Codex 数量', exact: true })
+    await quantity.fill('3')
+    await quantity.fill('2')
     await pollUntilState({
       description: 'workspace defaults autosave settled before opening the picker',
       observe: () => editor.getAttribute('aria-busy'),

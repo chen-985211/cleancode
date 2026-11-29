@@ -218,7 +218,7 @@ describe('run terminal sessions e2e', () => {
   )
 
   it(
-    'persists and displays a terminal block resize',
+    'previews a terminal block resize while dragging and persists it on release',
     async () => {
       await createRunningTerminal(page)
 
@@ -226,7 +226,18 @@ describe('run terminal sessions e2e', () => {
       const beforeBox = await readRequiredBoundingBox(terminalBlock)
       const beforeSize = await readTerminalBlockSize(workbench)
 
-      await resizeTerminalBlockFromBottomRight(page, 140, 100)
+      const resizeDrag = await startTerminalBlockResizeFromBottomRight(page)
+      try {
+        await page.mouse.move(resizeDrag.startX + 140, resizeDrag.startY + 100, { steps: 18 })
+        await pollUntilState({
+          description: 'terminal resize preview before pointer release',
+          observe: () => readRequiredBoundingBox(terminalBlock),
+          accept: (box) => box.width - beforeBox.width > 100 && box.height - beforeBox.height > 70,
+          timeoutMs: 5_000
+        })
+      } finally {
+        await page.mouse.up()
+      }
 
       const afterSize = await waitForTerminalBlockSizeChange(workbench, beforeSize)
       const afterBox = await readRequiredBoundingBox(terminalBlock)
@@ -235,32 +246,6 @@ describe('run terminal sessions e2e', () => {
       expect(afterSize.height - beforeSize.height).toBeGreaterThan(70)
       expect(afterBox.width - beforeBox.width).toBeGreaterThan(100)
       expect(afterBox.height - beforeBox.height).toBeGreaterThan(70)
-    },
-    electronScenarioTimeoutMs
-  )
-
-  it(
-    'shows terminal block resize feedback before the pointer is released',
-    async () => {
-      await createRunningTerminal(page)
-
-      const terminalBlock = page.locator('[data-terminal-block-id]').first()
-      const beforeBox = await readRequiredBoundingBox(terminalBlock)
-      const resizeDrag = await startTerminalBlockResizeFromBottomRight(page)
-
-      await page.mouse.move(resizeDrag.startX + 140, resizeDrag.startY + 100, { steps: 18 })
-
-      const duringBox = await pollUntilState({
-        description: 'terminal resize preview before pointer release',
-        observe: () => readRequiredBoundingBox(terminalBlock),
-        accept: (box) => box.width - beforeBox.width > 100 && box.height - beforeBox.height > 70,
-        timeoutMs: 5_000
-      })
-
-      await page.mouse.up()
-
-      expect(duringBox.width - beforeBox.width).toBeGreaterThan(100)
-      expect(duringBox.height - beforeBox.height).toBeGreaterThan(70)
     },
     electronScenarioTimeoutMs
   )
