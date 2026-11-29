@@ -41,8 +41,8 @@ export function useTodoAgentDrop(
   }
 
   function drop(event: DragEvent) {
-    const readSource = takeTodoDrag(event.dataTransfer, projectId)
-    if (!readSource) return
+    const readPrompt = takeTodoDrag(event.dataTransfer, projectId)
+    if (!readPrompt) return
     event.preventDefault()
     event.stopPropagation()
     setHovered(false)
@@ -54,17 +54,12 @@ export function useTodoAgentDrop(
         const api = window.cleancode
         if (!launchId || !launch || !paste || !api || scope.current !== epoch)
           throw new Error('Agent is unavailable.')
-        const source = await readSource()
-        const content = await api.prepareTodoForAgent(source)
+        const prompt = await readPrompt((source) => api.prepareTodoForAgent(source))
         if (scope.current !== epoch || writer.current !== paste)
           throw new Error('Agent changed during drop.')
-        const text = [content.title, content.note, ...content.links]
-          .filter((part) => part.trim())
-          .join('\n')
         await paste(
           {
-            text,
-            imagePaths: content.imagePaths,
+            ...prompt,
             imageReferenceHeading: t('todo.imageReferences')
           },
           { launchId, generation: launch.generation },

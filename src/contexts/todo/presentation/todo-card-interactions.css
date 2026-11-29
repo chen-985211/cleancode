@@ -1,3 +1,6 @@
+.todo-expanded [data-todo-text] {
+  user-select: text;
+}
 .todo-list-entry[data-drop-side] > .todo-row::after {
   content: '';
   position: absolute;

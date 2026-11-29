@@ -17,7 +17,7 @@ import {
 import type { TodoImage } from '../application/ProjectTodos'
 import { TodoAttachments } from './TodoAttachments'
 import type { TodoSession } from './TodoSession'
-import { beginTodoDrag } from './todoDrag'
+import { beginTodoDrag, selectedTodoText, todoTextAtPointer } from './todoDrag'
 import { classifyTodoPaste, numberedTodoLines } from './todoPaste'
 
 export function TodoRow({
@@ -51,6 +51,7 @@ export function TodoRow({
 }) {
   const { t } = useI18n()
   const title = useRef<HTMLTextAreaElement>(null)
+  const pickedText = useRef('')
   const endDrag = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => endDrag.current?.(), [item.id, session])
   const note = useRef<HTMLTextAreaElement>(null)
@@ -159,32 +160,37 @@ export function TodoRow({
           data-todo-position={item.id}
           draggable={saved}
           onPointerDownCapture={(event) => {
-            event.currentTarget.draggable = saved && isRowSurface(event.target)
+            pickedText.current = todoTextAtPointer(event)
+            event.currentTarget.draggable =
+              !!pickedText.current ||
+              (saved && isRowSurface(event.target) && !event.target.closest('[data-todo-text]'))
+          }}
+          onPointerCancelCapture={() => {
+            pickedText.current = ''
           }}
           onDragStart={(event) => {
-            if (!saved || !(event.target instanceof HTMLElement)) return
-            const { todoLink, todoImage } = event.target.dataset
-            const selection = todoLink
-              ? { kind: 'link' as const, url: todoLink }
-              : todoImage
-                ? { kind: 'image' as const, id: todoImage }
-                : undefined
-            if (
-              !selection &&
-              (!event.currentTarget.draggable || event.target !== event.currentTarget)
-            )
-              return
             endDrag.current?.()
-            endDrag.current = beginTodoDrag(event, session, item.id, name, selection)
+            endDrag.current = beginTodoDrag(
+              event,
+              session,
+              item.id,
+              name,
+              saved,
+              pickedText.current
+            )
+            pickedText.current = ''
           }}
           onDragEnd={() => endDrag.current?.()}
           onClick={(e) => {
+            const clickedSelection = !!pickedText.current && e.detail === 1
+            pickedText.current = ''
             if (editing || !isRowSurface(e.target) || !e.currentTarget.contains(e.target)) return
             const noteSlot = e.target.closest('.todo-note-slot')
             const field = noteSlot ? 'note' : 'text'
             const preview = noteSlot
               ? noteSlot.querySelector('.todo-note')
               : e.target.closest('.todo-title')?.querySelector('.todo-caption')
+            if (e.detail > 0 && !clickedSelection && selectedTodoText(preview)) return
             editFocus.current = { field, offset: clickedTextOffset(e, preview, item[field]) }
             onEdit()
           }}
@@ -259,6 +265,7 @@ export function TodoRow({
               <textarea
                 rows={1}
                 className="todo-edit-title"
+                data-todo-text={editing || undefined}
                 inert={!editing}
                 aria-hidden={!editing}
                 ref={title}
@@ -280,7 +287,12 @@ export function TodoRow({
                     aria-controls={'todo-details-' + item.id}
                     data-todo-edit={item.id}
                   >
-                    <span className="todo-caption">{name}</span>
+                    <span
+                      className="todo-caption"
+                      data-todo-text={(expanded && !editing && !!caption) || undefined}
+                    >
+                      {name}
+                    </span>
                   </button>
                 </TooltipLabel>
               </div>
@@ -300,13 +312,19 @@ export function TodoRow({
                   onChange={change}
                 />
                 <div className="todo-note-slot" data-empty={!item.note.trim() || undefined}>
-                  <p className="todo-note" inert={editing} aria-hidden={editing}>
+                  <p
+                    className="todo-note"
+                    data-todo-text={(expanded && !editing && !!item.note.trim()) || undefined}
+                    inert={editing}
+                    aria-hidden={editing}
+                  >
                     {item.note.trim() ? item.note : t('todo.pasteHint')}
                   </p>
                   {expanded && (
                     <textarea
                       ref={note}
                       rows={1}
+                      data-todo-text={editing || undefined}
                       inert={!editing}
                       aria-hidden={!editing}
                       aria-label={t('todo.note')}
