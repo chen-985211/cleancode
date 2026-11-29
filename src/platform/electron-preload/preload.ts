@@ -27,7 +27,11 @@ import {
 } from '../ipc/applicationUpdateChannels'
 
 import { todoChannels } from '../ipc/todoChannels'
-import type { TodoAgentPreparation, TodoImage } from '../../contexts/todo/application/ProjectTodos'
+import type {
+  TodoAgentPreparation,
+  TodoAgentSource,
+  TodoImage
+} from '../../contexts/todo/application/ProjectTodos'
 
 const todoFlushers = new Set<() => void>()
 let pendingTodoWrites = 0
@@ -73,8 +77,8 @@ const cleancodeApi = {
     }
   },
   readTodoImage: (command: unknown) => invokeCleancode(todoChannels.image, command),
-  prepareTodoForAgent: async (command: { projectId: string; id: string }) => {
-    const source = { projectId: command.projectId, id: command.id }
+  prepareTodoForAgent: async ({ projectId, id, selection }: TodoAgentSource) => {
+    const source = { projectId, id, selection }
     const prepare = (pngImages?: TodoImage[]) =>
       invokeCleancode<TodoAgentPreparation>(todoChannels.prepareForAgent, { ...source, pngImages })
     const original = await prepare()

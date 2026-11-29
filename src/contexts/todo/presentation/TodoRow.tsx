@@ -32,6 +32,7 @@ export function TodoRow({
   onChange,
   onSplit,
   onFinish,
+  onCollapse,
   onNext
 }: {
   editing: boolean
@@ -45,6 +46,7 @@ export function TodoRow({
   onChange: (item: TodoDraft, images?: TodoImage[]) => void
   onSplit: (lines: string[]) => void
   onFinish: (itemId: string) => void
+  onCollapse: (itemId: string) => void
   onNext: () => void
 }) {
   const { t } = useI18n()
@@ -160,14 +162,24 @@ export function TodoRow({
             event.currentTarget.draggable = saved && isRowSurface(event.target)
           }}
           onDragStart={(event) => {
-            if (!saved || !event.currentTarget.draggable || event.target !== event.currentTarget)
+            if (!saved || !(event.target instanceof HTMLElement)) return
+            const { todoLink, todoImage } = event.target.dataset
+            const selection = todoLink
+              ? { kind: 'link' as const, url: todoLink }
+              : todoImage
+                ? { kind: 'image' as const, id: todoImage }
+                : undefined
+            if (
+              !selection &&
+              (!event.currentTarget.draggable || event.target !== event.currentTarget)
+            )
               return
             endDrag.current?.()
-            endDrag.current = beginTodoDrag(event, session, item.id, name)
+            endDrag.current = beginTodoDrag(event, session, item.id, name, selection)
           }}
           onDragEnd={() => endDrag.current?.()}
           onClick={(e) => {
-            if (editing || !isRowSurface(e.target)) return
+            if (editing || !isRowSurface(e.target) || !e.currentTarget.contains(e.target)) return
             const noteSlot = e.target.closest('.todo-note-slot')
             const field = noteSlot ? 'note' : 'text'
             const preview = noteSlot
@@ -207,6 +219,7 @@ export function TodoRow({
             ) {
               e.preventDefault()
               if (capture) onNext()
+              else if (e.target === title.current) onCollapse(item.id)
               else onFinish(item.id)
             }
           }}
@@ -228,6 +241,19 @@ export function TodoRow({
           ) : (
             <span className="todo-status">{dot}</span>
           )}
+          {expanded && !capture && (
+            <button
+              type="button"
+              className="todo-collapse-strip"
+              aria-label={t('todo.collapseItem', { name })}
+              aria-expanded={expanded}
+              aria-controls={'todo-details-' + item.id}
+              onClick={(event) => {
+                event.stopPropagation()
+                onCollapse(item.id)
+              }}
+            />
+          )}
           <div className="todo-fields">
             <div className="todo-title-slot">
               <textarea
@@ -248,7 +274,7 @@ export function TodoRow({
                   <button
                     type="button"
                     className="todo-title"
-                    aria-keyshortcuts="F2"
+                    aria-keyshortcuts="F2 Alt+ArrowUp Alt+ArrowDown"
                     aria-description={gestureHint}
                     aria-expanded={expanded}
                     aria-controls={'todo-details-' + item.id}
@@ -270,7 +296,8 @@ export function TodoRow({
                   item={item}
                   session={session}
                   expanded={expanded}
-                  onChange={editing ? change : undefined}
+                  editing={editing}
+                  onChange={change}
                 />
                 <div className="todo-note-slot" data-empty={!item.note.trim() || undefined}>
                   <p className="todo-note" inert={editing} aria-hidden={editing}>
@@ -319,7 +346,9 @@ export function TodoRow({
 function isRowSurface(target: EventTarget): target is Element {
   return (
     target instanceof Element &&
-    !target.closest('textarea, a[href], button:not(.todo-title), [role="menu"]')
+    !target.closest(
+      'textarea, input, a[href], button:not(.todo-title, .todo-collapse-strip), [role="menu"]'
+    )
   )
 }
 

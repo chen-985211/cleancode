@@ -2,7 +2,7 @@
 
 import type { ElectronApplication, Page } from 'playwright'
 import { readFile, writeFile } from 'node:fs/promises'
-import { captureTodoWithReferences } from '../support/projectTodoE2e'
+import { captureTodoWithReferences, checkIndividualTodoDrops } from '../support/projectTodoE2e'
 
 import {
   installFakeCodexCli,
@@ -203,6 +203,7 @@ describe('Codex Agent session e2e', () => {
           .filter((report) => report.kind === 'image-attachment')
           .map((report) => report.imagePath)
       ).toEqual([...images, ...images])
+      await checkIndividualTodoDrops(page, node, images[2]!, waitForTypedMarker)
       expect(await page.locator('.todo-row[data-status="todo"]').count()).toBe(2)
 
       const provider = await readAuthenticatedTerminalProviderMetadata(workbench.appStateDirectory)

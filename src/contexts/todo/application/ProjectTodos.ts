@@ -1,4 +1,10 @@
-import { updateTodoList, type TodoDraft, type TodoItem } from '../domain/ProjectTodoList'
+import {
+  applyTodoGroupOrder,
+  updateTodoList,
+  type TodoDraft,
+  type TodoGroupOrder,
+  type TodoItem
+} from '../domain/ProjectTodoList'
 
 export interface TodoImage {
   id: string
@@ -18,12 +24,19 @@ export interface TodoAgentContent {
 export interface TodoAgentPreparation extends TodoAgentContent {
   readonly imagesForPng?: readonly TodoImage[]
 }
+export type TodoAttachmentSelection = { kind: 'link'; url: string } | { kind: 'image'; id: string }
+export interface TodoAgentSource {
+  projectId: string
+  id: string
+  selection?: TodoAttachmentSelection
+}
 export interface TodoRepository {
   list(projectId: string): Promise<TodoItem[]>
   prepareForAgent(
     projectId: string,
     id: string,
-    pngImages?: readonly TodoImage[]
+    pngImages?: readonly TodoImage[],
+    selection?: TodoAttachmentSelection
   ): Promise<TodoAgentPreparation>
   image(projectId: string, id: string): Promise<string>
   change(
@@ -37,15 +50,25 @@ export class ProjectTodos {
   list(projectId: string) {
     return this.repository.list(projectId)
   }
-  prepareForAgent(projectId: string, id: string, pngImages?: readonly TodoImage[]) {
-    return this.repository.prepareForAgent(projectId, id, pngImages)
+  prepareForAgent(
+    projectId: string,
+    id: string,
+    pngImages?: readonly TodoImage[],
+    selection?: TodoAttachmentSelection
+  ) {
+    return this.repository.prepareForAgent(projectId, id, pngImages, selection)
   }
   image(projectId: string, id: string) {
     return this.repository.image(projectId, id)
   }
-  save(projectId: string, changes: TodoDraft | TodoDraft[], images: TodoImage[] = []) {
+  save(
+    projectId: string,
+    changes: TodoDraft | TodoDraft[],
+    images: TodoImage[] = [],
+    orders: TodoGroupOrder[] = []
+  ) {
     return this.repository.change(projectId, images, (items) =>
-      updateTodoList(items, changes, Date.now())
+      orders.reduce(applyTodoGroupOrder, updateTodoList(items, changes, Date.now()))
     )
   }
 }
@@ -53,7 +76,7 @@ export interface TodoApi {
   onTodoPageHide?(flush: () => void): () => void
   listTodos(projectId: string): Promise<TodoItem[]>
   saveTodo(
-    command: { projectId: string; images?: TodoImage[] } & (
+    command: { projectId: string; images?: TodoImage[]; orders?: TodoGroupOrder[] } & (
       { draft: TodoDraft } | { drafts: TodoDraft[] }
     )
   ): Promise<void>

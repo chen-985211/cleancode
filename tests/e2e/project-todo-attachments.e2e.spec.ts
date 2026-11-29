@@ -122,7 +122,8 @@ it(
     await preview.waitFor({ state: 'detached' })
     const address = page.getByRole('link', { name: /example.org/ })
     await address.hover()
-    expect(await page.getByRole('button', { name: /^编辑/ }).count()).toBe(0)
+    const editLink = page.getByRole('button', { name: '编辑链接', exact: true })
+    expect(await editLink.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
     const hostLabel = address.getByText('example.org', { exact: true })
     const iconBox = (await address.locator('.todo-link-icon').boundingBox())!
     const addressBox = (await hostLabel.boundingBox())!

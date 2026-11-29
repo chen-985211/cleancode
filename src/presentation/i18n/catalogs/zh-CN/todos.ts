@@ -9,6 +9,7 @@ export const zhCNTodosMessages = {
   'todo.dropFailed': '无法将待办交给 {agent}，请确认附件和会话可用后重试。',
   'todo.open': '打开待办清单',
   'todo.close': '收起待办清单',
+  'todo.collapseItem': '收起待办「{name}」',
   'todo.list': '待办清单',
   'todo.show': '显示',
   'todo.hide': '隐藏',
@@ -22,6 +23,10 @@ export const zhCNTodosMessages = {
   'todo.split': '拆成 {count} 条',
   'todo.removeImage': '移除截图',
   'todo.removeLink': '移除链接',
+  'todo.editLink': '编辑链接',
+  'todo.linkAddress': '链接地址',
+  'todo.saveLink': '保存链接',
+  'todo.invalidLink': '请输入完整的 http 或 https 链接。',
   'todo.image': '粘贴的截图',
   'todo.enlargeImage': '放大查看截图',
   'todo.imagePreview': '截图预览',
@@ -43,5 +48,5 @@ export const zhCNTodosMessages = {
   'todo.done': '已完成',
   'todo.changeState': '{name}，当前{from}，改为{to}',
   'todo.editGesture': '单击编辑',
-  'todo.itemGesture': '单击展开并编辑，或拖到 Agent'
+  'todo.itemGesture': '单击展开并编辑，拖动可在组内排序或交给 Agent'
 } as const

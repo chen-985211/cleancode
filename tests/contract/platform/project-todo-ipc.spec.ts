@@ -61,6 +61,25 @@ describe('project to-do IPC', () => {
       invalid
     )
     const valid = { ...draft, links: [] }
+    for (const selection of [
+      { kind: 'link', url: 'file:///outside' },
+      { kind: 'image', id: '../outside' },
+      { kind: 'other' }
+    ]) {
+      await expect(
+        call(todoChannels.prepareForAgent, { projectId: 'project', id: valid.id, selection })
+      ).resolves.toMatchObject(invalid)
+    }
+    for (const order of [
+      { status: 'missing', entries: [] },
+      { status: 'todo', entries: [{ id: 'bad' }] },
+      { status: 'done', entries: [{ id: valid.id }, { id: valid.id }] },
+      { status: 'active', entries: [{ id: valid.id, statusOrder: -1 }] }
+    ]) {
+      await expect(
+        call(todoChannels.save, { projectId: 'project', draft: valid, orders: [order] })
+      ).resolves.toMatchObject(invalid)
+    }
     for (const payload of [
       { drafts: [] },
       { drafts: [valid, draft] },

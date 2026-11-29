@@ -14,6 +14,7 @@ export const enTodosMessages = {
   'todo.split': 'Split into {count} to-dos',
   'todo.open': 'Open to-do list',
   'todo.close': 'Close to-do list',
+  'todo.collapseItem': 'Collapse to-do “{name}”',
   'todo.list': 'To-do list',
   'todo.show': 'Show',
   'todo.hide': 'Hide',
@@ -26,6 +27,10 @@ export const enTodosMessages = {
   'todo.remove': 'Delete item',
   'todo.removeImage': 'Remove screenshot',
   'todo.removeLink': 'Remove link',
+  'todo.editLink': 'Edit link',
+  'todo.linkAddress': 'Link address',
+  'todo.saveLink': 'Save link',
+  'todo.invalidLink': 'Enter a full http or https URL.',
   'todo.image': 'Pasted screenshot',
   'todo.enlargeImage': 'Enlarge screenshot',
   'todo.imagePreview': 'Screenshot preview',
@@ -47,5 +52,6 @@ export const enTodosMessages = {
   'todo.done': 'Completed',
   'todo.changeState': '{name}, {from}. Change to {to}',
   'todo.editGesture': 'Click to edit',
-  'todo.itemGesture': 'Click to expand and edit, or drag to an Agent'
+  'todo.itemGesture':
+    'Click to expand and edit. Drag to reorder within this group or drop on an Agent.'
 } as const satisfies Record<keyof typeof zhCNTodosMessages, string>

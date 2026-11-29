@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { isTodoId, isTodoItem, type TodoItem } from '../domain/ProjectTodoList'
 import {
   parseTodoImageData,
+  type TodoAttachmentSelection,
   type TodoImage,
   type TodoRepository
 } from '../application/ProjectTodos'
@@ -28,19 +29,30 @@ export class FileTodoRepository implements TodoRepository {
     if (!isTodoId(id)) throw new Error('Invalid to-do image identifier.')
     return readFile(join(this.directory(projectId), id + '.image'), 'utf8')
   }
-  prepareForAgent(projectId: string, id: string, pngImages: readonly TodoImage[] = []) {
+  prepareForAgent(
+    projectId: string,
+    id: string,
+    pngImages: readonly TodoImage[] = [],
+    selection?: TodoAttachmentSelection
+  ) {
     return this.serial(projectId, async (dir) => {
       const item = (await readItems(dir)).find((row) => row.id === id)
       if (!item) throw new Error('To-do is no longer available.')
+      if (
+        (selection?.kind === 'image' && !item.images.includes(selection.id)) ||
+        (selection?.kind === 'link' && !item.links.includes(selection.url))
+      )
+        throw new Error('To-do attachment is no longer available.')
+      const imageIds = selection ? (selection.kind === 'image' ? [selection.id] : []) : item.images
       const converted = new Map(pngImages.map((image) => [image.id, image.data]))
       if (
         converted.size !== pngImages.length ||
-        pngImages.some((image) => !item.images.includes(image.id))
+        pngImages.some((image) => !imageIds.includes(image.id))
       )
         throw new Error('To-do attachments changed during image preparation.')
       const imagesForPng: TodoImage[] = []
       const imagePaths: string[] = []
-      for (const imageId of item.images) {
+      for (const imageId of imageIds) {
         const data = await this.image(projectId, imageId)
         let image = parseTodoImageData(data)
         if (!image) throw new Error('Invalid to-do image data.')
@@ -57,7 +69,12 @@ export class FileTodoRepository implements TodoRepository {
         await replaceFile(dir, name, Buffer.from(image.base64, 'base64'))
         imagePaths.push(join(dir, name))
       }
-      const content = { title: item.text, note: item.note, links: item.links, imagePaths }
+      const content = {
+        title: selection ? '' : item.text,
+        note: selection ? '' : item.note,
+        links: selection ? (selection.kind === 'link' ? [selection.url] : []) : item.links,
+        imagePaths
+      }
       if (imagesForPng.length) return { ...content, imagesForPng }
       for (const path of imagePaths) this.handedOffImages.add(path)
       return content

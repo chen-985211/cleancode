@@ -15,7 +15,13 @@ export interface TodoDraft {
 export interface TodoItem extends TodoDraft {
   createdAt: number
   completedAt: number | null
+  groupPosition?: number
 }
+export interface TodoGroupOrder {
+  status: TodoState
+  entries: Pick<TodoDraft, 'id' | 'statusOrder'>[]
+}
+export type TodoDropSide = 'before' | 'after'
 
 export function isTodoId(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
@@ -52,6 +58,8 @@ export function isTodoItem(value: unknown): value is TodoItem {
   const item = value as TodoItem
   return (
     Number.isFinite(item.createdAt) &&
+    (item.groupPosition === undefined ||
+      (Number.isSafeInteger(item.groupPosition) && item.groupPosition >= 0)) &&
     (item.status === 'done' ? Number.isFinite(item.completedAt) : item.completedAt === null)
   )
 }
@@ -62,7 +70,64 @@ export function todosInStatus(items: TodoItem[], status: TodoState) {
   if (status === 'todo') rows.reverse()
   return rows.sort(
     (a, b) =>
-      (b.statusOrder ?? 0) - (a.statusOrder ?? 0) || (b.completedAt ?? 0) - (a.completedAt ?? 0)
+      (a.groupPosition ?? -1) - (b.groupPosition ?? -1) ||
+      (b.statusOrder ?? 0) - (a.statusOrder ?? 0) ||
+      (b.completedAt ?? 0) - (a.completedAt ?? 0)
+  )
+}
+
+export function isTodoGroupOrder(value: unknown): value is TodoGroupOrder {
+  if (!value || typeof value !== 'object') return false
+  const { status, entries } = value as Partial<TodoGroupOrder>
+  return (
+    todoStates.includes(status!) &&
+    Array.isArray(entries) &&
+    entries.length >= 2 &&
+    entries.every(
+      (entry) =>
+        entry &&
+        isTodoId(entry.id) &&
+        (entry.statusOrder === undefined ||
+          (Number.isSafeInteger(entry.statusOrder) && entry.statusOrder > 0))
+    ) &&
+    new Set(entries.map((entry) => entry.id)).size === entries.length
+  )
+}
+
+export function todoOrderAfterMove(
+  items: TodoItem[],
+  id: string,
+  anchorId: string,
+  side: TodoDropSide
+): TodoGroupOrder | null {
+  const item = items.find((row) => row.id === id)
+  if (!item || id === anchorId) return null
+  const rows = todosInStatus(items, item.status)
+  const from = rows.indexOf(item)
+  rows.splice(from, 1)
+  const anchor = rows.findIndex((row) => row.id === anchorId)
+  if (anchor < 0) return null
+  const to = anchor + Number(side === 'after')
+  if (from === to) return null
+  rows.splice(to, 0, item)
+  return { status: item.status, entries: rows.map(({ id, statusOrder }) => ({ id, statusOrder })) }
+}
+
+export function applyTodoGroupOrder(items: TodoItem[], order: TodoGroupOrder) {
+  const rows = todosInStatus(items, order.status)
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  // A pending order may arrive after a deletion, insertion or a return to the same status.
+  // Reorder only the slots still occupied by the original group members.
+  const ids = order.entries
+    .filter((entry) => byId.has(entry.id) && byId.get(entry.id)!.statusOrder === entry.statusOrder)
+    .map((entry) => entry.id)
+  const members = new Set(ids)
+  const positions = new Map<string, number>()
+  let next = 0
+  rows.forEach((row, index) => positions.set(members.has(row.id) ? ids[next++] : row.id, index))
+  if (rows.every((row, i) => positions.get(row.id) === i)) return items
+  return items.map((row) =>
+    positions.has(row.id) ? { ...row, groupPosition: positions.get(row.id) } : row
   )
 }
 
@@ -93,7 +158,8 @@ export function updateTodoList(
     let statusOrder = old?.statusOrder
     const newerEntry = (draft.statusOrder ?? 0) > (statusOrder ?? 0)
     // A retried draft can have returned to its stored status after visiting another.
-    if (old?.status !== draft.status || newerEntry) {
+    const entered = old?.status !== draft.status || newerEntry
+    if (entered) {
       // A batch must allocate the same rank as applying its changes one at a time.
       lastOrder ??= [...byId.values()].reduce(
         (max, item) => Math.max(max, item.statusOrder ?? 0),
@@ -112,6 +178,7 @@ export function updateTodoList(
       images: [...new Set(draft.images)],
       createdAt: old?.createdAt ?? now,
       statusOrder,
+      ...(!entered && old?.groupPosition !== undefined && { groupPosition: old.groupPosition }),
       completedAt:
         draft.status === 'done'
           ? ((newerEntry ? draft.completedAt : old?.completedAt) ?? now)

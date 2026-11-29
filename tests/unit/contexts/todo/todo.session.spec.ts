@@ -1,8 +1,51 @@
 import { blankTodo, TodoSession } from '../../../../src/contexts/todo/presentation/TodoSession'
 import type { TodoApi } from '../../../../src/contexts/todo/application/ProjectTodos'
-import { todosInStatus, updateTodoList } from '../../../../src/contexts/todo/domain/ProjectTodoList'
+import {
+  applyTodoGroupOrder,
+  todosInStatus,
+  updateTodoList
+} from '../../../../src/contexts/todo/domain/ProjectTodoList'
 
 describe('to-do autosave', () => {
+  it('retries manual order with coalesced edits and new arrivals, including legacy rows without an entry rank', async () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((text) => ({
+      ...blankTodo(),
+      text,
+      createdAt: 1,
+      completedAt: null
+    }))
+    let stored = [a, b, c] as ReturnType<typeof updateTodoList>
+    let recover = false
+    const session = new TodoSession(
+      {
+        listTodos: async () => stored,
+        readTodoImage: vi.fn(),
+        saveTodo: async (command) => {
+          if (!recover) throw new Error('disk unavailable')
+          stored = (command.orders ?? []).reduce(
+            applyTodoGroupOrder,
+            updateTodoList(stored, 'drafts' in command ? command.drafts : command.draft, 2)
+          )
+        }
+      },
+      'p'
+    )
+    session.start()
+    await vi.waitFor(() => expect(session.snapshot().loading).toBe(false))
+    session.move(a.id, c.id, 'before')
+    await vi.waitFor(() => expect(session.snapshot().saveFailed).toBe(true))
+    session.move(b.id, a.id, 'after')
+    session.change({ ...b, note: 'Pending edit' })
+    const added = { ...blankTodo(), text: 'D' }
+    session.change(added)
+    await vi.waitFor(() => expect(session.snapshot().saveFailed).toBe(true))
+    recover = true
+    session.flushOnPageHide()
+    session.retry()
+    await vi.waitFor(() => expect(session.snapshot().saveFailed).toBe(false))
+    expect(todosInStatus(stored, 'todo').map((row) => row.text)).toEqual(['D', 'A', 'B', 'C'])
+    expect(stored.find((row) => row.id === b.id)?.note).toBe('Pending edit')
+  })
   it('preserves group order across a batched deletion, creation and another status cycle', async () => {
     const highest = { ...blankTodo(), text: 'old', statusOrder: 10 }
     const a = { ...blankTodo(), text: 'A' }

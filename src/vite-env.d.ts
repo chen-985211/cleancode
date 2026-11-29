@@ -117,12 +117,16 @@ interface WorkbenchSnapshot {
 
 import type { ApplicationUpdateSnapshot } from './platform/ipc/applicationUpdateChannels'
 
-import type { TodoAgentContent, TodoApi } from './contexts/todo/application/ProjectTodos'
+import type {
+  TodoAgentContent,
+  TodoAgentSource,
+  TodoApi
+} from './contexts/todo/application/ProjectTodos'
 
 declare global {
   interface Window {
     cleancode?: TodoApi & {
-      prepareTodoForAgent(command: { projectId: string; id: string }): Promise<TodoAgentContent>
+      prepareTodoForAgent(command: TodoAgentSource): Promise<TodoAgentContent>
       appName: 'cleancode'
       getApplicationUpdate(): Promise<ApplicationUpdateSnapshot>
       checkApplicationUpdate(): Promise<ApplicationUpdateSnapshot>

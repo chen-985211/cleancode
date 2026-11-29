@@ -1,9 +1,15 @@
 import {
   parseTodoImageData,
   ProjectTodos,
+  type TodoAttachmentSelection,
   type TodoImage
 } from '../../contexts/todo/application/ProjectTodos'
-import { isTodoDraft, isTodoId } from '../../contexts/todo/domain/ProjectTodoList'
+import {
+  httpLink,
+  isTodoDraft,
+  isTodoGroupOrder,
+  isTodoId
+} from '../../contexts/todo/domain/ProjectTodoList'
 import { FileTodoRepository } from '../../contexts/todo/infrastructure/FileTodoRepository'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
@@ -22,6 +28,13 @@ function record(value: unknown): Record<string, unknown> {
 function isImage(value: unknown): value is TodoImage {
   const image = record(value)
   return isTodoId(image.id) && !!parseTodoImageData(image.data)
+}
+function attachment(value: unknown): TodoAttachmentSelection | undefined {
+  if (value === undefined) return
+  const { kind, id, url } = record(value)
+  if (kind === 'image' && isTodoId(id)) return { kind, id }
+  if (kind === 'link' && typeof url === 'string' && httpLink(url)) return { kind, url }
+  return invalid()
 }
 interface TodoIpcMain extends IpcMainLike {
   on(
@@ -64,7 +77,7 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
     channel: todoChannels.prepareForAgent,
     operation: 'prepareTodoForAgent',
     handler: (value) => {
-      const { projectId, id, pngImages = [] } = record(value)
+      const { projectId, id, selection, pngImages = [] } = record(value)
       if (!isTodoId(id)) return invalid()
       if (
         !Array.isArray(pngImages) ||
@@ -73,7 +86,7 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
         )
       )
         return invalid()
-      return todos.prepareForAgent(project(projectId), id, pngImages)
+      return todos.prepareForAgent(project(projectId), id, pngImages, attachment(selection))
     }
   })
   registerIpcHandler({
@@ -92,10 +105,21 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
     operation: 'saveTodo',
     handler: (value) => {
       const command = record(value)
-      const { projectId, images = [] } = command
+      const { projectId, images = [], orders = [] } = command
       if ('draft' in command === 'drafts' in command) return invalid()
       const drafts = 'draft' in command ? [command.draft] : command.drafts
-      if (!Array.isArray(drafts) || !drafts.length || !drafts.every(isTodoDraft)) return invalid()
+      if (
+        !Array.isArray(orders) ||
+        !orders.every(isTodoGroupOrder) ||
+        new Set(orders.map((order) => order.status)).size !== orders.length
+      )
+        return invalid()
+      if (
+        !Array.isArray(drafts) ||
+        (!drafts.length && !orders.length) ||
+        !drafts.every(isTodoDraft)
+      )
+        return invalid()
       if (new Set(drafts.map((draft) => draft.id)).size !== drafts.length) return invalid()
       const referenced = new Set(drafts.flatMap((draft) => draft.images))
       if (
@@ -104,7 +128,7 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
         !images.every((image) => referenced.has(image.id))
       )
         return invalid()
-      return todos.save(project(projectId), drafts, images)
+      return todos.save(project(projectId), drafts, images, orders)
     }
   })
   return repository

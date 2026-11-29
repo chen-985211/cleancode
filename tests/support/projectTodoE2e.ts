@@ -1,4 +1,4 @@
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import {
   closeElectronApp,
   createE2eWorkbench,
@@ -63,4 +63,30 @@ export async function captureTodoWithReferences(page: Page) {
   })
   await page.getByRole('img', { name: '粘贴的截图' }).waitFor()
   await title.press('Escape')
+}
+
+export async function checkIndividualTodoDrops(
+  page: Page,
+  agent: Locator,
+  imagePath: string,
+  waitForInput: (marker: string) => Promise<string>
+) {
+  const console = agent.locator('.agent-console')
+  const input = agent.locator('.xterm-helper-textarea:focus')
+  const options = { targetPosition: { x: 30, y: 60 }, steps: 12 }
+  const link = page.getByRole('link', { name: 'https://example.org/filter' })
+  await link.dragTo(console, options)
+  await input.waitFor()
+  await page.keyboard.type('after-link')
+  const linkInput = await waitForInput('after-link')
+  expect(linkInput.split('after-send').at(-1)).toBe(
+    '\x1b[200~https://example.org/filter\x1b[201~\rafter-link'
+  )
+  await page.getByRole('button', { name: '放大查看截图' }).nth(2).dragTo(console, options)
+  await input.waitFor()
+  await page.keyboard.type('after-image')
+  const imageInput = (await waitForInput('after-image')).split('after-link').at(-1)!
+  expect(imageInput).toContain(imagePath)
+  expect(imageInput.split('\x1b[200~')).toHaveLength(2)
+  expect(imageInput.endsWith('\x1b[201~\rafter-image')).toBe(true)
 }
