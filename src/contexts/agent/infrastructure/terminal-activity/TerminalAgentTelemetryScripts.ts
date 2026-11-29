@@ -17,6 +17,8 @@ export function createTerminalAgentLaunchSpecs(paths: TerminalAgentTelemetryScri
     providers: {
       pi: {
         appendArgs: ['--extension', join(paths.assetDirectory, 'pi-extension.mjs')],
+        // On `pi update`, --extension selects the package to update.
+        skipAppendArgsForSubcommands: ['update'],
         commandName: 'pi',
         statusTracking: 'full'
       },
@@ -327,7 +329,9 @@ function createLaunch(providerId, commandName, originalArgs) {
   if (environment.CLEANCODE_PROVIDER_ACTIVITY_PROVIDER === providerId) return { args, environment, executable, spec, temporaryDirectory };
   try {
     if (spec.nodePreload) environment.NODE_OPTIONS = ((environment.NODE_OPTIONS || '') + ' --import=' + JSON.stringify(spec.nodePreload)).trim();
-    if (Array.isArray(spec.appendArgs)) args.push(...spec.appendArgs);
+    if (Array.isArray(spec.appendArgs) && !spec.skipAppendArgsForSubcommands?.includes(originalArgs[0])) {
+      args.push(...spec.appendArgs);
+    }
     if (spec.mergeJsonEnvironment) {
       const variable = spec.mergeJsonEnvironment.variable;
       const inherited = parseObject(environment[variable]);

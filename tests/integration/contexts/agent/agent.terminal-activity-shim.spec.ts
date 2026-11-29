@@ -6,11 +6,49 @@ import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 
+import { TerminalAgentTelemetryAssetStore } from '../../../../src/contexts/agent/infrastructure/terminal-activity/TerminalAgentTelemetryAssetStore'
 import { NodePtyTerminalProcessAdapter } from '../../../../src/contexts/run/infrastructure/pty/NodePtyTerminalProcessAdapter'
 import { createAgentActivityRuntime } from '../../../../src/platform/electron-main/agentActivityRuntimeComposition'
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 describe.runIf(process.platform !== 'win32')('ordinary terminal Agent activity integration', () => {
+  it.each([
+    { args: ['update'], loadsExtension: false },
+    { args: ['update', '--self'], loadsExtension: false },
+    { args: ['update', '--all'], loadsExtension: false },
+    { args: ['update', '--extension', 'a package'], loadsExtension: false },
+    { args: [], loadsExtension: true },
+    { args: ['-p', 'update'], loadsExtension: true }
+  ])(
+    'forwards Pi arguments $args with the correct session extension',
+    async ({ args, loadsExtension }) => {
+      const root = await mkdtemp(join(tmpdir(), 'cleancode-pi-command-'))
+      try {
+        const assets = await new TerminalAgentTelemetryAssetStore({
+          runtimeExecutable: process.execPath,
+          stateDirectory: root
+        }).ensure()
+        await writeFakeProvider(join(root, 'pi'))
+        const capturePath = join(root, 'capture.json')
+        await execute('pi', args, {
+          CAPTURE_PATH: capturePath,
+          PATH: [assets.shimDirectory, root, dirname(process.execPath), '/usr/bin', '/bin'].join(
+            delimiter
+          )
+        })
+
+        const sessionArgs = [
+          '--extension',
+          join(dirname(assets.launchSpecsPath), 'pi-extension.mjs')
+        ]
+        const capture = JSON.parse(await readFile(capturePath, 'utf8'))
+        expect(capture.args).toEqual(loadsExtension ? [...args, ...sessionArgs] : args)
+      } finally {
+        await rm(root, { force: true, recursive: true })
+      }
+    }
+  )
+
   it('intercepts a standard Agent command without leaking Electron Node mode to the Provider', async () => {
     const root = await mkdtemp(join(tmpdir(), 'cleancode-agent-command-'))
     const providerDirectory = join(root, 'provider-bin')
