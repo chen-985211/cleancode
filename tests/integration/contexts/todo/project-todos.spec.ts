@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ProjectTodos } from '../../../../src/contexts/todo/application/ProjectTodos'
@@ -19,6 +19,70 @@ describe('project to-do persistence', () => {
     await rm(directory, { recursive: true, force: true })
   })
   const load = () => new ProjectTodos(new FileTodoRepository(directory))
+  it.each(['bmp', 'avif'])(
+    'hands off an older %s as PNG and retains the original attachment',
+    async (format) => {
+      const original = 'data:image/' + format + ';base64,AQE='
+      await load().save('project', draft, [{ id: image, data: original }])
+      const todos = load()
+      expect(await todos.prepareForAgent('project', first)).toMatchObject({
+        imagesForPng: [{ id: image, data: original }]
+      })
+      const ready = await todos.prepareForAgent('project', first, [{ id: image, data: png }])
+      expect(ready.imagesForPng).toBeUndefined()
+      expect(ready.imagePaths[0]).toMatch(/\.png$/)
+      expect(await readFile(ready.imagePaths[0]!, 'base64')).toBe(png.split(',')[1])
+      expect(await todos.image('project', image)).toBe(original)
+      await expect(
+        todos.prepareForAgent('project', first, [{ id: second, data: png }])
+      ).rejects.toThrow()
+    }
+  )
+  it.each(['links', 'images'] as const)('prepares a to-do consisting only of %s', async (field) => {
+    const todos = load()
+    const links = field === 'links' ? ['https://example.org/path?q=1#ref'] : []
+    const images = field === 'images' ? [image] : []
+    await todos.save(
+      'project',
+      { ...draft, links, images },
+      images.map((id) => ({ id, data: png }))
+    )
+    const content = await todos.prepareForAgent('project', first)
+    expect(content).toMatchObject({ title: '', note: '', links })
+    expect(content.imagePaths).toHaveLength(images.length)
+  })
+  it('prepares the whole saved item with readable original images in attachment order', async () => {
+    const todos = load()
+    const gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+    const item = {
+      ...draft,
+      text: '改标题',
+      note: '第一行\n第二行',
+      links: ['https://example.org/a?q=1#b'],
+      images: [second, image]
+    }
+    await todos.save('project', item, [
+      { id: image, data: png },
+      { id: second, data: gif }
+    ])
+    const content = await todos.prepareForAgent('project', item.id)
+    expect(content).toMatchObject({ title: item.text, note: item.note, links: item.links })
+    expect(content.imagePaths).toHaveLength(2)
+    for (const [index, data] of [gif, png].entries()) {
+      expect(await readFile(content.imagePaths[index]!, 'base64')).toBe(data.split(',')[1])
+    }
+    expect(content.imagePaths[0]).toMatch(/\.gif$/)
+    expect(content.imagePaths[1]).toMatch(/\.png$/)
+    expect(await load().prepareForAgent('project', item.id)).toEqual(content)
+    await expect(todos.prepareForAgent('other', item.id)).rejects.toThrow()
+    expect(await todos.list('project')).toMatchObject([item])
+    await todos.save('project', { ...draft, images: [] })
+    await todos.list('project')
+    expect(await readFile(content.imagePaths[1]!, 'base64')).toBe(png.split(',')[1])
+    await load().list('project')
+    await expect(readFile(content.imagePaths[1]!)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('finishes writes accepted after shutdown starts waiting for a project', async () => {
     const repository = new FileTodoRepository(directory)
     const todos = new ProjectTodos(repository)

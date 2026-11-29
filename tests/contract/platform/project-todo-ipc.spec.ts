@@ -35,7 +35,17 @@ describe('project to-do IPC', () => {
     )
     const call = (key: string, value: unknown) => handlers.get(key)!(null, value)
     const invalid = { ok: false, error: { code: 'INVALID_IPC_COMMAND' } }
+    await expect(
+      call(todoChannels.prepareForAgent, {
+        projectId: 'project',
+        id: '9bb13e32-e26c-485b-b1bf-f60fcea360e7',
+        pngImages: [{ id: '../outside', data: 'invalid' }]
+      })
+    ).resolves.toMatchObject(invalid)
     await expect(call(todoChannels.drain, 'unexpected')).resolves.toMatchObject(invalid)
+    await expect(
+      call(todoChannels.prepareForAgent, { projectId: 'project', id: '../x' })
+    ).resolves.toMatchObject(invalid)
     await expect(
       call(todoChannels.image, { projectId: 'project', id: '../x' })
     ).resolves.toMatchObject(invalid)

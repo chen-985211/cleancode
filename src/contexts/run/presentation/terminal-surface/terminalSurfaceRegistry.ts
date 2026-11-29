@@ -89,6 +89,7 @@ export interface TerminalSurface {
   find(query: string, direction: TerminalSearchDirection): void
   focus(): void
   getDiagnostics(): TerminalSurfaceDiagnostics
+  getTextBeforeCursor?(maximumLength?: number): string
   isBracketedPasteMode(): boolean
   isOutputSettled(): boolean
   onOutputSettled(listener: () => void): () => void

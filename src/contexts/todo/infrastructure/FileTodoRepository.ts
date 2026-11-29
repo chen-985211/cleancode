@@ -2,11 +2,17 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isTodoId, isTodoItem, type TodoItem } from '../domain/ProjectTodoList'
-import type { TodoImage, TodoRepository } from '../application/ProjectTodos'
+import {
+  parseTodoImageData,
+  type TodoImage,
+  type TodoRepository
+} from '../application/ProjectTodos'
 
 // Serialize each project's complete read–modify–replace operation, including attachment cleanup.
 export class FileTodoRepository implements TodoRepository {
   private readonly pending = new Map<string, Promise<unknown>>()
+  // A pasted path must still resolve if the user removes the source before submitting the prompt.
+  private readonly handedOffImages = new Set<string>()
   constructor(private readonly root: string) {}
   async drain() {
     while (this.pending.size) await Promise.allSettled(this.pending.values())
@@ -14,13 +20,48 @@ export class FileTodoRepository implements TodoRepository {
   list(projectId: string) {
     return this.serial(projectId, async (dir) => {
       const items = await readItems(dir)
-      await discardUnusedImages(dir, items)
+      await discardUnusedImages(dir, items, this.handedOffImages)
       return items
     })
   }
   async image(projectId: string, id: string) {
     if (!isTodoId(id)) throw new Error('Invalid to-do image identifier.')
     return readFile(join(this.directory(projectId), id + '.image'), 'utf8')
+  }
+  prepareForAgent(projectId: string, id: string, pngImages: readonly TodoImage[] = []) {
+    return this.serial(projectId, async (dir) => {
+      const item = (await readItems(dir)).find((row) => row.id === id)
+      if (!item) throw new Error('To-do is no longer available.')
+      const converted = new Map(pngImages.map((image) => [image.id, image.data]))
+      if (
+        converted.size !== pngImages.length ||
+        pngImages.some((image) => !item.images.includes(image.id))
+      )
+        throw new Error('To-do attachments changed during image preparation.')
+      const imagesForPng: TodoImage[] = []
+      const imagePaths: string[] = []
+      for (const imageId of item.images) {
+        const data = await this.image(projectId, imageId)
+        let image = parseTodoImageData(data)
+        if (!image) throw new Error('Invalid to-do image data.')
+        if (image.extension === 'avif' || image.extension === 'bmp') {
+          if (!converted.has(imageId)) {
+            imagesForPng.push({ id: imageId, data })
+            continue
+          }
+          image = parseTodoImageData(converted.get(imageId))
+          if (image?.extension !== 'png' || !image.base64.startsWith('iVBORw0KGgo'))
+            throw new Error('Invalid PNG attachment.')
+        } else if (converted.has(imageId)) throw new Error('Unexpected converted image.')
+        const name = imageId + '.' + image.extension
+        await replaceFile(dir, name, Buffer.from(image.base64, 'base64'))
+        imagePaths.push(join(dir, name))
+      }
+      const content = { title: item.text, note: item.note, links: item.links, imagePaths }
+      if (imagesForPng.length) return { ...content, imagesForPng }
+      for (const path of imagePaths) this.handedOffImages.add(path)
+      return content
+    })
   }
   change(projectId: string, images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]) {
     return this.serial(projectId, async (dir) => {
@@ -77,8 +118,8 @@ async function readItems(dir: string): Promise<TodoItem[]> {
     throw new Error('Invalid to-do store.')
   return data.items
 }
-async function discardUnusedImages(dir: string, items: TodoItem[]) {
-  const keep = new Set(items.flatMap((item) => item.images.map((id) => id + '.image')))
+async function discardUnusedImages(dir: string, items: TodoItem[], handedOff: ReadonlySet<string>) {
+  const keep = new Set(items.flatMap((item) => item.images))
   let files: string[]
   try {
     files = await readdir(dir)
@@ -86,11 +127,19 @@ async function discardUnusedImages(dir: string, items: TodoItem[]) {
     if (missing(error)) return
     throw error
   }
-  for (const name of files)
-    if ((name.endsWith('.image') && !keep.has(name)) || name.endsWith('.tmp'))
+  for (const name of files) {
+    const attachment = /^(.+)\.(image|png|jpeg|webp|gif|avif|bmp)$/.exec(name)
+    if (
+      (attachment &&
+        isTodoId(attachment[1]) &&
+        !keep.has(attachment[1]) &&
+        !handedOff.has(join(dir, name))) ||
+      name.endsWith('.tmp')
+    )
       await rm(join(dir, name), { force: true })
+  }
 }
-async function replaceFile(dir: string, name: string, data: string) {
+async function replaceFile(dir: string, name: string, data: string | Buffer) {
   const tmp = join(dir, randomUUID() + '.tmp')
   try {
     const f = await open(tmp, 'wx', 0o600)

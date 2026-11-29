@@ -8,6 +8,7 @@ import type {
 import type {
   AgentGraphUpdatedEvent,
   AgentRuntimeChangedEvent,
+  AgentSessionInput,
   AgentSessionSnapshot,
   AgentTerminalSourceTheme,
   AgentToolApprovalDecisionResult,
@@ -116,11 +117,12 @@ interface WorkbenchSnapshot {
 
 import type { ApplicationUpdateSnapshot } from './platform/ipc/applicationUpdateChannels'
 
-import type { TodoApi } from './contexts/todo/application/ProjectTodos'
+import type { TodoAgentContent, TodoApi } from './contexts/todo/application/ProjectTodos'
 
 declare global {
   interface Window {
     cleancode?: TodoApi & {
+      prepareTodoForAgent(command: { projectId: string; id: string }): Promise<TodoAgentContent>
       appName: 'cleancode'
       getApplicationUpdate(): Promise<ApplicationUpdateSnapshot>
       checkApplicationUpdate(): Promise<ApplicationUpdateSnapshot>
@@ -277,10 +279,7 @@ declare global {
         readonly projectId: string
         readonly workspaceId: string
       }): Promise<readonly WorkspaceAgentSnapshot[]>
-      writeAgentSession(command: {
-        readonly input: string
-        readonly sessionId: string
-      }): Promise<void>
+      writeAgentSession(command: AgentSessionInput): Promise<void>
       resizeAgentSession(command: {
         readonly columns: number
         readonly rows: number

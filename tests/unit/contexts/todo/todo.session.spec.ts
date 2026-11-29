@@ -49,6 +49,7 @@ describe('to-do autosave', () => {
     const images = [{ id, data: 'data:image/png;base64,Zm9v' }]
     session.change(draft, images)
     await vi.waitFor(() => expect(session.snapshot().saveFailed).toBe(true))
+    await expect(session.savedReference(draft.id)).rejects.toThrow()
     expect(session.find(draft.id)).toMatchObject(draft)
     expect(await session.image(id)).toBe(images[0].data)
     session.retry()
@@ -104,7 +105,9 @@ describe('to-do autosave', () => {
     for (let i = 1; i <= 20; i++) session.change({ ...draft, text: String(i) })
     expect(session.find(draft.id)?.text).toBe('20')
     expect(saveTodo).toHaveBeenCalledTimes(1)
+    const handoff = session.savedReference(draft.id)
     acknowledge()
+    await expect(handoff).resolves.toEqual({ projectId: 'project', id: draft.id })
     await vi.waitFor(() => expect(saveTodo).toHaveBeenCalledTimes(2))
     expect(saveTodo).toHaveBeenLastCalledWith({
       projectId: 'project',

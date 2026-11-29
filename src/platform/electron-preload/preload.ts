@@ -27,6 +27,7 @@ import {
 } from '../ipc/applicationUpdateChannels'
 
 import { todoChannels } from '../ipc/todoChannels'
+import type { TodoAgentPreparation, TodoImage } from '../../contexts/todo/application/ProjectTodos'
 
 const todoFlushers = new Set<() => void>()
 let pendingTodoWrites = 0
@@ -72,6 +73,30 @@ const cleancodeApi = {
     }
   },
   readTodoImage: (command: unknown) => invokeCleancode(todoChannels.image, command),
+  prepareTodoForAgent: async (command: { projectId: string; id: string }) => {
+    const source = { projectId: command.projectId, id: command.id }
+    const prepare = (pngImages?: TodoImage[]) =>
+      invokeCleancode<TodoAgentPreparation>(todoChannels.prepareForAgent, { ...source, pngImages })
+    const original = await prepare()
+    if (!original.imagesForPng) return original
+    // Chromium also decodes older BMP and AVIF attachments that CLI image loaders may not accept.
+    const canvas = document.createElement('canvas')
+    const pngImages: TodoImage[] = []
+    for (const { id, data } of original.imagesForPng) {
+      const image = new Image()
+      image.src = data
+      await image.decode()
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Cannot prepare image attachment.')
+      context.drawImage(image, 0, 0)
+      pngImages.push({ id, data: canvas.toDataURL('image/png') })
+    }
+    const ready = await prepare(pngImages)
+    if (ready.imagesForPng) throw new Error('To-do images changed during preparation.')
+    return ready
+  },
   appName: 'cleancode',
   getApplicationUpdate: () =>
     invokeCleancode<ApplicationUpdateSnapshot>(applicationUpdateChannels.get),

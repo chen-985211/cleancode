@@ -47,6 +47,8 @@ import type { AgentProviderPreferencesSnapshot } from '../../../../contexts/agen
 import type { TerminalWorkflowBuildMode } from './terminalWorkflowBuildPreference'
 import type { CanvasNodeFocusMode } from './canvasNodeFocusPreference'
 import { CanvasSettingsPane } from './CanvasSettingsPane'
+import { NotepadIcon } from '@phosphor-icons/react/dist/csr/Notepad'
+import { TodoSettingsPane } from '../../../../contexts/todo/presentation/TodoSettingsPane'
 import { ApplicationSettingsPaneTransition } from './ApplicationSettingsPaneTransition'
 import { ApplicationDiagnosticsPane } from './ApplicationDiagnosticsPane'
 import { AboutSettingsPane } from './AboutSettingsPane'
@@ -232,6 +234,15 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             </button>
             <button
               type="button"
+              data-selection-motion-option="todo"
+              aria-current={activePane === 'todo' ? 'page' : undefined}
+              onClick={() => setSelectedPane('todo')}
+            >
+              <NotepadIcon size={17} aria-hidden="true" />
+              <span>{t('todo.settings')}</span>
+            </button>
+            <button
+              type="button"
               data-selection-motion-option="terminal"
               aria-current={activePane === 'terminal' ? 'page' : undefined}
               onClick={() => setSelectedPane('terminal')}
@@ -289,6 +300,8 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
                   reduceVisualNoise={props.reduceVisualNoise}
                   onReduceVisualNoiseChange={props.onReduceVisualNoiseChange}
                 />
+              ) : activePane === 'todo' ? (
+                <TodoSettingsPane />
               ) : activePane === 'workspace' ? (
                 props.workspaceDefaultsSettings
               ) : activePane === 'agents' ? (

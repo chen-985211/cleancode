@@ -50,6 +50,7 @@ describe('OpenCode Agent Provider contribution', () => {
 
     try {
       expect(contribution.descriptor.capabilities).toEqual({
+        imagePasteLabel: '[Image n]',
         activityTracking: true,
         nativeMessages: true,
         initialPrompt: true,

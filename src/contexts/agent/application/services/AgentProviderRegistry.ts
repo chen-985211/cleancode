@@ -72,6 +72,9 @@ function validateContribution(contribution: AgentProviderContribution): void {
     telemetrySignals.sessionIdentity || Boolean(contribution.freshSession)
   const supportsMcp = capabilities.cleancodeMcp
   const invalid =
+    (capabilities.imagePasteLabel !== undefined &&
+      capabilities.imagePasteLabel !== '[Image #n]' &&
+      capabilities.imagePasteLabel !== '[Image n]') ||
     !id ||
     id !== id.trim() ||
     !contribution.descriptor.displayName.trim() ||

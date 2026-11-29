@@ -33,12 +33,13 @@ export class TodoSession {
   private readonly listeners = new Set<() => void>()
   private readonly latest = new Map<string, TodoDraft>()
   private inFlight: TodoDraft[] | null = null
+  private writing: Promise<void> = Promise.resolve()
   private writeQueued = false
   private readonly unsavedImages = new Map<string, TodoImage>()
   private readonly pendingPastes = new Map<Promise<TodoImage[]>, string>()
   constructor(
     private readonly api: TodoApi,
-    private readonly projectId: string
+    readonly projectId: string
   ) {}
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -68,6 +69,15 @@ export class TodoSession {
   }
   find(id: string) {
     return this.state.items.find((item) => item.id === id)
+  }
+  async savedReference(id: string) {
+    // A drop can immediately follow a clipboard paste or a coalesced autosave.
+    await Promise.all(
+      [...this.pendingPastes].filter(([, owner]) => owner === id).map(([read]) => read)
+    )
+    while (this.latest.has(id) && this.inFlight) await this.writing
+    if (this.latest.has(id) || !this.find(id)) throw new Error('To-do is not saved.')
+    return { projectId: this.projectId, id }
   }
   async pasteImages(id: string, read: Promise<TodoImage[]>, apply: (images: TodoImage[]) => void) {
     this.pendingPastes.set(read, id)
@@ -109,7 +119,10 @@ export class TodoSession {
     if (this.inFlight) this.writeQueued = true
     else void this.writePending()
   }
-  private async writePending() {
+  private writePending() {
+    this.writing = this.persistPending()
+  }
+  private async persistPending() {
     const drafts = [...this.latest.values()]
     drafts.sort((a, b) => (a.statusOrder ?? 0) - (b.statusOrder ?? 0))
     this.inFlight = drafts

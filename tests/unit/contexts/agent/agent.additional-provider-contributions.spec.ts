@@ -454,6 +454,7 @@ describe('additional Agent Provider contributions', () => {
     try {
       expect(contribution.descriptor).toEqual({
         capabilities: {
+          imagePasteLabel: '[Image n]',
           activityTracking: true,
           initialPrompt: true,
           nativeMessages: true,

@@ -29,11 +29,15 @@ export interface FakeCodexCliReport {
     | 'exit'
     | 'hook-error'
     | 'inspection'
+    | 'image-attachment'
+    | 'prompt-input'
     | 'resume'
     | 'session'
     | 'session-end-hook'
     | 'unexpected-color-response-input'
   readonly pid: number
+  readonly inputBase64?: string
+  readonly imagePath?: string
   readonly method?: string
   readonly sessionEndHookTrusted?: boolean
   readonly sessionId?: string
@@ -148,6 +152,7 @@ const ST = '\\x1b\\\\'
 const args = process.argv.slice(2)
 const cwd = process.cwd()
 const reportPath = process.env.CLEANCODE_FAKE_CODEX_REPORT_PATH
+const promptCapture = process.env.CLEANCODE_FAKE_CODEX_CAPTURE_PROMPT
 const configs = args.flatMap((argument, index) =>
   argument === '--config' && typeof args[index + 1] === 'string' ? [args[index + 1]] : []
 )
@@ -173,6 +178,8 @@ let activeSessionId =
   resumeIndex >= 0 ? args[resumeIndex + 1] : process.env.CLEANCODE_FAKE_CODEX_SESSION_ID
 const initialSessionId = activeSessionId
 let commandInput = ''
+let pasteBuffer = ''
+let attachmentCount = 0
 let colorQueryProbeBuffer = ''
 let colorQueryProbeState = 'idle'
 let colorQueryProbeTimer = null
@@ -510,6 +517,26 @@ async function publishSessionEnd(sessionId) {
 }
 
 function handleTerminalInput(data) {
+  if (promptCapture === '1' || promptCapture === 'text') {
+    report('prompt-input', { inputBase64: data.toString('base64') })
+  }
+  if (promptCapture === '1') {
+    // Only a complete, standalone file paste is a native image. Text containing a path is plain text.
+    pasteBuffer += data.toString('utf8')
+    const start = CSI + '200~'
+    const end = CSI + '201~'
+    for (let at = pasteBuffer.indexOf(end); at >= 0; at = pasteBuffer.indexOf(end)) {
+      const from = pasteBuffer.indexOf(start)
+      const value = pasteBuffer.slice(from + start.length, at)
+      pasteBuffer = pasteBuffer.slice(at + end.length)
+      if (from < 0 || !/^(['"])(.*)\\1$/.test(value)) continue
+      const imagePath = value.slice(1, -1)
+      if (!/\\.(png|gif)$/i.test(imagePath) || !readFileSync(imagePath).length) continue
+      report('image-attachment', { imagePath })
+      attachmentCount++
+      process.stdout.write(CSI + '12;1H' + CSI + '2K' + '[Image #' + attachmentCount + '] ')
+    }
+  }
   if (data.includes(3)) {
     exitWithoutSessionEnd('interrupt')
     return
@@ -546,6 +573,8 @@ function handleTerminalInput(data) {
 }
 
 function startSession() {
+  if (promptCapture === '1') process.stdout.write(CSI + '?2004h')
+  if (promptCapture === 'text') process.stdout.write(CSI + '?2004l')
   process.stdin.setRawMode?.(true)
   process.stdin.resume()
   process.stdout.on('resize', draw)

@@ -1,4 +1,8 @@
-import { ProjectTodos, type TodoImage } from '../../contexts/todo/application/ProjectTodos'
+import {
+  parseTodoImageData,
+  ProjectTodos,
+  type TodoImage
+} from '../../contexts/todo/application/ProjectTodos'
 import { isTodoDraft, isTodoId } from '../../contexts/todo/domain/ProjectTodoList'
 import { FileTodoRepository } from '../../contexts/todo/infrastructure/FileTodoRepository'
 import { createIpcError } from '../ipc/IpcError'
@@ -17,11 +21,7 @@ function record(value: unknown): Record<string, unknown> {
 }
 function isImage(value: unknown): value is TodoImage {
   const image = record(value)
-  return (
-    isTodoId(image.id) &&
-    typeof image.data === 'string' &&
-    /^data:image\/(?:png|jpeg|webp|gif|avif|bmp);base64,[a-z\d+/]+=*$/i.test(image.data)
-  )
+  return isTodoId(image.id) && !!parseTodoImageData(image.data)
 }
 interface TodoIpcMain extends IpcMainLike {
   on(
@@ -58,6 +58,23 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
     channel: todoChannels.list,
     operation: 'listTodos',
     handler: (value) => todos.list(project(value))
+  })
+  registerIpcHandler({
+    ...base,
+    channel: todoChannels.prepareForAgent,
+    operation: 'prepareTodoForAgent',
+    handler: (value) => {
+      const { projectId, id, pngImages = [] } = record(value)
+      if (!isTodoId(id)) return invalid()
+      if (
+        !Array.isArray(pngImages) ||
+        !pngImages.every(
+          (image) => isImage(image) && image.data.startsWith('data:image/png;base64,iVBORw0KGgo')
+        )
+      )
+        return invalid()
+      return todos.prepareForAgent(project(projectId), id, pngImages)
+    }
   })
   registerIpcHandler({
     ...base,

@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 
-import type { AgentSessionSnapshot } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
+import type {
+  AgentSessionInput,
+  AgentSessionSnapshot
+} from '../../../contexts/agent/application/dto/AgentSessionProtocol'
+import type { AgentProviderDescriptor } from '../../../contexts/agent/application/ports/AgentProviderContribution'
+import { pasteAgentPrompt, type AgentPromptDraft } from './agentPromptPaste'
 import { bindTerminalSurfaceAttachmentIdentity } from '../../../contexts/run/presentation/terminal-surface/terminalSurfaceAttachmentIdentity'
 import {
   attachTerminalViewWithRetry,
@@ -15,10 +20,16 @@ import type { AgentTerminalMeasurement } from '../workbench/nodes/agent/agentCon
 import type { TerminalDimensions } from '../../../contexts/run/presentation/view-models/TerminalPresentationTypes'
 
 const terminalInputBatchWindowMs = 16
+export type AgentPromptWriter = (
+  draft: AgentPromptDraft,
+  launch: NonNullable<AgentSessionInput['expectedLaunch']>,
+  submit: boolean
+) => Promise<void>
 
 export function useAgentTerminalView({
   dimensionsRef,
   colorPairs,
+  imagePasteLabel,
   enabled,
   session,
   terminalElementRef,
@@ -26,14 +37,18 @@ export function useAgentTerminalView({
   onDimensionsChange
 }: {
   readonly colorPairs?: readonly TerminalColorPair[]
+  readonly imagePasteLabel?: AgentProviderDescriptor['capabilities']['imagePasteLabel']
   readonly dimensionsRef: MutableRefObject<AgentTerminalMeasurement | null>
   readonly enabled: boolean
   readonly session: AgentSessionSnapshot | null
   readonly terminalElementRef: MutableRefObject<HTMLDivElement | null>
   readonly workspaceKey: string | null
   readonly onDimensionsChange: (dimensions: TerminalDimensions) => void
-}): void {
+}) {
   const activeSurface = useRef<TerminalSurface | null>(null)
+  const imageLabelRef = useRef(imagePasteLabel)
+  imageLabelRef.current = imagePasteLabel
+  const promptWriter = useRef<AgentPromptWriter | null>(null)
   const surfaceRegistry = useTerminalSurfaceRegistry()
   const identity = session?.runtime.terminal.viewIdentity
   const runtimeSessionId = session?.sessionId ?? null
@@ -82,6 +97,7 @@ export function useAgentTerminalView({
     const surface = lease.surface
     activeSurface.current = surface
     let isReleased = false
+    const inputLifetime = new AbortController()
     let hasAttachedView = Boolean(lease.retained)
     let restoreTail = Promise.resolve()
     let pendingInput = ''
@@ -104,6 +120,27 @@ export function useAgentTerminalView({
     const enqueueInput = (input: string): void => {
       pendingInput += input
       inputTimer ??= window.setTimeout(flushInput, terminalInputBatchWindowMs)
+    }
+    promptWriter.current = (draft, expectedLaunch, submit) => {
+      if (inputTimer !== null) window.clearTimeout(inputTimer)
+      flushInput()
+      const write = async (input: string) => {
+        if (isReleased) throw new Error('Agent view was released.')
+        await api.writeAgentSession({ input, sessionId: runtimeSessionId, expectedLaunch })
+      }
+      const operation = inputWriteTail.then(async () => {
+        if (isReleased || !hasAttachedView) throw new Error('Agent view is unavailable.')
+        await pasteAgentPrompt(draft, {
+          surface,
+          signal: inputLifetime.signal,
+          imagePasteLabel: imageLabelRef.current,
+          write,
+          submit
+        })
+        if (!isReleased) surface.focus()
+      })
+      inputWriteTail = operation.catch(() => undefined)
+      return operation
     }
     const requestRestore = (): void => {
       hasAttachedView = false
@@ -155,7 +192,9 @@ export function useAgentTerminalView({
 
     return () => {
       activeSurface.current = null
+      promptWriter.current = null
       isReleased = true
+      inputLifetime.abort()
       if (inputTimer !== null) window.clearTimeout(inputTimer)
       pendingInput = ''
       releaseAttachmentIdentity()
@@ -193,4 +232,5 @@ export function useAgentTerminalView({
   useLayoutEffect(() => {
     activeSurface.current?.setColorPairs?.(colorPairs)
   })
+  return promptWriter
 }

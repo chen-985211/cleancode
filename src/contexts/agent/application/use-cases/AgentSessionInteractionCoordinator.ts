@@ -1,11 +1,12 @@
 import type { AgentTerminalRuntimePort } from '../ports/AgentTerminalRuntimePort'
 import type { ManagedAgentActivityRegistry } from './ManagedAgentActivityRegistry'
-import type { ManagedAgentSession } from './AgentSessionRuntimeState'
-
-export interface WriteCommand {
-  readonly input: string
-  readonly sessionId: string
-}
+import {
+  canLaunchAgentProvider,
+  matchesAgentLaunch,
+  type ManagedAgentSession
+} from './AgentSessionRuntimeState'
+import type { AgentSessionInput } from '../dto/AgentSessionProtocol'
+import { createAgentError } from '../errors/AgentErrors'
 
 export interface ResizeCommand {
   readonly columns: number
@@ -26,7 +27,21 @@ export class Coordinator {
     private readonly findSessionById: (sessionId: string) => ManagedAgentSession | undefined
   ) {}
 
-  write(command: WriteCommand): void {
+  write(command: AgentSessionInput): void {
+    if (command.expectedLaunch) {
+      const session = this.findSessionById(command.sessionId)
+      if (
+        !session ||
+        !canLaunchAgentProvider(session, command.sessionId) ||
+        session.runtime.launch.status !== 'running' ||
+        !matchesAgentLaunch(session, command.expectedLaunch)
+      ) {
+        throw createAgentError(
+          'AGENT_WORKSPACE_SCOPE_STALE',
+          'The target Agent launch is no longer active.'
+        )
+      }
+    }
     this.terminalRuntime.write(command.sessionId, command.input)
   }
 

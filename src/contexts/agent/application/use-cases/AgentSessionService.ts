@@ -1,6 +1,7 @@
 import { createAgentError } from '../errors/AgentErrors'
 import { createAgentMcpConfiguration } from '../dto/AgentMcpConfiguration'
 import type {
+  AgentSessionInput,
   AgentSessionSnapshot,
   AgentToolApprovalDecisionResult,
   AgentToolApprovalRequest
@@ -297,7 +298,7 @@ export class AgentSessionService {
     }
     return toAgentSessionSnapshot(session)
   }
-  readonly write = (command: Interaction.WriteCommand): void => this.interactions.write(command)
+  readonly write = (command: AgentSessionInput): void => this.interactions.write(command)
   readonly resize = (command: Interaction.ResizeCommand): void => this.interactions.resize(command)
   readonly updateMetadata = (command: Interaction.MetadataCommand): boolean =>
     this.interactions.updateMetadata(command)

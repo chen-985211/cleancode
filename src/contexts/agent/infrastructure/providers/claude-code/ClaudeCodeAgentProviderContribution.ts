@@ -47,6 +47,7 @@ export interface ClaudeCodeAgentProviderContributionOptions {
 export class ClaudeCodeAgentProviderContribution implements AgentProviderContribution {
   readonly descriptor = {
     capabilities: {
+      imagePasteLabel: '[Image #n]',
       activityTracking: true,
       nativeMessages: true,
       initialPrompt: true,

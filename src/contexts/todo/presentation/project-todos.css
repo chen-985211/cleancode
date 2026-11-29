@@ -215,6 +215,33 @@
 .todo-row {
   position: relative;
 }
+.todo-drag-preview {
+  --todo-ink: var(--cc-canvas-node-menu-foreground);
+  position: fixed;
+  z-index: 121;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(260px, 90vw);
+  box-sizing: border-box;
+  padding: 7px 12px;
+  overflow: hidden;
+  contain: paint;
+  isolation: isolate;
+  border: 1px solid var(--cc-statusbar-border);
+  border-radius: calc(10px * var(--cc-corner-radius-scale));
+  color: var(--todo-ink);
+  background: var(--cc-canvas-node-menu-surface);
+  font-size: 14px;
+  line-height: 20px;
+  pointer-events: none;
+}
+.todo-drag-preview > :last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .todo-row:active,
 .todo-row.todo-expanded {
   background: var(--cc-todo-row-selected);

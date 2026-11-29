@@ -9,6 +9,7 @@ import {
 } from '../../../../../contexts/agent/presentation/components/AgentProviderStatusView'
 import { AgentConsoleActions } from './AgentConsoleActions'
 import { AgentTerminalSurface } from './AgentTerminalSurface'
+import { useTodoAgentDrop } from './useTodoAgentDrop'
 import { AgentToolApprovalCard } from './AgentToolApprovalCard'
 import { resolveAgentApprovalPresentation } from '../../../projections/agentApprovalPresentation'
 import { deriveAgentProviderFeedback } from '../../../../../contexts/agent/presentation/view-models/agentProviderFeedback'
@@ -103,8 +104,9 @@ export function AgentConsole({
     scopeKey: currentWorkspaceKey
   })
   const displayedSession = useWorkbenchNodeExitView(session, isExiting)
-  useAgentTerminalView({
+  const promptWriter = useAgentTerminalView({
     colorPairs: providerCatalog.descriptor?.terminalColorPairs,
+    imagePasteLabel: providerCatalog.descriptor?.capabilities.imagePasteLabel,
     dimensionsRef,
     enabled: true,
     onDimensionsChange: recordTerminalDimensions,
@@ -112,6 +114,17 @@ export function AgentConsole({
     terminalElementRef,
     workspaceKey: currentWorkspaceKey
   })
+  const todoDrop = useTodoAgentDrop(
+    currentWorkbench?.project.id,
+    activeAgent.name,
+    !isExiting &&
+      !providerFeedback.blocking &&
+      session?.agentId === activeAgent.agentId &&
+      session.workspaceId === currentWorkspaceId
+      ? session
+      : null,
+    promptWriter
+  )
   const isAttachPending = attachOperation.status === 'pending'
 
   useEffect(() => {
@@ -206,7 +219,7 @@ export function AgentConsole({
   }
 
   return (
-    <div className="agent-console">
+    <div className="agent-console" {...todoDrop}>
       <div
         className="agent-console__header"
         onClick={(event) => {

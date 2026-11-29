@@ -540,7 +540,18 @@ describe('agent IPC contract', () => {
       ipcMain.invoke('cleancode:reject-agent-tool', { approvalId: 'approval-1' })
     ).resolves.toEqual({ ok: true, value: undefined })
 
-    expect(writeAgentSession).toHaveBeenCalledWith('agent-session-1', 'run tests\r')
+    expect(writeAgentSession).toHaveBeenCalledWith({
+      sessionId: 'agent-session-1',
+      input: 'run tests\r'
+    })
+    await expect(
+      ipcMain.invoke('cleancode:write-agent-session', {
+        sessionId: 'agent-session-1',
+        input: 'draft',
+        expectedLaunch: { generation: 1 }
+      })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_IPC_COMMAND' } })
+    expect(writeAgentSession).toHaveBeenCalledOnce()
     expect(resizeAgentSession).toHaveBeenCalledWith('agent-session-1', 120, 36)
     expect(disposeAgentWorkspaceSession).toHaveBeenCalledWith({
       projectDirectory: '/repo/app',

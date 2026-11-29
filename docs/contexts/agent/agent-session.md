@@ -151,6 +151,8 @@ macOS/Linux 的桌面进程可能没有用户交互 shell 的完整 `PATH`。首
 
 Renderer 将首次 attach、重新启动和新对话请求投影为独立的 `measuring / pending / failed` 操作状态，不用 `null session` 冒充失败含义。失败必须保留可重试提示；同一作用域的重复重试只能形成一个在途 attach。已有 terminal binding 在重新启动或新对话 attach 失败时继续可用，旧工作区迟到的成功或失败结果不得覆盖当前作用域。该操作状态是 Presentation 的易失事实，不进入 `AgentRuntimeSnapshot`、持久化 schema 或 Provider capability。
 
+对交付到 Agent 输入框的待办，工作台将松手时的 session ID、launch ID 与 generation 绑定到粘贴及提交操作。每次写入前校验前台任务仍在运行并与该次投放匹配。支持 bracketed paste 的 CLI 接收原文换行，其余 CLI 的草稿以空格分隔各行。Codex、Claude Code 和 OpenCode 的 descriptor 声明原生图片附件标记。工作台逐张粘贴，在目标编辑光标处确认每个新标记。缺少原生粘贴能力时，正文的“参考图片”列出所有图片路径。某张图在等待期内未获确认时，已确认的附件继续留在草稿中，当前图与后续图片改用路径。若输入框已回显刚粘贴的完整路径，直接沿用这次回显。光标反馈只用于本次拖放。投递完整后，“直接发送”模式追加一次回车。图片不可读、会话被替换或写入失败时，停止投递并提示。
+
 Provider CLI 自然退出或处理 `Ctrl+C` 后，Agent launch 状态变为 `exited`、activity 变为 `unavailable`，停止新的 MCP 调用并释放 launch 临时资源；Run terminal、权威屏幕和 shell 保留。用户可以继续使用 shell、恢复当前对话或开始新对话。shell/PTY 自身退出才清空 terminal identity 并使整个运行时不可输入。
 
 删除或挂起时先尝试 Provider 声明的原生退出输入；超过有界期限后，可调用该 Provider 的有界 `onTimeout` 收尾，再停止 PTY。Codex relay 复用现有关闭 IPC，并与后续 launch artifact 清理合并为同一次关闭，避免 CLI 尚在能力探测时先杀死 relay、随后永远等待其清理确认。平台进程与 IPC 细节仍由 Provider 适配器拥有。
