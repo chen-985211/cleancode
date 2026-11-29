@@ -2,7 +2,7 @@
 
 import type { ElectronApplication, Page } from 'playwright'
 import { readFile, writeFile } from 'node:fs/promises'
-import { captureTodoWithReferences } from '../support/projectTodoE2e'
+import * as projectTodo from '../support/projectTodoE2e'
 
 import {
   installFakeCodexCli,
@@ -96,7 +96,7 @@ describe('Codex Agent session e2e', () => {
       const input = node.locator('.xterm-helper-textarea')
       await input.focus()
       await page.keyboard.type('existing draft ')
-      await captureTodoWithReferences(page)
+      await projectTodo.captureTodoWithReferences(page)
       await page.getByRole('button', { name: '记一条' }).click()
       const neighbor = page.getByRole('textbox', { name: '待办内容' })
       await neighbor.fill('旁边的待办')
@@ -169,6 +169,7 @@ describe('Codex Agent session e2e', () => {
       const converted = await readFile(images[2]!)
       expect(converted.subarray(1, 4).toString()).toBe('PNG')
       expect([converted.readUInt32BE(16), converted.readUInt32BE(20)]).toEqual([1, 1])
+      await projectTodo.checkSelectedTextDrop(page, node, waitForTypedMarker, 'fill')
 
       await page.getByRole('complementary').getByRole('button', { name: '收起待办清单' }).click()
       const taskIcon = await page
@@ -203,6 +204,8 @@ describe('Codex Agent session e2e', () => {
           .filter((report) => report.kind === 'image-attachment')
           .map((report) => report.imagePath)
       ).toEqual([...images, ...images])
+      await projectTodo.checkIndividualTodoDrops(page, node, images[2]!, waitForTypedMarker)
+      await projectTodo.checkSelectedTextDrop(page, node, waitForTypedMarker, 'send')
       expect(await page.locator('.todo-row[data-status="todo"]').count()).toBe(2)
 
       const provider = await readAuthenticatedTerminalProviderMetadata(workbench.appStateDirectory)
@@ -239,7 +242,7 @@ describe('Codex Agent session e2e', () => {
       const consoleNode = page.locator('.agent-console')
       await consoleNode.locator('.xterm-helper-textarea').focus()
       await page.keyboard.type('existing draft ')
-      await captureTodoWithReferences(page)
+      await projectTodo.captureTodoWithReferences(page)
       const title = page.getByRole('button', { name: '调整筛选栏', exact: true })
       await title.click()
       const note = page.getByRole('textbox', { name: '备注' })

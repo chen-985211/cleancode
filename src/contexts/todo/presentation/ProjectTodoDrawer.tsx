@@ -1,5 +1,6 @@
 import {
   useEffect,
+  type DragEvent,
   useImperativeHandle,
   type Ref,
   useLayoutEffect,
@@ -21,6 +22,7 @@ import {
   todosInStatus,
   todoStates,
   type TodoDraft,
+  type TodoDropSide,
   type TodoItem
 } from '../domain/ProjectTodoList'
 import { blankTodo, TodoSession } from './TodoSession'
@@ -29,7 +31,9 @@ import { useTodoReorderMotion } from './useTodoReorderMotion'
 import { useTodoCaptureMotion } from './useTodoCaptureMotion'
 import { useTodoReadingPosition } from './useTodoReadingPosition'
 import { classifyTodoPaste } from './todoPaste'
+import { draggedTodoRow } from './todoDrag'
 import './project-todos.css'
+import './todo-card-interactions.css'
 
 const widthKey = 'cleancode.todo.drawerWidth'
 const minDrawerWidth = 284
@@ -269,6 +273,7 @@ function TodoRows({
   const capture = useRef<HTMLDivElement>(null)
   const prepareCapture = useTodoCaptureMotion(capture, scroll)
   const capturePositions = useTodoReorderMotion(scroll)
+  const [insertion, setInsertion] = useState<{ id: string; side: TodoDropSide } | null>(null)
   const focusAfterEdit = useRef<string | null>(null)
   const newButton = useRef<HTMLButtonElement>(null)
   const newLine = editor?.capture
@@ -327,6 +332,40 @@ function TodoRows({
     if (draft?.id === itemId) edit(null)
     else if (expandedId === itemId) session.setExpanded(null)
   }
+  function collapse(itemId: string) {
+    focusAfterEdit.current = `[data-todo-edit="${itemId}"]`
+    if (draft?.id === itemId) edit(null)
+    session.setExpanded(null)
+  }
+  function move(id: string, anchorId: string, side: TodoDropSide) {
+    capturePositions(id)
+    session.move(id, anchorId, side)
+  }
+  function sortAt(event: DragEvent, dropping: boolean) {
+    const id = draggedTodoRow(event.dataTransfer, session, dropping)
+    const row =
+      event.target instanceof Element && event.target.closest<HTMLElement>('[data-todo-position]')
+    const anchorId = row && row.dataset.todoPosition
+    if (
+      !id ||
+      !anchorId ||
+      id === anchorId ||
+      session.find(id)?.status !== session.find(anchorId)?.status
+    ) {
+      setInsertion(null)
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'move'
+    const bounds = row.getBoundingClientRect()
+    const side = event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after'
+    if (dropping) {
+      setInsertion(null)
+      move(id, anchorId, side)
+    } else if (insertion?.id !== anchorId || insertion.side !== side)
+      setInsertion({ id: anchorId, side })
+  }
   function startNew() {
     if (scroll.current) scroll.current.scrollTop = 0
     edit(blankTodo(), Boolean(newLine))
@@ -345,6 +384,7 @@ function TodoRows({
         editing={draft?.id === item.id}
         onEdit={() => edit(item)}
         onFinish={finish}
+        onCollapse={collapse}
         onNext={startNew}
         onStatus={(status) => {
           const willHide = status === 'done' && !showCompleted
@@ -397,7 +437,41 @@ function TodoRows({
         )}
       </div>
       <div className="todo-scroll" ref={scroll}>
-        <div className="todo-groups" ref={groups}>
+        <div
+          className="todo-groups"
+          ref={groups}
+          onDragOver={(event) => sortAt(event, false)}
+          onDrop={(event) => sortAt(event, true)}
+          onDragLeave={(event) => {
+            if (
+              !(event.relatedTarget instanceof Node) ||
+              !event.currentTarget.contains(event.relatedTarget)
+            )
+              setInsertion(null)
+          }}
+          onDragEnd={() => setInsertion(null)}
+          onKeyDown={(event) => {
+            const target = event.target
+            if (
+              !event.altKey ||
+              !['ArrowUp', 'ArrowDown'].includes(event.key) ||
+              !(target instanceof HTMLElement) ||
+              !target.dataset.todoEdit
+            )
+              return
+            const id = target.dataset.todoEdit
+            const status = session.find(id)?.status
+            const rows = sections.find((section) => section.status === status)?.rows ?? []
+            const previous = event.key === 'ArrowUp'
+            const index = rows.findIndex((row) => row.id === id)
+            const neighbor = rows[index + (previous ? -1 : 1)]
+            event.preventDefault()
+            if (neighbor) {
+              focusAfterEdit.current = `[data-todo-edit="${id}"]`
+              move(id, neighbor.id, previous ? 'before' : 'after')
+            }
+          }}
+        >
           {/* Named regions own their rows in the accessibility tree. The shared DOM
               parent keeps each row, its focus and its loaded previews alive on regroup. */}
           {sections.map(({ status, rows }) => (
@@ -413,6 +487,7 @@ function TodoRows({
                 className="todo-list-entry"
                 id={'todo-entry-' + item.id}
                 data-todo-entry={item.id}
+                data-drop-side={insertion?.id === item.id ? insertion.side : undefined}
                 key={item.id}
               >
                 {row(item)}

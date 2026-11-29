@@ -2,7 +2,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ProjectTodos } from '../../../../src/contexts/todo/application/ProjectTodos'
-import { todosInStatus } from '../../../../src/contexts/todo/domain/ProjectTodoList'
+import {
+  todoOrderAfterMove,
+  todosInStatus
+} from '../../../../src/contexts/todo/domain/ProjectTodoList'
 import { FileTodoRepository } from '../../../../src/contexts/todo/infrastructure/FileTodoRepository'
 const first = '1697984e-7f02-42ef-b620-9d21f12911b3'
 const second = '268e4874-2271-4a62-8ce9-60ca0076788c'
@@ -19,6 +22,74 @@ describe('project to-do persistence', () => {
     await rm(directory, { recursive: true, force: true })
   })
   const load = () => new ProjectTodos(new FileTodoRepository(directory))
+  it('moves only within the status group and restores manual order independently of completion time', async () => {
+    const todos = load()
+    const rows = ['A', 'B', 'C', 'outside'].map((text, i) => ({
+      ...draft,
+      id: crypto.randomUUID(),
+      images: [],
+      text,
+      status: i < 3 ? ('done' as const) : ('active' as const)
+    }))
+    await todos.save('p', rows)
+    const before = await todos.list('p')
+    const [a, b, c, outside] = before
+    const order = todoOrderAfterMove(before, a.id, c.id, 'before')!
+    expect(todoOrderAfterMove(before, outside.id, a.id, 'after')).toBeNull()
+    await todos.save('p', [], [], [order])
+    await todos.save('p', { ...b, note: 'ordinary edit' })
+    const restored = await load().list('p')
+    expect(todosInStatus(restored, 'done').map((row) => row.text)).toEqual(['A', 'C', 'B'])
+    expect(
+      restored.map(({ id, completedAt, statusOrder }) => [id, completedAt, statusOrder])
+    ).toEqual(before.map(({ id, completedAt, statusOrder }) => [id, completedAt, statusOrder]))
+    expect(restored.find((row) => row.id === outside.id)).toEqual(outside)
+    await todos.save('p', { ...outside, status: 'done' })
+    await todos.save('p', { ...b, status: 'active' })
+    await todos.save('p', b)
+    // A delayed repeat of the old order cannot move an item which re-entered the group.
+    await todos.save('p', [], [], [order])
+    expect(todosInStatus(await load().list('p'), 'done').map((row) => row.text)).toEqual([
+      'B',
+      'outside',
+      'A',
+      'C'
+    ])
+  })
+  it('prepares only the selected owned attachment, including both passes for a bitmap', async () => {
+    const todos = load()
+    const links = ['https://example.org/first', 'https://example.org/second']
+    const bitmap = { id: second, data: 'data:image/bmp;base64,AQE=' }
+    await todos.save(
+      'p',
+      { ...draft, text: 'siblings', note: 'note', links, images: [image, second] },
+      [{ id: image, data: png }, bitmap]
+    )
+    const link = { kind: 'link' as const, url: links[1] }
+    expect(await todos.prepareForAgent('p', first, [], link)).toEqual({
+      title: '',
+      note: '',
+      links: [links[1]],
+      imagePaths: []
+    })
+    const selection = { kind: 'image' as const, id: second }
+    expect(await todos.prepareForAgent('p', first, [], selection)).toEqual({
+      title: '',
+      note: '',
+      links: [],
+      imagePaths: [],
+      imagesForPng: [bitmap]
+    })
+    const ready = await todos.prepareForAgent('p', first, [{ id: second, data: png }], selection)
+    expect(ready.imagePaths).toHaveLength(1)
+    expect(await readFile(ready.imagePaths[0], 'base64')).toBe(png.split(',')[1])
+    await expect(
+      todos.prepareForAgent('p', first, [{ id: image, data: png }], selection)
+    ).rejects.toThrow()
+    await todos.save('p', { ...draft, links: [links[0]] })
+    await expect(todos.prepareForAgent('p', first, [], link)).rejects.toThrow()
+    await expect(todos.prepareForAgent('p', first, [], selection)).rejects.toThrow()
+  })
   it.each(['bmp', 'avif'])(
     'hands off an older %s as PNG and retains the original attachment',
     async (format) => {

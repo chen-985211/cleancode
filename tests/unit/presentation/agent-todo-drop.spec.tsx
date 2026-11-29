@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ProjectTodoDrawer } from '../../../src/contexts/todo/presentation/ProjectTodoDrawer'
 import { blankTodo } from '../../../src/contexts/todo/presentation/TodoSession'
+import {
+  readTodoDropMode,
+  writeTodoDropMode
+} from '../../../src/contexts/todo/presentation/todoDropPreference'
 import type { TodoAgentContent } from '../../../src/contexts/todo/application/ProjectTodos'
 import type { AgentPromptWriter } from '../../../src/presentation/app-shell/coordinators/useAgentTerminalView'
 import { useTodoAgentDrop } from '../../../src/presentation/app-shell/workbench/nodes/agent/useTodoAgentDrop'
@@ -58,6 +62,112 @@ describe('project to-do drag and drop', () => {
     fireEvent.click(title)
     fireEvent.pointerDown(screen.getByRole('textbox', { name: '待办内容' }))
     expect(row.draggable).toBe(false)
+  })
+  it.each([
+    ['title', 'editing', 'fill'],
+    ['note', 'editing', 'send'],
+    ['title', 'reading', 'send'],
+    ['note', 'reading', 'fill']
+  ] as const)('copies only selected %s text while %s in %s mode', async (field, state, mode) => {
+    const snippet = ' 一段🙂\n  第二行 '
+    const value = '前缀' + snippet + '后缀'
+    const item = {
+      ...blankTodo(),
+      text: field === 'title' ? value : '任务标题',
+      note: field === 'note' ? value : '另有备注',
+      links: ['https://example.org/'],
+      createdAt: 1,
+      completedAt: null
+    }
+    const api = { listTodos: async () => [item], saveTodo: vi.fn(), readTodoImage: vi.fn() }
+    const prepareTodoForAgent = vi.fn()
+    vi.stubGlobal('cleancode', { prepareTodoForAgent })
+    const previous = readTodoDropMode()
+    writeTodoDropMode(mode)
+    onTestFinished(() => {
+      writeTodoDropMode(previous)
+      document.getSelection()?.removeAllRanges()
+      vi.unstubAllGlobals()
+    })
+    const writer = { current: vi.fn<AgentPromptWriter>() }
+    function Target({ projectId }: { projectId: string }) {
+      const handlers = useTodoAgentDrop(
+        projectId,
+        'Agent',
+        createAgentSessionSnapshot({ projectId, sessionId: 'agent' }),
+        writer
+      )
+      return <section aria-label={projectId} {...handlers} />
+    }
+    render(
+      <>
+        <ProjectTodoDrawer projectId="same" api={api} />
+        <Target projectId="same" />
+        <Target projectId="other" />
+      </>
+    )
+    fireEvent.click(screen.getByRole('button', { name: '打开待办清单' }))
+    const title = await screen.findByText(item.text, {
+      selector: '.todo-caption',
+      normalizer: (s) => s
+    })
+    fireEvent.click(title)
+    const row = title.closest<HTMLElement>('.todo-row')!
+    const editor = screen.getByRole<HTMLTextAreaElement>('textbox', {
+      name: field === 'title' ? '待办内容' : '备注'
+    })
+    let origin: HTMLElement
+    if (state === 'editing') {
+      origin = editor
+      editor.focus()
+      editor.setSelectionRange(2, 2 + snippet.length, 'backward')
+    } else {
+      fireEvent.keyDown(editor, { key: 'Escape' })
+      origin = field === 'title' ? title : row.querySelector<HTMLElement>('.todo-note')!
+      const range = document.createRange()
+      range.setStart(origin.firstChild!, 2)
+      range.setEnd(origin.firstChild!, 2 + snippet.length)
+      const selection = document.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      expect(selection.toString()).toBe(snippet)
+      fireEvent.click(origin, { detail: 1 })
+      expect(row).not.toHaveAttribute('data-editing')
+    }
+    fireEvent.pointerDown(origin)
+    expect(row.draggable).toBe(false)
+    const formats = new Map([['text/plain', snippet]])
+    const dataTransfer = {
+      get types() {
+        return [...formats.keys()]
+      },
+      getData: (key: string) => formats.get(key) ?? '',
+      setData: (key: string, value: string) => formats.set(key, value),
+      setDragImage: vi.fn<(image: HTMLElement, x: number, y: number) => void>(),
+      clearData: () => formats.clear()
+    }
+    fireEvent.dragStart(origin, { dataTransfer })
+    expect(dataTransfer.setDragImage.mock.calls[0]?.[0].textContent).toBe(snippet)
+    expect(formats.get('text/plain')).toBe(snippet)
+    document.getSelection()?.removeAllRanges()
+    editor.setSelectionRange(0, 0)
+    const other = screen.getByRole('region', { name: 'other' })
+    fireEvent.dragOver(other, { dataTransfer })
+    expect(other).not.toHaveAttribute('data-todo-drop-target')
+    fireEvent.drop(other, { dataTransfer })
+    const target = screen.getByRole('region', { name: 'same' })
+    fireEvent.dragOver(target, { dataTransfer })
+    expect(target).toHaveAttribute('data-todo-drop-target', 'true')
+    fireEvent.drop(target, { dataTransfer })
+    fireEvent.drop(target, { dataTransfer })
+    await waitFor(() => expect(writer.current).toHaveBeenCalledOnce())
+    expect(writer.current).toHaveBeenCalledWith(
+      expect.objectContaining({ text: snippet, imagePaths: [] }),
+      expect.objectContaining({ launchId: expect.any(String) }),
+      mode === 'send'
+    )
+    expect(prepareTodoForAgent).not.toHaveBeenCalled()
+    expect(api.saveTodo).not.toHaveBeenCalled()
   })
   it.each(['replaced session', 'unreadable image'] as const)(
     'leaves the target input alone after a %s',

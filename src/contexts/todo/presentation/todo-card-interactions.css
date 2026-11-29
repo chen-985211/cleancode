@@ -1,0 +1,92 @@
+.todo-expanded [data-todo-text] {
+  user-select: text;
+}
+.todo-list-entry[data-drop-side] > .todo-row::after {
+  content: '';
+  position: absolute;
+  inset-inline: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--cc-ring);
+  pointer-events: none;
+}
+.todo-list-entry[data-drop-side='before'] > .todo-row::after {
+  top: 0;
+}
+.todo-list-entry[data-drop-side='after'] > .todo-row::after {
+  bottom: 0;
+}
+.todo-row > .todo-status {
+  grid-area: 1 / 1;
+  place-self: start;
+  margin: 10px 10px 10px 12px;
+  z-index: 1;
+}
+/* On an expanded card only the visible circle intercepts clicks on the strip. */
+.todo-status:has(+ .todo-collapse-strip) {
+  width: auto;
+  min-height: 0;
+  margin: 16px 14px 16px 16px;
+  border-radius: 50%;
+}
+.todo-collapse-strip {
+  grid-area: 1 / 1;
+  place-self: stretch;
+  padding: 0;
+  border-start-start-radius: var(--todo-row-radius);
+  border-end-start-radius: var(--todo-row-radius);
+  corner-shape: var(--cc-corner-shape);
+}
+.todo-drag-preview > img {
+  display: block;
+  max-width: 130px;
+  max-height: 80px;
+  object-fit: contain;
+}
+.todo-link-row {
+  grid-template-columns: fit-content(calc(100% - 58px)) 26px 26px;
+}
+.project-todo-drawer :is(.todo-link-edit, .todo-link-editor button) {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--todo-quiet);
+}
+.todo-link-edit {
+  opacity: 0;
+}
+.todo-link-row:is(:hover, :focus-within) .todo-link-edit {
+  opacity: 1;
+}
+@media (hover: none) {
+  .todo-link-edit {
+    opacity: 1;
+  }
+}
+.project-todo-drawer :is(.todo-link-edit, .todo-link-editor button):hover {
+  color: var(--todo-ink);
+  background: var(--todo-wash);
+}
+.todo-link-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 3px;
+  min-height: 30px;
+}
+.todo-link-editor input {
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 5px;
+  outline: 1px solid var(--cc-ring);
+  outline-offset: -1px;
+}
+.todo-link-editor [role='alert'] {
+  grid-column: 1 / -1;
+  color: var(--todo-quiet);
+  font-size: 12px;
+}

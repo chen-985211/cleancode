@@ -224,11 +224,13 @@ function Thumbnail({
             type="button"
             aria-haspopup="dialog"
             className="todo-thumbnail-trigger"
+            draggable
+            data-todo-image={id}
             aria-label={t('todo.enlargeImage')}
             aria-description={description}
             onClick={(event) => onOpen(event.currentTarget)}
           >
-            <img src={source} alt={t('todo.image')} onError={onError} />
+            <img src={source} draggable={false} alt={t('todo.image')} onError={onError} />
           </button>
         )
       )}

@@ -194,12 +194,9 @@
 }
 .todo-row,
 .todo-new {
-  display: flex;
   align-items: flex-start;
   box-sizing: border-box;
   min-height: 50px;
-  gap: 10px;
-  padding: 10px 12px;
   border-radius: var(--todo-row-radius);
   corner-shape: var(--cc-corner-shape);
 }
@@ -214,6 +211,9 @@
 }
 .todo-row {
   position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-inline-end: 12px;
 }
 .todo-drag-preview {
   --todo-ink: var(--cc-canvas-node-menu-foreground);
@@ -251,7 +251,8 @@
   box-shadow: var(--cc-shadow-sm), var(--cc-shadow-xs);
 }
 .todo-fields {
-  flex: 1;
+  grid-area: 1 / 2;
+  padding-block: 10px;
   min-width: 0;
 }
 .project-todo-drawer .todo-title,
@@ -393,6 +394,9 @@
   color: color-mix(in srgb, var(--todo-ink) 58%, var(--cc-canvas-node-menu-surface));
 }
 .project-todo-drawer .todo-new {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
   align-items: center;
   width: 100%;
   min-height: 50px;

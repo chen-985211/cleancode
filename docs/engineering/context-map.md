@@ -164,7 +164,7 @@ BlockGraph 与 Agent 分别原子保存对象及创建凭据，避免调用方�
 
 ## Agent 到 Run：Agent terminal 与前台任务
 
-工作台接收待办拖放时，从 Todo 的 `ProjectTodos.prepareForAgent` 获取已保存条目的正文与图片路径。工作台按 Agent Provider 与当前输入框的能力，通过 `AgentSessionService.write` 把图片作为原生附件或正文中的文件路径交给松手处的 Agent。输入携带该次前台任务的 launch ID 与 generation，Agent 在每次写入前核对当前任务。Run 继续拥有 PTY 写入，Todo 维护清单状态、次序和附件归属。
+拖放整条待办或其中一个链接、截图时，工作台通过 Todo 的 `ProjectTodos.prepareForAgent` 读取内容。Todo 核对项目和条目归属，返回正文与图片路径。拖放标题或备注里的选区时，Todo 表现层直接提供起拖时选中的文字。工作台通过 `AgentSessionService.write` 把正文交给松手处的 Agent，并按 Provider 与输入框能力将图片作为原生附件或正文中的文件路径交付。输入携带该次前台任务的 launch ID 与 generation，Agent 在每次写入前核对当前任务。Run 继续拥有 PTY 写入，Todo 维护清单状态、次序和附件归属。
 
 | 项目             | 说明                                                                                                                   |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
