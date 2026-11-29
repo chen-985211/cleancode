@@ -118,6 +118,7 @@ describe('Codex Agent Provider contribution', () => {
     try {
       expect(contribution.descriptor).toMatchObject({
         capabilities: {
+          imagePasteLabel: '[Image #n]',
           activityTracking: false,
           cleancodeMcp: true,
           launchInstructions: true,

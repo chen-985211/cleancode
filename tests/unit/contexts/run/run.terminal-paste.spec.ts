@@ -1,11 +1,33 @@
 import {
   TerminalPasteController,
   analyzeTerminalPaste,
+  pasteTerminalDraft,
   quoteTerminalFilePaths,
   splitTerminalPasteChunks
 } from '../../../../src/contexts/run/presentation/terminal-surface/terminalPaste'
 
 describe('terminal paste', () => {
+  it.each([
+    [true, ['\u001b[200~', '标题\r备注\t🙂', '\u001b[201~']],
+    [false, ['标题 备注 🙂']]
+  ] as const)(
+    'inserts multiline draft text without submitting it (bracketed %s)',
+    async (bracketed, expected) => {
+      const writes: string[] = []
+      await pasteTerminalDraft('标题\r\n备注\t🙂', bracketed, async (input) => {
+        writes.push(input)
+      })
+      expect(writes).toEqual(expected)
+    }
+  )
+  it.each(['a\x1b[201~b', 'a\u009bb', 'x'.repeat(1024 * 1024 + 1)])(
+    'rejects an unsafe draft before writing',
+    async (input) => {
+      const write = vi.fn()
+      await expect(pasteTerminalDraft(input, true, write)).rejects.toThrow()
+      expect(write).not.toHaveBeenCalled()
+    }
+  )
   it('splits on Unicode boundaries without exceeding the UTF-8 chunk budget', () => {
     const chunks = splitTerminalPasteChunks('ab界🙂cd', 5)
 

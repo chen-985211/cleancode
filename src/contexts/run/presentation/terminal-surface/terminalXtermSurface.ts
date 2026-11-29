@@ -267,6 +267,19 @@ class XtermTerminalSurface implements TerminalSurface {
     return this.terminal.modes.bracketedPasteMode
   }
 
+  getTextBeforeCursor(maximumLength = 128): string {
+    const buffer = this.terminal.buffer.active
+    let row = buffer.baseY + buffer.cursorY
+    let line = buffer.getLine(row)
+    let prefix = line?.translateToString(false, 0, buffer.cursorX) ?? ''
+    // Only the tail of the current logical line is needed, including a soft-wrapped token.
+    while (line?.isWrapped && row > 0 && prefix.length < maximumLength) {
+      line = buffer.getLine(--row)
+      prefix = (line?.translateToString(false) ?? '') + prefix
+    }
+    return prefix.slice(-maximumLength)
+  }
+
   isOutputSettled(): boolean {
     return (
       this.isDisposed ||

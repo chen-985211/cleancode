@@ -18,6 +18,11 @@
   border-color: var(--cc-workbench-node-selection);
 }
 
+.agent-console-node:has(.agent-console[data-todo-drop-target]) {
+  outline: 2px dashed var(--cc-workbench-node-selection);
+  outline-offset: 2px;
+}
+
 .agent-console {
   display: flex;
   height: 100%;

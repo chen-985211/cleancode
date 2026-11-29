@@ -5,6 +5,11 @@ import type { AgentActivityStatus } from './AgentActivityStatus'
 import type { ProviderSessionRefSnapshot } from '../../domain/value-objects/ProviderSessionRef'
 
 export type AgentTerminalSourceTheme = 'dark' | 'light'
+export interface AgentSessionInput {
+  readonly input: string
+  readonly sessionId: string
+  readonly expectedLaunch?: { readonly generation: number; readonly launchId: string }
+}
 export type { AgentActivityStatus } from './AgentActivityStatus'
 
 export interface AgentTerminalViewIdentity {

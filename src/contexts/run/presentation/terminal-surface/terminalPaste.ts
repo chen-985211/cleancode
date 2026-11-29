@@ -111,6 +111,23 @@ export class TerminalPasteController {
   }
 }
 
+/** A draft must never turn its own newlines or tabs into terminal key presses. */
+export async function pasteTerminalDraft(
+  text: string,
+  bracketedPasteMode: boolean,
+  write: (input: string) => Promise<void>
+): Promise<void> {
+  assertTerminalDraft(text)
+  const draft = bracketedPasteMode ? text : text.replace(/\r\n|[\r\n\t]/gu, ' ')
+  await new TerminalPasteController({ write }).paste(draft, { bracketedPasteMode })
+}
+
+export function assertTerminalDraft(text: string): void {
+  const { accepted, highRisk } = analyzeTerminalPaste(text)
+  if (!accepted || highRisk || /[\u0080-\u009f]/u.test(text))
+    throw new Error('Invalid terminal draft.')
+}
+
 export function analyzeTerminalPaste(text: string): TerminalPasteAnalysis {
   const byteLength = utf8ByteLength(text)
   return {

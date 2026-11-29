@@ -12,6 +12,19 @@ import {
 } from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
 
 describe('application settings', () => {
+  it('opens dedicated TODO settings and restores the drop action on the next visit', () => {
+    const view = render(<SettingsHarness initiallyOpen />)
+    fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    const group = screen.getByRole('radiogroup', { name: '将待办拖到 Agent 后' })
+    expect(within(group).getByRole('radio', { name: '填入输入框' })).toBeChecked()
+    fireEvent.click(within(group).getByRole('radio', { name: '直接发送' }))
+    view.unmount()
+    render(<SettingsHarness initiallyOpen />)
+    fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    expect(screen.getByRole('radio', { name: '直接发送' })).toBeChecked()
+    fireEvent.click(screen.getByRole('radio', { name: '填入输入框' }))
+  })
+
   it.each(['container', 'option', 'empty'] as const)(
     'keeps focus inside settings when Tab closes the last picker from its %s',
     (focus) => {
@@ -116,7 +129,17 @@ describe('application settings', () => {
       within(settingsNavigation)
         .getAllByRole('button')
         .map((button) => button.textContent)
-    ).toEqual(['快捷键', '画布', '工作区', '终端', 'Agent', 'CleanCode MCP', '问题反馈', '关于'])
+    ).toEqual([
+      '快捷键',
+      '画布',
+      '工作区',
+      'TODO',
+      '终端',
+      'Agent',
+      'CleanCode MCP',
+      '问题反馈',
+      '关于'
+    ])
     expect(screen.getByRole('button', { name: '快捷键' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { name: '快捷键' })).toBeInTheDocument()
     expect(

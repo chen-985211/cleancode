@@ -36,6 +36,25 @@ describe('Agent Provider registry', () => {
     })
   })
 
+  it('rejects an unknown native image attachment label', () => {
+    const provider = createContribution('fixture-provider')
+    expect(
+      () =>
+        new AgentProviderRegistry([
+          {
+            ...provider,
+            descriptor: {
+              ...provider.descriptor,
+              capabilities: {
+                ...provider.descriptor.capabilities,
+                imagePasteLabel: 'unexpected' as '[Image n]'
+              }
+            }
+          }
+        ])
+    ).toThrowError(expect.objectContaining({ code: 'AGENT_PROVIDER_INVALID' }))
+  })
+
   it.each([
     [{ role: 'foreground', dark: 0x1000000, light: 0 }],
     [{ role: 'background', dark: 0, light: -1 }],

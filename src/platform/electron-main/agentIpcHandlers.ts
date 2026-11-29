@@ -2,6 +2,7 @@ import { createIpcError } from '../ipc/IpcError'
 import type {
   AgentGraphUpdatedEvent,
   AgentRuntimeChangedEvent,
+  AgentSessionInput,
   AgentSessionSnapshot,
   AgentTerminalSourceTheme,
   AgentToolApprovalDecisionResult,
@@ -100,7 +101,7 @@ export interface AgentIpcHandlersInput {
     readonly agentName: string
     readonly sessionId: string
   }) => boolean
-  readonly writeAgentSession: (sessionId: string, input: string) => void
+  readonly writeAgentSession: (command: AgentSessionInput) => void
   readonly updateWorkspaceAgentLayout: (command: {
     readonly agentId: string
     readonly layout: AgentLayoutSnapshot
@@ -389,9 +390,25 @@ export function registerAgentIpcHandlers(input: AgentIpcHandlersInput): () => vo
     successLogLevel: 'info'
   })
 
-  registerIpcHandler<{ readonly sessionId: string; readonly input: string }, void>({
+  registerIpcHandler<AgentSessionInput, void>({
     channel: 'cleancode:write-agent-session',
-    handler: (command) => input.writeAgentSession(command.sessionId, command.input),
+    handler: (command) => {
+      const launch = command?.expectedLaunch
+      if (
+        typeof command?.input !== 'string' ||
+        !command.sessionId ||
+        typeof command.sessionId !== 'string' ||
+        (launch !== undefined &&
+          (!launch ||
+            !Number.isSafeInteger(launch.generation) ||
+            launch.generation <= 0 ||
+            typeof launch.launchId !== 'string' ||
+            !launch.launchId))
+      ) {
+        throw createIpcError('INVALID_IPC_COMMAND', 'Invalid Agent session input.')
+      }
+      input.writeAgentSession(command)
+    },
     ipcMain: input.ipcMain,
     logger: input.logger,
     operation: 'writeAgentSession',

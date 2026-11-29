@@ -7,7 +7,15 @@ import {
 import type { SpringProgressMotionFrameScheduler } from '../../../shared/motion/springProgressMotion'
 
 export type ApplicationSettingsPane =
-  'about' | 'agents' | 'mcp' | 'canvas' | 'diagnostics' | 'shortcuts' | 'terminal' | 'workspace'
+  | 'about'
+  | 'agents'
+  | 'mcp'
+  | 'canvas'
+  | 'diagnostics'
+  | 'shortcuts'
+  | 'terminal'
+  | 'todo'
+  | 'workspace'
 export type ApplicationSettingsPaneDirection = 'backward' | 'forward' | 'none'
 
 export interface ApplicationSettingsPaneMotionRoot {
@@ -55,6 +63,7 @@ const paneOrder: readonly ApplicationSettingsPane[] = [
   'shortcuts',
   'canvas',
   'workspace',
+  'todo',
   'terminal',
   'agents',
   'mcp',

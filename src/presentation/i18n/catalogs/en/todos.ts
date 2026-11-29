@@ -1,6 +1,16 @@
 import type { zhCNTodosMessages } from '../zh-CN/todos'
 
 export const enTodosMessages = {
+  'todo.settings': 'TODO',
+  'todo.dropAction': 'When dropping a to-do on an Agent',
+  'todo.dropAction.fill': 'Fill input',
+  'todo.dropAction.send': 'Send immediately',
+  'todo.dropAction.fillDescription': 'Edit the draft, then press Enter to send.',
+  'todo.dropAction.sendDescription':
+    'Dropping sends the to-do along with any text already in the input.',
+  'todo.imageReferences': 'Reference images',
+  'todo.dropFailed':
+    'Could not deliver this to-do to {agent}. Check the attachments and session, then try again.',
   'todo.split': 'Split into {count} to-dos',
   'todo.open': 'Open to-do list',
   'todo.close': 'Close to-do list',
@@ -37,5 +47,5 @@ export const enTodosMessages = {
   'todo.done': 'Completed',
   'todo.changeState': '{name}, {from}. Change to {to}',
   'todo.editGesture': 'Click to edit',
-  'todo.itemGesture': 'Click to expand and edit'
+  'todo.itemGesture': 'Click to expand and edit, or drag to an Agent'
 } as const satisfies Record<keyof typeof zhCNTodosMessages, string>

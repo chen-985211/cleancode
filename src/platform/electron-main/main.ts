@@ -514,9 +514,9 @@ const disposeAgentPeerRequests = registerAgentIpcHandlers({
       agentSessionService.resize({ columns, rows, sessionId })
     }
   },
-  writeAgentSession: (sessionId, input) => {
+  writeAgentSession: (command) => {
     if (!isAgentAutostartDisabledForTest) {
-      agentSessionService.write({ input, sessionId })
+      agentSessionService.write(command)
     }
   },
   updateWorkspaceAgentLayout: (command) => updateWorkspaceAgentLayoutUseCase.execute(command),

@@ -1,7 +1,8 @@
 // @vitest-environment node
 
 import type { ElectronApplication, Page } from 'playwright'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import { captureTodoWithReferences } from '../support/projectTodoE2e'
 
 import {
   installFakeCodexCli,
@@ -57,6 +58,11 @@ describe('Codex Agent session e2e', () => {
     electronApp = await launchApp(workbench, {
       environment: {
         ...createAgentProviderEnvironment(fakeCodex),
+        CLEANCODE_FAKE_CODEX_CAPTURE_PROMPT: task.name.includes('path references')
+          ? 'text'
+          : task.name.includes('drops a to-do')
+            ? '1'
+            : '0',
         CLEANCODE_FAKE_CODEX_RASTER: task.name.includes('backing density') ? '1' : '0'
       }
     })
@@ -74,6 +80,189 @@ describe('Codex Agent session e2e', () => {
       taskName: task.name
     })
   })
+
+  it(
+    'drops a to-do with original images into exactly one Agent and honors the TODO send setting',
+    async () => {
+      await page.getByRole('button', { name: '添加项目' }).click()
+      await waitForAgentProviderInstalled(page, 'codex')
+      await selectAgentProviderFromCreateMenu(page, 'Codex')
+      const first = await waitForCodexLaunch(fakeCodex.reportPath, 1)
+      const next = waitForAgentLaunchReady(page)
+      await page.getByRole('button', { name: '新建 Agent', exact: true }).click()
+      const target = await next
+      const second = await waitForCodexLaunch(fakeCodex.reportPath, 2)
+      const node = page.locator(`[data-agent-console-node="${target.agentId}"]`)
+      const input = node.locator('.xterm-helper-textarea')
+      await input.focus()
+      await page.keyboard.type('existing draft ')
+      await captureTodoWithReferences(page)
+      await page.getByRole('button', { name: '记一条' }).click()
+      const neighbor = page.getByRole('textbox', { name: '待办内容' })
+      await neighbor.fill('旁边的待办')
+      await neighbor.press('Escape')
+      const title = page.getByRole('button', { name: '调整筛选栏', exact: true })
+      await title.click()
+      const note = page.getByRole('textbox', { name: '备注' })
+      await note.fill('保留完整备注')
+      const gif = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+      await note.evaluate((el, data) => {
+        const transfer = new DataTransfer()
+        transfer.items.add(
+          new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], 'ref.gif', {
+            type: 'image/gif'
+          })
+        )
+        const bitmap =
+          'Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAAATCwAAEwsAAAAAAAAAAAAABBTIAA=='
+        transfer.items.add(
+          new File([Uint8Array.from(atob(bitmap), (c) => c.charCodeAt(0))], 'old.bmp', {
+            type: 'image/bmp'
+          })
+        )
+        el.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
+        )
+      }, gif)
+      await page.locator('.todo-thumbnail').nth(2).waitFor()
+      await note.press('Escape')
+      await page.evaluate(() => {
+        const native = DataTransfer.prototype.setDragImage
+        DataTransfer.prototype.setDragImage = function (element, x, y) {
+          native.call(this, element, x, y)
+          const preview = element.cloneNode(true) as HTMLElement
+          preview.id = 'captured-todo-drag-image'
+          preview.style.top = '84px'
+          preview.style.left = '40%'
+          document.body.append(preview)
+          DataTransfer.prototype.setDragImage = native
+        }
+      })
+      const drop = () =>
+        title.dragTo(node.locator('.agent-console'), {
+          targetPosition: { x: 30, y: 60 },
+          steps: 12
+        })
+      await drop()
+      await node.locator('.xterm-helper-textarea:focus').waitFor()
+      await page.keyboard.type('after-fill')
+      const draft = await waitForTypedMarker('after-fill')
+      const begin = '\x1b[200~',
+        end = '\x1b[201~'
+      const body = '\r调整筛选栏\r保留完整备注\rhttps://example.org/filter'
+      expect(draft).toContain('existing draft ' + begin)
+      expect(draft).toContain(begin + body + end + 'after-fill')
+      expect(draft).not.toContain('旁边的待办')
+      const preview = page.locator('#captured-todo-drag-image')
+      expect(await preview.innerText()).toBe('调整筛选栏')
+      const bounds = await preview.boundingBox()
+      expect(bounds!.height).toBeLessThan(50)
+      expect(bounds!.width).toBeLessThanOrEqual(260)
+      await preview.screenshot({ path: 'test-results/todo-agent-drop/drag-preview.png' })
+      await preview.evaluate((element) => element.remove())
+      const images = (await readFakeCodexCliReports(fakeCodex.reportPath))
+        .filter((report) => report.kind === 'image-attachment' && report.pid === second.pid)
+        .map((report) => report.imagePath!)
+      expect(images).toHaveLength(3)
+      expect((await readFile(images[0]!)).subarray(1, 4).toString()).toBe('PNG')
+      expect(await readFile(images[1]!, 'base64')).toBe(gif)
+      const converted = await readFile(images[2]!)
+      expect(converted.subarray(1, 4).toString()).toBe('PNG')
+      expect([converted.readUInt32BE(16), converted.readUInt32BE(20)]).toEqual([1, 1])
+
+      await page.getByRole('complementary').getByRole('button', { name: '收起待办清单' }).click()
+      const taskIcon = await page
+        .getByRole('button', { name: '任务', exact: true })
+        .locator('svg path')
+        .first()
+        .getAttribute('d')
+      await page.getByRole('button', { name: '设置', exact: true }).click()
+      const todoSettings = page.getByRole('button', { name: 'TODO', exact: true })
+      const todoIcon = await todoSettings.locator('svg path').first().getAttribute('d')
+      expect(todoIcon).toBeTruthy()
+      expect(todoIcon).not.toBe(taskIcon)
+      await todoSettings.click()
+      await page.getByRole('radio', { name: '直接发送' }).click()
+      await page.getByRole('radio', { name: '直接发送', checked: true }).waitFor()
+      await page.locator('[role="radiogroup"][data-motion-state="idle"]').waitFor()
+      await page
+        .getByRole('dialog', { name: '设置' })
+        .screenshot({ path: 'test-results/todo-agent-drop/settings.png' })
+      await page.getByRole('button', { name: '返回工作区' }).click()
+      await page.getByRole('button', { name: '打开待办清单' }).click()
+      await drop()
+      await node.locator('.xterm-helper-textarea:focus').waitFor()
+      await page.keyboard.type('after-send')
+      const sent = await waitForTypedMarker('after-send')
+      expect(sent).toContain(begin + body + end + '\rafter-send')
+      expect(sent.split(begin + body + end)).toHaveLength(3)
+      const reports = await readFakeCodexCliReports(fakeCodex.reportPath)
+      expect(inputFor(first.pid, reports)).not.toContain('调整筛选栏')
+      expect(
+        reports
+          .filter((report) => report.kind === 'image-attachment')
+          .map((report) => report.imagePath)
+      ).toEqual([...images, ...images])
+      expect(await page.locator('.todo-row[data-status="todo"]').count()).toBe(2)
+
+      const provider = await readAuthenticatedTerminalProviderMetadata(workbench.appStateDirectory)
+      await closeElectronApp(electronApp)
+      resources.electronApp = undefined
+      resources.page = undefined
+      if (provider) await waitForProcessIdExit(provider.processId, 5000)
+      resources.electronApp = electronApp = await launchApp(workbench)
+      resources.page = page = await electronApp.firstWindow()
+      await page.getByRole('button', { name: '设置', exact: true }).click()
+      await page.getByRole('button', { name: 'TODO', exact: true }).click()
+      await page.getByRole('radio', { name: '直接发送', checked: true }).waitFor()
+
+      function waitForTypedMarker(marker: string) {
+        return pollUntilState({
+          description: 'typed prompt marker ' + marker,
+          timeoutMs: agentLaunchReadyTimeoutMs,
+          observe: async () =>
+            inputFor(second.pid, await readFakeCodexCliReports(fakeCodex.reportPath)),
+          accept: (text) => text.includes(marker)
+        })
+      }
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
+    'drops a to-do into a text-only input with readable image path references',
+    async () => {
+      await page.getByRole('button', { name: '添加项目' }).click()
+      await waitForAgentProviderInstalled(page, 'codex')
+      await selectAgentProviderFromCreateMenu(page, 'Codex')
+      const { pid } = await waitForCodexLaunch(fakeCodex.reportPath, 1)
+      const consoleNode = page.locator('.agent-console')
+      await consoleNode.locator('.xterm-helper-textarea').focus()
+      await page.keyboard.type('existing draft ')
+      await captureTodoWithReferences(page)
+      const title = page.getByRole('button', { name: '调整筛选栏', exact: true })
+      await title.click()
+      const note = page.getByRole('textbox', { name: '备注' })
+      await note.fill('这张图供参考')
+      await note.press('Escape')
+      await title.dragTo(consoleNode, { targetPosition: { x: 30, y: 60 }, steps: 12 })
+      await consoleNode.locator('.xterm-helper-textarea:focus').waitFor()
+      const marker = 'end-of-draft'
+      await page.keyboard.type(marker)
+      const input = await pollUntilState({
+        description: 'text-only Agent to receive the complete editable draft',
+        timeoutMs: agentLaunchReadyTimeoutMs,
+        observe: async () => inputFor(pid, await readFakeCodexCliReports(fakeCodex.reportPath)),
+        accept: (value) => value.endsWith(marker)
+      })
+      const prefix = 'existing draft 调整筛选栏 这张图供参考 https://example.org/filter 参考图片 '
+      expect(input).toContain(prefix)
+      const path = input.slice(input.indexOf(prefix) + prefix.length, -marker.length)
+      expect(path).toMatch(/\.png$/u)
+      expect((await readFile(path)).subarray(1, 4).toString()).toBe('PNG')
+    },
+    electronScenarioTimeoutMs
+  )
 
   // Proves shutdown hooks, persisted Agent identity and restart launch agree across processes.
   // The isolated CLI store and launch argv are the oracle; scenario teardown owns all resources.
@@ -337,6 +526,14 @@ async function enterCodexResumeCommand(
       originalClipboard
     )
   }
+}
+
+function inputFor(pid: number, reports: readonly FakeCodexCliReport[]) {
+  return Buffer.concat(
+    reports
+      .filter((r) => r.pid === pid && r.kind === 'prompt-input')
+      .map((r) => Buffer.from(r.inputBase64!, 'base64'))
+  ).toString()
 }
 
 function createAgentProviderEnvironment(fakeCodex: FakeCodexCliFixture): NodeJS.ProcessEnv {

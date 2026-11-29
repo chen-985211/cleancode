@@ -4,6 +4,8 @@ import type { AgentActivityStatus } from '../dto/AgentSessionProtocol'
 import type { AgentMessageWakeupPort } from './AgentMessageDeliveryPort'
 
 interface AgentProviderCapabilities {
+  /** Native composer feedback after pasting one local image file. */
+  readonly imagePasteLabel?: '[Image #n]' | '[Image n]'
   readonly nativeMessages?: boolean
   readonly initialPrompt?: boolean
   readonly activityTracking: boolean

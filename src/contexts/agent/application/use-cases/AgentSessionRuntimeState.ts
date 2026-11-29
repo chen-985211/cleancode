@@ -124,7 +124,7 @@ export function canLaunchAgentProvider(session: ManagedAgentSession, sessionId: 
   )
 }
 
-function matchesAgentLaunch(
+export function matchesAgentLaunch(
   session: ManagedAgentSession,
   identity: { readonly generation: number; readonly launchId: string }
 ): boolean {

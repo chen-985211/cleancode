@@ -365,6 +365,13 @@ describe('agent session service', () => {
       sessionId: first.sessionId
     })
     expect(processPort.opens).toHaveLength(1)
+    const guarded = {
+      sessionId: first.sessionId,
+      input: 'task',
+      expectedLaunch: { generation: 1, launchId: 'launch-1' }
+    }
+    expect(() => service.write(guarded)).toThrow()
+    expect(processPort.writes).not.toContainEqual({ input: 'task', sessionId: first.sessionId })
     service.write({ input: 'pwd\r', sessionId: first.sessionId })
     expect(processPort.writes).toContainEqual({ input: 'pwd\r', sessionId: first.sessionId })
 
@@ -377,6 +384,10 @@ describe('agent session service', () => {
     })
     expect(processPort.opens).toHaveLength(1)
     expect(processPort.launches).toHaveLength(2)
+
+    expect(() => service.write(guarded)).toThrow()
+    service.write({ ...guarded, expectedLaunch: { generation: 2, launchId: 'launch-2' } })
+    expect(processPort.writes.filter((write) => write.input === 'task')).toHaveLength(1)
 
     providers.launchCommands[1]?.onProviderSessionIdentified({
       formatVersion: 1,

@@ -17,6 +17,7 @@ import {
 import type { TodoImage } from '../application/ProjectTodos'
 import { TodoAttachments } from './TodoAttachments'
 import type { TodoSession } from './TodoSession'
+import { beginTodoDrag } from './todoDrag'
 import { classifyTodoPaste, numberedTodoLines } from './todoPaste'
 
 export function TodoRow({
@@ -48,6 +49,8 @@ export function TodoRow({
 }) {
   const { t } = useI18n()
   const title = useRef<HTMLTextAreaElement>(null)
+  const endDrag = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => () => endDrag.current?.(), [item.id, session])
   const note = useRef<HTMLTextAreaElement>(null)
   const editFocus = useRef<{ field: 'text' | 'note'; offset: number } | null>(null)
   const [pasteError, setPasteError] = useState<string | null>(null)
@@ -152,6 +155,17 @@ export function TodoRow({
           data-status={item.status}
           data-editing={editing || undefined}
           data-todo-position={item.id}
+          draggable={saved}
+          onPointerDownCapture={(event) => {
+            event.currentTarget.draggable = saved && isRowSurface(event.target)
+          }}
+          onDragStart={(event) => {
+            if (!saved || !event.currentTarget.draggable || event.target !== event.currentTarget)
+              return
+            endDrag.current?.()
+            endDrag.current = beginTodoDrag(event, session, item.id, name)
+          }}
+          onDragEnd={() => endDrag.current?.()}
           onClick={(e) => {
             if (editing || !isRowSurface(e.target)) return
             const noteSlot = e.target.closest('.todo-note-slot')

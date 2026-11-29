@@ -81,6 +81,7 @@ export interface CodexAgentProviderContributionOptions {
 export class CodexAgentProviderContribution implements AgentProviderContribution {
   readonly descriptor = {
     capabilities: {
+      imagePasteLabel: '[Image #n]',
       activityTracking: false,
       nativeMessages: true,
       initialPrompt: true,
