@@ -72,7 +72,7 @@ describe('desktop window controls and snap layout', () => {
   )
 
   it(
-    'keeps bound workspace shortcuts reachable at the desktop minimum size',
+    'keeps bound workspace shortcuts and settings reachable at the desktop minimum size',
     async () => {
       await page.getByRole('button', { name: '添加项目' }).click()
       await selectBlankCanvasAction(page, '新建终端')
@@ -140,14 +140,6 @@ describe('desktop window controls and snap layout', () => {
         .getByRole('button', { name: '完成整理', exact: true })
         .click()
       await manage.waitFor()
-    },
-    electronScenarioTimeoutMs
-  )
-
-  it(
-    'keeps settings navigable at the desktop minimum size',
-    async () => {
-      await resizeToDesktopMinimum(app, page)
       await page.getByRole('button', { name: '设置', exact: true }).click()
       const settings = page.locator('.application-settings-surface')
       const navigation = settings.getByRole('navigation')

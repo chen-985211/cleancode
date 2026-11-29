@@ -76,8 +76,7 @@ afterEach(async ({ task }) => {
           scenario: task.name,
           result: task.result?.state,
           rendererErrors,
-          scope:
-            'Isolated production TerminalNode and ReactFlow; not a PTY or workspace lifecycle test.'
+          scope: 'Isolated production TerminalNode, React Flow and canvas context menu.'
         },
         null,
         2
@@ -274,4 +273,174 @@ async function expectExpandedMetadataForm(terminal: Locator): Promise<void> {
     parametersShareRow: true,
     actionsInsideForm: true
   })
+}
+
+it('keeps the canvas cursor asset and hotspot across pane and terminal drag states', async () => {
+  await page.goto(
+    server!.resolvedUrls!.local[0]! +
+      'tests/fixtures/presentation/terminalMetadataLayout.html?interactions'
+  )
+  const pane = page.locator('.react-flow__pane')
+  const node = page.locator('.react-flow__node.draggable')
+  const header = node.locator('.terminal-node__header')
+  await header.waitFor()
+  const cursor = (target: Locator) => target.evaluate((element) => getComputedStyle(element).cursor)
+  const expected = await cursor(pane)
+  expect(expected).toMatch(/\s3 3, default$/)
+  const loaded = await pane.evaluate(async (el) => {
+    const url = /url\("([^"]+)"\)/.exec(getComputedStyle(el).cursor)?.[1]
+    if (!url) throw new Error('Missing canvas cursor image')
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return (
+      image.naturalWidth > 0 &&
+      (url.includes('canvas-pointer.svg') || url.startsWith('data:image/svg+xml'))
+    )
+  })
+  expect(loaded).toBe(true)
+  expect(await cursor(header)).toBe(expected)
+  for (const element of [pane, node]) {
+    expect(await cursor(element)).toBe(expected)
+    await element.evaluate((el) => el.classList.add('dragging'))
+    expect(await cursor(element)).toBe(expected)
+    await element.evaluate((el) => el.classList.remove('dragging'))
+  }
+})
+
+const maximumMenuAnchorAxisDriftPixels = 8.5
+
+it('keeps the pointer anchor through menu opening, closing and reversal', async () => {
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(
+    server!.resolvedUrls!.local[0]! +
+      'tests/fixtures/presentation/terminalMetadataLayout.html?interactions'
+  )
+  await page.locator('.terminal-node__header').waitFor()
+  await page.clock.pauseAt(new Date('2025-01-01T01:00:00Z'))
+
+  const pane = page.locator('.react-flow__pane')
+  await pane.waitFor({ state: 'visible' })
+  const point = await pane.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return { x: bounds.left + 120, y: bounds.top + 120 }
+  })
+  const menu = page.locator('[role="menu"][aria-label="画布操作"]')
+
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  await page.locator('[role="menu"][aria-label="画布操作"][data-interactive="true"]').waitFor({
+    state: 'attached'
+  })
+  // Advance six animation frames in each direction, even when the CI renderer is busy.
+  const intermediateTimeMs = 96
+  await page.clock.runFor(intermediateTimeMs)
+  const openingPresentation = await menu.evaluate(readMenuPresentation)
+  await page.clock.runFor(1_000)
+  const openPresentation = await menu.evaluate(readMenuPresentation)
+  const firstAction = menu.getByRole('menuitem').first()
+
+  expectCompactPresentation(openingPresentation, openPresentation)
+  expectPointsWithinAxisTolerance(openingPresentation.anchor, point)
+  expectPointsWithinAxisTolerance(openPresentation.anchor, point)
+  expect(openPresentation.scale).toBe(1)
+  expect(openPresentation.opacity).toBe(1)
+  expect(await firstAction.isEnabled()).toBe(true)
+  await firstAction.click({ trial: true })
+  const dismissLayerPresentation = await page
+    .getByTestId('canvas-menu-dismiss-layer')
+    .evaluate((element) => {
+      const styles = getComputedStyle(element)
+      return {
+        backgroundColor: styles.backgroundColor,
+        opacity: styles.opacity,
+        pointerEvents: styles.pointerEvents
+      }
+    })
+  expect(dismissLayerPresentation).toEqual({
+    backgroundColor: 'rgba(0, 0, 0, 0)',
+    opacity: '1',
+    pointerEvents: 'auto'
+  })
+
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  await page.clock.runFor(intermediateTimeMs)
+  const closingPresentation = await menu.evaluate(readMenuPresentation)
+  expectCompactPresentation(closingPresentation, openPresentation)
+  expect(closingPresentation.interactive).toBe(false)
+  expect(closingPresentation.ariaHidden).toBe('true')
+  expect(closingPresentation.inert).toBe(true)
+  expectPointsWithinAxisTolerance(closingPresentation.anchor, point)
+  expectPointsWithinAxisTolerance(closingPresentation.anchor, openingPresentation.anchor)
+
+  const liveMenu = await menu.elementHandle()
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  expect(await menu.evaluate((element, retained) => element === retained, liveMenu)).toBe(true)
+  expect(await page.locator('[role="menu"][data-interactive="true"]').count()).toBe(1)
+  await liveMenu?.dispose()
+  await page.keyboard.press('Escape')
+  await page.clock.resume()
+  await menu.waitFor({ state: 'detached' })
+}, 30_000)
+
+interface RenderedMenuPresentation {
+  readonly anchor: { readonly x: number; readonly y: number }
+  readonly interactive: boolean
+  readonly ariaHidden: string | null
+  readonly inert: boolean
+  readonly opacity: number
+  readonly rect: { readonly height: number; readonly width: number }
+  readonly scale: number
+  readonly transform: string
+}
+
+function readMenuPresentation(element: Element): RenderedMenuPresentation {
+  const styles = getComputedStyle(element)
+  const transform = styles.transform
+  const matrix = transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform)
+  const rect = element.getBoundingClientRect()
+  const [originX = 0, originY = 0] = styles.transformOrigin
+    .split(/\s+/)
+    .map((value) => Number.parseFloat(value))
+  const scaleX = Math.hypot(matrix.a, matrix.b)
+  const scaleY = Math.hypot(matrix.c, matrix.d)
+
+  return {
+    anchor: {
+      x: rect.left + scaleX * originX,
+      y: rect.top + scaleY * originY
+    },
+    interactive: element.getAttribute('data-interactive') === 'true',
+    ariaHidden: element.getAttribute('aria-hidden'),
+    inert: element.hasAttribute('inert'),
+    opacity: Number.parseFloat(styles.opacity),
+    rect: {
+      height: rect.height,
+      width: rect.width
+    },
+    scale: (scaleX + scaleY) / 2,
+    transform
+  }
+}
+
+function expectCompactPresentation(
+  current: RenderedMenuPresentation,
+  open: RenderedMenuPresentation
+): void {
+  expect(current.transform).not.toBe('none')
+  expect(current.opacity).toBeGreaterThan(0)
+  expect(current.scale).toBeGreaterThan(0)
+  expect(current.scale).toBeLessThan(0.98)
+  expect(current.rect.width).toBeGreaterThan(0)
+  expect(current.rect.width).toBeLessThan(open.rect.width)
+  expect(current.rect.height).toBeGreaterThan(0)
+  expect(current.rect.height).toBeLessThan(open.rect.height)
+}
+
+function expectPointsWithinAxisTolerance(
+  first: { readonly x: number; readonly y: number },
+  second: { readonly x: number; readonly y: number }
+): void {
+  expect(Math.abs(first.x - second.x)).toBeLessThanOrEqual(maximumMenuAnchorAxisDriftPixels)
+  expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(maximumMenuAnchorAxisDriftPixels)
 }

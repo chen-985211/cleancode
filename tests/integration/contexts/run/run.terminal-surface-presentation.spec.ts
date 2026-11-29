@@ -7,6 +7,7 @@ import type {} from '../../../fixtures/terminalSurfacePresentation'
 import type {} from '../../../fixtures/terminalIndexedGlyphs'
 import {
   captureTerminalGlyphs,
+  expectProjectionColorContinuity,
   checkEffectiveBoldSlots,
   checkTerminalPunctuation,
   checkTerminalPreedit
@@ -606,6 +607,21 @@ it('renders OSC assignments identically after a cold view attach and provider ch
     adapter.disposeAll()
   }
 })
+
+it.each(['terminal', 'agent'] as const)(
+  'keeps %s reading insets on the same visual plane after a theme switch',
+  async (host) => {
+    await mountIndexedGlyphs('webgl', 'light', host)
+    await page.evaluate(async () => {
+      await window.terminalIndexedFixture.restoreContent('ready')
+      window.terminalIndexedFixture.theme('dark')
+    })
+    const projection = page.locator(
+      '.terminal-theme-projection[data-terminal-source-theme="light"]'
+    )
+    await expectProjectionColorContinuity(page, projection, host)
+  }
+)
 
 it.each(['light', 'dark'] as const)(
   'aligns repeated fullwidth punctuation in the ordinary %s terminal',

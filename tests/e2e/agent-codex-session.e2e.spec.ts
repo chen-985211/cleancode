@@ -208,17 +208,6 @@ describe('Codex Agent session e2e', () => {
       await projectTodo.checkSelectedTextDrop(page, node, waitForTypedMarker, 'send')
       expect(await page.locator('.todo-row[data-status="todo"]').count()).toBe(2)
 
-      const provider = await readAuthenticatedTerminalProviderMetadata(workbench.appStateDirectory)
-      await closeElectronApp(electronApp)
-      resources.electronApp = undefined
-      resources.page = undefined
-      if (provider) await waitForProcessIdExit(provider.processId, 5000)
-      resources.electronApp = electronApp = await launchApp(workbench)
-      resources.page = page = await electronApp.firstWindow()
-      await page.getByRole('button', { name: '设置', exact: true }).click()
-      await page.getByRole('button', { name: 'TODO', exact: true }).click()
-      await page.getByRole('radio', { name: '直接发送', checked: true }).waitFor()
-
       function waitForTypedMarker(marker: string) {
         return pollUntilState({
           description: 'typed prompt marker ' + marker,

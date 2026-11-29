@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 
 import {
   electronLaunchTimeoutMs,
@@ -12,11 +12,7 @@ import {
   type E2eWorkbench
 } from '../support/e2eWorkbench'
 import { asE2eTerminalInput, createE2ePrintCommand } from '../support/e2eTerminal'
-import {
-  agentCliReadyTimeoutMs,
-  stopAgentLaunchForShellSetup,
-  writeAgentTerminalInput
-} from '../support/e2eAgentRuntime'
+import { stopAgentLaunchForShellSetup, writeAgentTerminalInput } from '../support/e2eAgentRuntime'
 import {
   createCodexAgent,
   launchWorkspaceAgentsE2e,
@@ -89,81 +85,7 @@ describe('workspace Agent selection e2e', () => {
       expect(await readXtermSelection(terminal)).toBe(selectedText)
       expect(await readAgentLayout(workbench)).toEqual(beforeLayout)
       expect(await readCanvasViewportTransform(page)).toBe(beforeViewport)
-    },
-    electronScenarioTimeoutMs
-  )
-
-  it(
-    'keeps Agent terminal content visually stable when the canvas clears selection',
-    async () => {
-      await expectDesktopRuntime(page)
-      await page.getByRole('button', { name: '添加项目' }).click()
-      await createCodexAgent(page)
-      await waitForAgentCount(page, 1)
-      await waitForAgentTerminals(page, 1)
-
-      const agent = page.locator('[data-agent-console-node]').first()
-      const terminal = agent.locator('.agent-terminal-viewport')
-      // Capture the CLI screen, since shell readiness can precede its first draw.
-      await waitForTerminalDomText(terminal, 'CC_E2E_CODEX_READY:', agentCliReadyTimeoutMs)
-      await agent.locator('.agent-console-actions__title').click()
-      await waitForAgentSelectionState(page, 'selected')
-      await terminal.locator('.xterm').evaluate((element) => {
-        element.setAttribute('data-selection-stability-token', 'stable-xterm-surface')
-      })
-
-      const selectedPresentation = await agent.evaluate((element) => {
-        const veil = element.querySelector<HTMLElement>('[data-workbench-node-selection]')
-        if (!veil) throw new Error('Agent selection feedback is unavailable.')
-
-        return {
-          backgroundColor: getComputedStyle(veil).backgroundColor,
-          borderColor: getComputedStyle(veil).borderColor,
-          borderStyle: getComputedStyle(veil).borderStyle,
-          borderWidth: getComputedStyle(veil).borderWidth,
-          boxShadow: getComputedStyle(veil).boxShadow,
-          terminalText: element.querySelector('.xterm-rows')?.textContent ?? ''
-        }
-      })
-
-      expect(selectedPresentation.backgroundColor).toBe('rgba(0, 0, 0, 0)')
-      expect(selectedPresentation.borderStyle).toBe('solid')
-      expect(selectedPresentation.borderWidth).toBe('2px')
-      await page.locator('.react-flow__pane').click({ force: true, position: { x: 8, y: 8 } })
-      await waitForAgentSelectionState(page, 'unselected')
-
-      await agent.locator('.agent-console__header').click({ button: 'right' })
-      await page.getByRole('menu').waitFor()
-      expect(await agent.getAttribute('data-selection-state')).toBe('unselected')
-      const contextPresentation = await agent.evaluate((element) => {
-        const veil = element.querySelector<HTMLElement>('[data-workbench-node-selection]')
-        if (!veil) throw new Error('Agent context-selection feedback is unavailable.')
-        const style = getComputedStyle(veil)
-        return {
-          backgroundColor: style.backgroundColor,
-          borderColor: style.borderColor,
-          borderStyle: style.borderStyle,
-          borderWidth: style.borderWidth,
-          boxShadow: style.boxShadow
-        }
-      })
-      expect(contextPresentation).toEqual({
-        backgroundColor: selectedPresentation.backgroundColor,
-        borderColor: selectedPresentation.borderColor,
-        borderStyle: selectedPresentation.borderStyle,
-        borderWidth: selectedPresentation.borderWidth,
-        boxShadow: selectedPresentation.boxShadow
-      })
-      await page.keyboard.press('Escape')
-
-      expect(
-        await terminal
-          .locator('.xterm[data-selection-stability-token="stable-xterm-surface"]')
-          .count()
-      ).toBe(1)
-      expect(await terminal.locator('.xterm-rows').textContent()).toBe(
-        selectedPresentation.terminalText
-      )
+      await checkSelectionFeedback(page, agent, terminal)
     },
     electronScenarioTimeoutMs
   )
@@ -338,4 +260,39 @@ async function readAgentLayout(workbench: E2eWorkbench): Promise<AgentLayout> {
   ) as { workspaces: Array<{ agents: Array<{ layout: AgentLayout }> }> }
 
   return store.workspaces[0]!.agents[0]!.layout
+}
+
+async function checkSelectionFeedback(
+  page: Page,
+  agent: Locator,
+  terminal: Locator
+): Promise<void> {
+  const surface = terminal.locator('.xterm')
+  const original = await surface.elementHandle()
+  const textBefore = await terminal.locator('.xterm-rows').textContent()
+  const readVeil = () =>
+    agent.locator('[data-workbench-node-selection]').evaluate((veil) => {
+      const { backgroundColor, borderColor, borderStyle, borderWidth, boxShadow } =
+        getComputedStyle(veil)
+      return { backgroundColor, borderColor, borderStyle, borderWidth, boxShadow }
+    })
+
+  await agent.locator('.agent-console-actions__title').click()
+  await waitForAgentSelectionState(page, 'selected')
+  const selected = await readVeil()
+  expect(selected).toMatchObject({
+    backgroundColor: 'rgba(0, 0, 0, 0)',
+    borderStyle: 'solid',
+    borderWidth: '2px'
+  })
+  await page.locator('.react-flow__pane').click({ force: true, position: { x: 8, y: 8 } })
+  await waitForAgentSelectionState(page, 'unselected')
+  await agent.locator('.agent-console__header').click({ button: 'right' })
+  await page.getByRole('menu').waitFor()
+  expect(await agent.getAttribute('data-selection-state')).toBe('unselected')
+  expect(await readVeil()).toEqual(selected)
+  await page.keyboard.press('Escape')
+  expect(await surface.evaluate((current, previous) => current === previous, original)).toBe(true)
+  await original?.dispose()
+  expect(await terminal.locator('.xterm-rows').textContent()).toBe(textBefore)
 }

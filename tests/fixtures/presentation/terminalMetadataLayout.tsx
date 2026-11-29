@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ReactFlow } from '@xyflow/react'
 import { TerminalNode } from '../../../src/presentation/app-shell/workbench/nodes/terminal/TerminalNode'
+import { useCanvasPaneContextMenu } from '../../../src/presentation/app-shell/workbench/menus/useCanvasPaneContextMenu'
 import { CanvasMenuMotionProvider } from '../../../src/presentation/app-shell/workbench/menus/CanvasMenuMotionProvider'
 import { I18nProvider } from '../../../src/presentation/i18n/I18nProvider'
 import type { TerminalFlowNode } from '../../../src/presentation/app-shell/types/terminalFlowNode'
@@ -24,6 +25,16 @@ document.documentElement.dataset.theme =
 // This standalone Electron entry owns its root; Vite HMR is disabled by the test.
 // eslint-disable-next-line react-refresh/only-export-components
 function Fixture() {
+  const interactive = new URLSearchParams(location.search).has('interactions')
+  const paneMenu = useCanvasPaneContextMenu({
+    canCreateTerminal: true,
+    canGroupTerminals: true,
+    graphId: 'fixture',
+    isBlocked: false,
+    shortcutTooltips: { createTerminal: '', groupTerminals: '' },
+    onBeforeOpen: noop,
+    onCreateTerminal: noop
+  })
   const [block, setBlock] = useState<TerminalBlockSnapshot>({
     id: 'terminal-1',
     type: 'terminal',
@@ -75,13 +86,17 @@ function Fixture() {
           onCreateWorkspaceAgent={noop}
           onCancelTerminalGroupSelection={noop}
         />
-        <ReactFlow
-          nodes={nodes}
-          nodeTypes={nodeTypes}
-          nodesDraggable={false}
-          zoomOnScroll={false}
-          panOnDrag={false}
-        />
+        <div className="canvas-surface" style={{ height: '100%' }}>
+          <ReactFlow
+            nodes={nodes}
+            nodeTypes={nodeTypes}
+            nodesDraggable={interactive}
+            onPaneContextMenu={interactive ? paneMenu.open : undefined}
+            zoomOnScroll={false}
+            panOnDrag={interactive}
+          />
+          {paneMenu.menu}
+        </div>
       </CanvasMenuMotionProvider>
     </I18nProvider>
   )

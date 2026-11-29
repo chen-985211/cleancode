@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
@@ -6,11 +6,16 @@ import { createServer, type ViteDevServer } from 'vite'
 
 import { createElectronTestEnvironment } from './electronTestEnvironment'
 
-export function useElectronComponentWindow(environment?: NodeJS.ProcessEnv) {
+export function useElectronComponentWindow(
+  environment?: NodeJS.ProcessEnv,
+  review?: { directory: string; scope: string }
+) {
   let application: ElectronApplication | undefined
   let server: ViteDevServer | undefined
   let profile: string | undefined
   let page: Page
+  let electronVersion: string
+  const rendererErrors: string[] = []
 
   beforeAll(async () => {
     profile = await mkdtemp(join(tmpdir(), 'cleancode-surface-'))
@@ -29,7 +34,42 @@ export function useElectronComponentWindow(environment?: NodeJS.ProcessEnv) {
       ]
     })
     page = await application.firstWindow()
+    if (review) {
+      await mkdir(review.directory, { recursive: true })
+      electronVersion = await application.evaluate(() => process.versions.electron)
+      page.on('pageerror', (error) => rendererErrors.push(error.message))
+    }
   }, 30_000)
+
+  if (review) {
+    beforeEach(() => {
+      rendererErrors.length = 0
+    })
+    afterEach(async ({ task }) => {
+      const { directory, scope } = review
+      const name = task.name.replace(/[^a-z0-9-]+/gi, '-')
+      try {
+        if (task.result?.state === 'fail' && page) {
+          await page.screenshot({ path: join(directory, name + '-failure.png'), timeout: 5_000 })
+        }
+      } finally {
+        await writeFile(
+          join(directory, name + '.json'),
+          JSON.stringify(
+            {
+              electronVersion,
+              scenario: task.name,
+              result: task.result?.state,
+              rendererErrors,
+              scope
+            },
+            null,
+            2
+          )
+        )
+      }
+    })
+  }
 
   afterAll(async () => {
     try {

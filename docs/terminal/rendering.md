@@ -485,21 +485,16 @@ xterm 提供过针对重叠字形和不同 renderer 的能力，但不能代替�
 - [agent.ipc.spec.ts](../../tests/contract/contexts/agent/agent.ipc.spec.ts) 证明 resize 的 `sessionId`、`columns`、`rows` 能正确跨 Electron IPC 边界。
 - [RunAgentTerminalRuntimeAdapter.ts](../../src/contexts/agent/infrastructure/run/RunAgentTerminalRuntimeAdapter.ts) 把 Agent 的 attach/resize 端口转交给 Run；[NodePtyTerminalProcessAdapter.ts](../../src/contexts/run/infrastructure/pty/NodePtyTerminalProcessAdapter.ts) 最终把行列传给 `node-pty.spawn` 和 PTY `resize`。
 
-### Electron E2E：证明真实浏览器几何与终端视觉组合
+### Electron 组件集成与 E2E 的渲染覆盖
 
-[workspace-agents.e2e.spec.ts](../../tests/e2e/workspace-agents.e2e.spec.ts) 保留两个低层环境无法可靠证明的回归：
+| 用户可见结果                              | 测试与判定                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent 终端右侧对齐、全角标点间距一致      | 隔离 Electron 挂载生产 AgentConsole 和 xterm。viewport 与 scrollbar 的右侧 inset 不超过 1px，单个与重复全角标点的平均宽度差不超过 0.1px。[Agent 渲染集成测试](../../tests/integration/contexts/agent/agent.workspace-presentation.spec.ts)                                                        |
+| Agent 与普通终端切换主题时三侧留白无色缝  | 隔离 Electron 挂载生产主题投影和 xterm，切换浅色到深色后采样真实截图。上、左、下留白与内容区的每个颜色通道差值不超过 2。[终端渲染集成测试](../../tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts)                                                                        |
+| 缩放后仍能按可见字形选中目标文本          | Agent E2E 在放大画布上拖选，核对文本、节点和 viewport 位置。普通终端 E2E 在默认与缩小画布上拖选，并在缩小画布上核对 SGR mouse 的按下、移动、抬起 cell。[Agent 选区 E2E](../../tests/e2e/workspace-agent-selection.e2e.spec.ts)、[普通终端 E2E](../../tests/e2e/run-terminal-sessions.e2e.spec.ts) |
+| 切换 worktree 后常驻 Agent 显示正确的主题 | E2E 在 main 与 worktree 之间往返，核对真实 session 和进程身份、源主题、wrapper 和 viewport 的滤镜，并采样终端中心亮度。[跨工作区主题 E2E](../../tests/e2e/agent-terminal-theme-workspaces.e2e.spec.ts)                                                                                            |
 
-- xterm viewport 和 scrollbar 相对终端外框的右侧 inset 不超过 1px。
-- 单个全角标点与重复全角标点的平均宽度差不超过 0.1px。
-- 放大画布下 Agent 按可见字形拖选，复制结果精确匹配目标文本，节点和 viewport 不移动。
-
-[run-terminal-sessions.e2e.spec.ts](../../tests/e2e/run-terminal-sessions.e2e.spec.ts) 还覆盖普通终端在默认与缩小画布下的精确选区，以及缩小画布下 SGR mouse 的按下、移动、抬起 cell。这样组合覆盖小于 100%、100% 和大于 100% 三个坐标区间，同时证明普通终端与 Agent 两个 surface。
-
-[agent-terminal-theme-workspaces.e2e.spec.ts](../../tests/e2e/agent-terminal-theme-workspaces.e2e.spec.ts) 使用不同源主题的真实常驻 Agent PTY，在浅色与深色应用主题间往返 main/worktree。它断言每个工作区继续使用原 session 和进程、surface 恢复对应源主题、共享 wrapper 保持无滤镜并且只有 source/target 不一致的 direct viewport 应用滤镜，再以截图中心像素验证用户最终看到的明暗。它还在 Agent 和普通终端切换主题后分别采样内容中心与上、左、下阅读留白，要求每个颜色通道的最大差值不超过 2，直接防止三侧色缝回归。
-
-这里使用 E2E 的理由不是“改动发生在 UI”，而是 jsdom 不执行 Chromium 的真实 CSS Text 排版，也不能可信测量 WebKit scrollbar pseudo-element。
-
-滚动条 E2E 证明的是容器和伪元素几何，不要求测试现场已经出现可见 thumb。足量 scrollback 下的完整观感仍由下一节的真实截图验证。
+滚动条几何检查使用 Chromium 的实际布局与伪元素。足量 scrollback 下的 thumb 观感由下一节的截图验证。
 
 ### 真实截图：证明用户看到的最终结果
 

@@ -11,6 +11,7 @@ import { ignoreAppNotifications } from '../../../src/presentation/shared/notific
 import { ApplicationUpdateProvider } from '../../../src/presentation/app-shell/app-features/updates/ApplicationUpdateProvider'
 import { useApplicationShortcuts } from '../../../src/presentation/app-shell/app-features/shortcuts/useApplicationShortcuts'
 import { getDefaultApplicationShortcutBindings } from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
+import { ProjectRegistry } from '../../../src/contexts/project/domain/aggregates/ProjectRegistry'
 import { createWorkbenchSnapshot } from './appShellFixtures'
 
 const query = new URLSearchParams(location.search)
@@ -37,6 +38,10 @@ fixtureWindow.publishUpdate = (value) => {
   for (const listener of listeners) listener(value)
 }
 window.cleancode = {
+  listWorkspaceBaseBranches: async () => ({
+    branches: ['refs/heads/main'],
+    defaultBranch: 'refs/heads/main'
+  }),
   getWorkspaceExternalOpenCapabilities: async () => ({ vscode: { available: false } }),
   getApplicationUpdate: async () => snapshot,
   claimApplicationUpdatePrompt: async (command: { readonly version: string }) => {
@@ -64,13 +69,15 @@ window.cleancode = {
     }
   }
 } as unknown as NonNullable<Window['cleancode']>
-const workbenches = Array.from({ length: 30 }, (_, index) =>
+const initialWorkbenches = Array.from({ length: Number(query.get('projects') ?? 30) }, (_, index) =>
   createWorkbenchSnapshot(`/fixture/project-${index}`, `Project ${index}`, { gitBranch: 'main' })
 )
 const noop = () => undefined
 // This standalone fixture owns its root; the test disables Vite HMR.
 // eslint-disable-next-line react-refresh/only-export-components
 function Fixture() {
+  const [workbenches, setWorkbenches] = useState(initialWorkbenches)
+  const [currentWorkbench, setCurrentWorkbench] = useState(workbenches[0]!)
   const [collapsed, setCollapsed] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
   const platform = query.get('shortcutPlatform') === 'other' ? 'other' : 'mac'
@@ -96,7 +103,7 @@ function Fixture() {
           <div className={`app-shell${collapsed ? ' app-shell--sidebar-collapsed' : ''}`}>
             <AppShellProjectArea
               workbenches={workbenches}
-              currentWorkbench={workbenches[0]!}
+              currentWorkbench={currentWorkbench}
               isDesktopRuntime
               isCollapsed={collapsed}
               toggleRef={toggle}
@@ -108,8 +115,17 @@ function Fixture() {
               onCheckoutMainBranch={noop}
               onCreateBranchWorkspace={noop}
               onRemoveProject={noop}
-              onReorderProject={noop}
-              onSelectWorkspace={noop}
+              onReorderProject={(moved, before) => {
+                const entries = new Map(workbenches.map((item) => [item.project.directory, item]))
+                const registry = ProjectRegistry.fromSnapshot({
+                  projectDirectories: [...entries.keys()]
+                })
+                const { projectDirectories } = registry
+                  .moveProjectBefore(moved.project.directory, before)
+                  .toSnapshot()
+                setWorkbenches(projectDirectories.map((directory) => entries.get(directory)!))
+              }}
+              onSelectWorkspace={setCurrentWorkbench}
               onCreateIssueWorkspace={async () => false}
               onProjectChanged={noop}
             />
