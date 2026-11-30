@@ -31,25 +31,25 @@ describe('project to-do persistence', () => {
       text,
       status: i < 3 ? ('done' as const) : ('active' as const)
     }))
-    await todos.save(rows)
-    const before = await todos.list()
+    await todos.save('p', rows)
+    const before = await todos.list('p')
     const [a, b, c, outside] = before
     const order = todoOrderAfterMove(before, a.id, c.id, 'before')!
     expect(todoOrderAfterMove(before, outside.id, a.id, 'after')).toBeNull()
-    await todos.save([], [], [order])
-    await todos.save({ ...b, note: 'ordinary edit' })
-    const restored = await load().list()
+    await todos.save('p', [], [], [order])
+    await todos.save('p', { ...b, note: 'ordinary edit' })
+    const restored = await load().list('p')
     expect(todosInStatus(restored, 'done').map((row) => row.text)).toEqual(['A', 'C', 'B'])
     expect(
       restored.map(({ id, completedAt, statusOrder }) => [id, completedAt, statusOrder])
     ).toEqual(before.map(({ id, completedAt, statusOrder }) => [id, completedAt, statusOrder]))
     expect(restored.find((row) => row.id === outside.id)).toEqual(outside)
-    await todos.save({ ...outside, status: 'done' })
-    await todos.save({ ...b, status: 'active' })
-    await todos.save(b)
+    await todos.save('p', { ...outside, status: 'done' })
+    await todos.save('p', { ...b, status: 'active' })
+    await todos.save('p', b)
     // A delayed repeat of the old order cannot move an item which re-entered the group.
-    await todos.save([], [], [order])
-    expect(todosInStatus(await load().list(), 'done').map((row) => row.text)).toEqual([
+    await todos.save('p', [], [], [order])
+    expect(todosInStatus(await load().list('p'), 'done').map((row) => row.text)).toEqual([
       'B',
       'outside',
       'A',
@@ -60,50 +60,53 @@ describe('project to-do persistence', () => {
     const todos = load()
     const links = ['https://example.org/first', 'https://example.org/second']
     const bitmap = { id: second, data: 'data:image/bmp;base64,AQE=' }
-    await todos.save({ ...draft, text: 'siblings', note: 'note', links, images: [image, second] }, [
-      { id: image, data: png },
-      bitmap
-    ])
+    await todos.save(
+      'p',
+      { ...draft, text: 'siblings', note: 'note', links, images: [image, second] },
+      [{ id: image, data: png }, bitmap]
+    )
     const link = { kind: 'link' as const, url: links[1] }
-    expect(await todos.prepareForAgent(first, [], link)).toEqual({
+    expect(await todos.prepareForAgent('p', first, [], link)).toEqual({
       title: '',
       note: '',
       links: [links[1]],
       imagePaths: []
     })
     const selection = { kind: 'image' as const, id: second }
-    expect(await todos.prepareForAgent(first, [], selection)).toEqual({
+    expect(await todos.prepareForAgent('p', first, [], selection)).toEqual({
       title: '',
       note: '',
       links: [],
       imagePaths: [],
       imagesForPng: [bitmap]
     })
-    const ready = await todos.prepareForAgent(first, [{ id: second, data: png }], selection)
+    const ready = await todos.prepareForAgent('p', first, [{ id: second, data: png }], selection)
     expect(ready.imagePaths).toHaveLength(1)
     expect(await readFile(ready.imagePaths[0], 'base64')).toBe(png.split(',')[1])
     await expect(
-      todos.prepareForAgent(first, [{ id: image, data: png }], selection)
+      todos.prepareForAgent('p', first, [{ id: image, data: png }], selection)
     ).rejects.toThrow()
-    await todos.save({ ...draft, links: [links[0]] })
-    await expect(todos.prepareForAgent(first, [], link)).rejects.toThrow()
-    await expect(todos.prepareForAgent(first, [], selection)).rejects.toThrow()
+    await todos.save('p', { ...draft, links: [links[0]] })
+    await expect(todos.prepareForAgent('p', first, [], link)).rejects.toThrow()
+    await expect(todos.prepareForAgent('p', first, [], selection)).rejects.toThrow()
   })
   it.each(['bmp', 'avif'])(
     'hands off an older %s as PNG and retains the original attachment',
     async (format) => {
       const original = 'data:image/' + format + ';base64,AQE='
-      await load().save(draft, [{ id: image, data: original }])
+      await load().save('project', draft, [{ id: image, data: original }])
       const todos = load()
-      expect(await todos.prepareForAgent(first)).toMatchObject({
+      expect(await todos.prepareForAgent('project', first)).toMatchObject({
         imagesForPng: [{ id: image, data: original }]
       })
-      const ready = await todos.prepareForAgent(first, [{ id: image, data: png }])
+      const ready = await todos.prepareForAgent('project', first, [{ id: image, data: png }])
       expect(ready.imagesForPng).toBeUndefined()
       expect(ready.imagePaths[0]).toMatch(/\.png$/)
       expect(await readFile(ready.imagePaths[0]!, 'base64')).toBe(png.split(',')[1])
-      expect(await todos.image(image)).toBe(original)
-      await expect(todos.prepareForAgent(first, [{ id: second, data: png }])).rejects.toThrow()
+      expect(await todos.image('project', image)).toBe(original)
+      await expect(
+        todos.prepareForAgent('project', first, [{ id: second, data: png }])
+      ).rejects.toThrow()
     }
   )
   it.each(['links', 'images'] as const)('prepares a to-do consisting only of %s', async (field) => {
@@ -111,10 +114,11 @@ describe('project to-do persistence', () => {
     const links = field === 'links' ? ['https://example.org/path?q=1#ref'] : []
     const images = field === 'images' ? [image] : []
     await todos.save(
+      'project',
       { ...draft, links, images },
       images.map((id) => ({ id, data: png }))
     )
-    const content = await todos.prepareForAgent(first)
+    const content = await todos.prepareForAgent('project', first)
     expect(content).toMatchObject({ title: '', note: '', links })
     expect(content.imagePaths).toHaveLength(images.length)
   })
@@ -128,11 +132,11 @@ describe('project to-do persistence', () => {
       links: ['https://example.org/a?q=1#b'],
       images: [second, image]
     }
-    await todos.save(item, [
+    await todos.save('project', item, [
       { id: image, data: png },
       { id: second, data: gif }
     ])
-    const content = await todos.prepareForAgent(item.id)
+    const content = await todos.prepareForAgent('project', item.id)
     expect(content).toMatchObject({ title: item.text, note: item.note, links: item.links })
     expect(content.imagePaths).toHaveLength(2)
     for (const [index, data] of [gif, png].entries()) {
@@ -140,12 +144,13 @@ describe('project to-do persistence', () => {
     }
     expect(content.imagePaths[0]).toMatch(/\.gif$/)
     expect(content.imagePaths[1]).toMatch(/\.png$/)
-    expect(await load().prepareForAgent(item.id)).toEqual(content)
-    expect(await todos.list()).toMatchObject([item])
-    await todos.save({ ...draft, images: [] })
-    await todos.list()
+    expect(await load().prepareForAgent('project', item.id)).toEqual(content)
+    await expect(todos.prepareForAgent('other', item.id)).rejects.toThrow()
+    expect(await todos.list('project')).toMatchObject([item])
+    await todos.save('project', { ...draft, images: [] })
+    await todos.list('project')
     expect(await readFile(content.imagePaths[1]!, 'base64')).toBe(png.split(',')[1])
-    await load().list()
+    await load().list('project')
     await expect(readFile(content.imagePaths[1]!)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
@@ -153,38 +158,40 @@ describe('project to-do persistence', () => {
     const repository = new FileTodoRepository(directory)
     const todos = new ProjectTodos(repository)
     const item = { ...draft, text: 'first', images: [] }
-    const firstWrite = todos.save(item)
+    const firstWrite = todos.save('project', item)
     const draining = repository.drain()
     let lastWriteFinished = false
-    const lastWrite = todos.save({ ...item, text: 'last' }).then(() => {
+    const lastWrite = todos.save('project', { ...item, text: 'last' }).then(() => {
       lastWriteFinished = true
     })
     await draining
     const finishedAtShutdown = lastWriteFinished
     await Promise.all([firstWrite, lastWrite])
     expect(finishedAtShutdown).toBe(true)
-    expect(await load().list()).toMatchObject([{ text: 'last' }])
+    expect(await load().list('project')).toMatchObject([{ text: 'last' }])
   })
-  it('serializes overlapping edits, restores images, across project switches', async () => {
+  it('serializes overlapping edits, restores images, and isolates projects', async () => {
     const todos = load()
-    await todos.save(draft, [{ id: image, data: png }])
+    await todos.save('first', draft, [{ id: image, data: png }])
     await Promise.all([
-      todos.save({ ...draft, text: 'first edit' }),
-      todos.save({ ...draft, id: second, text: 'another item', images: [] }),
-      todos.save({ ...draft, text: 'latest', status: 'done' })
+      todos.save('first', { ...draft, text: 'first edit' }),
+      todos.save('first', { ...draft, id: second, text: 'another item', images: [] }),
+      todos.save('first', { ...draft, text: 'latest', status: 'done' })
     ])
     const restored = load()
-    expect(await restored.list()).toMatchObject([
+    expect(await restored.list('other')).toEqual([])
+    expect(await restored.list('first')).toMatchObject([
       { id: first, text: 'latest', status: 'done', completedAt: expect.any(Number) },
       { id: second }
     ])
-    expect(await restored.image(image)).toBe(png)
+    expect(await restored.image('first', image)).toBe(png)
+    await expect(restored.image('other', image)).rejects.toThrow()
   })
   it('keeps the committed item when its replacement references a missing image', async () => {
     const todos = load()
-    await todos.save({ ...draft, text: 'original', images: [] })
-    await expect(todos.save(draft)).rejects.toThrow()
-    expect(await todos.list()).toMatchObject([{ text: 'original', images: [] }])
+    await todos.save('first', { ...draft, text: 'original', images: [] })
+    await expect(todos.save('first', draft)).rejects.toThrow()
+    expect(await todos.list('first')).toMatchObject([{ text: 'original', images: [] }])
   })
   it('persists the time of a later offline completion through a retry and restart', async () => {
     const todos = load()
@@ -196,11 +203,11 @@ describe('project to-do persistence', () => {
       statusOrder: 1,
       completedAt: 10
     }
-    await todos.save(done)
+    await todos.save('first', done)
     const completedAgain = { ...done, statusOrder: 4, completedAt: 22 }
-    await todos.save(completedAgain)
-    await load().save(completedAgain)
-    expect(await load().list()).toMatchObject([{ statusOrder: 4, completedAt: 22 }])
+    await todos.save('first', completedAgain)
+    await load().save('first', completedAgain)
+    expect(await load().list('first')).toMatchObject([{ statusOrder: 4, completedAt: 22 }])
   })
   it('restores the last arrival first in each status after ordinary edits and reopening', async () => {
     const todos = load()
@@ -210,33 +217,44 @@ describe('project to-do persistence', () => {
       text,
       images: []
     }))
-    await todos.save([a, b, c])
-    await todos.save({ ...a, status: 'active' })
-    await todos.save({ ...c, status: 'active' })
-    await todos.save({ ...a, status: 'active', note: 'edited' })
-    expect(todosInStatus(await load().list(), 'active').map((item) => item.id)).toEqual([
+    await todos.save('project', [a, b, c])
+    await todos.save('project', { ...a, status: 'active' })
+    await todos.save('project', { ...c, status: 'active' })
+    await todos.save('project', { ...a, status: 'active', note: 'edited' })
+    expect(todosInStatus(await load().list('project'), 'active').map((item) => item.id)).toEqual([
       c.id,
       a.id
     ])
-    await todos.save({ ...c, status: 'done' })
-    await todos.save({ ...a, status: 'done' })
-    expect(todosInStatus(await load().list(), 'done').map((item) => item.id)).toEqual([a.id, c.id])
-    await todos.save(a)
-    expect(todosInStatus(await load().list(), 'todo').map((item) => item.id)).toEqual([a.id, b.id])
+    await todos.save('project', { ...c, status: 'done' })
+    await todos.save('project', { ...a, status: 'done' })
+    expect(todosInStatus(await load().list('project'), 'done').map((item) => item.id)).toEqual([
+      a.id,
+      c.id
+    ])
+    await todos.save('project', a)
+    expect(todosInStatus(await load().list('project'), 'todo').map((item) => item.id)).toEqual([
+      a.id,
+      b.id
+    ])
   })
   it('publishes a whole numbered capture in one write and retains its original on failure', async () => {
     const todos = load()
     const original = { ...draft, text: '1. first\n2. second', images: [] }
-    await todos.save(original)
+    await todos.save('first', original)
     const parts = [
       { ...original, text: 'second' },
       { ...original, id: second, text: 'first' }
     ]
-    await expect(todos.save([parts[0], { ...parts[1], images: [image] }])).rejects.toThrow()
-    expect(await todos.list()).toMatchObject([{ text: original.text }])
-    await todos.save(parts)
-    await todos.save(parts)
-    expect((await load().list()).reverse().map((item) => item.text)).toEqual(['first', 'second'])
+    await expect(
+      todos.save('first', [parts[0], { ...parts[1], images: [image] }])
+    ).rejects.toThrow()
+    expect(await todos.list('first')).toMatchObject([{ text: original.text }])
+    await todos.save('first', parts)
+    await todos.save('first', parts)
+    expect((await load().list('first')).reverse().map((item) => item.text)).toEqual([
+      'first',
+      'second'
+    ])
   })
   it('keeps the list readable when a saved order reaches the integer limit', async () => {
     const todos = load()
@@ -246,9 +264,9 @@ describe('project to-do persistence', () => {
       images: [],
       statusOrder: Number.MAX_SAFE_INTEGER
     }
-    await todos.save(original)
-    await todos.save({ ...draft, id: second, text: 'new', images: [] })
-    const items = await load().list()
+    await todos.save('project', original)
+    await todos.save('project', { ...draft, id: second, text: 'new', images: [] })
+    const items = await load().list('project')
     expect(todosInStatus(items, 'todo').map((item) => item.id)).toEqual([second, first])
   })
 })

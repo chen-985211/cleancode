@@ -24,7 +24,7 @@ export async function readItems(dir: string): Promise<TodoItem[]> {
     throw new Error('Invalid to-do store.')
   return data.items
 }
-export async function syncTodoDirectory(dir: string) {
+async function syncTodoDirectory(dir: string) {
   if (process.platform === 'win32') return
   const handle = await open(dir, 'r')
   try {

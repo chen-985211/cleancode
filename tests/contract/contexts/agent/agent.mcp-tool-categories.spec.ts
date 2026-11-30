@@ -2,6 +2,7 @@ import {
   canvasMcpNames,
   canvasOperations
 } from '../../../../src/contexts/agent/application/dto/AgentMcpToolCatalog'
+import type { AgentToolName } from '../../../../src/contexts/agent/domain/value-objects/AgentToolName'
 import { agentToolCategoryByName } from '../../../../src/contexts/agent/domain/value-objects/AgentToolCategories'
 import { agentToolDefinitions } from '../../../../src/contexts/agent/application/dto/AgentToolProtocol'
 import { createAgentMcpConfiguration } from '../../../../src/contexts/agent/application/dto/AgentMcpConfiguration'
@@ -118,7 +119,11 @@ describe('CleanCode MCP category configuration', () => {
     { canvas: true, collaboration: true },
     { canvas: false, collaboration: true },
     { canvas: true, collaboration: false },
-    { canvas: false, collaboration: false }
+    { canvas: false, collaboration: false },
+    { canvas: true, collaboration: true, todo: false },
+    { canvas: false, collaboration: true, todo: false },
+    { canvas: true, collaboration: false, todo: false },
+    { canvas: false, collaboration: false, todo: false }
   ])(
     'uses the same category snapshot for discovery, instructions and invocation: %j',
     async (toolCategories) => {
@@ -131,33 +136,34 @@ describe('CleanCode MCP category configuration', () => {
         workspaceId: 'workspace',
         configuration
       })
-      const expected = agentToolDefinitions.filter((tool) =>
-        agentToolCategoryByName[tool.name] === 'todo'
-          ? false
-          : collaborationNames.includes(tool.name)
-            ? toolCategories.collaboration
-            : toolCategories.canvas
+      const enabled = { ...toolCategories, todo: toolCategories.todo ?? true }
+      const expected = agentToolDefinitions.filter(
+        (tool) => enabled[agentToolCategoryByName[tool.name]]
       )
+      const publicNames = [
+        ...(enabled.collaboration ? collaborationNames : []),
+        ...(enabled.canvas ? canvasMcpNames : []),
+        ...(enabled.todo ? ['todo_inspect', 'todo_edit'] : [])
+      ]
       expect(await bridge.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).toMatchObject({
-        result: {
-          tools: configuration.catalog.tools.map((tool) =>
-            expect.objectContaining({ name: tool.name })
-          )
-        }
+        result: { tools: publicNames.map((name) => expect.objectContaining({ name })) }
       })
+      const call = (name: AgentToolName) =>
+        bridge.handle({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params:
+            agentToolCategoryByName[name] === 'todo' && name !== 'todo_inspect'
+              ? { name: 'todo_edit', arguments: { action: name.slice('todo_'.length), input: {} } }
+              : { name }
+        })
       const initialized = await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'initialize' })
       expect(initialized).toMatchObject({ result: { instructions: configuration.instructions } })
       expect(configuration.instructions).toBe(createAgentMcpConfiguration().instructions)
       expect(configuration.instructions).toContain('cleancode://mcp/access')
       for (const tool of agentToolDefinitions.filter((tool) => !expected.includes(tool))) {
-        expect(
-          await bridge.handle({
-            jsonrpc: '2.0',
-            id: 3,
-            method: 'tools/call',
-            params: { name: tool.name }
-          })
-        ).toMatchObject({
+        expect(await call(tool.name)).toMatchObject({
           result: {
             isError: true,
             structuredContent: { error: { details: { reason: 'category_disabled' } } }
@@ -166,14 +172,7 @@ describe('CleanCode MCP category configuration', () => {
       }
       expect(executeMcpTool).not.toHaveBeenCalled()
       executeMcpTool.mockRejectedValue(new Error('execution boundary reached'))
-      for (const tool of expected) {
-        await bridge.handle({
-          jsonrpc: '2.0',
-          id: 4,
-          method: 'tools/call',
-          params: { name: tool.name }
-        })
-      }
+      for (const tool of expected) await call(tool.name)
       expect(executeMcpTool.mock.calls.map(([command]) => command.toolName)).toEqual(
         expected.map((tool) => tool.name)
       )

@@ -19,9 +19,8 @@ import type { Logger } from '../logging/Logger'
 const invalid = (): never => {
   throw createIpcError('INVALID_IPC_COMMAND', 'Invalid to-do command.')
 }
-function validateLegacyProject(value: unknown): void {
-  if (value === undefined) return undefined
-  if (typeof value !== 'string' || !value.trim() || value.length > 512) invalid()
+function project(value: unknown): string {
+  return typeof value === 'string' && value.trim() && value.length <= 512 ? value : invalid()
 }
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || !value || Array.isArray(value)) return invalid()
@@ -49,7 +48,7 @@ export function registerProjectTodos(
   directory: string,
   ipcMain: TodoIpcMain,
   logger: Logger,
-  changed?: () => void
+  changed?: (projectId: string) => void
 ) {
   const repository = new FileTodoRepository(directory, changed)
   const todos = new ProjectTodos(repository)
@@ -77,10 +76,7 @@ export function registerProjectTodos(
     ...base,
     channel: todoChannels.list,
     operation: 'listTodos',
-    handler: (value) => {
-      validateLegacyProject(value)
-      return todos.list()
-    }
+    handler: (value) => todos.list(project(value))
   })
   registerIpcHandler({
     ...base,
@@ -96,8 +92,7 @@ export function registerProjectTodos(
         )
       )
         return invalid()
-      validateLegacyProject(projectId)
-      return todos.prepareForAgent(id, pngImages, attachment(selection))
+      return todos.prepareForAgent(project(projectId), id, pngImages, attachment(selection))
     }
   })
   registerIpcHandler({
@@ -107,8 +102,7 @@ export function registerProjectTodos(
     handler: (value) => {
       const { projectId, id } = record(value)
       if (!isTodoId(id)) return invalid()
-      validateLegacyProject(projectId)
-      return todos.image(id)
+      return todos.image(project(projectId), id)
     }
   })
   registerIpcHandler({
@@ -148,8 +142,7 @@ export function registerProjectTodos(
           bases.some((base) => !drafts.some((draft) => draft.id === base.id)))
       )
         return invalid()
-      validateLegacyProject(projectId)
-      return todos.save(drafts, images, orders, bases)
+      return todos.save(project(projectId), drafts, images, orders, bases)
     }
   })
   return { tools: new TodoTools(repository), drain: () => repository.drain() }

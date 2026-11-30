@@ -2,23 +2,23 @@ import { AgentSession } from '../../src/contexts/agent/domain/aggregates/AgentSe
 import type { AgentSessionRepository } from '../../src/contexts/agent/application/ports/AgentSessionRepository'
 import type { AgentBlockGraphToolPort } from '../../src/contexts/agent/application/ports/AgentBlockGraphToolPort'
 
-export function agent(agentId: string, providerId: string) {
+const defaultScope = { projectId: 'p', workspaceId: 'w' }
+
+export function agent(agentId: string, providerId: string, scope = defaultScope) {
   return AgentSession.create({
     agentId,
     providerId,
     name: agentId,
-    projectId: 'p',
-    workspaceId: 'w',
+    ...scope,
     layout: { position: { x: 0, y: 0 }, size: { width: 720, height: 460 } }
   })
 }
 
-export function attach(agentId: string, providerId: string) {
+export function attach(agentId: string, providerId: string, scope = defaultScope) {
   return {
     agentId,
     providerId,
-    projectId: 'p',
-    workspaceId: 'w',
+    ...scope,
     projectDirectory: '/repo',
     workspaceDirectory: '/repo',
     terminalSourceTheme: 'dark' as const,

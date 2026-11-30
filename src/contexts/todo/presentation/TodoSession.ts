@@ -48,7 +48,7 @@ export class TodoSession {
   private readonly pendingPastes = new Map<Promise<TodoImage[]>, string>()
   constructor(
     private readonly api: TodoApi,
-    readonly projectId?: string
+    readonly projectId: string
   ) {}
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -195,7 +195,7 @@ export class TodoSession {
   }
   flushOnPageHide() {
     // The renderer may leave before the acknowledgement. Hand the full pending
-    // batch to the main process's TODO queue while IPC is still available.
+    // batch to the main process's per-project queue while IPC is still available.
     if (this.writeQueued || (this.state.saveFailed && !this.inFlight)) void this.writePending()
   }
   retry() {

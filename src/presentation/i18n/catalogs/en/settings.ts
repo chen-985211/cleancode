@@ -137,8 +137,9 @@ export const enSettingsMessages = {
   'settings.mcp.saveFailed': 'Could not save settings. Please try again.',
   'settings.mcp.toolCount': '{count} tools',
   'settings.mcp.todo': 'TODO tools',
-  'settings.mcp.tool.todo_inspect': 'Read unfinished tasks, details and available actions',
-  'settings.mcp.tool.todo_edit': 'Add, edit, reorder or merge tasks',
+  'settings.mcp.tool.todo_inspect':
+    'Read unfinished tasks, details and available actions in the current project',
+  'settings.mcp.tool.todo_edit': 'Add, edit, reorder or merge tasks in the current project',
   'settings.mcp.canvas': 'Canvas tools',
   'settings.mcp.collaboration': 'Agent collaboration tools',
   'settings.mcp.tool.canvas_inspect':

@@ -121,7 +121,7 @@ export const todoMcpDefinitions = [
   {
     name: 'todo_inspect',
     description:
-      'Read the shared TODO list. By default returns unfinished titles and revisions. Use id for detail or action=describe with operation for edit parameters.',
+      'Read the TODO list for the current project, shared across its workspaces. By default returns unfinished titles and revisions. Use id for detail or action=describe with operation for edit parameters.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     inputSchema: objectSchema({
       ...listFields,
@@ -133,7 +133,7 @@ export const todoMcpDefinitions = [
   {
     name: 'todo_edit',
     description:
-      'Create, edit, reorder or merge TODO rows. Get the exact input with todo_inspect action=describe.',
+      'Create, edit, reorder or merge TODO rows in the current project. Get the exact input with todo_inspect action=describe.',
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     inputSchema: objectSchema(
       { action: oneOf(names), input: { type: 'object', additionalProperties: true } },

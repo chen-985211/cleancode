@@ -36,12 +36,12 @@ describe('Agent Provider preferences', () => {
     }
   )
 
-  it('keeps TODO unavailable until enabled for an existing two-category grant', () => {
+  it('enables TODO by default for existing two-category preferences', () => {
     const prefs = AgentProviderPreferences.restore({
       version: 1,
       mcpToolCategories: { canvas: true, collaboration: true }
     })
-    expect(prefs.toSnapshot().mcpToolCategories.todo).toBe(false)
+    expect(prefs.toSnapshot().mcpToolCategories.todo).toBe(true)
   })
   it('normalizes malformed category values individually', () => {
     expect(
@@ -49,7 +49,7 @@ describe('Agent Provider preferences', () => {
         version: 1,
         mcpToolCategories: { canvas: false, collaboration: 'false' }
       }).toSnapshot()
-    ).toMatchObject({ mcpToolCategories: { canvas: false, collaboration: true, todo: false } })
+    ).toMatchObject({ mcpToolCategories: { canvas: false, collaboration: true, todo: true } })
   })
 
   it('defaults new and migrated profiles to Yolo with CleanCode MCP enabled', () => {

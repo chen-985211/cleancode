@@ -36,7 +36,7 @@ export function normalizeAgentToolCategories(value: unknown): AgentToolCategorie
   const input =
     typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
   return {
-    todo: typeof input.todo === 'boolean' ? input.todo : value == null,
+    todo: typeof input.todo === 'boolean' ? input.todo : true,
     canvas: typeof input.canvas === 'boolean' ? input.canvas : true,
     collaboration: typeof input.collaboration === 'boolean' ? input.collaboration : true
   }

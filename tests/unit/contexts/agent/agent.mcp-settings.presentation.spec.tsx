@@ -42,6 +42,7 @@ describe('CleanCode MCP settings', () => {
       within(screen.getByRole('region', { name: /Agent 协作工具/ })).getAllByRole('listitem')
     ).toHaveLength(5)
     const todo = screen.getByRole('switch', { name: 'TODO 工具' })
+    expect(todo).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByText('todo_inspect')).toBeVisible()
     expect(screen.getByText('todo_edit')).toBeVisible()
     fireEvent.click(todo)

@@ -64,11 +64,15 @@ describe('Agent Provider preferences persistence', () => {
 
   it('loads legacy preferences without rewriting them and saves categories independently', async () => {
     const path = join(directory, 'legacy.json')
-    const legacy = JSON.stringify({ version: 1, defaultCleancodeMcpEnabled: false })
+    const legacy = JSON.stringify({
+      version: 1,
+      defaultCleancodeMcpEnabled: false,
+      mcpToolCategories: { canvas: false, collaboration: true }
+    })
     await writeFile(path, legacy)
     const repository = new FileSystemAgentProviderPreferencesRepository(path)
     const restored = await repository.load()
-    expect(restored.mcpToolCategories).toEqual({ canvas: true, collaboration: true, todo: true })
+    expect(restored.mcpToolCategories).toEqual({ canvas: false, collaboration: true, todo: true })
     expect(await readFile(path, 'utf8')).toBe(legacy)
     await repository.save({
       ...restored,

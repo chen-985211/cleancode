@@ -16,12 +16,33 @@ export interface AgentTodoInputs {
 }
 export type AgentTodoOutput = TodoToolResult
 export interface AgentTodoToolPort {
-  inspect(input: InspectTodosInput, permission?: AbortSignal): Promise<AgentTodoOutput>
-  create(input: CreateTodosInput, permission?: AbortSignal): Promise<AgentTodoOutput>
-  update(input: UpdateTodosInput, permission?: AbortSignal): Promise<AgentTodoOutput>
-  reorder(input: ReorderTodosInput, permission?: AbortSignal): Promise<AgentTodoOutput>
-  merge(input: MergeTodosInput, permission?: AbortSignal): Promise<AgentTodoOutput>
+  inspect(
+    projectId: string,
+    input: InspectTodosInput,
+    permission?: AbortSignal
+  ): Promise<AgentTodoOutput>
+  create(
+    projectId: string,
+    input: CreateTodosInput,
+    permission?: AbortSignal
+  ): Promise<AgentTodoOutput>
+  update(
+    projectId: string,
+    input: UpdateTodosInput,
+    permission?: AbortSignal
+  ): Promise<AgentTodoOutput>
+  reorder(
+    projectId: string,
+    input: ReorderTodosInput,
+    permission?: AbortSignal
+  ): Promise<AgentTodoOutput>
+  merge(
+    projectId: string,
+    input: MergeTodosInput,
+    permission?: AbortSignal
+  ): Promise<AgentTodoOutput>
   previewMerge(
+    projectId: string,
     input: MergeTodosInput
   ): Promise<{ text: string; rows: { id: string; text: string }[] }>
 }

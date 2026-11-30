@@ -129,7 +129,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 启动与协议握手说明只包含稳定的权限查询方式和任务范围。工具目录随开关变更，详细动作参数和节点语义在查询时返回。已写入对话历史的工具内容仍属于 Provider。
 
-分类配置由 Agent 上下文的 `AgentProviderPreferences` 及其仓储持久化，`AgentToolCategories` 是工具归属和默认值的统一 owner。偏好 schema v1 新增 `mcpToolCategories`，无分类配置时启用三类。已有分类设置缺少 TODO 授权时，TODO 初始关闭，可在设置中开启；读取旧数据不回写，也不改变已有 Agent 的独立开关。
+分类配置由 Agent 上下文的 `AgentProviderPreferences` 及其仓储持久化，`AgentToolCategories` 是工具归属和默认值的统一 owner。偏好 schema v1 新增 `mcpToolCategories`，无分类配置时启用三类。旧分类设置缺少 TODO 时，TODO 同样默认开启。显式关闭的分类和已有 Agent 的独立开关保留原值，读取旧数据不回写。
 
 偏好保存成功时，AgentSessionService 将分类应用到所有受影响的活动 registration。新 Agent 默认开关只用于创建时初始化。
 
@@ -215,7 +215,7 @@ Agent 使用画布工具时应先调用 `inspect_graph` 获得当前 ID、配置
 
 `todo_inspect` 默认分页返回待办和进行中的行 ID、标题、状态与版本。传 `status` 筛选，按 `id` 读取备注、链接、图片引用、时间及合并来源。传 `action=describe` 和 `operation` 可按需读取编辑参数。
 
-`todo_edit` 支持 `create`、`update`、`reorder` 和 `merge`。新增时可传稳定 UUID 安全重试。编辑、排序和合并核对版本。合并保留第一条的 ID，审批展示所有选中条目，再次核对版本后原子提交。建议哪些任务适合一同开发只需读取清单。所有调用共用桌面清单，权限撤销即时生效，审计保留操作和行数。
+`todo_edit` 支持 `create`、`update`、`reorder` 和 `merge`。新增时可传稳定 UUID 安全重试。编辑、排序和合并核对版本。合并保留第一条的 ID，审批展示所有选中条目，再次核对版本后原子提交。建议哪些任务适合一同开发只需读取清单。服务端以已鉴权会话的项目 ID 定位清单，工具入参不接受项目覆盖。Agent 与同项目下各工作区的桌面共用同一份清单和附件，合并预览及批准后写入均使用发起项目。权限撤销即时生效，审计保留操作和行数。
 
 ## 原生 Agent 协作
 

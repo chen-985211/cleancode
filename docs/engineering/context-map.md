@@ -9,7 +9,7 @@
 | 上下文            | 状态   | 核心聚合                                                | 拥有的事实                                                                                          |
 | ----------------- | ------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Project           | 已实现 | `Project`、`ProjectRegistry`、`WorkspaceInitialization` | 项目目录、稳定工作区身份、类型/目录/显示名/Git 绑定、当前工作区、最近项目目录、默认内容与初始化进度 |
-| Todo              | 已实现 | 待办清单                                                | 管理应用级清单的条目、状态、排序、附件与合并来源                                                    |
+| Todo              | 已实现 | 待办清单                                                | 管理项目清单的条目、状态、排序、附件与合并来源                                                      |
 | BlockGraph        | 已实现 | `BlockGraph`、`BlockTemplateLibrary`                    | 终端积木、组合、布局、执行配置、依赖连接和应用级模板快照                                            |
 | CanvasArrangement | 已实现 | `CanvasArrangement`                                     | 跨类型画布对象的视觉堆叠身份、有序成员、锚点与已提交遮挡顺序                                        |
 | Run               | 已实现 | `TerminalSession`、`ForegroundJob`、`WorkflowRun`       | 类型化终端 owner、PTY/模型/视图、前台任务、端口、工作流和节点状态                                   |
@@ -164,7 +164,7 @@ BlockGraph 与 Agent 分别原子保存对象及创建凭据，避免调用方�
 
 ## Agent 到 Run：Agent terminal 与前台任务
 
-拖放整条待办或其中一个链接、截图时，工作台通过 Todo 的 `ProjectTodos.prepareForAgent` 读取内容。Todo 核对条目与附件归属，返回正文与图片路径。拖放标题或备注里的选区时，Todo 表现层直接提供起拖时选中的文字。工作台通过 `AgentSessionService.write` 把正文交给松手处的 Agent，并按 Provider 与输入框能力将图片作为原生附件或正文中的文件路径交付。输入携带该次前台任务的 launch ID 与 generation，Agent 在每次写入前核对当前任务。Run 继续拥有 PTY 写入，Todo 维护清单状态、次序和附件归属。
+拖放整条待办或其中一个链接、截图时，工作台通过 Todo 的 `ProjectTodos.prepareForAgent` 读取内容。Todo 按项目核对条目与附件归属，返回正文与图片路径。拖放标题或备注里的选区时，Todo 表现层直接提供起拖时选中的文字。工作台通过 `AgentSessionService.write` 把正文交给松手处的 Agent，并按 Provider 与输入框能力将图片作为原生附件或正文中的文件路径交付。输入携带该次前台任务的 launch ID 与 generation，Agent 在每次写入前核对当前任务。Run 继续拥有 PTY 写入，Todo 维护清单状态、次序和附件归属。
 
 | 项目             | 说明                                                                                                                   |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -257,7 +257,7 @@ Project 初始化记录保存外部失败标识并拥有重试、跳过和进度
 
 ### Agent → Todo
 
-Agent 的 `ExecuteAgentToolUseCase` 通过 `AgentTodoToolPort` 调用 Todo 的 `TodoTools`。Platform 将此端口接到与桌面 IPC 共用的 Todo 仓储队列。Agent 管理权限和审批，Todo 校验行 ID 与版本并提交清单，桌面收到清单变更通知后刷新。
+Agent 的 `ExecuteAgentToolUseCase` 通过 `AgentTodoToolPort` 将已鉴权会话的项目 ID 传给 Todo 的 `TodoTools`。Platform 将此端口接到与桌面 IPC 共用的项目仓储。Agent 管理权限和审批，Todo 在同一项目内核对条目 ID 与版本并提交清单。桌面按通知中的项目 ID 刷新对应清单。
 
 ## 非跨上下文关系
 

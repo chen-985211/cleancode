@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isTodoId, type TodoItem } from '../domain/ProjectTodoList'
@@ -9,37 +10,36 @@ import {
 } from '../application/ProjectTodos'
 
 import { missing, readItems, replaceFile } from './todoStoreFiles'
-import { openTodoDirectory } from './openTodoDirectory'
 
 export class FileTodoRepository implements TodoRepository {
-  private pending?: Promise<unknown>
-  private directory?: string
+  private readonly pending = new Map<string, Promise<unknown>>()
   // A pasted path must still resolve if the user removes the source before submitting the prompt.
   private readonly handedOffImages = new Set<string>()
   constructor(
     private readonly root: string,
-    private readonly changed?: () => void
+    private readonly changed?: (projectId: string) => void
   ) {}
   async drain() {
-    while (this.pending) await this.pending.catch(() => undefined)
+    while (this.pending.size) await Promise.allSettled(this.pending.values())
   }
-  list() {
-    return this.serial(async (dir) => {
+  list(projectId: string) {
+    return this.serial(projectId, async (dir) => {
       const items = await readItems(dir)
       await discardUnusedImages(dir, items, this.handedOffImages)
       return items
     })
   }
-  async image(id: string) {
+  async image(projectId: string, id: string) {
     if (!isTodoId(id)) throw new Error('Invalid to-do image identifier.')
-    return this.serial((dir) => readFile(join(dir, id + '.image'), 'utf8'))
+    return this.serial(projectId, (dir) => readFile(join(dir, id + '.image'), 'utf8'))
   }
   prepareForAgent(
+    projectId: string,
     id: string,
     pngImages: readonly TodoImage[] = [],
     selection?: TodoAttachmentSelection
   ) {
-    return this.serial(async (dir) => {
+    return this.serial(projectId, async (dir) => {
       const item = (await readItems(dir)).find((row) => row.id === id)
       if (!item) throw new Error('To-do is no longer available.')
       if (
@@ -84,8 +84,8 @@ export class FileTodoRepository implements TodoRepository {
       return content
     })
   }
-  change(images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]) {
-    return this.serial(async (dir) => {
+  change(projectId: string, images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]) {
+    return this.serial(projectId, async (dir) => {
       const before = await readItems(dir)
       const after = apply(before)
       if (before.length === after.length && before.every((row, i) => row === after[i])) return
@@ -101,7 +101,7 @@ export class FileTodoRepository implements TodoRepository {
       }
       await replaceFile(dir, 'list.json', JSON.stringify({ version: 1, items: after }))
       try {
-        this.changed?.()
+        this.changed?.(projectId)
       } catch {
         // A closed renderer cannot undo the committed list or require a write retry.
       }
@@ -109,18 +109,18 @@ export class FileTodoRepository implements TodoRepository {
         if (!needed.has(id)) await rm(join(dir, id + '.image'), { force: true })
     })
   }
-  private async serial<T>(work: (dir: string) => Promise<T>): Promise<T> {
-    const next = (this.pending ?? Promise.resolve())
+  private directory(projectId: string) {
+    return join(this.root, 'todos', createHash('sha256').update(projectId).digest('hex'))
+  }
+  private async serial<T>(projectId: string, work: (dir: string) => Promise<T>): Promise<T> {
+    const next = (this.pending.get(projectId) ?? Promise.resolve())
       .catch(() => undefined)
-      .then(async () => {
-        this.directory ??= await openTodoDirectory(this.root)
-        return work(this.directory)
-      })
-    this.pending = next
+      .then(() => work(this.directory(projectId)))
+    this.pending.set(projectId, next)
     try {
       return await next
     } finally {
-      if (this.pending === next) this.pending = undefined
+      if (this.pending.get(projectId) === next) this.pending.delete(projectId)
     }
   }
 }

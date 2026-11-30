@@ -67,8 +67,9 @@ const cleancodeApi = {
       todoFlushers.delete(flush)
     }
   },
-  onTodosChanged: (listener: () => void) => subscribeRendererEvent(todoChannels.changed, listener),
-  listTodos: (projectId?: string) => invokeCleancode(todoChannels.list, projectId),
+  onTodosChanged: (listener: (projectId: string) => void) =>
+    subscribeRendererEvent(todoChannels.changed, listener),
+  listTodos: (projectId: string) => invokeCleancode(todoChannels.list, projectId),
   saveTodo: async (command: unknown) => {
     pendingTodoWrites++
     try {

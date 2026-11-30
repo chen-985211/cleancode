@@ -127,8 +127,12 @@ function mergeRows(items: TodoItem[], input: MergeTodosInput) {
 
 export class TodoTools {
   constructor(private readonly repository: TodoRepository) {}
-  async inspect(input: InspectTodosInput, permission?: AbortSignal): Promise<TodoToolResult> {
-    const rows = await this.repository.list()
+  async inspect(
+    projectId: string,
+    input: InspectTodosInput,
+    permission?: AbortSignal
+  ): Promise<TodoToolResult> {
+    const rows = await this.repository.list(projectId)
     permission?.throwIfAborted()
     if (input.id) {
       const row = rows.find((item) => item.id === input.id)
@@ -168,8 +172,8 @@ export class TodoTools {
       ...(end < ordered.length && { nextOffset: end })
     }
   }
-  create(input: CreateTodosInput, permission?: AbortSignal) {
-    return this.change(permission, (rows) => {
+  create(projectId: string, input: CreateTodosInput, permission?: AbortSignal) {
+    return this.change(projectId, permission, (rows) => {
       const drafts = input.items.map((fields) =>
         validateContent({
           note: '',
@@ -199,8 +203,8 @@ export class TodoTools {
       return { rows: next, ids }
     })
   }
-  update(input: UpdateTodosInput, permission?: AbortSignal) {
-    return this.change(permission, (rows) => {
+  update(projectId: string, input: UpdateTodosInput, permission?: AbortSignal) {
+    return this.change(projectId, permission, (rows) => {
       const originals = selected(rows, input.items)
       const drafts = input.items.map((patch, i) => {
         if (
@@ -215,8 +219,8 @@ export class TodoTools {
       }
     })
   }
-  reorder(input: ReorderTodosInput, permission?: AbortSignal) {
-    return this.change(permission, (rows) => {
+  reorder(projectId: string, input: ReorderTodosInput, permission?: AbortSignal) {
+    return this.change(projectId, permission, (rows) => {
       const members = selected(rows, input.items, 2)
       if (members.some((row) => row.status !== input.status))
         invalid('Only rows in the selected status can be reordered together.')
@@ -226,22 +230,23 @@ export class TodoTools {
       }
     })
   }
-  async previewMerge(input: MergeTodosInput) {
-    const rows = selected(await this.repository.list(), input.items, 2)
+  async previewMerge(projectId: string, input: MergeTodosInput) {
+    const rows = selected(await this.repository.list(projectId), input.items, 2)
     return { text: mergedTitle(rows, input.text), rows: rows.map(({ id, text }) => ({ id, text })) }
   }
-  merge(input: MergeTodosInput, permission?: AbortSignal) {
-    return this.change(permission, (rows) => ({
+  merge(projectId: string, input: MergeTodosInput, permission?: AbortSignal) {
+    return this.change(projectId, permission, (rows) => ({
       rows: mergeRows(rows, input),
       ids: [input.items[0]!.id]
     }))
   }
   private async change(
+    projectId: string,
     permission: AbortSignal | undefined,
     apply: (rows: TodoItem[]) => { rows: TodoItem[]; ids: string[] }
   ): Promise<TodoToolResult> {
     let items: TodoRowSummary[] = []
-    await this.repository.change([], (before) => {
+    await this.repository.change(projectId, [], (before) => {
       permission?.throwIfAborted()
       const after = apply(before)
       const byId = new Map(after.rows.map((row) => [row.id, row]))

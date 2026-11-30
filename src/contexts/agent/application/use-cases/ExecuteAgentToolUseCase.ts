@@ -76,7 +76,7 @@ export class ExecuteAgentToolUseCase {
           invocation.toolName === 'todo_merge'
             ? {
                 kind: 'todo_merge',
-                ...(await this.todoTools().previewMerge(invocation.input))
+                ...(await this.todoTools().previewMerge(command.projectId, invocation.input))
               }
             : createApprovalTarget(invocation)
       } catch (error) {
@@ -150,15 +150,25 @@ export class ExecuteAgentToolUseCase {
       }) as const
     switch (invocation.toolName) {
       case 'todo_inspect':
-        return done(await this.todoTools().inspect(invocation.input, command.permission))
+        return done(
+          await this.todoTools().inspect(command.projectId, invocation.input, command.permission)
+        )
       case 'todo_create':
-        return done(await this.todoTools().create(invocation.input, command.permission))
+        return done(
+          await this.todoTools().create(command.projectId, invocation.input, command.permission)
+        )
       case 'todo_update':
-        return done(await this.todoTools().update(invocation.input, command.permission))
+        return done(
+          await this.todoTools().update(command.projectId, invocation.input, command.permission)
+        )
       case 'todo_reorder':
-        return done(await this.todoTools().reorder(invocation.input, command.permission))
+        return done(
+          await this.todoTools().reorder(command.projectId, invocation.input, command.permission)
+        )
       case 'todo_merge':
-        return done(await this.todoTools().merge(invocation.input, command.permission))
+        return done(
+          await this.todoTools().merge(command.projectId, invocation.input, command.permission)
+        )
       case 'list_agents':
       case 'list_agent_providers':
       case 'create_agent':

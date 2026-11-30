@@ -303,10 +303,15 @@ const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
   updateTerminalExecutionConfig: (command) => updateTerminalExecutionConfigUseCase.execute(command),
   updateTerminalGroupMetadata: (command) => updateTerminalGroupMetadataUseCase.execute(command)
 })
-const todoRuntime = registerProjectTodos(appStateDirectoryPath, ipcMain, consoleLogger, () => {
-  for (const win of BrowserWindow.getAllWindows())
-    if (!win.isDestroyed()) win.webContents.send(todoChannels.changed)
-})
+const todoRuntime = registerProjectTodos(
+  appStateDirectoryPath,
+  ipcMain,
+  consoleLogger,
+  (projectId) => {
+    for (const win of BrowserWindow.getAllWindows())
+      if (!win.isDestroyed()) win.webContents.send(todoChannels.changed, projectId)
+  }
+)
 const executeAgentToolUseCase = new ExecuteAgentToolUseCase(
   agentBlockGraphToolAdapter,
   agentAuditRepository,
