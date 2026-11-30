@@ -101,9 +101,9 @@ cleancode 是 Electron 应用。检查或验收组件的样式、信息层级、
 
 ## 测试门禁
 
-应用开发测试必须纳入本地统一质量门禁。
+TDD 迭代中直接运行当前行为的测试，改动完成后运行 `pnpm verify:quick`。本地依次检查代码质量、项目 Harness 和本次改动的专项测试。可沿用 `pnpm pre-commit` 调用同一入口。
 
-本地普通改动通过 `pnpm pre-commit` 执行全部静态检查、全部低层测试和现有关键路径 smoke；高风险改动通过 `pnpm verify:full` 执行全部静态检查和完整 Electron E2E。具体风险分级由开发协作规范维护。完整门禁包含普通门禁的测试集合，同一内容无需重复运行两者。
+专项测试合并两组文件。第一组是相对 `HEAD` 新增、修改或重命名后仍存在的 spec，包括暂存、未暂存和未跟踪文件。第二组是命令行显式指定的已有 spec，可一次传入多个完整文件路径。已有用例足以证明改动时直接传它的路径。删除或下沉测试时传承接覆盖的用例。修改共享支撑或动态边界时，要主动选实际受影响的消费者。代码改动没有选中测试、路径拼错或任一检查失败，命令均返回失败。工作区干净且未指定测试时，命令提示没有本地改动并成功退出。要验证某次已提交的改动，显式传入它的专项测试文件。
 
 测试命令和门禁顺序的可执行事实来源是根目录 `package.json`。
 
@@ -119,7 +119,7 @@ cleancode 是 Electron 应用。检查或验收组件的样式、信息层级、
 
 Agent Provider-neutral Presentation 门禁必须通过 `pnpm check:agent-provider-boundary` 执行。它必须从内建 contribution 的静态 descriptor 自动发现当前和未来 Provider ID，拒绝生产表现层中的品牌 ID 与具体 Provider infrastructure 引用，并在无法发现 ID 时失败关闭；`tests/unit/support/check-agent-provider-boundary.spec.ts` 锁定未知 Provider、TSX/CSS、import、legacy 例外和发现失败边界。Provider registry 与组件仍须分别使用行为测试证明未知 descriptor 能沿通用路径工作，静态门禁不能替代 capability 降级与 attach/retry 测试。
 
-`pnpm test` 是本地快速测试门禁，优先执行快速契约边界，再运行其他低层测试和 smoke：
+`pnpm test` 可单独执行全部低层测试和关键 smoke：
 
 ```txt
 pnpm test:contract
@@ -131,9 +131,9 @@ pnpm test:integration
 pnpm test:e2e:smoke
 ```
 
-底层测试必须先失败先反馈。本地 integration 最多并行两个测试文件，限制真实子进程、PTY 和 Electron 的同时启动量；CI integration 保持文件串行。并发数需要结合首轮失败率和墙钟时间调整，不能把 worker 数直接等同于可用 CPU 核数。`smoke` 标签只允许用于少量关键跨上下文主路径，不能把边界分支、视觉细节或历史重复测试重新带回本地快速门禁。
+底层测试必须先失败先反馈。本地 integration 最多并行两个测试文件，限制真实子进程、PTY 和 Electron 的同时启动量；CI integration 保持文件串行。并发数需要结合首轮失败率和墙钟时间调整，不能把 worker 数直接等同于可用 CPU 核数。`smoke` 标签只用于少量关键跨上下文主路径。本地快速验证需要真实 Electron 时，按文件定向执行，沿用 E2E 专用配置和串行约束。
 
-`pnpm test:full` 按相同顺序运行 contract、unit、integration 和完整 `pnpm test:e2e`，并由高风险完整门禁 `pnpm verify:full` 调用。完整 Electron E2E 也由 [Electron E2E workflow](../../.github/workflows/e2e.yml) 在每个 Pull Request 和 `main` 分支上执行；发布前或排查整套交互时可以单独使用 `pnpm test:full`。CI 可以把完整 E2E 分到独立 runner，但每个 runner 内仍必须串行执行，不能让系统剪贴板、端口或 Electron profile 在同一环境中竞争。
+`pnpm test:full` 按相同顺序运行 contract、unit、integration 和完整 `pnpm test:e2e`，由完整门禁 `pnpm verify:full` 调用。完整 Electron E2E 也由 [Electron E2E workflow](../../.github/workflows/e2e.yml) 在每个 Pull Request 和 `main` 分支上执行；发布前或排查整套交互时可以单独使用 `pnpm test:full`。CI 可以把完整 E2E 分到独立 runner，但每个 runner 内仍必须串行执行，不能让系统剪贴板、端口或 Electron profile 在同一环境中竞争。
 
 任何新增测试类型、调整测试目录或改变快速/完整门禁时，都必须同步维护 `package.json`、对应 CI workflow 和本文档。
 
@@ -157,7 +157,7 @@ Vitest 命令保留标准控制台结果，并把 JSON 报告写入被 Git 忽�
 
 E2E 分片由 `tests/support/e2eSequencer.ts` 使用同一份平台历史样本 `tests/fixtures/e2eDurations.json` 确定性分配。历史记录只提供耗时权重；测试集合始终来自 Vitest 实际发现结果。新文件使用历史中位数估算，已删除文件不得复活，输入顺序不影响分配，分片并集必须完整且无重复。更新权重时记录来源 commit/run，不能从未审查的远程 cache 直接决定测试是否执行。`test-shard-assignment.spec.ts` 覆盖多种分片数、未知文件、失效权重、输入顺序和完整当前套件。
 
-当前耗时权重来自完整通过的 `39841679402`（commit `ec7b2681`）。Linux 与 macOS 保持 4 / 6 片；Windows 从 8 片收敛到 6 片，按该轮文件耗时估算每片执行约 195–199 秒，以 2–4 分钟测试执行时间为目标。安装、下载与恢复产物另计，不承诺完整 job 在 4 分钟内；实际耗时仍需原生 CI 验证。Windows contract/unit 与 native integration 继续各保留两片，不能通过合并分片掩盖文件锁或资源清理竞态。入口 workflow 传入各平台连续的一基分片索引，执行命令的总数取该 matrix 的实际 job 总数，避免索引与分母分别维护。每个 runner 内保持串行，平台间共享的只有不可变构建产物；允许 runner 全并发，但实际排队仍受 GitHub 配额和平台容量限制。增加 runner 会增加安装与准备开销，验收同时看墙钟时间和 runner 总分钟数。
+当前耗时权重取自完整通过的三平台 E2E 运行 `46259075553`（commit `1cf65df8`）。16 份报告在每个平台各覆盖全部 39 个文件一次。按该轮文件耗时回放，Linux 4 片约 203–205 秒，macOS 6 片约 197–201 秒，Windows 6 片约 217–220 秒。估算只计文件执行时间；新权重下的实际 job 耗时还取决于安装、产物恢复及 runner 负载，需由后续原生 CI 验证。Windows contract/unit 与 native integration 继续各保留两片，不能通过合并分片掩盖文件锁或资源清理竞态。入口 workflow 传入各平台连续的一基分片索引，执行命令的总数取该 matrix 的实际 job 总数，避免索引与分母分别维护。每个 runner 内保持串行，平台间共享的只有不可变构建产物；允许 runner 全并发，但实际排队仍受 GitHub 配额和平台容量限制。增加 runner 会增加安装与准备开销，验收同时看墙钟时间和 runner 总分钟数。
 
 ### 画布交互回归分层
 

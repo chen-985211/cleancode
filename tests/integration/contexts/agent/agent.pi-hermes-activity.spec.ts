@@ -14,11 +14,11 @@ const execute = promisify(execFile)
 const providers = ['pi', 'hermes'] as const
 const entries = process.platform === 'win32' ? ['managed'] : ['managed', 'terminal', 'managed-shim']
 
-describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
+describe('managed Pi and Hermes activity transitions', () => {
   it.each(['running', 'working', 'waiting', 'idle', 'background-complete', 'unselected'])(
     'restores only an active foreground Hermes turn after activation: %s',
     async (state) => {
-      const signals = await runScenario(entry!, 'hermes', 'activate-' + state)
+      const signals = await runScenario('managed', 'hermes', 'activate-' + state)
       const active = ['running', 'working', 'waiting'].includes(state)
       expect(signals.filter((value) => value === 'completed')).toHaveLength(active ? 1 : 0)
       expect(signals.filter((value) => value === 'working')).toHaveLength(active ? 2 : 1)
@@ -36,7 +36,7 @@ describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
     'late-input',
     'late-approval'
   ])('restores unresolved Hermes waits after switching: %s', async (kind) => {
-    const signals = await runScenario(entry!, 'hermes', 'wait-switch-' + kind)
+    const signals = await runScenario('managed', 'hermes', 'wait-switch-' + kind)
     const visible = signals.filter((value) => value !== 'idle' && value !== 'unavailable')
     const waiting =
       kind.includes('approval') || kind === 'mixed' ? 'waiting_approval' : 'waiting_input'
@@ -56,11 +56,11 @@ describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
   })
 
   it('continues notifying after Pi reloads its extension within the same launch', async () => {
-    const signals = await runScenario(entry!, 'pi', 'reload')
+    const signals = await runScenario('managed', 'pi', 'reload')
     expect(signals.filter((value) => value === 'completed')).toHaveLength(2)
   })
   it('keeps Pi working through automatic retries until it settles', async () => {
-    const signals = await runScenario(entry!, 'pi', 'retry')
+    const signals = await runScenario('managed', 'pi', 'retry')
     expect(signals.filter((value) => value === 'completed')).toHaveLength(1)
     expect(signals.slice(signals.indexOf('working'), signals.indexOf('completed'))).not.toContain(
       'idle'
@@ -68,7 +68,7 @@ describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
   })
 
   it('keeps Hermes waiting until all correlated input prompts are answered', async () => {
-    const signals = await runScenario(entry!, 'hermes', 'input')
+    const signals = await runScenario('managed', 'hermes', 'input')
     expect(signals.filter((value) => value !== 'idle' && value !== 'unavailable')).toEqual([
       'working',
       'waiting_input',
@@ -78,7 +78,7 @@ describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
   })
 
   it('clears Hermes input waiting when the gateway expires the prompt', async () => {
-    const signals = await runScenario(entry!, 'hermes', 'expired')
+    const signals = await runScenario('managed', 'hermes', 'expired')
     expect(signals.filter((value) => value !== 'idle' && value !== 'unavailable')).toEqual([
       'working',
       'waiting_input',
@@ -86,8 +86,11 @@ describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
       'completed'
     ])
   })
+})
+
+describe.each(entries)('Pi and Hermes launch through %s', (entry) => {
   it.each(providers)('reports ordered waiting and one completion from %s', async (providerId) => {
-    const signals = await runScenario(entry!, providerId, 'complete')
+    const signals = await runScenario(entry, providerId, 'complete')
     expect(signals.filter((signal) => signal !== 'idle' && signal !== 'unavailable')).toEqual([
       'working',
       providerId === 'pi' ? 'waiting_input' : 'waiting_approval',
@@ -100,7 +103,7 @@ describe.each(entries)('Pi and Hermes activity through %s', (entry) => {
     'does not turn %s errors or cancellation into completion',
     async (providerId) => {
       for (const outcome of ['error', 'interrupted', 'switch']) {
-        const signals = await runScenario(entry!, providerId, outcome)
+        const signals = await runScenario(entry, providerId, outcome)
         expect(signals).toContain('working')
         expect(signals).not.toContain('completed')
         // Registry treats working -> idle as completion too.

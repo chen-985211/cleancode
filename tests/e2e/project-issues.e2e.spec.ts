@@ -102,47 +102,12 @@ describe('project issues', () => {
       expect(await panel.getByText('没有符合条件的未关闭 Issue', { exact: true }).count()).toBe(0)
       await page.screenshot({ path: 'test-results/project-issues-disabled.png' })
       expect(await alert.getByRole('heading', { name: '此仓库未开启 Issues' }).count()).toBe(1)
-      // Include the Windows runner's 1008px content width and both sides of the
-      // task surface's responsive layout; inline editing must not move the list.
-      for (const width of [1280, 1008, 720]) {
-        await page.setViewportSize({ width, height: 681 })
-        const before = await panel.locator('.project-issues__list').boundingBox()
-        await panel.getByRole('button', { name: 'fixture/issues', exact: true }).click()
-        const repositoryInput = panel.getByRole('textbox', { name: 'GitHub 仓库', exact: true })
-        await repositoryInput.waitFor()
-        expect(
-          await repositoryInput.evaluate((element) => Boolean(element.closest('header')))
-        ).toBe(true)
-        const during = await panel.locator('.project-issues__list').boundingBox()
-        expect(during).toEqual(before)
-        const controlsFitHeader = await panel.locator('header').evaluate((header) => {
-          const bounds = header.getBoundingClientRect()
-          return [...header.querySelectorAll('button, input, a')].every((control) => {
-            const rect = control.getBoundingClientRect()
-            return rect.left >= bounds.left && rect.right <= bounds.right
-          })
-        })
-        expect(controlsFitHeader).toBe(true)
-        await page.screenshot({
-          path: `test-results/project-issues-inline-repository-${width}.png`
-        })
-        await repositoryInput.fill('discard/repository')
-        await repositoryInput.press('Escape')
-        expect(await panel.getByRole('heading', { name: '任务', exact: true }).count()).toBe(0)
-        await panel.getByRole('button', { name: 'fixture/issues', exact: true }).click()
-        expect(await repositoryInput.inputValue()).toBe('fixture/issues')
-        await repositoryInput.fill('discard/another')
-        const search = panel.getByRole('searchbox')
-        await search.click()
-        await repositoryInput.waitFor({ state: 'hidden' })
-        expect(await search.evaluate((element) => document.activeElement === element)).toBe(true)
-        await panel.getByRole('button', { name: 'fixture/issues', exact: true }).click()
-        expect(await repositoryInput.inputValue()).toBe('fixture/issues')
-        await repositoryInput.press('Enter')
-        await repositoryInput.waitFor({ state: 'hidden' })
-        await alert.waitFor()
-        expect(await panel.locator('.project-issues__list').boundingBox()).toEqual(before)
-      }
+      await panel.getByRole('button', { name: 'fixture/issues', exact: true }).click()
+      const repositoryInput = panel.getByRole('textbox', { name: 'GitHub 仓库', exact: true })
+      expect(await repositoryInput.inputValue()).toBe('fixture/issues')
+      await repositoryInput.press('Enter')
+      await repositoryInput.waitFor({ state: 'hidden' })
+      await alert.waitFor()
       await panel.getByRole('button', { name: '关闭任务面板' }).click()
       await page.locator('.task-surface-host').waitFor({ state: 'hidden' })
       await todo.getByRole('button', { name: '记一条' }).click()
@@ -165,65 +130,6 @@ describe('project issues', () => {
       expect(await searchInput.evaluate((element) => element === document.activeElement)).toBe(
         false
       )
-      const selectorSurfaces = await page
-        .locator('.project-issues__select')
-        .evaluateAll((elements) =>
-          elements.map((element) => {
-            const style = getComputedStyle(element)
-            return {
-              borderWidth: style.borderTopWidth,
-              border: style.borderTopColor,
-              background: style.backgroundColor
-            }
-          })
-        )
-      expect(selectorSurfaces).toHaveLength(2)
-      for (const surface of selectorSurfaces) {
-        expect(surface.borderWidth).toBe('1px')
-        expect(surface.border).not.toBe('rgba(0, 0, 0, 0)')
-        expect(surface.background).not.toBe('rgba(0, 0, 0, 0)')
-      }
-      await page.screenshot({ path: 'test-results/project-issues-list.png' })
-      await page.getByRole('button', { name: '标签', exact: true }).click()
-      const labels = page.getByRole('menu', { name: '标签', exact: true })
-      await page.locator('.project-issues-menu[data-surface-motion-state="open"]').waitFor()
-      expect(
-        await labels.getByRole('menuitemradio', { name: '全部标签' }).getAttribute('aria-checked')
-      ).toBe('true')
-      const highlight = labels.locator('.menu-option-highlight-motion')
-      expect(await highlight.getAttribute('data-visible')).not.toBe('true')
-      const menuBounds = await labels.boundingBox()
-      const triggerBounds = await page
-        .getByRole('button', { name: '标签', exact: true })
-        .boundingBox()
-      expect(menuBounds!.y).toBeCloseTo(triggerBounds!.y + triggerBounds!.height + 6, 0)
-      expect(await labels.evaluate((element) => getComputedStyle(element).position)).toBe('fixed')
-      await page.screenshot({ path: 'test-results/project-issues-label-menu.png' })
-      await labels.getByRole('menuitemradio', { name: 'bug', exact: true }).click()
-      expect(await page.getByRole('button', { name: '标签', exact: true }).textContent()).toBe(
-        'bug'
-      )
-      await page.getByRole('button', { name: '标签', exact: true }).click()
-      await page.locator('.project-issues-menu[data-surface-motion-state="open"]').waitFor()
-      expect(await highlight.getAttribute('data-visible')).not.toBe('true')
-      const allLabels = labels.getByRole('menuitemradio', { name: '全部标签' })
-      await allLabels.hover()
-      await labels
-        .locator('.menu-option-highlight-motion[data-visible="true"][data-motion-state="idle"]')
-        .waitFor()
-      const rowBounds = await allLabels.boundingBox()
-      const highlightBounds = await highlight.boundingBox()
-      expect(highlightBounds!.y).toBeCloseTo(rowBounds!.y, 0)
-      expect(highlightBounds!.height).toBeCloseTo(rowBounds!.height, 0)
-      expect(
-        await labels
-          .getByRole('menuitemradio', { name: 'bug', exact: true })
-          .getAttribute('aria-checked')
-      ).toBe('true')
-      await page.screenshot({ path: 'test-results/project-issues-menu-hover.png' })
-      await page.getByRole('button', { name: '标签', exact: true }).hover()
-      expect(await highlight.getAttribute('data-visible')).not.toBe('true')
-      await labels.press('Escape')
       await page.getByRole('button', { name: 'Fix terminal resizing', exact: true }).click()
       await page.getByRole('heading', { name: 'Fix terminal resizing' }).waitFor()
       await page

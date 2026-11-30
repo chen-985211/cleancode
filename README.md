@@ -169,10 +169,10 @@ pnpm dev
 
 ### Common Checks
 
+For day-to-day changes, run `pnpm verify:quick`. On a clean checkout, pass a test file to run a specific check.
+
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ```
 
 ### Build Locally

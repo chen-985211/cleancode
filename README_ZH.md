@@ -175,10 +175,10 @@ pnpm dev
 
 ### 常用检查
 
+日常改动完成后运行 `pnpm verify:quick`。刚克隆项目时，可以指定测试文件实际执行一次验证。
+
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ```
 
 ### 本地打包

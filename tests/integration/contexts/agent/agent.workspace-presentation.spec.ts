@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/agentWorkspacePresentation'
+import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
 
 let application: ElectronApplication | undefined
 let server: ViteDevServer | undefined
@@ -18,6 +19,7 @@ beforeAll(async () => {
   })
   await server.listen()
   application = await electron.launch({
+    env: createElectronTestEnvironment(),
     args: [
       join(process.cwd(), 'tests/fixtures/terminalRasterBrowser.mjs'),
       `--user-data-dir=${profile}`
@@ -38,6 +40,10 @@ beforeAll(async () => {
   })
 }, 30_000)
 
+afterEach(async () => {
+  await page?.evaluate(() => window.agentWorkspacePresentation?.dispose())
+})
+
 afterAll(async () => {
   try {
     await application?.close()
@@ -47,13 +53,10 @@ afterAll(async () => {
   }
 })
 
-it.each(['webgl', 'dom'])(
+it.each(['webgl', 'dom'] as const)(
   'keeps all six Agent consoles painted through repeated workspace returns with %s',
   async (renderer) => {
-    await page.goto(
-      `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?${renderer}`
-    )
-    await waitForReady()
+    await mountAgentWorkspace(renderer)
     await page.evaluate(() => window.agentWorkspacePresentation.remember())
     await page.evaluate(() => window.agentWorkspacePresentation.select('second'))
     await waitForReady()
@@ -89,10 +92,107 @@ it.each(['webgl', 'dom'])(
       JSON.stringify({ baseline, results }, null, 2)
     )
     await page.screenshot({ path: join(output, `${renderer}.png`) })
-    await page.evaluate(() => window.agentWorkspacePresentation.dispose())
   },
   30_000
 )
+
+it('keeps the Agent terminal grid and scrollbar aligned with its content frame', async () => {
+  await mountAgentWorkspace('webgl')
+  const terminal = page.locator('.agent-terminal-viewport').first()
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector<HTMLElement>('.agent-terminal-viewport')
+    const cellWidth = viewport
+      ?.querySelector('.xterm-helper-textarea')
+      ?.getBoundingClientRect().width
+    // Renderer activation can finish before xterm paints its first cell geometry.
+    return viewport?.dataset.terminalRendererReady === 'true' && (cellWidth ?? 0) > 0
+  })
+
+  const rightInsets = await terminal.evaluate((element) => {
+    const terminalElement = element as HTMLElement
+    const terminalShell = terminalElement.closest('.agent-console__terminal-shell')
+    const scrollbarViewport = terminalElement.querySelector('.xterm-viewport')
+    const terminalScreen = terminalElement.querySelector('.xterm-screen')
+    const helperTextarea = terminalElement.querySelector('.xterm-helper-textarea')
+
+    if (!terminalShell || !scrollbarViewport || !terminalScreen || !helperTextarea) {
+      throw new Error('Agent terminal layout is incomplete.')
+    }
+
+    const shellRight = terminalShell.getBoundingClientRect().right
+    const terminalBounds = terminalElement.getBoundingClientRect()
+    const presentationScale = terminalBounds.width / terminalElement.offsetWidth
+    const cellWidth = helperTextarea.getBoundingClientRect().width
+    const xtermDefaultScrollbarWidth = 15
+    const fitScrollbarReservation = xtermDefaultScrollbarWidth * presentationScale
+
+    if (!Number.isFinite(cellWidth) || cellWidth <= 0) {
+      throw new Error('Agent terminal cell geometry is invalid.')
+    }
+
+    return {
+      maximumScreen: cellWidth + fitScrollbarReservation + 1,
+      screen: shellRight - terminalScreen.getBoundingClientRect().right,
+      scrollbar: shellRight - scrollbarViewport.getBoundingClientRect().right,
+      terminal: shellRight - terminalBounds.right,
+      thumbBorder: Number.parseFloat(
+        getComputedStyle(scrollbarViewport, '::-webkit-scrollbar-thumb').borderRightWidth
+      )
+    }
+  })
+
+  expect(rightInsets.terminal).toBeLessThanOrEqual(1)
+  expect(rightInsets.scrollbar).toBeLessThanOrEqual(1)
+  expect(rightInsets.screen).toBeLessThanOrEqual(rightInsets.maximumScreen)
+  expect(rightInsets.thumbBorder).toBe(0)
+})
+
+it('keeps full-width punctuation at a stable Agent terminal cell width', async () => {
+  await mountAgentWorkspace('dom')
+  const terminal = page.locator('.agent-terminal-viewport[data-terminal-renderer="dom"]').first()
+  await terminal.locator('.xterm-rows').waitFor()
+  const punctuationWidths = await terminal.evaluate((element) => {
+    const helperContainer = element.querySelector('.xterm-helpers')
+    const rows = element.querySelector('.xterm-rows')
+
+    if (!helperContainer || !rows) {
+      throw new Error('Agent terminal text metrics are unavailable.')
+    }
+
+    const rowStyle = getComputedStyle(rows)
+    const measure = (text: string): number => {
+      const sample = document.createElement('span')
+      sample.textContent = text
+      sample.style.display = 'inline-block'
+      sample.style.fontFamily = rowStyle.fontFamily
+      sample.style.fontKerning = 'none'
+      sample.style.fontSize = rowStyle.fontSize
+      sample.style.fontWeight = rowStyle.fontWeight
+      sample.style.position = 'absolute'
+      sample.style.visibility = 'hidden'
+      sample.style.whiteSpace = 'pre'
+      helperContainer.append(sample)
+      const width = sample.getBoundingClientRect().width
+      sample.remove()
+      return width
+    }
+
+    return {
+      repeated: measure('，'.repeat(32)) / 32,
+      single: measure('，')
+    }
+  })
+
+  expect(punctuationWidths.single).toBeGreaterThan(0)
+  expect(Math.abs(punctuationWidths.repeated - punctuationWidths.single)).toBeLessThanOrEqual(0.1)
+})
+
+async function mountAgentWorkspace(renderer: 'webgl' | 'dom') {
+  await page.goto(
+    `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?${renderer}`
+  )
+  await waitForReady()
+}
 
 async function waitForReady() {
   await page.waitForFunction(() => {

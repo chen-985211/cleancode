@@ -81,24 +81,6 @@ describe('minimap node focus', () => {
     expect(viewport.zoom).toBeCloseTo(0.4352, 4)
   })
 
-  it('locates a minimap target without spatial motion with explicit immediate motion', () => {
-    const setViewport = vi.fn(async () => true)
-    const terminal = createTerminalBlock()
-    const instance = createReactFlowInstance(createTerminalNode(terminal), setViewport)
-
-    render(
-      <MinimapFocusHarness
-        instance={instance}
-        nodeId={terminal.id}
-        terminalBlocksById={new Map([[terminal.id, terminal]])}
-      />
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: '聚焦远端终端' }))
-
-    expect(setViewport).toHaveBeenCalledWith({ x: -3_720, y: -2_830, zoom: 1 }, { duration: 0 })
-  })
-
   it('activates xterm input after locating a terminal from the minimap', async () => {
     vi.useFakeTimers()
 

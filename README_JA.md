@@ -159,10 +159,10 @@ pnpm dev
 
 ### よく使うチェック
 
+変更後は `pnpm verify:quick` を実行します。クローン直後でも、テストファイルを指定して検証できます。
+
 ```bash
-pnpm typecheck
-pnpm test
-pnpm pre-commit
+pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ```
 
 ### ローカルでビルド

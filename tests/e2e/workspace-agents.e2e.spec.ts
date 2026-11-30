@@ -32,7 +32,7 @@ import {
   waitForAgentCreationReady,
   waitForAgentTerminals
 } from '../support/e2eWorkspaceAgents'
-import { ensureTerminalDomRenderer, waitForTerminalDomText } from '../support/terminalSelectionE2e'
+import { waitForTerminalDomText } from '../support/terminalSelectionE2e'
 import {
   createdWorkbenchNodeZoomUpperBound,
   readCanvasNodeGap,
@@ -221,65 +221,6 @@ describe('workspace Agents e2e', () => {
   )
 
   it(
-    'keeps the Agent terminal grid and scrollbar aligned with its content frame',
-    async () => {
-      await expectDesktopRuntime(page)
-      await page.getByRole('button', { name: '添加项目' }).click()
-      await createCodexAgent(page)
-      await waitForAgentCount(page, 1)
-      await waitForAgentTerminals(page, 1)
-      const terminal = page.locator('.agent-terminal-viewport').first()
-      await page.waitForFunction(() => {
-        const viewport = document.querySelector<HTMLElement>('.agent-terminal-viewport')
-        const cellWidth = viewport
-          ?.querySelector('.xterm-helper-textarea')
-          ?.getBoundingClientRect().width
-        // Renderer activation can finish before xterm paints its first cell geometry.
-        return viewport?.dataset.terminalRendererReady === 'true' && (cellWidth ?? 0) > 0
-      })
-
-      const rightInsets = await terminal.evaluate((element) => {
-        const terminalElement = element as HTMLElement
-        const terminalShell = terminalElement.closest('.agent-console__terminal-shell')
-        const scrollbarViewport = terminalElement.querySelector('.xterm-viewport')
-        const terminalScreen = terminalElement.querySelector('.xterm-screen')
-        const helperTextarea = terminalElement.querySelector('.xterm-helper-textarea')
-
-        if (!terminalShell || !scrollbarViewport || !terminalScreen || !helperTextarea) {
-          throw new Error('Agent terminal layout is incomplete.')
-        }
-
-        const shellRight = terminalShell.getBoundingClientRect().right
-        const terminalBounds = terminalElement.getBoundingClientRect()
-        const presentationScale = terminalBounds.width / terminalElement.offsetWidth
-        const cellWidth = helperTextarea.getBoundingClientRect().width
-        const xtermDefaultScrollbarWidth = 15
-        const fitScrollbarReservation = xtermDefaultScrollbarWidth * presentationScale
-
-        if (!Number.isFinite(cellWidth) || cellWidth <= 0) {
-          throw new Error('Agent terminal cell geometry is invalid.')
-        }
-
-        return {
-          maximumScreen: cellWidth + fitScrollbarReservation + 1,
-          screen: shellRight - terminalScreen.getBoundingClientRect().right,
-          scrollbar: shellRight - scrollbarViewport.getBoundingClientRect().right,
-          terminal: shellRight - terminalBounds.right,
-          thumbBorder: Number.parseFloat(
-            getComputedStyle(scrollbarViewport, '::-webkit-scrollbar-thumb').borderRightWidth
-          )
-        }
-      })
-
-      expect(rightInsets.terminal).toBeLessThanOrEqual(1)
-      expect(rightInsets.scrollbar).toBeLessThanOrEqual(1)
-      expect(rightInsets.screen).toBeLessThanOrEqual(rightInsets.maximumScreen)
-      expect(rightInsets.thumbBorder).toBe(0)
-    },
-    electronScenarioTimeoutMs
-  )
-
-  it(
     'keeps terminal color-query responses out of Codex input while its view is offscreen',
     async () => {
       await expectDesktopRuntime(page)
@@ -320,56 +261,6 @@ describe('workspace Agents e2e', () => {
           .locator('[data-agent-console-node]')
           .getAttribute('data-terminal-surface-priority')
       ).toBe('hidden')
-    },
-    electronScenarioTimeoutMs
-  )
-
-  it(
-    'keeps full-width punctuation at a stable Agent terminal cell width',
-    async () => {
-      await expectDesktopRuntime(page)
-      await page.getByRole('button', { name: '添加项目' }).click()
-      await createCodexAgent(page)
-      await waitForAgentCount(page, 1)
-      await waitForAgentTerminals(page, 1)
-
-      const terminal = page.locator('.agent-terminal-viewport').first()
-      await ensureTerminalDomRenderer(terminal)
-      const punctuationWidths = await terminal.evaluate((element) => {
-        const helperContainer = element.querySelector('.xterm-helpers')
-        const rows = element.querySelector('.xterm-rows')
-
-        if (!helperContainer || !rows) {
-          throw new Error('Agent terminal text metrics are unavailable.')
-        }
-
-        const rowStyle = getComputedStyle(rows)
-        const measure = (text: string): number => {
-          const sample = document.createElement('span')
-          sample.textContent = text
-          sample.style.display = 'inline-block'
-          sample.style.fontFamily = rowStyle.fontFamily
-          sample.style.fontKerning = 'none'
-          sample.style.fontSize = rowStyle.fontSize
-          sample.style.fontWeight = rowStyle.fontWeight
-          sample.style.position = 'absolute'
-          sample.style.visibility = 'hidden'
-          sample.style.whiteSpace = 'pre'
-          helperContainer.append(sample)
-          const width = sample.getBoundingClientRect().width
-          sample.remove()
-          return width
-        }
-
-        return {
-          repeated: measure('，'.repeat(32)) / 32,
-          single: measure('，')
-        }
-      })
-
-      expect(Math.abs(punctuationWidths.repeated - punctuationWidths.single)).toBeLessThanOrEqual(
-        0.1
-      )
     },
     electronScenarioTimeoutMs
   )

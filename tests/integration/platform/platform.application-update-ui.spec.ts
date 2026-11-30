@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events'
 import { createApplicationUpdateService } from '../../../src/platform/electron-main/applicationUpdateService'
 import type { ApplicationUpdateSnapshot } from '../../../src/platform/ipc/applicationUpdateChannels'
 import type {} from '../../fixtures/presentation/applicationUpdate'
+import { createElectronTestEnvironment } from '../../support/electronTestEnvironment'
 
 let server: ViteDevServer
 let baseUrl: string
@@ -31,16 +32,12 @@ describe('application update Electron UI', () => {
       const directory = await mkdtemp(join(tmpdir(), 'cleancode-update-ui-'))
       const output = join(process.cwd(), 'test-results', 'application-update')
       await mkdir(output, { recursive: true })
-      const env: Record<string, string> = {}
-      for (const [key, value] of Object.entries(process.env)) {
-        if (value !== undefined && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value
-      }
       const application = await electron.launch({
         args: [
           join(process.cwd(), 'tests', 'fixtures', 'platform', 'applicationUpdateWindow.mjs'),
           `--user-data-dir=${directory}`
         ],
-        env
+        env: createElectronTestEnvironment()
       })
       const updater = Object.assign(new EventEmitter(), {
         checkForUpdates: async () => {

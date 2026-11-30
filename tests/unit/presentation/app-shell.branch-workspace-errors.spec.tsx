@@ -56,9 +56,11 @@ describe('app shell branch workspace errors', () => {
       })
     )
     const notificationViewport = await screen.findByLabelText('通知')
-    expect(within(notificationViewport).getByRole('alert')).toHaveTextContent(
-      'Git 分支已存在，无法创建同名工作区。'
-    )
-    expect(document.querySelector('.project-sidebar-alert')).toBeNull()
+    const alert = within(notificationViewport).getByRole('alert')
+    expect(within(alert).getByText('创建分支工作区失败', { exact: true })).toBeVisible()
+    expect(
+      within(alert).getByText('Git 分支已存在，无法创建同名工作区。', { exact: true })
+    ).toBeVisible()
+    expect(within(projectCard).queryByRole('alert')).toBeNull()
   })
 })

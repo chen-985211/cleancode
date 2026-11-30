@@ -3,12 +3,12 @@ import {
   registerBlockGraphIpcHandlers,
   type BlockGraphIpcHandlersInput
 } from '../../../../src/platform/electron-main/blockGraphIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { createIpcSenderEvent, FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 describe('block graph terminal container IPC contract', () => {
   it('creates an empty group at one exact canvas position', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const createTerminalGroup = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       createTerminalGroup,
@@ -37,7 +37,7 @@ describe('block graph terminal container IPC contract', () => {
   })
 
   it('creates a terminal directly in an edited group without exposing batch membership channels', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const createTerminalBlock = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       createTerminalBlock,
@@ -66,7 +66,7 @@ describe('block graph terminal container IPC contract', () => {
       [undefined, 'terminal', 'workflow'].map((scope) => ({ target, scope }))
     )
   )('moves the explicit $scope scope to target group $target', async ({ target, scope }) => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const moveTerminalWorkflowToGroup = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       ipcMain,
@@ -106,32 +106,6 @@ describe('block graph terminal container IPC contract', () => {
     ).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_IPC_COMMAND' } })
   })
 })
-
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(channel: string, command: unknown): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-    if (!handler) throw new Error(`No handler registered for ${channel}`)
-    return handler({ sender: { isDestroyed: () => false, send: vi.fn() } }, command) as Promise<
-      IpcInvokeResult<TResult>
-    >
-  }
-
-  hasHandler(channel: string): boolean {
-    return this.handlers.has(channel)
-  }
-}
 
 const silentLogger: Logger = {
   debug: () => undefined,

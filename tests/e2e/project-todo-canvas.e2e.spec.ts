@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { pollUntilState } from '../support/e2ePolling'
 import { electronScenarioTimeoutMs, selectBlankCanvasAction } from '../support/e2eWorkbench'
 import { setElectronContentSize } from '../support/e2eWindow'
@@ -141,22 +142,31 @@ it(
 it(
   'lets canvas gestures finish and keeps the viewport fixed throughout double-click dismissal',
   async () => {
-    const { page } = await startProjectTodoScenario()
+    const { app, page } = await startProjectTodoScenario()
+    await setElectronContentSize(app, { width: 1024, height: 720 })
     await selectBlankCanvasAction(page, '新建终端')
     const node = page.locator('.react-flow__node-terminal').first()
     const header = node.locator('.terminal-node__title strong')
     await header.waitFor()
     await page.getByRole('button', { name: '打开待办清单' }).click()
+    await page.locator('#project-todo-drawer[data-surface-motion-state="open"]').waitFor()
     await page.getByRole('button', { name: '记一条' }).click()
     const title = page.getByRole('textbox', { name: '待办内容' })
     await title.fill('核对终端操作')
-    const pane = page.locator('.react-flow__pane')
-    const paneBox = (await pane.boundingBox())!
-    const blank = { x: paneBox.x + 20, y: paneBox.y + 64 }
-    await page.mouse.move(blank.x, blank.y)
+    const viewport = page.locator('.react-flow__viewport').first()
+    const transform = () => viewport.evaluate((el) => getComputedStyle(el).transform)
+    const beforePan = await transform()
+    const panStart = await findVisibleBlankCanvasPoint(page)
+    await page.mouse.move(panStart.x, panStart.y)
     await page.mouse.down()
-    await page.mouse.move(blank.x + 24, blank.y + 10, { steps: 6 })
+    await page.mouse.move(panStart.x + 24, panStart.y + 10, { steps: 6 })
     await page.mouse.up()
+    await pollUntilState({
+      description: 'dragging the exposed canvas to pan the viewport',
+      observe: transform,
+      accept: (current) => current !== beforePan,
+      timeoutMs: 5000
+    })
     expect(await title.inputValue()).toBe('核对终端操作')
     await header.click({ trial: true })
     const box = (await header.boundingBox())!
@@ -178,18 +188,17 @@ it(
     await page.locator('.react-flow__node-terminal.selected').waitFor()
     expect(await title.inputValue()).toBe('核对终端操作')
     expect(await title.evaluate((el) => el === document.activeElement)).toBe(false)
-    const viewport = page.locator('.react-flow__viewport').first()
-    const transform = () => viewport.evaluate((el) => getComputedStyle(el).transform)
     // Input activation happens after the title's camera transition settles.
     await node.locator('.xterm-helper-textarea:focus').waitFor({ state: 'attached' })
     const focused = await transform()
     expect(
       await viewport.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
     ).not.toBe(0.5)
+    const blank = await findVisibleBlankCanvasPoint(page)
     await page.mouse.click(blank.x, blank.y)
     await page.locator('.react-flow__node-terminal.selected').waitFor({ state: 'detached' })
     expect(await title.inputValue()).toBe('核对终端操作')
-    await pane.click({ button: 'right', position: { x: 20, y: 64 } })
+    await page.mouse.click(blank.x, blank.y, { button: 'right' })
     await page.getByRole('menuitem', { name: /新建终端/ }).waitFor()
     await page.mouse.click(blank.x + 4, blank.y - 8)
     await page.getByRole('menuitem', { name: /新建终端/ }).waitFor({ state: 'hidden' })

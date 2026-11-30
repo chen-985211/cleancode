@@ -16,6 +16,7 @@ import {
   startE2eTracing
 } from './e2eDiagnostics'
 import { runE2eTeardown, withE2eDeadline } from './e2eLifecycle'
+import { createElectronTestEnvironment } from './electronTestEnvironment'
 import { pollUntilState } from './e2ePolling'
 import { prepareE2eMainProcessEnvironment } from './e2eMainProcessEnvironment'
 import {
@@ -24,6 +25,7 @@ import {
   terminalProviderProtocolVersion
 } from '../../src/contexts/run/infrastructure/provider/TerminalProviderProtocol'
 
+export { createElectronTestEnvironment as mergeE2eProcessEnvironment }
 export { e2eTeardownTimeoutMs } from './e2eLifecycle'
 export { selectBlankCanvasAction } from './e2eCanvasActions'
 
@@ -347,7 +349,7 @@ export async function launchApp(
       `--user-data-dir=${join(workbench.appStateDirectory, 'electron-user-data')}`
     ],
     cwd: process.cwd(),
-    env: mergeE2eProcessEnvironment(
+    env: createElectronTestEnvironment(
       {
         ...process.env,
         CLEANCODE_TEST_DISABLE_AGENT_AUTOSTART: '1',
@@ -409,43 +411,6 @@ export async function launchApp(
   }
 
   return electronApplication
-}
-
-export function mergeE2eProcessEnvironment(
-  baseEnvironment: NodeJS.ProcessEnv,
-  overrides: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
-): Record<string, string> {
-  const environment = Object.fromEntries(
-    Object.entries({ ...baseEnvironment, ...overrides }).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined
-    )
-  )
-  for (const name of Object.keys(environment)) {
-    if (name.toLowerCase() === 'electron_run_as_node') delete environment[name]
-  }
-  if (platform !== 'win32') return environment
-
-  const path =
-    readCaseInsensitiveEnvironmentValue(overrides, 'PATH') ??
-    readCaseInsensitiveEnvironmentValue(baseEnvironment, 'PATH')
-  for (const name of Object.keys(environment)) {
-    if (name.toLowerCase() === 'path') delete environment[name]
-  }
-  if (path !== undefined) environment.Path = path
-
-  return environment
-}
-
-function readCaseInsensitiveEnvironmentValue(
-  environment: NodeJS.ProcessEnv,
-  expectedName: string
-): string | undefined {
-  const name = Object.keys(environment).find(
-    (candidate) => candidate.toLowerCase() === expectedName.toLowerCase()
-  )
-
-  return name ? environment[name] : undefined
 }
 
 export async function assertElectronRunsInBackground(

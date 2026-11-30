@@ -3,7 +3,7 @@ import {
   registerBlockGraphIpcHandlers,
   type BlockGraphIpcHandlersInput
 } from '../../../../src/platform/electron-main/blockGraphIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { createIpcSenderEvent, FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 describe('block graph terminal scope deletion IPC contract', () => {
@@ -29,7 +29,7 @@ describe('block graph terminal scope deletion IPC contract', () => {
       }
     }
   ])('passes one complete $target.type target through IPC', async ({ target }) => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const deleteTerminalScope = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       deleteTerminalScope,
@@ -56,7 +56,7 @@ describe('block graph terminal scope deletion IPC contract', () => {
     { type: 'combination', terminalGroupId: 'development', terminalBlockIds: [''] },
     { type: 'combination', terminalBlockIds: ['api', 'web'] }
   ])('rejects malformed or unsupported target $type', async (target) => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createIpcSenderEvent)
     const deleteTerminalScope = vi.fn(async () => createGraphSnapshot())
     registerBlockGraphIpcHandlers({
       deleteTerminalScope,
@@ -74,28 +74,6 @@ describe('block graph terminal scope deletion IPC contract', () => {
     expect(deleteTerminalScope).not.toHaveBeenCalled()
   })
 })
-
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(channel: string, command: unknown): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-    if (!handler) throw new Error(`No handler registered for ${channel}`)
-    return handler({ sender: { isDestroyed: () => false, send: vi.fn() } }, command) as Promise<
-      IpcInvokeResult<TResult>
-    >
-  }
-}
 
 const silentLogger: Logger = {
   debug: () => undefined,

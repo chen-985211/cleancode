@@ -35,10 +35,7 @@ import {
   waitForTerminalShellReady
 } from '../support/e2eTerminal'
 import { waitForTerminalDomText } from '../support/terminalSelectionE2e'
-import {
-  expectProjectionColorContinuity,
-  expectTerminalPresentation
-} from '../support/terminalThemeE2e'
+import { expectTerminalPresentation } from '../support/terminalThemeE2e'
 import {
   armTerminalWorkspaceMeasurement,
   readTerminalWorkspaceMeasurement
@@ -199,33 +196,6 @@ describe('Agent terminal theme across workspaces e2e', () => {
       expect(new Set(sessionReports.map((report) => report.cwd))).toEqual(
         new Set([workbench.projectDirectory, canonicalFeatureDirectory])
       )
-    },
-    electronScenarioTimeoutMs
-  )
-
-  it.each(['terminal', 'agent'] as const)(
-    'keeps %s reading insets on the same visual plane after a theme switch',
-    async (kind) => {
-      await expectDesktopRuntime(page)
-      await selectTheme(page, 'light')
-      await page.getByRole('button', { name: '添加项目' }).click()
-
-      // Keep other canvas nodes and their shadows out of the projection screenshot.
-      if (kind === 'agent') {
-        await createCodexAgent(page, workbench.projectDirectory)
-        await waitForAgentTerminal(page, 'main', 'light')
-      } else {
-        await page.locator('.status-path', { hasText: workbench.projectDirectory }).waitFor()
-        await selectBlankCanvasAction(page, '新建终端')
-        await waitForTerminalShellReady(page, 'Terminal 1')
-      }
-
-      const projection = page.locator(
-        '.terminal-theme-projection[data-terminal-source-theme="light"]'
-      )
-      await selectTheme(page, 'dark')
-      await page.getByRole('button', { name: '适应画布', exact: true }).click()
-      await expectProjectionColorContinuity(page, projection, kind)
     },
     electronScenarioTimeoutMs
   )

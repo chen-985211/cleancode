@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onTestFinished } from 'vitest'
 import type * as ReactFlowModule from '@xyflow/react'
 import type { ComponentType, ReactNode } from 'react'
 
@@ -7,6 +8,7 @@ import {
   createWorkbenchSnapshot
 } from '../../fixtures/presentation/appShellFixtures'
 import type { TerminalSessionSnapshot } from '../../../src/contexts/run/application/dto/TerminalSessionSnapshot'
+import { terminalWorkspaceFallbackIntervalMs } from '../../../src/presentation/app-shell/coordinators/useTerminalWorkspaceSynchronization'
 import { AppShell } from '../../../src/presentation/app-shell/shell/AppShell'
 import type { WorkbenchSnapshot } from '../../../src/presentation/app-shell/types/workbenchSnapshot'
 
@@ -241,25 +243,17 @@ describe('app shell worktree directory synchronization', () => {
   })
 
   it('keeps a manually selected workspace when an existing terminal cwd still points at a worktree', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const workbench = createWorkbenchWithTerminal('main')
-    const startTerminal = vi
-      .fn()
-      .mockResolvedValueOnce(
-        createTerminalSessionSnapshot('session-main', 'main', '/tmp/alpha-project')
-      )
-      .mockResolvedValueOnce(
-        createTerminalSessionSnapshot('session-main-return', 'main', '/tmp/alpha-project')
-      )
+    const session = createTerminalSessionSnapshot('session-main', 'main', '/tmp/alpha-project')
+    const startTerminal = vi.fn(async () => session)
+    let workingDirectory = session.workingDirectory
     const listTerminalWorkingDirectories = vi.fn(
       async (command: { readonly sessionIds: readonly string[] }) =>
-        command.sessionIds.map((sessionId) =>
-          sessionId === 'session-main'
-            ? createTerminalWorkingDirectorySnapshot(
-                sessionId,
-                '/tmp/alpha-project-worktrees/feature-sidebar/src'
-              )
-            : createTerminalWorkingDirectorySnapshot(sessionId, '/tmp/alpha-project')
-        )
+        command.sessionIds.map((id) => createTerminalWorkingDirectorySnapshot(id, workingDirectory))
     )
     const switchBranchWorkspace = vi.fn(async (command) =>
       createWorkbenchWithTerminal(command.workspaceId)
@@ -281,12 +275,17 @@ describe('app shell worktree directory synchronization', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Terminal 1 重开空终端会话' }))
 
     await waitFor(() =>
+      expect(listTerminalWorkingDirectories).toHaveBeenCalledWith({ sessionIds: ['session-main'] })
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'feature/sidebar 独立工作区' }))
+    await waitFor(() =>
       expect(switchBranchWorkspace).toHaveBeenCalledWith({
         projectDirectory: '/tmp/alpha-project',
         workspaceId: 'feature/sidebar'
       })
     )
 
+    workingDirectory = '/tmp/alpha-project-worktrees/feature-sidebar/src'
     fireEvent.click(await screen.findByRole('button', { name: '切换到默认工作区 main' }))
 
     await waitFor(() =>
@@ -295,8 +294,12 @@ describe('app shell worktree directory synchronization', () => {
         workspaceId: 'main'
       })
     )
-    await waitForStableWorkspaceSelectionWindow()
-    expect(listTerminalWorkingDirectories).toHaveBeenCalled()
+    const queriesBeforeFallback = listTerminalWorkingDirectories.mock.calls.length
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(terminalWorkspaceFallbackIntervalMs)
+    })
+    const fallbackQueries = listTerminalWorkingDirectories.mock.calls.slice(queriesBeforeFallback)
+    expect(fallbackQueries.flatMap(([command]) => command.sessionIds)).toContain('session-main')
     expect(switchBranchWorkspace.mock.calls.map(([command]) => command.workspaceId)).toEqual([
       'feature/sidebar',
       'main'
@@ -445,10 +448,6 @@ function createTerminalWorkingDirectorySnapshot(sessionId: string, workingDirect
     sessionId,
     workingDirectory
   }
-}
-
-async function waitForStableWorkspaceSelectionWindow(): Promise<void> {
-  await new Promise((resolve) => window.setTimeout(resolve, 1700))
 }
 
 async function openTerminalActions(): Promise<void> {

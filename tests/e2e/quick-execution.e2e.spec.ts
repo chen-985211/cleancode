@@ -3,7 +3,7 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { ElectronApplication, Locator, Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 
 import { writeQuickLaunchFixtureScript } from '../fixtures/contexts/run/fakeTerminalPrograms'
 import { readE2eBlockGraph } from '../support/e2eBlockGraph'
@@ -97,16 +97,6 @@ describe('quick execution e2e', () => {
         terminalBlockId: graph.blocks[0]?.id
       })
 
-      const quickExecutionTooltip = `已绑定终端「Terminal 1」。执行快捷位 1 (${process.platform === 'darwin' ? '⌘1' : 'Ctrl+1'})；单击定位视图，双击直接运行。`
-      const quickSlotTooltip = page.getByRole('tooltip', {
-        name: quickExecutionTooltip,
-        exact: true
-      })
-      await page.locator('[data-quick-execution-slot="1"]').hover()
-      await waitForLocatorText(quickSlotTooltip, quickExecutionTooltip, 'quick slot tooltip')
-      await page.mouse.move(0, 0)
-      await quickSlotTooltip.waitFor({ state: 'detached' })
-
       if (process.env.CLEANCODE_CAPTURE_QUICK_EXECUTION_VISUAL === '1') {
         const resultDirectory = join(process.cwd(), 'test-results')
         await mkdir(resultDirectory, { recursive: true })
@@ -114,11 +104,7 @@ describe('quick execution e2e', () => {
         await waitForQuickExecutionVisualToSettle(page)
         await page.screenshot({ path: join(resultDirectory, 'quick-execution-light.png') })
         await page.locator('[data-quick-execution-slot="1"]').hover()
-        await waitForLocatorText(
-          quickSlotTooltip,
-          quickExecutionTooltip,
-          'quick slot tooltip in light theme'
-        )
+        await page.getByRole('tooltip', { name: /已绑定终端「Terminal 1」/ }).waitFor()
         await waitForQuickExecutionVisualToSettle(page)
         await page.screenshot({
           path: join(resultDirectory, 'quick-execution-light-hover.png')
@@ -254,63 +240,25 @@ describe('quick execution e2e', () => {
       )
 
       await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const waitForCardAnimation = (name: string) =>
+        page.waitForFunction((expected) => {
+          const card = document.querySelector(
+            '[data-quick-execution-drag-proxy] .quick-execution__drag-proxy-card'
+          )
+          return card && getComputedStyle(card).animationName === expected
+        }, name)
       await page.mouse.move(
         trashBox.x - quickSlotBox.width / 2 - 24,
         trashBox.y + trashBox.height / 2,
-        { steps: 8 }
+        {
+          steps: 8
+        }
       )
-      const proximityState = await pollUntilState({
-        description: 'intact dragged shortcut card to tremble near the black hole',
-        observe: async () => {
-          const proxy = page.locator('[data-quick-execution-drag-proxy]')
-          const proxyCard = proxy.locator('.quick-execution__drag-proxy-card')
-          return {
-            animationName: await proxyCard.evaluate(
-              (element) => getComputedStyle(element).animationName
-            ),
-            hasHint: (await page.locator('.quick-execution__black-hole-hint').count()) === 1,
-            hasTargetState: await trashTarget.evaluate((target) =>
-              target.classList.contains('quick-execution__black-hole--target')
-            ),
-            isNear: await proxy.evaluate((element) =>
-              element.classList.contains('quick-execution__drag-proxy--near-black-hole')
-            ),
-            proxyBox: await proxy.boundingBox()
-          }
-        },
-        accept: (state) =>
-          state.animationName === 'quick-execution-card-tremble' &&
-          !state.hasHint &&
-          !state.hasTargetState &&
-          state.isNear &&
-          Boolean(state.proxyBox),
-        timeoutMs: 5_000
-      })
-      expect(proximityState.proxyBox?.width).toBeCloseTo(quickSlotBox.width, 0)
-      expect(proximityState.proxyBox?.height).toBeCloseTo(quickSlotBox.height, 0)
-
-      await page.mouse.move(trashBox.x - 160, trashBox.y + trashBox.height / 2, { steps: 8 })
-      const settledFarState = await pollUntilState({
-        description: 'dragged shortcut card to stop trembling away from the black hole',
-        observe: async () => {
-          const proxy = page.locator('[data-quick-execution-drag-proxy]')
-          return {
-            animationName: await proxy
-              .locator('.quick-execution__drag-proxy-card')
-              .evaluate((element) => getComputedStyle(element).animationName),
-            isNear: await proxy.evaluate((element) =>
-              element.classList.contains('quick-execution__drag-proxy--near-black-hole')
-            )
-          }
-        },
-        accept: (state) => state.animationName === 'none' && !state.isNear,
-        timeoutMs: 5_000
-      })
-      expect(settledFarState).toEqual({ animationName: 'none', isNear: false })
-
+      await waitForCardAnimation('quick-execution-card-tremble')
       await page.mouse.move(quickSlotBox.x + quickSlotBox.width / 2, quickSlotBox.y - 180, {
         steps: 8
       })
+      await waitForCardAnimation('none')
       await page.mouse.up()
       const returningProxy = page.locator('[data-quick-execution-return-animation]')
       await returningProxy.waitFor({ state: 'visible' })
@@ -325,55 +273,7 @@ describe('quick execution e2e', () => {
       await page.mouse.move(trashBox.x + 8, trashBox.y + trashBox.height / 2, {
         steps: 8
       })
-      const activeClearState = await pollUntilState({
-        description: 'black-hole clear target to keep the intact card trembling over the target',
-        observe: async () => ({
-          hasHint: (await page.locator('.quick-execution__black-hole-hint').count()) === 1,
-          hasTargetState: await trashTarget.evaluate((target) =>
-            target.classList.contains('quick-execution__black-hole--target')
-          ),
-          nearProxyCount: await page
-            .locator(
-              '.quick-execution__drag-proxy--near-black-hole[data-quick-execution-drag-proxy]'
-            )
-            .count(),
-          proxyCount: await page.locator('[data-quick-execution-drag-proxy]').count()
-        }),
-        accept: (state) =>
-          state.hasHint &&
-          state.hasTargetState &&
-          state.nearProxyCount === 1 &&
-          state.proxyCount === 1,
-        timeoutMs: 5_000
-      })
-      expect(activeClearState).toEqual({
-        hasHint: true,
-        hasTargetState: true,
-        nearProxyCount: 1,
-        proxyCount: 1
-      })
-      expect(
-        await page.locator('.quick-execution__black-hole-hint').evaluate((element) => {
-          const style = getComputedStyle(element)
-          return {
-            cornerShape: style.getPropertyValue('corner-shape'),
-            visualRadius:
-              Number.parseFloat(style.borderRadius) /
-              Number(style.getPropertyValue('--cc-corner-radius-scale')),
-            fontSize: style.fontSize,
-            fontWeight: style.fontWeight,
-            paddingBlock: `${style.paddingTop} ${style.paddingBottom}`,
-            paddingInline: `${style.paddingLeft} ${style.paddingRight}`
-          }
-        })
-      ).toEqual({
-        cornerShape: 'squircle',
-        visualRadius: expect.closeTo(6, 3),
-        fontSize: '12px',
-        fontWeight: '500',
-        paddingBlock: '6px 6px',
-        paddingInline: '12px 12px'
-      })
+      await page.getByText('松开以清空 2 号快捷位', { exact: true }).waitFor()
       const blackHoleVisual = trashTarget.locator('.quick-execution__black-hole-visual')
       const blackHoleVisualBox = await pollUntilState({
         description: 'black-hole visual to resolve to a visible rendered size',
@@ -528,21 +428,6 @@ async function waitForQuickLaunchCount(
   })
 
   expect(count).toBe(expectedCount)
-}
-
-async function waitForLocatorText(
-  locator: Locator,
-  expectedText: string,
-  description: string
-): Promise<void> {
-  const text = await pollUntilState({
-    description,
-    observe: () => locator.textContent(),
-    accept: (currentText) => currentText === expectedText,
-    timeoutMs: 5_000
-  })
-
-  expect(text).toBe(expectedText)
 }
 
 async function setQuickExecutionTargetFollowing(

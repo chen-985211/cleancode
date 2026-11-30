@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import type {} from '../fixtures/terminalIndexedGlyphs'
 import { pollUntilState } from './e2ePolling'
 
@@ -187,4 +187,129 @@ export async function captureTerminalGlyphs(page: Page, renderer: string) {
       control: [at(0.5, 8.5), at(3.5, 8.5), at(6.5, 8.5), at(9.5, 8.5)]
     }
   }, png.toString('base64'))
+}
+
+export async function expectProjectionColorContinuity(
+  page: Page,
+  projection: Locator,
+  kind: 'agent' | 'terminal'
+): Promise<void> {
+  const content = projection
+    .locator(':scope > .agent-terminal-viewport, :scope > .terminal-viewport')
+    .first()
+  await page.waitForFunction(() =>
+    document.querySelector(
+      '[data-terminal-projected="true"] > [data-terminal-content-ready="true"]'
+    )
+  )
+  expect(await content.evaluate((element) => getComputedStyle(element).filter)).not.toBe('none')
+  expect(await projection.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
+
+  const colors = await readProjectionColors(page, projection, kind)
+  const distances = {
+    bottom: maximumColorDistance(colors.content, colors.bottom),
+    left: maximumColorDistance(colors.content, colors.left),
+    top: maximumColorDistance(colors.content, colors.top)
+  }
+  const message = `${kind} projection colors: ${JSON.stringify(colors)}`
+  expect(distances.bottom, message).toBeLessThanOrEqual(2)
+  expect(distances.left, message).toBeLessThanOrEqual(2)
+  expect(distances.top, message).toBeLessThanOrEqual(2)
+}
+
+interface PixelColor {
+  readonly blue: number
+  readonly green: number
+  readonly red: number
+}
+
+async function readProjectionColors(
+  page: Page,
+  projection: Locator,
+  kind: string
+): Promise<{
+  readonly bottom: PixelColor
+  readonly content: PixelColor
+  readonly left: PixelColor
+  readonly top: PixelColor
+}> {
+  const geometry = await projection.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    const content = element.firstElementChild
+    if (!content) throw new Error('Terminal theme projection has no content.')
+    const contentBounds = content.getBoundingClientRect()
+    const leftInset = contentBounds.left - bounds.left
+    const topInset = contentBounds.top - bounds.top
+    const bottomInset = bounds.bottom - contentBounds.bottom
+
+    if (Math.min(leftInset, topInset, bottomInset) < 1)
+      throw new Error('Missing terminal reading inset')
+    return {
+      cssHeight: bounds.height,
+      cssWidth: bounds.width,
+      sampleBottomY: bounds.height - bottomInset / 2,
+      sampleContentX: contentBounds.right - bounds.left - 24,
+      sampleContentY: contentBounds.top - bounds.top + contentBounds.height / 2,
+      sampleLeftX: leftInset / 2,
+      sampleTopY: topInset / 2
+    }
+  })
+  const screenshot = await projection.screenshot({
+    path: join(output, kind + '-reading-insets.png')
+  })
+
+  return page.evaluate(
+    async ({
+      base64Png,
+      cssHeight,
+      cssWidth,
+      sampleBottomY,
+      sampleContentX,
+      sampleContentY,
+      sampleLeftX,
+      sampleTopY
+    }) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${base64Png}`
+      await image.decode()
+
+      const canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Unable to sample terminal theme projection.')
+      context.drawImage(image, 0, 0)
+
+      const scaleX = canvas.width / cssWidth
+      const scaleY = canvas.height / cssHeight
+      const read = (cssX: number, cssY: number) => {
+        const pixel = context.getImageData(
+          Math.max(0, Math.min(canvas.width - 1, Math.round(cssX * scaleX))),
+          Math.max(0, Math.min(canvas.height - 1, Math.round(cssY * scaleY))),
+          1,
+          1
+        ).data
+        return { blue: pixel[2]!, green: pixel[1]!, red: pixel[0]! }
+      }
+
+      return {
+        bottom: read(sampleContentX, sampleBottomY),
+        content: read(sampleContentX, sampleContentY),
+        left: read(sampleLeftX, sampleContentY),
+        top: read(sampleContentX, sampleTopY)
+      }
+    },
+    {
+      base64Png: screenshot.toString('base64'),
+      ...geometry
+    }
+  )
+}
+
+function maximumColorDistance(left: PixelColor, right: PixelColor): number {
+  return Math.max(
+    Math.abs(left.red - right.red),
+    Math.abs(left.green - right.green),
+    Math.abs(left.blue - right.blue)
+  )
 }

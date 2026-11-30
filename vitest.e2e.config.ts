@@ -17,7 +17,7 @@ export default defineConfig({
     tags: [
       {
         name: 'smoke',
-        description: 'Critical cross-context journeys required by the local quality gate.'
+        description: 'Critical cross-context journeys selected by test:e2e:smoke.'
       }
     ]
   }

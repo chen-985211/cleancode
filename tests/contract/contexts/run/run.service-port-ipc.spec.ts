@@ -2,37 +2,14 @@ import {
   registerTerminalIpcHandlers,
   type TerminalIpcHandlersInput
 } from '../../../../src/platform/electron-main/terminalIpcHandlers'
-import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import type { IpcMainLike } from '../../../../src/platform/ipc/registerIpcHandler'
+import { FakeIpcMain } from '../../../support/fakeIpcMain'
 import type { Logger } from '../../../../src/platform/logging/Logger'
 import { createExpectedAppError } from '../../../../src/shared-kernel/application/errors/AppError'
 
-class FakeIpcMain implements IpcMainLike {
-  private readonly handlers = new Map<
-    string,
-    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  >()
-
-  handle(
-    channel: string,
-    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
-  ): void {
-    this.handlers.set(channel, listener)
-  }
-
-  invoke<TResult>(
-    channel: string,
-    command: unknown,
-    event: unknown = createSenderEvent()
-  ): Promise<IpcInvokeResult<TResult>> {
-    const handler = this.handlers.get(channel)
-    if (!handler) throw new Error(`No handler registered for ${channel}`)
-    return handler(event, command) as Promise<IpcInvokeResult<TResult>>
-  }
-}
-
 describe('managed terminal service IPC contract', () => {
   it('starts an empty terminal only from an exact Project workspace identity', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createSenderEvent)
     const startTerminal = vi.fn(async () => session)
     registerTerminalIpcHandlers(
       createInput({ ipcMain, startTerminal }) as unknown as TerminalIpcHandlersInput
@@ -56,7 +33,7 @@ describe('managed terminal service IPC contract', () => {
   })
 
   it('reports an already absent terminal session as an idempotent termination success', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createSenderEvent)
     const terminateTerminal = vi.fn(async () => null)
     registerTerminalIpcHandlers(
       createInput({ ipcMain, terminateTerminal }) as unknown as TerminalIpcHandlersInput
@@ -69,7 +46,7 @@ describe('managed terminal service IPC contract', () => {
   })
 
   it('rejects an invalid terminal source theme before starting a process', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createSenderEvent)
     const startTerminal = vi.fn(async () => session)
     registerTerminalIpcHandlers(
       createInput({ ipcMain, startTerminal }) as unknown as TerminalIpcHandlersInput
@@ -88,7 +65,7 @@ describe('managed terminal service IPC contract', () => {
   })
 
   it('launches only from an exact Project workspace identity and forwards terminal events', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createSenderEvent)
     const launchTerminal = vi.fn(async (command: Record<string, unknown>) => {
       ;(command.onSessionStarted as (session: unknown) => void)(session)
       ;(command.onEndpointConfirmed as (session: unknown, endpoint: unknown) => void)(
@@ -177,7 +154,7 @@ describe('managed terminal service IPC contract', () => {
   })
 
   it('opens an endpoint only by its exact Run identity and rejects malformed launch commands', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createSenderEvent)
     const launchTerminal = vi.fn(async () => launchResult)
     const openTerminalServiceEndpoint = vi.fn(async () => undefined)
     registerTerminalIpcHandlers(
@@ -204,7 +181,7 @@ describe('managed terminal service IPC contract', () => {
   })
 
   it('publishes a managed fixed-port conflict with resolved owner labels', async () => {
-    const ipcMain = new FakeIpcMain()
+    const ipcMain = new FakeIpcMain(createSenderEvent)
     const senderEvent = createSenderEvent()
     const managedOwner = {
       identity: { ...runIdentity, projectId: 'project-2', runId: 'owner-run' },

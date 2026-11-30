@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron } from 'playwright'
+import { createElectronTestEnvironment } from '../../support/electronTestEnvironment'
 
 describe('real electron-updater download verification', () => {
   it.each([false, true])(
@@ -29,16 +30,12 @@ describe('real electron-updater download verification', () => {
       const address = server.address()
       if (address === null || typeof address === 'string')
         throw new Error('Expected local TCP server')
-      const env: Record<string, string> = {}
-      for (const [key, value] of Object.entries(process.env)) {
-        if (value !== undefined && key !== 'ELECTRON_RUN_AS_NODE') env[key] = value
-      }
       const application = await electron.launch({
         args: [
           join(process.cwd(), 'tests', 'fixtures', 'platform', 'applicationUpdateWindow.mjs'),
           `--user-data-dir=${join(directory, 'profile')}`
         ],
-        env
+        env: createElectronTestEnvironment()
       })
       try {
         await application.firstWindow()

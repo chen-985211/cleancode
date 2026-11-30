@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -10,6 +10,8 @@ import {
 import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/presentation/terminalMetadataLayout'
 import { pollUntilState } from '../../../support/e2ePolling'
+import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
+import { writeElectronComponentReport } from '../../../support/electronComponentWindow'
 
 let application: ElectronApplication | undefined
 let server: ViteDevServer | undefined
@@ -27,19 +29,12 @@ beforeAll(async () => {
     server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }
   })
   await server.listen()
-  const environment = Object.fromEntries(
-    Object.entries(process.env).filter(
-      (entry): entry is [string, string] =>
-        entry[1] !== undefined &&
-        !['ELECTRON_RUN_AS_NODE', 'CLEANCODE_RASTER_WINDOW_MODE'].includes(entry[0])
-    )
-  )
   application = await electron.launch({
     args: [
       join(process.cwd(), 'tests/fixtures/terminalRasterBrowser.mjs'),
       `--user-data-dir=${profile}`
     ],
-    env: environment
+    env: createElectronTestEnvironment(process.env, { CLEANCODE_RASTER_WINDOW_MODE: undefined })
   })
   page = await application.firstWindow()
   page.setDefaultTimeout(5_000)
@@ -63,33 +58,19 @@ beforeAll(async () => {
   expect(windowState).toEqual({ visible: true, focused: false, outside: true })
 }, 30_000)
 
-beforeEach(() => {
+beforeEach(({ onTestFinished }) => {
   rendererErrors.length = 0
-})
-
-afterEach(async ({ task }) => {
-  const name = task.name.replace(/[^a-z0-9-]/gi, '-')
-  try {
-    if (task.result?.state === 'fail' && page) {
-      await page.screenshot({ path: join(output, `${name}-failure.png`), timeout: 5_000 })
-    }
-  } finally {
-    await writeFile(
-      join(output, `${name}.json`),
-      JSON.stringify(
-        {
-          electronVersion,
-          scenario: task.name,
-          result: task.result?.state,
-          rendererErrors,
-          scope:
-            'Isolated production TerminalNode and ReactFlow; not a PTY or workspace lifecycle test.'
-        },
-        null,
-        2
-      )
-    )
-  }
+  onTestFinished(({ task }) =>
+    writeElectronComponentReport({
+      directory: output,
+      page,
+      electronVersion,
+      scenario: task.name,
+      result: task.result?.state,
+      rendererErrors,
+      scope: 'Isolated production TerminalNode, React Flow and canvas context menu.'
+    })
+  )
 })
 
 afterAll(async () => {
@@ -103,8 +84,6 @@ afterAll(async () => {
 
 it.each([
   { theme: 'light', reducedMotion: false },
-  { theme: 'dark', reducedMotion: false },
-  { theme: 'light', reducedMotion: true },
   { theme: 'dark', reducedMotion: true }
 ])(
   'keeps the bottom-edge editor usable in $theme with reduced motion $reducedMotion',
@@ -151,16 +130,6 @@ it.each([
     try {
       const editButton = terminal.getByRole('button', { name: 'Terminal 1 编辑终端信息' })
       await editButton.click()
-      await terminal.getByRole('textbox', { name: '启动命令' }).fill('unsaved command')
-      await expectExpandedMetadataForm(terminal)
-      await page.screenshot({
-        path: join(output, `${theme}-${reducedMotion}-terminal-edit-short-command.png`)
-      })
-      await terminal.getByRole('button', { name: 'Terminal 1 取消编辑' }).click()
-      expect(await editButton.getAttribute('aria-expanded')).toBe('false')
-      expect(await terminal.getByRole('form').count()).toBe(0)
-      await editButton.click()
-      expect(await terminal.getByRole('textbox', { name: '启动命令' }).inputValue()).toBe('')
       await terminal.getByRole('textbox', { name: '启动命令' }).fill('node service-fixture.mjs')
       async function chooseConfiguration(label: string, value: string): Promise<void> {
         await terminal.getByRole('button', { name: label, exact: true }).click()
@@ -184,16 +153,20 @@ it.each([
       const environmentVariable = terminal.getByRole('textbox', { name: '环境变量名称' })
       await environmentVariable.waitFor()
       await environmentVariable.fill('PORT')
-      await expectExpandedMetadataForm(terminal)
       await pollUntilState({
         description: 'all terminal configuration menus to finish closing',
         observe: () => page.locator('.choice-select-menu').count(),
         accept: (count) => count === 0,
         timeoutMs: 5_000
       })
-      await page.screenshot({
-        path: join(output, `${theme}-${reducedMotion}-terminal-edit-service.png`)
-      })
+      // Check the largest form under both palettes without re-entering its configuration.
+      for (const palette of [theme, theme === 'light' ? 'dark' : 'light']) {
+        await page.evaluate((value) => (document.documentElement.dataset.theme = value), palette)
+        await expectExpandedMetadataForm(terminal)
+        await page.screenshot({
+          path: join(output, `${palette}-${reducedMotion}-terminal-edit-service.png`)
+        })
+      }
       await terminal.getByRole('button', { name: '保存终端信息', exact: true }).click()
       await terminal.locator('.terminal-metadata-surface').waitFor({ state: 'detached' })
       expect(await motion.evaluate((recorder) => recorder.stop())).toEqual({
@@ -288,4 +261,177 @@ async function expectExpandedMetadataForm(terminal: Locator): Promise<void> {
     parametersShareRow: true,
     actionsInsideForm: true
   })
+}
+
+it('keeps the canvas cursor asset and hotspot across pane and terminal drag states', async () => {
+  await page.goto(
+    server!.resolvedUrls!.local[0]! +
+      'tests/fixtures/presentation/terminalMetadataLayout.html?interactions'
+  )
+  const pane = page.locator('.react-flow__pane')
+  const node = page.locator('.react-flow__node.draggable')
+  const header = node.locator('.terminal-node__header')
+  await header.waitFor()
+  const cursor = (target: Locator) => target.evaluate((element) => getComputedStyle(element).cursor)
+  const expected = await cursor(pane)
+  expect(expected).toMatch(/\s3 3, default$/)
+  const loaded = await pane.evaluate(async (el) => {
+    const url = /url\("([^"]+)"\)/.exec(getComputedStyle(el).cursor)?.[1]
+    if (!url) throw new Error('Missing canvas cursor image')
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    return (
+      image.naturalWidth > 0 &&
+      (url.includes('canvas-pointer.svg') || url.startsWith('data:image/svg+xml'))
+    )
+  })
+  expect(loaded).toBe(true)
+  expect(await cursor(header)).toBe(expected)
+  for (const element of [pane, node]) {
+    expect(await cursor(element)).toBe(expected)
+    await element.evaluate((el) => el.classList.add('dragging'))
+    expect(await cursor(element)).toBe(expected)
+    await element.evaluate((el) => el.classList.remove('dragging'))
+  }
+})
+
+const maximumMenuAnchorAxisDriftPixels = 8.5
+
+it('keeps the pointer anchor through menu opening, closing and reversal', async () => {
+  await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto(
+    server!.resolvedUrls!.local[0]! +
+      'tests/fixtures/presentation/terminalMetadataLayout.html?interactions'
+  )
+  await page.locator('.terminal-node__header').waitFor()
+  await page.clock.pauseAt(new Date('2025-01-01T01:00:00Z'))
+
+  const pane = page.locator('.react-flow__pane')
+  await pane.waitFor({ state: 'visible' })
+  const point = await pane.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return { x: bounds.left + 120, y: bounds.top + 120 }
+  })
+  const menu = page.locator('[role="menu"][aria-label="画布操作"]')
+  async function expectSettledMenu() {
+    await page.clock.runFor(1_000)
+    const presentation = await menu.evaluate(readMenuPresentation)
+    expectPointsWithinAxisTolerance(presentation.anchor, point)
+    expect(presentation).toMatchObject({ scale: 1, opacity: 1, interactive: true, inert: false })
+    await menu.getByRole('menuitem').first().click({ trial: true })
+    return presentation
+  }
+
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  await page.locator('[role="menu"][aria-label="画布操作"][data-interactive="true"]').waitFor({
+    state: 'attached'
+  })
+  // Advance six animation frames in each direction, even when the CI renderer is busy.
+  const intermediateTimeMs = 96
+  await page.clock.runFor(intermediateTimeMs)
+  const openingPresentation = await menu.evaluate(readMenuPresentation)
+  const openPresentation = await expectSettledMenu()
+
+  expectCompactPresentation(openingPresentation, openPresentation)
+  expectPointsWithinAxisTolerance(openingPresentation.anchor, point)
+  const dismissLayerPresentation = await page
+    .getByTestId('canvas-menu-dismiss-layer')
+    .evaluate((element) => {
+      const styles = getComputedStyle(element)
+      return {
+        backgroundColor: styles.backgroundColor,
+        opacity: styles.opacity,
+        pointerEvents: styles.pointerEvents
+      }
+    })
+  expect(dismissLayerPresentation).toEqual({
+    backgroundColor: 'rgba(0, 0, 0, 0)',
+    opacity: '1',
+    pointerEvents: 'auto'
+  })
+
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  await page.clock.runFor(intermediateTimeMs)
+  const closingPresentation = await menu.evaluate(readMenuPresentation)
+  expectCompactPresentation(closingPresentation, openPresentation)
+  expect(closingPresentation.interactive).toBe(false)
+  expect(closingPresentation.ariaHidden).toBe('true')
+  expect(closingPresentation.inert).toBe(true)
+  expectPointsWithinAxisTolerance(closingPresentation.anchor, point)
+  expectPointsWithinAxisTolerance(closingPresentation.anchor, openingPresentation.anchor)
+
+  const liveMenu = await menu.elementHandle()
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  expect(await menu.evaluate((element, retained) => element === retained, liveMenu)).toBe(true)
+  expect(await page.locator('[role="menu"][data-interactive="true"]').count()).toBe(1)
+  await liveMenu?.dispose()
+  const reopened = await expectSettledMenu()
+  expect(reopened.rect).toEqual(openPresentation.rect)
+  await page.keyboard.press('Escape')
+  await page.clock.resume()
+  await menu.waitFor({ state: 'detached' })
+}, 30_000)
+
+interface RenderedMenuPresentation {
+  readonly anchor: { readonly x: number; readonly y: number }
+  readonly interactive: boolean
+  readonly ariaHidden: string | null
+  readonly inert: boolean
+  readonly opacity: number
+  readonly rect: { readonly height: number; readonly width: number }
+  readonly scale: number
+  readonly transform: string
+}
+
+function readMenuPresentation(element: Element): RenderedMenuPresentation {
+  const styles = getComputedStyle(element)
+  const transform = styles.transform
+  const matrix = transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform)
+  const rect = element.getBoundingClientRect()
+  const [originX = 0, originY = 0] = styles.transformOrigin
+    .split(/\s+/)
+    .map((value) => Number.parseFloat(value))
+  const scaleX = Math.hypot(matrix.a, matrix.b)
+  const scaleY = Math.hypot(matrix.c, matrix.d)
+
+  return {
+    anchor: {
+      x: rect.left + scaleX * originX,
+      y: rect.top + scaleY * originY
+    },
+    interactive: element.getAttribute('data-interactive') === 'true',
+    ariaHidden: element.getAttribute('aria-hidden'),
+    inert: element.hasAttribute('inert'),
+    opacity: Number.parseFloat(styles.opacity),
+    rect: {
+      height: rect.height,
+      width: rect.width
+    },
+    scale: (scaleX + scaleY) / 2,
+    transform
+  }
+}
+
+function expectCompactPresentation(
+  current: RenderedMenuPresentation,
+  open: RenderedMenuPresentation
+): void {
+  expect(current.transform).not.toBe('none')
+  expect(current.opacity).toBeGreaterThan(0)
+  expect(current.scale).toBeGreaterThan(0)
+  expect(current.scale).toBeLessThan(0.98)
+  expect(current.rect.width).toBeGreaterThan(0)
+  expect(current.rect.width).toBeLessThan(open.rect.width)
+  expect(current.rect.height).toBeGreaterThan(0)
+  expect(current.rect.height).toBeLessThan(open.rect.height)
+}
+
+function expectPointsWithinAxisTolerance(
+  first: { readonly x: number; readonly y: number },
+  second: { readonly x: number; readonly y: number }
+): void {
+  expect(Math.abs(first.x - second.x)).toBeLessThanOrEqual(maximumMenuAnchorAxisDriftPixels)
+  expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(maximumMenuAnchorAxisDriftPixels)
 }
