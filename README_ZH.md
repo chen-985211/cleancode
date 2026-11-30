@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/chen-985211/cleancode/releases"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
+  <a href="https://github.com/chen-985211/cleancode/releases/latest"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
   <a href="./docs/contexts/agent/cleancode-mcp.md"><img src="https://img.shields.io/badge/MCP-native%20tools-6366D8.svg?style=flat&amp;labelColor=555555" alt="Native CleanCode MCP tools" /></a>
   <a href="#核心特性"><img src="https://img.shields.io/badge/workflow-automation-238636.svg?style=flat&amp;labelColor=555555" alt="Workflow automation" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-F4C430.svg?style=flat&amp;labelColor=555555" alt="MIT License" /></a>
@@ -26,7 +26,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/chen-985211/cleancode/releases"><ins>下载 CleanCode Preview（macOS / Windows / Linux）</ins></a>
+  <a href="https://github.com/chen-985211/cleancode/releases/latest"><ins>下载 CleanCode（macOS / Windows / Linux）</ins></a>
 </h3>
 
 <p align="center">
@@ -130,16 +130,16 @@ CleanCode 以终端为基础，内置 **33 种 Coding Agent** 的启动配置，
 
 如果你只是想先把 CleanCode 跑起来，不需要先理解所有概念，按下面几步就够了。
 
-### 下载 Preview
+### 下载最新版
 
-从 [GitHub Releases](https://github.com/chen-985211/cleancode/releases) 下载对应平台的安装包：
+从 [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest) 下载对应平台的安装包：
 
 - macOS：Universal DMG/ZIP，同时支持 Apple Silicon 和 Intel。
 - Windows：x64 NSIS 安装程序。
 - Linux：x64 AppImage/DEB。
 
 > [!WARNING]
-> 当前 Preview 尚未使用正式开发者证书签名。请只从本仓库的 GitHub Releases 下载，并先使用
+> 当前版本 尚未使用正式开发者证书签名。请只从本仓库的 GitHub Releases 下载，并先使用
 > 同一 Release 中的 `SHA256SUMS.txt` 核对安装包。
 
 macOS 会因为应用尚未完成 Developer ID 签名和 Apple notarization 而阻止首次打开。把
@@ -158,7 +158,7 @@ open /Applications/CleanCode.app
 
 ### 从源码运行的环境要求
 
-以下要求只适用于从源码运行和参与开发；下载 Preview 不需要先安装这些开发依赖。
+以下要求只适用于从源码运行和参与开发；下载最新版 不需要先安装这些开发依赖。
 
 - Node.js `>= 24`
 - pnpm `>= 10`

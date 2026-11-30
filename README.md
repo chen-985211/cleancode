@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/chen-985211/cleancode/releases"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
+  <a href="https://github.com/chen-985211/cleancode/releases/latest"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
   <a href="./docs/contexts/agent/cleancode-mcp.md"><img src="https://img.shields.io/badge/MCP-native%20tools-6366D8.svg?style=flat&amp;labelColor=555555" alt="Native CleanCode MCP tools" /></a>
   <a href="#core-features"><img src="https://img.shields.io/badge/workflow-automation-238636.svg?style=flat&amp;labelColor=555555" alt="Workflow automation" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-F4C430.svg?style=flat&amp;labelColor=555555" alt="MIT License" /></a>
@@ -26,7 +26,7 @@
 </p>
 
 <h3 align="center">
-  <a href="https://github.com/chen-985211/cleancode/releases"><ins>Download CleanCode Preview (macOS / Windows / Linux)</ins></a>
+  <a href="https://github.com/chen-985211/cleancode/releases/latest"><ins>Download CleanCode (macOS / Windows / Linux)</ins></a>
 </h3>
 
 <p align="center">
@@ -130,16 +130,16 @@ Other Agents that run from the command line can also run directly in a canvas te
 
 If you just want to get CleanCode running, you do not need to understand every concept first. The steps below are enough.
 
-### Download the Preview
+### Download the latest release
 
-Download the installer for your platform from [GitHub Releases](https://github.com/chen-985211/cleancode/releases):
+Download the installer for your platform from [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest):
 
 - macOS: Universal DMG/ZIP for both Apple Silicon and Intel.
 - Windows: x64 NSIS installer.
 - Linux: x64 AppImage/DEB.
 
 > [!WARNING]
-> The current Preview is not signed with official developer certificates. Download it only from this repository's GitHub Releases, and verify the package against `SHA256SUMS.txt` from the same release.
+> The current release is not signed with official developer certificates. Download it only from this repository's GitHub Releases, and verify the package against `SHA256SUMS.txt` from the same release.
 
 Because the app has not yet completed Developer ID signing and Apple notarization, macOS will block it the first time it opens. After moving `CleanCode.app` to `/Applications` and verifying the source and SHA-256 checksum, you can remove the download quarantine attribute for this app only and launch it:
 
@@ -152,7 +152,7 @@ This command bypasses the initial Gatekeeper check for this app. Do not replace 
 
 ### Source Development Requirements
 
-These requirements apply only when running from source or contributing to development. You do not need to install these development dependencies before downloading the Preview.
+These requirements apply only when running from source or contributing to development. You do not need to install these development dependencies before downloading the installer.
 
 - Node.js `>= 24`
 - pnpm `>= 10`

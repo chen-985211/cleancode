@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/chen-985211/cleancode/releases"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
+  <a href="https://github.com/chen-985211/cleancode/releases/latest"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
   <a href="./docs/contexts/agent/cleancode-mcp.md"><img src="https://img.shields.io/badge/MCP-native%20tools-6366D8.svg?style=flat&amp;labelColor=555555" alt="Native CleanCode MCP tools" /></a>
   <a href="#core-features"><img src="https://img.shields.io/badge/workflow-automation-238636.svg?style=flat&amp;labelColor=555555" alt="Workflow automation" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-F4C430.svg?style=flat&amp;labelColor=555555" alt="MIT License" /></a>
@@ -25,7 +25,7 @@
   在同一張畫布上與 Agent 共同推進工作，過程可見，隨時可以直接調整。
 </p>
 
-<h3 align="center"><a href="https://github.com/chen-985211/cleancode/releases"><ins>下載 CleanCode Preview（macOS / Windows / Linux）</ins></a></h3>
+<h3 align="center"><a href="https://github.com/chen-985211/cleancode/releases/latest"><ins>下載 CleanCode（macOS / Windows / Linux）</ins></a></h3>
 
 <p align="center"><img src="./docs/assets/cleancode-workflow-demo.png" alt="CleanCode 畫布中的多 Agent、終端工作流程與 Git 分支工作區" width="960" /></p>
 <p align="center"><sub>同一分支工作區中的多個 Agent 與相互連接的終端任務。</sub></p>
@@ -120,16 +120,16 @@ CleanCode 以終端為基礎，內建 **33 種 Coding Agent** 的啟動設定，
 
 如果只想先啟動 CleanCode，不必先了解所有概念，依照以下步驟即可。
 
-### 下載 Preview
+### 下載最新版
 
-從 [GitHub Releases](https://github.com/chen-985211/cleancode/releases) 下載對應平台的安裝套件：
+從 [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest) 下載對應平台的安裝套件：
 
 - macOS：Universal DMG/ZIP，支援 Apple Silicon 和 Intel。
 - Windows：x64 NSIS 安裝程式。
 - Linux：x64 AppImage/DEB。
 
 > [!WARNING]
-> 目前的 Preview 尚未使用正式開發者憑證簽署。請只從本儲存庫的 GitHub Releases 下載，並使用同一 Release 中的 `SHA256SUMS.txt` 驗證套件。
+> 目前版本 尚未使用正式開發者憑證簽署。請只從本儲存庫的 GitHub Releases 下載，並使用同一 Release 中的 `SHA256SUMS.txt` 驗證套件。
 
 由於應用程式尚未完成 Developer ID 簽署及 Apple notarization，macOS 會阻止首次開啟。將 `CleanCode.app` 移至 `/Applications`，確認來源和 SHA-256 校驗值後，可以僅移除此應用程式的下載隔離屬性並啟動：
 
@@ -142,7 +142,7 @@ open /Applications/CleanCode.app
 
 ### 原始碼開發環境要求
 
-以下要求僅適用於從原始碼執行或參與開發；下載 Preview 前不需要安裝這些開發依賴。
+以下要求僅適用於從原始碼執行或參與開發；下載最新版 前不需要安裝這些開發依賴。
 
 - Node.js `>= 24`
 - pnpm `>= 10`

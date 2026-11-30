@@ -38,7 +38,7 @@
 
 依赖版本门禁由 `pnpm check:deps` 执行；可执行脚本以根目录 `package.json` 为唯一事实来源。
 
-## 打包与 Preview 发布
+## 打包与 GitHub Release 发布
 
 electron-vite 负责生成 `out` 中的 main、preload、renderer 和独立 Terminal Provider 入口；
 electron-builder 负责把这些入口、生产依赖和 Electron runtime 组装为安装包。用户可见产品名由
@@ -60,11 +60,11 @@ probe，且不得跨系统复用。其原生模块、helper 和 Windows 辅助�
 
 `.github/workflows/release.yml` 在三个目标系统分别构建 unpacked 应用，使用打包后的真实可执行
 文件运行最小终端 E2E，再生成发行格式。与 `package.json` 版本一致的 `v*` tag 会汇总产物和
-SHA-256 校验文件并创建公开 GitHub Pre-release；手工触发只保留 Actions artifacts。当前
-Preview 的 macOS 应用使用 ad-hoc 签名且不 notarize，Windows 安装程序未签名，发布说明必须明确
-系统安全警告，且不得标记为 Latest。
+SHA-256 校验文件。推送正式版本标签（如 `v0.1.26`）时，工作流创建公开 GitHub Release 并标记为 **Latest**；
+带预发布标识的版本（如 `v0.2.0-beta.1`）发布为 Pre-release。手工触发仅生成 Actions artifacts。
+未配置正式签名时，macOS 应用使用 ad-hoc 签名且不公证，Windows 安装程序未签名。发布说明必须保留对应平台的安装提示。
 
-应用内更新使用精确版本的 `electron-updater`，从本仓库 GitHub Releases 检查较新的 Preview，
+应用内更新使用精确版本的 `electron-updater`，从本仓库 GitHub Releases 检查较新的版本，
 后台下载并校验后等待用户确认重启，不允许降级、退出时静默安装或 renderer 指定更新地址。
 确认后的运行时清理不可逆；安装抛异常或发送错误事件时，退出协调器等待清理结束后仅重新启动
 当前版本一次。Linux AppImage 在替换前将旧可执行文件保存在安装目录旁的私有临时目录，优先使用
@@ -80,7 +80,7 @@ macOS 必须检测到 Developer ID Application 签名才启用，ad-hoc 包保�
 macOS 发布签名接入使用 Actions secrets `CSC_LINK`（Developer ID 证书）、`CSC_KEY_PASSWORD`
 和 `MAC_CODESIGN_IDENTITY`（证书完整名称）；仅在 macOS job 存在证书时覆盖测试签名并启用
 hardened runtime。配置 `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD` 和 `APPLE_TEAM_ID` 后同时
-启用 notarization。未配置证书时继续生成 ad-hoc Preview，不得把该产物视为自动更新安装验收。
+启用 notarization。未配置证书时继续生成 ad-hoc 安装包，不得把该产物视为自动更新安装验收。
 签名与公证的真实成功仍需要发布环境和证书验证。
 
 打包版与人工测试的发布包继续使用稳定的 `CleanCode` 用户数据目录。未打包的开发运行先规范化
@@ -178,7 +178,7 @@ Agent 应用级偏好继续使用独立的 schema v1 JSON。`mcpToolCategories` 
 - Vitest、Testing Library、Playwright：覆盖单元、集成、契约和端到端行为。
 - Unit 测试通过 Vitest projects 按运行时需求分组：Presentation 使用 jsdom，其余 unit 使用 Node 环境；integration 和 contract 也使用 Node 环境，避免为不消费 DOM 的文件重复创建浏览器模拟环境。
 - Electron E2E 由 Vitest 编排 Playwright；本地调用在 suite 级 global setup 中只构建一次桌面产物并串行执行。CI 在 Ubuntu 24.04、macOS 15 和 Windows 2025 分别构建系统原生 `out` artifact，每个平台只等待自身 build，再按已审查的平台历史耗时分到 Linux 4、macOS 6、Windows 6 个隔离 shard；Windows build job 额外分发经过 probe 的 native artifact，独立 packaged smoke job 复用相同产物并与源码 shards 并行。Linux 通过 Xvfb 提供显示服务器，每个 shard 内仍串行。`pnpm test:e2e:smoke` 提供本地关键路径反馈，`pnpm test:e2e` 运行完整套件。两者默认以屏幕外非激活的真实 Electron 窗口运行并关闭 renderer 后台节流，显式可见诊断入口复用同一套测试。每个场景隔离应用状态和 Provider，清理时用认证 health 证据定位 Provider，失败诊断连同 Provider 日志保留在本地 `test-results/`。
-- Preview 打包矩阵额外通过 Playwright `executablePath` 启动 unpacked 应用，复用确定性终端场景证明 ASAR、独立 Provider、`node-pty` 和平台原生 Electron 可执行文件能够组合运行；这条验证不替代三平台完整源码 E2E。
+- 发布打包矩阵额外通过 Playwright `executablePath` 启动 unpacked 应用，复用确定性终端场景证明 ASAR、独立 Provider、`node-pty` 和平台原生 Electron 可执行文件能够组合运行；这条验证不替代三平台完整源码 E2E。
 - dependency-cruiser：检查循环依赖、不可解析依赖和 DDD/Clean Architecture 依赖方向；领域规则包含 Shared Kernel 的分层边界，且共享内核不能反向依赖上下文或平台消费者。按实际上下文目录自动生成跨上下文 Domain 隔离规则，禁止各层直接导入其他上下文内部领域模型，允许符合分层规则的公开应用契约。
 - Knip：检查未使用文件、导出、依赖和脚本配置。
 - Husky：保留 Git hook 运行基础；当前不启用仓库级 pre-commit hook。
