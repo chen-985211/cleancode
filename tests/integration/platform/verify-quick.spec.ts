@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { devNull, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -29,7 +29,7 @@ function fixtureEnvironment(): NodeJS.ProcessEnv {
     ...Object.fromEntries(
       Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_'))
     ),
-    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_GLOBAL: join(temporary, 'gitconfig'),
     GIT_CONFIG_NOSYSTEM: '1'
   }
 }
@@ -60,6 +60,7 @@ function verify(targets: string[] = [], failCommand = '') {
 describe('local quick verification', () => {
   beforeEach(() => {
     temporary = mkdtempSync(join(tmpdir(), 'cleancode-verify-quick-'))
+    writeFileSync(join(temporary, 'gitconfig'), '')
     repo = join(temporary, 'repo')
     pnpm = join(temporary, 'pnpm.mjs')
     log = join(temporary, 'commands.jsonl')

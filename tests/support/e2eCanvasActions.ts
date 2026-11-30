@@ -15,7 +15,7 @@ export async function selectBlankCanvasAction(
   const pane = page.locator('.react-flow__pane')
   await pane.waitFor({ state: 'visible' })
   let blankPoint = await findVisibleBlankCanvasPoint(page)
-  if (blankPoint && (await page.locator('.react-flow__node').count()) > 0) {
+  if ((await page.locator('.react-flow__node').count()) > 0) {
     const bounds = await pane.boundingBox()
     if (!bounds) throw new Error('React Flow pane is not visible')
     const previousTransform = await page.locator('.react-flow__viewport').getAttribute('style')
@@ -37,7 +37,6 @@ export async function selectBlankCanvasAction(
     })
     blankPoint = await findVisibleBlankCanvasPoint(page)
   }
-  if (!blankPoint) throw new Error('No visible blank React Flow pane point is available')
 
   await page.mouse.click(blankPoint.x, blankPoint.y, { button: 'right' })
   await page
@@ -51,7 +50,6 @@ export async function panCanvasLeft(page: Page): Promise<void> {
   if (!pane) throw new Error('The canvas pane is unavailable.')
   for (let pan = 0; pan < 3; pan += 1) {
     const point = await findVisibleBlankCanvasPoint(page)
-    if (!point) throw new Error('No blank canvas point is available for panning.')
     const viewport = page.locator('.react-flow__viewport')
     const previousTransform = await viewport.getAttribute('style')
     await page.mouse.move(point.x, point.y)
@@ -70,9 +68,9 @@ export async function panCanvasLeft(page: Page): Promise<void> {
   }
 }
 
-async function findVisibleBlankCanvasPoint(
+export async function findVisibleBlankCanvasPoint(
   page: Page
-): Promise<{ readonly x: number; readonly y: number } | null> {
+): Promise<{ readonly x: number; readonly y: number }> {
   return page.locator('.react-flow__pane').evaluate((element) => {
     const bounds = element.getBoundingClientRect()
     const xRatios = [0.54, 0.7, 0.38, 0.86, 0.22]
@@ -88,6 +86,6 @@ async function findVisibleBlankCanvasPoint(
       }
     }
 
-    return null
+    throw new Error('No visible blank React Flow pane point is available')
   })
 }
