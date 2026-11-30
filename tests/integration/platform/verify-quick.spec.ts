@@ -27,7 +27,10 @@ function write(path: string, contents: string) {
 function fixtureEnvironment(): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_'))
+      Object.entries(process.env).filter(([name]) => {
+        const key = name.toUpperCase()
+        return !key.startsWith('GIT_') && key !== 'NPM_EXECPATH'
+      })
     ),
     GIT_CONFIG_GLOBAL: join(temporary, 'gitconfig'),
     GIT_CONFIG_NOSYSTEM: '1'
@@ -82,11 +85,12 @@ describe('local quick verification', () => {
 
   afterEach(() => rmSync(temporary, { recursive: true, force: true }))
 
-  it('leaves the caller index intact and runs the gate against the fixture repository', () => {
+  it('isolates the fixture from the caller’s Git index, repository and pnpm executable', () => {
     const callerIndex = join(temporary, 'caller.index')
     const original = readFileSync(join(repo, '.git', 'index'))
     writeFileSync(callerIndex, original)
     vi.stubEnv('GIT_INDEX_FILE', callerIndex)
+    vi.stubEnv('NPM_EXECPATH', join(temporary, 'outside-pnpm.cjs'))
     try {
       write(unit, '// new test\n')
       git('add', unit)
