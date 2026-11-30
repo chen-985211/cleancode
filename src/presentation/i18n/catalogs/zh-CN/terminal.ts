@@ -125,7 +125,6 @@ export const zhCNTerminalMessages = {
   'terminal.paste.pathUnavailable': '无法读取剪贴板中的文件路径',
   'terminal.paste.tooLarge': '粘贴内容超过 1 MiB 上限',
   'group.containsDelete': '包含待删除终端',
-  'group.containsDisconnect': '包含待断开依赖',
   'group.name': '组合名称',
   'group.defaultName': '终端组合 {index}',
   'group.action.start': '启动组合命令',

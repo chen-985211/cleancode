@@ -9,6 +9,10 @@ export function activateWorkbenchNodeInput(node: WorkbenchFlowNode): boolean {
     return false
   }
 
+  // Navigation may run again once the viewport settles, after the user has tabbed into the card.
+  const panelId = input.getAttribute('aria-controls')
+  if (panelId && document.getElementById(panelId)?.contains(document.activeElement)) return true
+
   input.focus({ preventScroll: true })
   return document.activeElement === input
 }
@@ -22,7 +26,7 @@ export function isExactWorkbenchNodeInputTarget(
 
 export function isWorkbenchNodeInputSurfaceReady(node: WorkbenchFlowNode): boolean {
   const container = resolveWorkbenchNodeInputContainer(node)
-  return Boolean(container && isWorkbenchNodeInputSurfaceReadyInContainer(node, container))
+  return Boolean(container && readInputSurfaceStatus(node, container) === 'ready')
 }
 
 interface WorkbenchNodeInputSurfaceReadiness {
@@ -44,23 +48,7 @@ export function createWorkbenchNodeInputSurfaceReadiness(
     observedContainer ??= currentContainer
     if (!currentContainer) return 'pending'
 
-    if (
-      node.type === 'agentConsole' &&
-      currentContainer
-        .querySelector<HTMLElement>('[data-agent-attach-operation-status]')
-        ?.getAttribute('data-agent-attach-operation-status') === 'failed'
-    ) {
-      return 'invalid'
-    }
-
-    if (
-      node.type === 'terminal' &&
-      currentContainer.getAttribute('data-terminal-auto-start-status') === 'failed'
-    ) {
-      return 'invalid'
-    }
-
-    return isWorkbenchNodeInputSurfaceReadyInContainer(node, currentContainer) ? 'ready' : 'pending'
+    return readInputSurfaceStatus(node, currentContainer)
   }
 
   return {
@@ -82,6 +70,7 @@ export function createWorkbenchNodeInputSurfaceReadiness(
 
       observer.observe(document.documentElement, {
         attributeFilter: [
+          'aria-expanded',
           'data-agent-attach-operation-status',
           'data-agent-terminal-view-session-id',
           'data-terminal-auto-start-status',
@@ -102,19 +91,28 @@ export function createWorkbenchNodeInputSurfaceReadiness(
   }
 }
 
-function isWorkbenchNodeInputSurfaceReadyInContainer(
+function readInputSurfaceStatus(
   node: WorkbenchFlowNode,
   container: HTMLElement
-): boolean {
-  const surface = resolveWorkbenchNodeInputSurface(node, container)
-  if (!surface?.input || !surface.expectedSessionId) {
-    return false
-  }
-
-  return (
-    surface.viewport.getAttribute(terminalSurfaceAttachedSessionIdAttribute) ===
-    surface.expectedSessionId
+): WorkbenchNodeInputSurfaceReadinessStatus {
+  if (findExpandedApprovalToggle(node, container)) return 'ready'
+  if (
+    (node.type === 'agentConsole' &&
+      container.querySelector('[data-agent-attach-operation-status="failed"]')) ||
+    (node.type === 'terminal' &&
+      container.getAttribute('data-terminal-auto-start-status') === 'failed')
   )
+    return 'invalid'
+
+  const surface = resolveWorkbenchNodeInputSurface(node, container)
+  if (
+    surface?.input &&
+    surface.expectedSessionId &&
+    surface.viewport.getAttribute(terminalSurfaceAttachedSessionIdAttribute) ===
+      surface.expectedSessionId
+  )
+    return 'ready'
+  return 'pending'
 }
 
 export function observeWorkbenchNodeInputSurfaceReady(
@@ -154,11 +152,20 @@ function resolveWorkbenchNodeInputSurface(
 }
 
 function resolveWorkbenchNodeInput(node: WorkbenchFlowNode): HTMLElement | null {
+  const container = resolveWorkbenchNodeInputContainer(node)
+  if (!container) return null
   return (
-    resolveWorkbenchNodeInputContainer(node)?.querySelector<HTMLElement>(
-      '.xterm-helper-textarea'
-    ) ?? null
+    findExpandedApprovalToggle(node, container) ??
+    container.querySelector<HTMLElement>('.xterm-helper-textarea')
   )
+}
+
+function findExpandedApprovalToggle(node: WorkbenchFlowNode, container: HTMLElement) {
+  return node.type === 'agentConsole'
+    ? container.querySelector<HTMLButtonElement>(
+        'button[data-agent-approval-toggle][aria-expanded="true"]'
+      )
+    : null
 }
 
 function resolveWorkbenchNodeInputContainer(node: WorkbenchFlowNode): HTMLElement | null {

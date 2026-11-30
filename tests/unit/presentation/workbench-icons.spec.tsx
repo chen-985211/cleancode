@@ -31,7 +31,8 @@ const canonicalIconCases = [
   ['warning', 'warning', 'fill'],
   ['error', 'warning-circle', 'fill'],
   ['paused', 'pause-circle', 'fill'],
-  ['approval', 'shield-warning', 'fill']
+  ['approval', 'file-clock', 'regular'],
+  ['merge', 'arrows-merge', 'regular']
 ] as const satisfies readonly (readonly [WorkbenchIconRole, string, string])[]
 
 describe('workbench icon semantics', () => {

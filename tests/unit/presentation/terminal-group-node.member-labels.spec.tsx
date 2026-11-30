@@ -289,11 +289,11 @@ describe('terminal group member labels', () => {
       <TerminalGroupNode
         {...createTerminalGroupNodeProps({
           isCollapsed: true,
-          data: { isSelected: true, approvalIntent: 'contains-disconnect' }
+          data: { isSelected: true, approvalIntent: 'contains-delete' }
         })}
       />
     )
-    expect(screen.getByText('包含待断开依赖')).toBeInTheDocument()
+    expect(screen.getByText('包含待删除终端')).toBeInTheDocument()
     expect(container.querySelector('[data-workbench-node-selection]')).toBeInTheDocument()
     expect(screen.getByText('启动项目').closest('.terminal-group-node__header')).toHaveAttribute(
       'data-workbench-node-title',

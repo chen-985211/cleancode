@@ -1,3 +1,7 @@
+import { forwardRef } from 'react'
+import FileClockIcon from '@hugeicons/core-free-icons/FileClockIcon'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { ArrowsMergeIcon } from '@phosphor-icons/react/dist/csr/ArrowsMerge'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
 import { ArrowsInSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsInSimple'
@@ -26,7 +30,6 @@ import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
 import { RocketLaunchIcon } from '@phosphor-icons/react/dist/csr/RocketLaunch'
-import { ShieldWarningIcon } from '@phosphor-icons/react/dist/csr/ShieldWarning'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { StackIcon } from '@phosphor-icons/react/dist/csr/Stack'
@@ -52,10 +55,20 @@ type WorkbenchIconDefinition = readonly [
   activeGlyph?: string
 ]
 
+const ApprovalFileIcon: Icon = forwardRef<SVGSVGElement, IconProps>(({ weight, ...props }, ref) => (
+  <HugeiconsIcon
+    {...props}
+    ref={ref}
+    icon={FileClockIcon}
+    strokeWidth={weight === 'bold' ? 2 : 1.65}
+  />
+))
+ApprovalFileIcon.displayName = 'ApprovalFileIcon'
+
 const workbenchIconDefinitions = {
   add: [PlusIcon, 'plus', 'bold'],
   agent: [RobotIcon, 'robot', 'regular'],
-  approval: [ShieldWarningIcon, 'shield-warning', 'fill'],
+  approval: [ApprovalFileIcon, 'file-clock', 'regular'],
   'arrangement-grid': [SquaresFourIcon, 'squares-four', 'regular'],
   'arrangement-stack': [
     CanvasArrangementStackIcon,
@@ -86,6 +99,7 @@ const workbenchIconDefinitions = {
   launch: [PlayIcon, 'play', 'fill'],
   loading: [CircleNotchIcon, 'circle-notch', 'bold'],
   locate: [CrosshairIcon, 'crosshair', 'bold'],
+  merge: [ArrowsMergeIcon, 'arrows-merge', 'regular'],
   minimap: [MapTrifoldIcon, 'map-trifold', 'bold'],
   more: [DotsThreeIcon, 'dots-three', 'bold'],
   'open-external': [ArrowSquareOutIcon, 'arrow-square-out', 'bold'],

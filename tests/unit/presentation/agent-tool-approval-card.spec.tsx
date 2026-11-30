@@ -1,10 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { AgentToolApprovalRequest } from '../../../src/contexts/agent/application/dto/AgentSessionProtocol'
 import type { BlockGraphSnapshot } from '../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import { AgentToolApprovalCard } from '../../../src/presentation/app-shell/workbench/nodes/agent/AgentToolApprovalCard'
 import { resolveAgentApprovalPresentation } from '../../../src/presentation/app-shell/projections/agentApprovalPresentation'
-import type { AgentToolApprovalPresentationRequest } from '../../../src/presentation/app-shell/workbench/nodes/agent/agentToolApprovalTypes'
 
 describe('Agent tool approval card', () => {
   it('names every TODO row and offers a merge decision independently of the canvas', () => {
@@ -31,13 +30,14 @@ describe('Agent tool approval card', () => {
       />
     )
     expect(screen.getByRole('heading', { name: '合并待办' })).toBeVisible()
-    expect(screen.getByText('合并后的条目「Design and test」')).toBeVisible()
+    expect(screen.getByRole('group', { name: '合并结果' })).toBeVisible()
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getByTitle('first')).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: '确认合并' }))
+    expect(screen.getByRole('group', { name: '合并结果' })).toHaveTextContent('Design and test')
+    expect(screen.queryByText('需要你的确认')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '合并' }))
     expect(onApprove).toHaveBeenCalledOnce()
   })
-  it('names the terminal, its group, and the real deletion impact', () => {
+  it('asks about the named terminal and exposes the deletion impact on its action', () => {
     const onApprove = vi.fn()
     const onLocate = vi.fn()
     const onReject = vi.fn()
@@ -57,22 +57,71 @@ describe('Agent tool approval card', () => {
       />
     )
 
-    expect(screen.getByText('需要你的确认')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '删除终端' })).toBeInTheDocument()
-    expect(screen.getByText('Backend API')).toBeInTheDocument()
-    expect(screen.getByText('FastAPI 开发服务器')).toBeInTheDocument()
-    expect(screen.getByText('位于组合「启动项目」')).toBeInTheDocument()
-    expect(screen.getByText('ID terminal-api')).toBeInTheDocument()
-    expect(screen.getByText(/从画布删除此终端及相关连线/)).toBeInTheDocument()
-    expect(screen.getByText('1 / 3')).toHaveAccessibleName('当前第 1 个，共 3 个审批请求')
+    expect(screen.getByRole('heading', { name: '删除「Backend API」？' })).toBeVisible()
+    expect(screen.queryByText('FastAPI 开发服务器')).not.toBeInTheDocument()
+    expect(screen.queryByText(/启动项目|terminal-api/)).not.toBeInTheDocument()
+    expect(screen.queryByTitle('terminal-api')).not.toBeInTheDocument()
+    const remove = screen.getByRole('button', { name: '删除' })
+    expect(remove).toHaveAccessibleDescription('会话将结束，恢复记录和画布连线也会被移除。')
+    expect(screen.queryByText(/会话将结束/)).not.toBeInTheDocument()
+    expect(screen.getByText('1 / 3')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('当前第 1 个，共 3 个审批请求')
 
-    const target = screen.getByRole('group', { name: '审批目标 Backend API' })
-    fireEvent.click(within(target).getByRole('button', { name: '在画布中查看 Backend API' }))
-    fireEvent.click(screen.getByRole('button', { name: '保留终端' }))
-    fireEvent.click(screen.getByRole('button', { name: '确认删除' }))
+    fireEvent.click(screen.getByRole('button', { name: '在画布中查看 Backend API' }))
+    expect(onApprove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '保留' }))
+    fireEvent.click(remove)
     expect(onLocate).toHaveBeenCalledOnce()
     expect(onReject).toHaveBeenCalledOnce()
     expect(onApprove).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['terminal-api', '启动项目 · 同名终端 1/2'],
+    ['terminal-web', '启动项目 · 同名终端 2/2']
+  ])('identifies %s among identical terminals in the same collapsed group', (blockId, detail) => {
+    const duplicateGraph = {
+      ...graph,
+      blocks: [...graph.blocks].reverse().map((block) => ({
+        ...block,
+        name: '预览',
+        description: '',
+        launchCommand: 'pnpm dev'
+      })),
+      terminalGroups: graph.terminalGroups.map((group) => ({ ...group, isCollapsed: true }))
+    }
+    const request = createApproval({ kind: 'terminal_block', blockId })
+    const card = (snapshot: BlockGraphSnapshot) => (
+      <AgentToolApprovalCard
+        presentation={resolveAgentApprovalPresentation(request, snapshot)}
+        queueCount={0}
+        onApprove={vi.fn()}
+        onDismiss={vi.fn()}
+        onLocate={vi.fn()}
+        onReject={vi.fn()}
+      />
+    )
+    const view = render(card(duplicateGraph))
+    const heading = screen.getByRole('heading', { name: '删除「预览」？' })
+    expect(screen.getByText(detail)).toBeVisible()
+    expect(heading).toHaveAccessibleDescription(detail)
+    expect(screen.queryByText(/terminal-api|terminal-web/)).not.toBeInTheDocument()
+
+    view.rerender(
+      card({
+        ...duplicateGraph,
+        blocks: duplicateGraph.blocks.map((block) =>
+          block.id === blockId ? { ...block, description: '前端预览' } : block
+        )
+      })
+    )
+    expect(heading).toHaveAccessibleDescription('前端预览')
+    expect(screen.queryByText(detail)).not.toBeInTheDocument()
+
+    view.rerender(card({ ...duplicateGraph, terminalGroups: [] }))
+    expect(heading).toHaveAccessibleDescription(detail.replace('启动项目 · ', ''))
+    view.rerender(card(graph))
+    expect(heading).not.toHaveAccessibleDescription()
   })
 
   it('shows deterministic progress and missing-target states', () => {
@@ -88,9 +137,12 @@ describe('Agent tool approval card', () => {
       />
     )
 
-    expect(screen.getByText('目标已不在当前画布中')).toBeInTheDocument()
-    expect(screen.getByText('目标不可用')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '确认删除' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('终端已不在画布上')
+    expect(screen.queryByText(/missing-terminal/)).not.toBeInTheDocument()
+    expect(screen.queryByTitle('missing-terminal')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /在画布中查看/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '删除' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '保留' })).toBeEnabled()
 
     rerender(
       <AgentToolApprovalCard
@@ -110,100 +162,6 @@ describe('Agent tool approval card', () => {
     )
     expect(screen.getByRole('button', { name: '正在删除…' })).toBeDisabled()
   })
-
-  it('explains that dissolving a group preserves its terminals and connections', () => {
-    const presentation = resolveAgentApprovalPresentation(
-      createApproval({ kind: 'terminal_group', terminalGroupId: 'group-app' }),
-      graph
-    )
-
-    render(
-      <AgentToolApprovalCard
-        presentation={presentation}
-        queueCount={0}
-        onApprove={vi.fn()}
-        onDismiss={vi.fn()}
-        onLocate={vi.fn()}
-        onReject={vi.fn()}
-      />
-    )
-
-    expect(screen.getByText('需要你的确认')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '解散终端组合' })).toBeInTheDocument()
-    expect(screen.getByText('2 个终端：Backend API、Admin Web')).toBeInTheDocument()
-    expect(screen.getByText('只解散组合，保留其中终端及现有连线。')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '确认解散' })).toBeInTheDocument()
-  })
-
-  it('names both terminal connection endpoints and the exact disconnection impact', () => {
-    const onApprove = vi.fn()
-    const onLocate = vi.fn()
-    const onReject = vi.fn()
-    const connectionId = '019f6eb0-c44b-7220-b47c-0da440bb95ec'
-    const presentation = resolveAgentApprovalPresentation(createConnectionApproval(connectionId), {
-      ...graph,
-      connections: [
-        {
-          id: connectionId,
-          sourceBlockId: 'terminal-api',
-          targetBlockId: 'terminal-web'
-        }
-      ]
-    })
-
-    render(
-      <AgentToolApprovalCard
-        presentation={presentation}
-        queueCount={0}
-        onApprove={onApprove}
-        onDismiss={vi.fn()}
-        onLocate={onLocate}
-        onReject={onReject}
-      />
-    )
-
-    expect(screen.getByRole('heading', { name: '断开终端依赖' })).toBeInTheDocument()
-    expect(screen.getByText('上游终端')).toBeInTheDocument()
-    expect(screen.getByText('Backend API')).toBeInTheDocument()
-    expect(screen.getByText('ID terminal-api')).toBeInTheDocument()
-    expect(screen.getByText('下游终端')).toBeInTheDocument()
-    expect(screen.getByText('Admin Web')).toBeInTheDocument()
-    expect(screen.getByText('ID terminal-web')).toBeInTheDocument()
-    expect(screen.getByText(`连接 ID ${connectionId}`)).toBeInTheDocument()
-    expect(
-      screen.getByText('只断开这条依赖，保留两端终端、启动命令、执行配置和组合。')
-    ).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: '在画布中查看 Backend API 到 Admin Web' }))
-    fireEvent.click(screen.getByRole('button', { name: '保留依赖' }))
-    fireEvent.click(screen.getByRole('button', { name: '确认断开' }))
-    expect(onLocate).toHaveBeenCalledOnce()
-    expect(onReject).toHaveBeenCalledOnce()
-    expect(onApprove).toHaveBeenCalledOnce()
-  })
-
-  it('keeps connection actions explicit when the dependency no longer exists', () => {
-    const presentation = resolveAgentApprovalPresentation(
-      createConnectionApproval('missing-connection'),
-      graph
-    )
-
-    render(
-      <AgentToolApprovalCard
-        presentation={presentation}
-        queueCount={0}
-        onApprove={vi.fn()}
-        onDismiss={vi.fn()}
-        onLocate={vi.fn()}
-        onReject={vi.fn()}
-      />
-    )
-
-    expect(screen.getByRole('heading', { name: '断开终端依赖' })).toBeInTheDocument()
-    expect(screen.getByText('ID missing-connection')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '保留依赖' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: '确认断开' })).toBeDisabled()
-  })
 })
 
 function createApproval(target: AgentToolApprovalRequest['target']): AgentToolApprovalRequest {
@@ -214,20 +172,7 @@ function createApproval(target: AgentToolApprovalRequest['target']): AgentToolAp
     sessionId: 'session-1',
     summary: '删除画布对象',
     target,
-    toolName: target.kind === 'terminal_block' ? 'delete_block' : 'delete_terminal_group',
-    workspaceId: 'main'
-  }
-}
-
-function createConnectionApproval(connectionId: string): AgentToolApprovalPresentationRequest {
-  return {
-    agentId: 'agent-1',
-    approvalId: 'approval-connection-1',
-    projectDirectory: '/repo/app',
-    sessionId: 'session-1',
-    summary: `断开终端依赖 ${connectionId}`,
-    target: { connectionId, kind: 'terminal_connection' },
-    toolName: 'disconnect_terminal_blocks',
+    toolName: target.kind === 'terminal_block' ? 'delete_block' : 'todo_merge',
     workspaceId: 'main'
   }
 }

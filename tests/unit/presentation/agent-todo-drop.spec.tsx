@@ -8,10 +8,21 @@ import {
 import type { TodoAgentContent } from '../../../src/contexts/todo/application/ProjectTodos'
 import type { AgentPromptWriter } from '../../../src/presentation/app-shell/coordinators/useAgentTerminalView'
 import { useTodoAgentDrop } from '../../../src/presentation/app-shell/workbench/nodes/agent/useTodoAgentDrop'
-import { createAgentSessionSnapshot } from '../../fixtures/presentation/appShellFixtures'
+import { AgentConsole } from '../../../src/presentation/app-shell/workbench/nodes/agent/AgentConsole'
+import type { AgentToolApprovalController } from '../../../src/presentation/app-shell/workbench/nodes/agent/agentToolApprovalTypes'
+import {
+  createAgentSessionSnapshot,
+  createRuntimeApi,
+  createWorkbenchSnapshot
+} from '../../fixtures/presentation/appShellFixtures'
 import { createDeferred } from '../../fixtures/deferred'
 import { NotificationContext } from '../../../src/presentation/app-shell/app-features/notifications/useNotifications'
 import { ignoreAppNotifications } from '../../../src/presentation/shared/notifications/appNotifications'
+
+const { pastePrompt } = vi.hoisted(() => ({ pastePrompt: vi.fn<AgentPromptWriter>() }))
+vi.mock('../../../src/presentation/app-shell/coordinators/useAgentTerminalView', () => ({
+  useAgentTerminalView: () => ({ current: pastePrompt })
+}))
 
 describe('project to-do drag and drop', () => {
   it('uses only the grabbed title and status for the native drag image, then releases it', async () => {
@@ -169,6 +180,95 @@ describe('project to-do drag and drop', () => {
     expect(prepareTodoForAgent).not.toHaveBeenCalled()
     expect(api.saveTodo).not.toHaveBeenCalled()
   })
+  it('finishes an accepted drop when an approval opens but ignores new drops on the panel', async () => {
+    const workbench = createWorkbenchSnapshot('/repo/app', 'app')
+    const item = { ...blankTodo(), text: '待处理的附件', createdAt: 1, completedAt: null }
+    const api = { listTodos: async () => [item], saveTodo: vi.fn(), readTodoImage: vi.fn() }
+    const pending = createDeferred<TodoAgentContent>()
+    const prepareTodoForAgent = vi.fn(() => pending.promise)
+    vi.stubGlobal('cleancode', { ...createRuntimeApi(), prepareTodoForAgent })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const controller: AgentToolApprovalController = {
+      approvals: [
+        {
+          phase: 'awaiting',
+          request: {
+            agentId: 'default-agent',
+            approvalId: 'pending',
+            projectDirectory: '/repo/app',
+            workspaceId: 'main',
+            sessionId: 'agent-main',
+            summary: 'Merge',
+            toolName: 'todo_merge',
+            target: {
+              kind: 'todo_merge',
+              rows: [
+                { id: 'a', text: 'A' },
+                { id: 'b', text: 'B' }
+              ]
+            }
+          }
+        }
+      ],
+      approve: vi.fn(),
+      reject: vi.fn(),
+      clearForAgent: vi.fn(),
+      dismiss: vi.fn(),
+      locate: vi.fn()
+    }
+    function tree(approvalController?: AgentToolApprovalController) {
+      return (
+        <>
+          <ProjectTodoDrawer projectId={workbench.project.id} api={api} />
+          <AgentConsole
+            currentWorkbench={workbench}
+            currentWorkspace={workbench.project.workspaces[0]}
+            approvalController={approvalController}
+          />
+        </>
+      )
+    }
+    const view = render(tree())
+    fireEvent.click(screen.getByRole('button', { name: '打开待办清单' }))
+    const row = (await screen.findByRole('button', { name: item.text })).closest('.todo-row')!
+    const target = view.container.querySelector('.agent-console')!
+    const formats = new Map<string, string>()
+    const dataTransfer = {
+      get types() {
+        return [...formats.keys()]
+      },
+      setData: (type: string, value: string) => formats.set(type, value),
+      getData: (type: string) => formats.get(type) ?? '',
+      setDragImage: vi.fn()
+    }
+    fireEvent.dragStart(row, { dataTransfer })
+    fireEvent.drop(target, { dataTransfer })
+    await waitFor(() => expect(prepareTodoForAgent).toHaveBeenCalledOnce())
+    view.rerender(tree(controller))
+    const panel = screen.getByRole('region', { name: 'Agent 工具授权' })
+    fireEvent.dragStart(row, { dataTransfer })
+    fireEvent.dragOver(panel, { dataTransfer })
+    expect(target).not.toHaveAttribute('data-todo-drop-target')
+    fireEvent.drop(panel, { dataTransfer })
+    fireEvent.dragEnd(row)
+    await act(async () =>
+      pending.resolve({
+        title: item.text,
+        note: '',
+        links: [],
+        imagePaths: ['/fixture/preview.png']
+      })
+    )
+    expect(pastePrompt).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ text: item.text, imagePaths: ['/fixture/preview.png'] }),
+      { launchId: 'launch-1', generation: 1 },
+      false
+    )
+    expect(prepareTodoForAgent).toHaveBeenCalledOnce()
+  })
+
   it.each(['replaced session', 'unreadable image'] as const)(
     'leaves the target input alone after a %s',
     async (failure) => {

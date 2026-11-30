@@ -27,11 +27,11 @@ cleancode 原生 MCP 已经实现。它是 cleancode 为声明支持该能力的
 - 为每个工作区 Agent 持久化独立能力开关；新建和旧数据迁移默认开启。应用设置提供独立的 CleanCode MCP 页面，保存新 Agent 默认开关和应用级画布、TODO、Agent 协作三类工具开关。
 - 为每个支持 MCP 的运行中 Agent 会话注册独立 MCP 端点和 Bearer Token。
 - 由 Provider contribution 生成只作用于本次 launch 的 MCP 配置、Token 传递和画布路由 instructions，不修改用户全局配置。
-- Provider 原生预批准范围只允许当前 `cleancode` Server；CLI 自身不重复询问时，破坏性动作仍必须经过 cleancode UI 审批。
+- Provider 原生预批准范围只允许当前 `cleancode` Server；CLI 自身不重复询问时，删除终端和合并待办仍须经过 cleancode UI 审批。
 - 通过 MCP 的版本发现、工具目录、工具调用和目录变更通知向客户端提供已授权能力。
 - 查看积木图，创建、更新、删除终端积木，创建、更新、解散终端组合，并在组合间原子移动完整终端流程。
 - 配置终端的 task/service 执行语义和服务端口意图，创建或断开终端依赖，并在不启动 PTY 的前提下构建和校验工作流计划。
-- 对删除积木、解散组合和断开依赖发起 cleancode UI 审批。
+- 删除终端积木、合并待办时发起 cleancode UI 审批。
 - 记录 Agent 工具调用审计，并在图变更完成后刷新当前工作面。
 - 在当前工作区发现 Agent 和可创建的协作 Provider，创建原生 CLI Agent，并通过收件箱传递任务与关联回复。
 
@@ -164,7 +164,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 | `canvas_update`  | 更新终端元数据、执行配置或组合                                                |
 | `canvas_connect` | 建立有向依赖                                                                  |
 | `canvas_act`     | 整理布局、移动完整流程的组合归属                                              |
-| `canvas_remove`  | 经现有审批删除终端、解散组合或断开依赖                                        |
+| `canvas_remove`  | 审批后删除终端，直接解散组合或断开依赖                                        |
 
 `canvas_inspect` 的 `types` 返回类型目录，`describe` 接收 `input.type` 或 `input.action`，`node` 接收 `input.id` 及可选的 `input.type`。节点结果带有适用动作、端点明确的依赖和组合归属。终端的 `runtime` 摘要来自当前工作区的 Run 会话，`no_session` 表示当前没有会话记录。扩展类型时提供节点描述、状态读取、关系语义及动作处理，通过同一组入口发现与调用。协作规则可通过 `list_agents` 的 `includeGuidance` 读取。
 
@@ -180,10 +180,10 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 | `create_terminal_group`            | 创建视觉组合；省略位置的空组合会安全落位       | `name`                             | `memberBlockIds`、`position`                               | 否      |
 | `move_terminal_workflow_to_group`  | 把既有完整流程加入、转移或移出组合             | `blockId`、`targetTerminalGroupId` | 移出时必须提供 `position`                                  | 否      |
 | `update_terminal_group`            | 更新组合名称、位置或折叠状态                   | `terminalGroupId`                  | `name`、`position`、`isCollapsed`                          | 否      |
-| `delete_terminal_group`            | 解散组合并保留成员终端                         | `terminalGroupId`                  | 无                                                         | 是      |
+| `delete_terminal_group`            | 解散组合并保留成员终端                         | `terminalGroupId`                  | 无                                                         | 否      |
 | `update_terminal_execution_config` | 替换 task/service 配置并声明服务端口意图       | `blockId`、`executionConfig`       | 无                                                         | 否      |
 | `connect_terminal_blocks`          | 建立 source 上游到 target 下游的依赖           | `sourceBlockId`、`targetBlockId`   | 无                                                         | 否      |
-| `disconnect_terminal_blocks`       | 按 `connectionId` 断开一条依赖并保留终端       | `connectionId`                     | 无                                                         | 是      |
+| `disconnect_terminal_blocks`       | 按 `connectionId` 断开一条依赖并保留终端       | `connectionId`                     | 无                                                         | 否      |
 | `inspect_terminal_workflow_plan`   | 构建并校验拓扑计划，不启动任何进程             | `scope`                            | 无                                                         | 否      |
 | `arrange_terminal_layout`          | 确定性排列精确终端作用域及其完整组合           | `blockIds`                         | 无                                                         | 否      |
 
@@ -275,13 +275,13 @@ OpenCode 的原生插件探测 session SDK 后，以认证 loopback HTTP 接收�
 
 支持该能力的 Provider 只为当前 CleanCode MCP Server 建立精确工具允许范围，不由 Provider 原生界面重复询问。该允许范围只决定 CLI 是否再次提示，不授予绕过 cleancode 应用层、领域规则或工具审批的权限。
 
-已识别工具先使用协议 Schema 校验输入；校验失败只记录 `failed`，不得调用目标上下文。合法的非破坏性工具直接进入 `ExecuteAgentToolUseCase`，用例在执行前记录 `started`，完成后记录 `completed`，领域或执行错误记录 `failed`；图操作通过 `AgentBlockGraphToolPort` 进入 BlockGraph，清单操作通过 `AgentTodoToolPort` 进入 Todo。
+已识别工具先使用协议 Schema 校验输入；校验失败只记录 `failed`，不得调用目标上下文。符合直接执行策略的工具（包括解散组合、断开依赖）进入 `ExecuteAgentToolUseCase`，用例在执行前记录 `started`，完成后记录 `completed`，领域或执行错误记录 `failed`；图操作通过 `AgentBlockGraphToolPort` 进入 BlockGraph，清单操作通过 `AgentTodoToolPort` 进入 Todo。
 
-`delete_block`、`delete_terminal_group`、`disconnect_terminal_blocks` 和 `todo_merge` 需要独立的 cleancode UI 审批：
+`delete_block` 和 `todo_merge` 需要独立的 cleancode UI 审批。
 
 1. 首次调用只记录 `awaiting_approval`，等待期间不修改积木图或待办。
-2. Agent 会话向 UI 发出包含结构化目标的审批请求：删除终端携带 `blockId`，解散组合携带 `terminalGroupId`，断开依赖只携带 `connectionId`；名称和端点继续由当前 BlockGraph 快照解析，待办合并展示所选条目与合并标题。当前工具调用等待用户决定。
-3. UI 用临时审批意图连线与目标高亮表达作用对象。断开依赖时，展开端点高亮真实工作流边；折叠端点使用 `approval:` 临时不可交互代理边；两个端点处于同一折叠组合时不画自环，只标记组合包含待断开依赖。这些投影不进入 BlockGraph 持久化。
+2. 删除终端请求携带 `blockId`，名称与组合由当前图解析。合并待办请求携带所选条目的预览和合并标题。当前工具调用等待用户决定。
+3. 当前请求在发起 Agent 的顶栏下展开。收起和重新展开只切换面板。删除终端时，临时连线指向该终端或其折叠组合，待办合并在卡内展示来源和结果。
 4. 批准后，以显式 `approved` 状态重新进入工具用例；批准 IPC 必须等待工具真正执行结束，成功时移除审批，画布操作返回最新图快照，待办变更通过清单事件刷新，异常时返回失败而不能提前显示成功。
 5. 拒绝或会话释放时，仍在等待的调用使用同一 `toolCallId` 追加 `canceled` 审计并且不执行写入；已经批准和开始的调用不得回滚或伪报取消，会话释放必须等待其完成或失败。
 
@@ -329,7 +329,7 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 - ready 只能来自当前精确 registration 的已鉴权协议发现或完整旧版握手；替代注册后旧 handle、旧通知和旧回调不得改变当前 runtime。
 - Provider 原生允许范围只能匹配当前 `cleancode` Server 工具，不得扩展到全局权限或其他 MCP Server。
 - Provider 组织受管策略的优先级高于 launch 配置；cleancode 不得绕过管理员限制。
-- 删除积木、解散组合和断开依赖必须经过 cleancode UI 审批；CLI 配置不得绕过该规则。
+- 删除终端和合并待办必须经过 cleancode UI 审批。解散组合和断开依赖直接执行并记录审计。
 - 一次合法工具调用从桥接、校验、审批、执行到审计必须使用同一 `toolCallId`；只有仍在等待审批的调用可以进入 `canceled`。
 - MCP 开关不得覆盖用户 Provider sandbox 或全局 approval policy；Shell、文件、Git、网络和其他 MCP 权限继续继承用户配置。
 - 会话结束时必须注销端点并取消待审批调用，防止旧 Agent 继续操作工作区。
@@ -381,11 +381,11 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 
 1. MCP 开启时，Agent 对“帮我搭一个前端依赖后端的终端工作流”先查看画布，可以再读取仓库确认启动命令，随后一次调用 `create_terminal_workflow` 提交至少两个终端组成的完整依赖连通图；明确流程请求不得改用 `create_terminal` 或 `create_terminal_set`，无法确认真实阶段时必须先询问。单启动单元请求使用 `create_terminal`，多个独立执行单元请求使用 `create_terminal_set`；不得拆分调用、虚构步骤、用直接启动 Shell 进程代替，或把已搭建表述为已运行。
 2. 未携带或携带错误 Token 的请求不能列出或调用工具。
-3. 删除和断开工具在 UI 批准前不修改画布；断开审批卡准确显示上游、下游、连接 ID 和保留内容，展开/折叠/同组折叠三类投影都不产生可持久化或可删除的代理依赖。
+3. 删除终端和合并待办在批准前保留原始数据。解散组合和断开依赖直接执行并返回图变更。
 4. 批准期间展示执行中状态，工具成功后当前工作面的图快照及时刷新并移除审批；失败时不得误报成功。
 5. 移除 Agent 或退出应用后，旧端点和待审批调用不可继续使用。
 6. 同一工作区的多个 Agent 使用不同会话端点，审批和调用不串线；同时发起图工具时按工作区串行执行且不丢失已完成变更。
-7. 在没有更高优先级组织受管策略覆盖时，CleanCode MCP 工具不触发 Provider 的重复审批；破坏性工具仍只等待 cleancode UI 审批。
+7. 在没有更高优先级组织受管策略覆盖时，CleanCode MCP 工具不触发 Provider 的重复审批；需要用户确认的工具仍等待 cleancode UI 审批。
 8. 任一支持 MCP 的 Provider 在 Server 无法注册或认证初始化握手超时时，Agent 仍可使用，MCP 图标以黄色状态点持续显示不可用，并在失败首次被当前作用域观察到时发送一次可自动关闭的应用警告通知；不得使用整行内联提示或把失败伪装成 MCP 已可用。
 9. Agent 完成终端工作流后只排列精确相关终端；提交成功后优先从发起 Agent 边缘连续演出，逐步模式按稳定拓扑顺序逐个搭建，整体模式让终端同时进入，节点接近落位后连线、明确请求的组合最后收束，启动窗口分别不超过 8s 与 1.4s；工作流创建在演出开始时用一次可中断聚焦同时框住发起 Agent 和本次最终可见结果，聚焦最大为 `100%` 且在范围较大时自动缩小，组合创建或成员移动只局部框住结果。搭建只编排时机、起点、顺序和连线，节点出现复用画布原子创建动效。聚焦复用弹簧控制器，用户平移/缩放立即取消，新图更新中断并接续最新事实。
 10. 为两个可能并行运行的项目或 worktree 搭建本地服务工作流时，Agent 对已有惯用端口默认写入 `preferred` 与经仓库确认的环境变量或参数注入；没有惯用端口时使用 `auto`；只有明确不可变端口约束时才写入 `fixed`，并在最终说明中报告策略和注入方式而不是声称已经获得实际端点。

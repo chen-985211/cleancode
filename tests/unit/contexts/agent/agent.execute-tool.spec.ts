@@ -105,7 +105,7 @@ describe('execute agent tool', () => {
     })
   })
 
-  it('waits for right-panel approval before deleting a terminal block', async () => {
+  it('waits for approval before deleting the requested terminal block', async () => {
     const blockGraphTools = createBlockGraphTools()
     const auditRepository = new RecordingAgentAuditRepository()
     const executeTool = createExecuteTool(blockGraphTools, auditRepository)
@@ -138,37 +138,12 @@ describe('execute agent tool', () => {
     ])
   })
 
-  it('identifies the terminal group targeted by a destructive approval', async () => {
-    const executeTool = createExecuteTool(
-      createBlockGraphTools(),
-      new RecordingAgentAuditRepository()
-    )
-
-    const result = await executeTool.execute({
-      input: { terminalGroupId: 'group-1' },
-      projectDirectory: '/tmp/project',
-      sessionId: 'agent-session-1',
-      toolCallId: 'tool-call-group-delete',
-      toolName: 'delete_terminal_group',
-      workspaceId: 'main'
-    })
-
-    expect(result).toMatchObject({
-      approval: {
-        target: { kind: 'terminal_group', terminalGroupId: 'group-1' },
-        toolName: 'delete_terminal_group'
-      },
-      status: 'awaiting_approval'
-    })
-  })
-
-  it('executes a destructive terminal group tool after approval', async () => {
+  it('dissolves the group directly and audits the committed graph change', async () => {
     const blockGraphTools = createBlockGraphTools()
     const auditRepository = new RecordingAgentAuditRepository()
     const executeTool = createExecuteTool(blockGraphTools, auditRepository)
 
     const result = await executeTool.execute({
-      approved: true,
       input: { terminalGroupId: 'group-1' },
       projectDirectory: '/tmp/project',
       sessionId: 'agent-session-1',
@@ -193,12 +168,12 @@ describe('execute agent tool', () => {
     )
     expect(auditRepository.records).toEqual([
       expect.objectContaining({
-        requiresApproval: true,
+        requiresApproval: false,
         status: 'started',
         toolName: 'delete_terminal_group'
       }),
       expect.objectContaining({
-        requiresApproval: true,
+        requiresApproval: false,
         status: 'completed',
         toolName: 'delete_terminal_group'
       })
@@ -273,7 +248,7 @@ describe('execute agent tool', () => {
     })
   })
 
-  it('waits for approval before disconnecting one terminal dependency', async () => {
+  it('disconnects exactly the requested terminal dependency immediately', async () => {
     const blockGraphTools = createBlockGraphTools()
     const executeTool = createExecuteTool(blockGraphTools, new RecordingAgentAuditRepository())
 
@@ -287,15 +262,14 @@ describe('execute agent tool', () => {
     })
 
     expect(result).toMatchObject({
-      approval: {
-        summary: '断开终端依赖 connection-api-test',
-        target: { connectionId: 'connection-api-test', kind: 'terminal_connection' },
-        toolName: 'disconnect_terminal_blocks'
-      },
-      status: 'awaiting_approval',
+      graphChanged: true,
+      status: 'completed',
       toolCallId: 'tool-disconnect'
     })
-    expect(blockGraphTools.disconnectTerminalBlocks).not.toHaveBeenCalled()
+    expect(blockGraphTools.disconnectTerminalBlocks).toHaveBeenCalledExactlyOnceWith(
+      { projectDirectory: '/tmp/project', workspaceId: 'main' },
+      { connectionId: 'connection-api-test' }
+    )
   })
 
   it('returns a structured failed result and never reaches BlockGraph for invalid tool input', async () => {
@@ -363,11 +337,11 @@ describe('execute agent tool', () => {
     const auditRepository = new RecordingAgentAuditRepository()
     const executeTool = createExecuteTool(createBlockGraphTools(), auditRepository)
     const command = {
-      input: { connectionId: 'connection-api-test' },
+      input: { blockId: 'terminal-api' },
       projectDirectory: '/tmp/project',
       sessionId: 'agent-session-1',
       toolCallId: 'tool-canceled',
-      toolName: 'disconnect_terminal_blocks' as const,
+      toolName: 'delete_block' as const,
       workspaceId: 'main'
     }
 

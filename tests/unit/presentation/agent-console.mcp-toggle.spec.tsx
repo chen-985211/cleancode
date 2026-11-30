@@ -53,7 +53,17 @@ describe('Agent console CleanCode MCP toggle', () => {
   })
 
   it('keeps the switch in the title bar and clears stale deletion approval after restart', async () => {
-    const workbench = createWorkbenchSnapshot('/repo/app', 'app')
+    const base = createWorkbenchSnapshot('/repo/app', 'app')
+    const target = {
+      type: 'terminal' as const,
+      id: 'terminal-1',
+      name: '本地服务',
+      description: '',
+      launchCommand: 'pnpm dev',
+      position: { x: 0, y: 0 },
+      size: { width: 420, height: 260 }
+    }
+    const workbench = { ...base, graph: { ...base.graph, blocks: [target] } }
     const currentWorkspace = workbench.project.workspaces[0]!
     const agent = {
       agentId: 'agent-1',
@@ -75,7 +85,7 @@ describe('Agent console CleanCode MCP toggle', () => {
             projectDirectory: workbench.project.directory,
             sessionId: 'agent-session-1',
             summary: '删除终端积木 terminal-1',
-            target: { blockId: 'terminal-1', kind: 'terminal_block' },
+            target: { blockId: target.id, kind: 'terminal_block' },
             toolName: 'delete_block',
             workspaceId: currentWorkspace.workspaceId
           }
@@ -120,7 +130,7 @@ describe('Agent console CleanCode MCP toggle', () => {
     await waitFor(() => expect(window.cleancode?.attachAgentSession).toHaveBeenCalled())
     expect(container.querySelector('.agent-console__header [role="switch"]')).toBeInTheDocument()
 
-    expect(await screen.findByRole('heading', { name: '删除终端' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '删除「本地服务」？' })).toBeVisible()
 
     fireEvent.click(screen.getByRole('switch', { name: 'CleanCode MCP' }))
 

@@ -29,7 +29,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
 })
 
 describe('workbench canvas Agent approval edges', () => {
-  it('wires a collapsed connection proxy and excludes it from persistent edge deletion', () => {
+  it('wires a pending deletion in a collapsed group and excludes it from persistent edge deletion', () => {
     const deleteEdges = vi.fn(async () => undefined)
     const workflow = createWorkflow(deleteEdges)
     const workbench = {
@@ -104,11 +104,11 @@ describe('workbench canvas Agent approval edges', () => {
     const proxy = reactFlowProps.latest?.edges.find((edge) => edge.id.startsWith('approval:'))
     expect(proxy).toMatchObject({
       deletable: false,
-      id: 'approval:connection:approval-connection-1',
-      source: 'group-source',
-      sourceHandle: 'agent-approval-connection-source',
-      target: 'group-target',
-      targetHandle: 'agent-approval-connection-target'
+      id: 'approval:approval-delete-1',
+      source: 'agent:agent-1',
+      sourceHandle: 'agent-approval-source',
+      target: 'group-source',
+      targetHandle: 'agent-approval-target'
     })
 
     act(() => {
@@ -153,12 +153,12 @@ const approval: AgentToolApprovalViewState = {
   phase: 'awaiting',
   request: {
     agentId: 'agent-1',
-    approvalId: 'approval-connection-1',
+    approvalId: 'approval-delete-1',
     projectDirectory: '/repo/app',
     sessionId: 'session-1',
-    summary: '断开终端依赖 connection-a-b',
-    target: { connectionId: 'connection-a-b', kind: 'terminal_connection' },
-    toolName: 'disconnect_terminal_blocks',
+    summary: '删除终端积木 terminal-a',
+    target: { blockId: 'terminal-a', kind: 'terminal_block' },
+    toolName: 'delete_block',
     workspaceId: 'main'
   }
 }

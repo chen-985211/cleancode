@@ -2,7 +2,7 @@ import { createAgentError } from '../errors/AgentErrors'
 import type { AgentBlockGraphSnapshot } from '../dto/AgentBlockGraphProtocol'
 import { createUnexpectedAppError } from '../../../../shared-kernel/application/errors/AppError'
 import type { AgentAuditRecord } from '../../domain/entities/AgentAuditRecord'
-import { AgentToolApprovalPolicy } from '../../domain/policies/AgentToolApprovalPolicy'
+import { requiresAgentToolApproval } from '../../domain/policies/AgentToolApprovalPolicy'
 import type { AgentToolName } from '../../domain/value-objects/AgentToolName'
 import type {
   AgentToolContext,
@@ -49,8 +49,6 @@ type CompletedGraphToolResult = Extract<
 >
 
 export class ExecuteAgentToolUseCase {
-  private readonly approvalPolicy = new AgentToolApprovalPolicy()
-
   constructor(
     private readonly blockGraphTools: AgentBlockGraphToolPort,
     private readonly auditRepository: AgentAuditRepository,
@@ -60,7 +58,7 @@ export class ExecuteAgentToolUseCase {
   ) {}
 
   async execute(command: ExecuteAgentToolCommand): Promise<AgentToolExecutionResult> {
-    const requiresApproval = this.approvalPolicy.requiresApproval(command.toolName)
+    const requiresApproval = requiresAgentToolApproval(command.toolName)
     let invocation: ParsedAgentToolInvocation
 
     try {
@@ -115,11 +113,7 @@ export class ExecuteAgentToolUseCase {
     command: ExecuteAgentToolCommand,
     reason: string
   ): Promise<AgentToolExecutionResult> {
-    await this.recordAudit(
-      command,
-      this.approvalPolicy.requiresApproval(command.toolName),
-      'canceled'
-    )
+    await this.recordAudit(command, requiresAgentToolApproval(command.toolName), 'canceled')
     return {
       output: { reason, type: 'tool_canceled' },
       status: 'canceled',
@@ -445,12 +439,6 @@ function createApprovalTarget(invocation: ParsedAgentToolInvocation): AgentToolA
   if (invocation.toolName === 'delete_block') {
     return { blockId: invocation.input.blockId, kind: 'terminal_block' }
   }
-  if (invocation.toolName === 'delete_terminal_group') {
-    return { kind: 'terminal_group', terminalGroupId: invocation.input.terminalGroupId }
-  }
-  if (invocation.toolName === 'disconnect_terminal_blocks') {
-    return { connectionId: invocation.input.connectionId, kind: 'terminal_connection' }
-  }
   throw createUnexpectedAppError('Approval target is not defined for this Agent tool.', {
     toolName: invocation.toolName
   })
@@ -459,12 +447,6 @@ function createApprovalTarget(invocation: ParsedAgentToolInvocation): AgentToolA
 function createApprovalSummary(invocation: ParsedAgentToolInvocation): string {
   if (invocation.toolName === 'delete_block') {
     return `删除终端积木 ${invocation.input.blockId}`
-  }
-  if (invocation.toolName === 'delete_terminal_group') {
-    return `删除组合终端 ${invocation.input.terminalGroupId}`
-  }
-  if (invocation.toolName === 'disconnect_terminal_blocks') {
-    return `断开终端依赖 ${invocation.input.connectionId}`
   }
   if (invocation.toolName === 'todo_merge')
     return `Merge ${invocation.input.items.length} TODO rows`

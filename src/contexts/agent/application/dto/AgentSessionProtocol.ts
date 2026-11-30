@@ -104,14 +104,6 @@ export type AgentToolApprovalTarget =
       readonly blockId: string
       readonly kind: 'terminal_block'
     }
-  | {
-      readonly kind: 'terminal_group'
-      readonly terminalGroupId: string
-    }
-  | {
-      readonly connectionId: string
-      readonly kind: 'terminal_connection'
-    }
 
 export type AgentToolApprovalDecisionResult =
   | {

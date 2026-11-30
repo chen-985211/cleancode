@@ -28,7 +28,6 @@ export const AgentNode = memo(function AgentNode({
   const className = [
     'agent-console-node',
     objectMotion.className,
-    hasActiveApproval ? 'agent-console-node--approval-source' : '',
     'nowheel',
     selected ? 'agent-console-node--selected' : '',
     data.isContextSelected ? 'agent-console-node--context-selected' : ''

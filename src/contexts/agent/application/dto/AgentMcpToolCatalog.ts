@@ -34,7 +34,7 @@ export const canvasFamilies = {
   },
   canvas_remove: {
     description:
-      'Delete a terminal, dissolve a group while keeping its terminals, or disconnect a dependency. Each operation requires CleanCode approval.',
+      'Delete a terminal, dissolve a group while keeping its terminals, or disconnect a dependency. Only terminal deletion requires CleanCode UI approval.',
     actions: ['delete_block', 'delete_terminal_group', 'disconnect_terminal_blocks']
   }
 } as const satisfies Record<string, { description: string; actions: readonly AgentToolName[] }>

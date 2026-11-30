@@ -1,8 +1,10 @@
+import { useId, useState, type ButtonHTMLAttributes } from 'react'
+
 import type { AgentApprovalPresentation } from '../../../projections/agentApprovalPresentation'
 import { useI18n } from '../../../../i18n/useI18n'
 import { TooltipLabel } from '../../../../shared/components/Tooltip'
-import type { Translate } from '../../../../i18n/messages'
 import { WorkbenchIcon } from '../../../../shared/components/WorkbenchIcons'
+import { AgentTodoMergePreview } from './AgentTodoMergePreview'
 
 interface AgentToolApprovalCardProps {
   readonly onApprove: () => void
@@ -13,6 +15,8 @@ interface AgentToolApprovalCardProps {
   readonly queueCount: number
 }
 
+type MergeChoice = 'keep' | 'merge'
+
 export function AgentToolApprovalCard({
   onApprove,
   onDismiss,
@@ -22,381 +26,147 @@ export function AgentToolApprovalCard({
   queueCount
 }: AgentToolApprovalCardProps) {
   const { t } = useI18n()
-  const phase = presentation.approval.phase
+  const { phase, errorMessage } = presentation.approval
   const isApproving = phase === 'approving'
-  const isFailed = phase === 'failed'
   const isMissing = presentation.status === 'missing'
-  const actionCopy = createActionCopy(presentation.targetKind, isApproving, t)
-  const statusLabel = isMissing
-    ? t('approval.status.missing')
-    : isFailed
-      ? t('approval.status.failed')
-      : isApproving
-        ? t('approval.status.approving')
-        : t('approval.status.awaiting')
+  const isMerge = presentation.targetKind === 'todo'
+  const [hoveredChoice, setHoveredChoice] = useState<MergeChoice>()
+  const [focusedChoice, setFocusedChoice] = useState<MergeChoice>()
+  const detailId = useId()
+  const canPreview = isMerge && !isMissing && phase === 'awaiting'
+  const deleteImpact = !isMerge && !isMissing ? t('approval.impactTerminal') : undefined
+
+  function previewEvents(choice: MergeChoice): ButtonHTMLAttributes<HTMLButtonElement> | undefined {
+    if (!canPreview) return
+    const clearHover = () =>
+      setHoveredChoice((current) => (current === choice ? undefined : current))
+    return {
+      onPointerEnter: (event) => {
+        if (event.pointerType === 'mouse') setHoveredChoice(choice)
+      },
+      onPointerLeave: clearHover,
+      onPointerCancel: clearHover,
+      onPointerDown: () => setFocusedChoice(undefined),
+      onFocus: (event) => {
+        if (event.currentTarget.matches(':focus-visible')) setFocusedChoice(choice)
+      },
+      onBlur: () => setFocusedChoice(undefined)
+    }
+  }
+
+  const confirmButton = (
+    <button
+      type="button"
+      disabled={isApproving || isMissing}
+      aria-description={deleteImpact}
+      {...previewEvents('merge')}
+      onClick={onApprove}
+    >
+      {isApproving && (
+        <WorkbenchIcon className="agent-tool-approval-card__spinner" role="loading" size={14} />
+      )}
+      {isMerge
+        ? t(isApproving ? 'approval.merging' : 'approval.confirmMerge')
+        : t(isApproving ? 'approval.deleting' : 'approval.confirmDelete')}
+    </button>
+  )
 
   return (
     <section
-      className={[
-        'agent-tool-approval-card',
-        `agent-tool-approval-card--${phase}`,
-        presentation.targetKind === 'todo' ? 'agent-tool-approval-card--todo' : '',
-        isMissing ? 'agent-tool-approval-card--missing' : ''
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className="agent-tool-approval-card nodrag nopan nowheel"
       role="region"
       aria-label={t('approval.region')}
+      aria-busy={isApproving}
+      data-target-kind={presentation.targetKind}
+      data-merge-preview={canPreview ? (focusedChoice ?? hoveredChoice) : undefined}
     >
-      <header className="agent-tool-approval-card__header">
-        <span className="agent-tool-approval-card__status-icon" aria-hidden="true">
-          <WorkbenchIcon role="approval" size={18} />
-        </span>
-        <div className="agent-tool-approval-card__heading">
-          <span className="agent-tool-approval-card__eyebrow">{statusLabel}</span>
-          <h3>{actionCopy.heading}</h3>
-        </div>
-        {queueCount > 0 ? (
-          <span
-            className="agent-tool-approval-card__queue"
-            aria-label={t('approval.queue', { count: queueCount + 1 })}
-          >
-            1 / {queueCount + 1}
-          </span>
-        ) : null}
-      </header>
-
+      {(isMerge || queueCount > 0) && (
+        <header className="agent-tool-approval-card__header">
+          {isMerge && (
+            <h3>
+              <WorkbenchIcon role="merge" size={17} />
+              {t('approval.mergeTodos')}
+            </h3>
+          )}
+          {queueCount > 0 && (
+            <span className="agent-tool-approval-card__queue" role="status">
+              <span aria-hidden="true">1 / {queueCount + 1}</span>
+              <span className="sr-only">{t('approval.queue', { count: queueCount + 1 })}</span>
+            </span>
+          )}
+        </header>
+      )}
       <div className="agent-tool-approval-card__body">
         {isMissing ? (
-          <div className="agent-tool-approval-card__notice" role="status">
-            <WorkbenchIcon role="warning" size={15} />
-            <span>
-              {t('approval.targetMissing')}
-              <TooltipLabel content={presentation.targetId}>
-                <code>{t('approval.targetId', { id: shortenId(presentation.targetId) })}</code>
-              </TooltipLabel>
-            </span>
-          </div>
-        ) : (
-          <TargetDetails
-            presentation={presentation}
-            isLocatingDisabled={isApproving}
-            onLocate={onLocate}
-          />
-        )}
-
-        {isFailed ? (
-          <div className="agent-tool-approval-card__error" role="alert">
-            <WorkbenchIcon role="warning" size={15} />
-            <span>{presentation.approval.errorMessage ?? t('approval.failedFallback')}</span>
-          </div>
-        ) : (
-          <p className="agent-tool-approval-card__impact">
-            <span className="agent-tool-approval-card__impact-icon" aria-hidden="true">
-              <WorkbenchIcon role="warning" size={14} />
-            </span>
-            <span>{createImpact(presentation, t)}</span>
+          <p className="agent-tool-approval-card__question" role="status">
+            {t('approval.targetMissing')}
           </p>
+        ) : presentation.targetKind === 'todo' ? (
+          <AgentTodoMergePreview rows={presentation.rows} text={presentation.text} />
+        ) : (
+          <>
+            <WorkbenchIcon
+              className="agent-tool-approval-card__terminal-icon"
+              role="terminal"
+              size={36}
+            />
+            <div className="agent-tool-approval-card__subject">
+              <h3
+                className="agent-tool-approval-card__question"
+                aria-describedby={presentation.nameDetail ? detailId : undefined}
+              >
+                {t('approval.deleteNamedTerminal', { name: presentation.block.name })}
+              </h3>
+              <TooltipLabel content={t('approval.locateShort')}>
+                <button
+                  className="agent-tool-approval-card__locate"
+                  type="button"
+                  aria-label={t('approval.locate', { name: presentation.block.name })}
+                  disabled={isApproving}
+                  onClick={onLocate}
+                >
+                  <WorkbenchIcon role="locate" size={15} />
+                </button>
+              </TooltipLabel>
+            </div>
+            {presentation.nameDetail && (
+              <p id={detailId} className="agent-tool-approval-card__name-detail">
+                {presentation.nameDetail}
+              </p>
+            )}
+          </>
+        )}
+        {phase === 'failed' && (
+          <div className="agent-tool-approval-card__error" role="alert">
+            {errorMessage ?? t('approval.failedFallback')}
+          </div>
         )}
       </div>
-
       <footer className="agent-tool-approval-card__actions">
-        {isFailed ? (
-          <button className="agent-tool-approval-card__button" type="button" onClick={onDismiss}>
+        {phase === 'failed' ? (
+          <button type="button" onClick={onDismiss}>
             {t('common.close')}
           </button>
         ) : (
           <>
             <button
-              className="agent-tool-approval-card__button"
               type="button"
               disabled={isApproving}
+              {...previewEvents('keep')}
               onClick={onReject}
             >
-              {actionCopy.retainLabel}
+              {t(isMerge ? 'common.cancel' : 'approval.retainTerminal')}
             </button>
-            <button
-              className="agent-tool-approval-card__button agent-tool-approval-card__button--danger"
-              type="button"
-              disabled={isApproving || isMissing}
-              onClick={onApprove}
-            >
-              {isApproving ? (
-                <WorkbenchIcon
-                  className="agent-tool-approval-card__spinner"
-                  role="loading"
-                  size={14}
-                />
-              ) : null}
-              {actionCopy.destructiveLabel}
-            </button>
+            {deleteImpact ? (
+              <TooltipLabel content={deleteImpact} side="bottom" disabled={isApproving}>
+                {confirmButton}
+              </TooltipLabel>
+            ) : (
+              confirmButton
+            )}
           </>
         )}
       </footer>
     </section>
   )
-}
-
-interface TargetDetailsProps {
-  readonly isLocatingDisabled: boolean
-  readonly onLocate: () => void
-  readonly presentation: AgentApprovalPresentation
-}
-
-function TargetDetails({ isLocatingDisabled, onLocate, presentation }: TargetDetailsProps) {
-  const { locale, t } = useI18n()
-  if (presentation.status === 'missing') return null
-  if (presentation.targetKind === 'todo') {
-    const label = (row: (typeof presentation.rows)[number]) =>
-      row.text.trim() ||
-      row.label ||
-      (row.imageCount
-        ? t('approval.todoScreenshots', { count: row.imageCount })
-        : shortenId(row.id))
-    const result = t('approval.todoResult', {
-      title: presentation.text?.trim() || label(presentation.rows[0]!)
-    })
-    return (
-      <div className="agent-tool-approval-card__target agent-tool-approval-card__todo-target">
-        <strong title={result}>{result}</strong>
-        <ul className="nowheel nodrag" aria-label={t('approval.todoSelection')} tabIndex={0}>
-          {presentation.rows.map((row) => (
-            <li key={row.id}>
-              <span>{label(row)}</span> <code title={row.id}>{shortenId(row.id)}</code>
-            </li>
-          ))}
-        </ul>
-      </div>
-    )
-  }
-
-  if (presentation.targetKind === 'terminal') {
-    return (
-      <div
-        className="agent-tool-approval-card__target"
-        role="group"
-        aria-label={t('approval.target', { name: presentation.block.name })}
-      >
-        <span className="agent-tool-approval-card__object-icon" aria-hidden="true">
-          <WorkbenchIcon role="terminal" size={18} />
-        </span>
-        <div className="agent-tool-approval-card__target-copy">
-          <span className="agent-tool-approval-card__target-type">
-            {t('approval.targetTerminal')}
-          </span>
-          <strong>{presentation.block.name}</strong>
-          <span className="agent-tool-approval-card__description">
-            {presentation.block.description || t('approval.noDescription')}
-          </span>
-          <div className="agent-tool-approval-card__target-meta">
-            <TooltipLabel content={presentation.block.id}>
-              <code>{t('approval.targetId', { id: shortenId(presentation.block.id) })}</code>
-            </TooltipLabel>
-            {presentation.containingGroup ? (
-              <span className="agent-tool-approval-card__membership">
-                {t('approval.inGroup', { groupName: presentation.containingGroup.name })}
-              </span>
-            ) : null}
-          </div>
-        </div>
-        <LocateTargetButton
-          disabled={isLocatingDisabled}
-          name={presentation.block.name}
-          onLocate={onLocate}
-        />
-      </div>
-    )
-  }
-
-  if (presentation.targetKind === 'connection') {
-    const locateName = t('approval.connectionName', {
-      sourceName: presentation.sourceBlock.name,
-      targetName: presentation.targetBlock.name
-    })
-
-    return (
-      <div
-        className="agent-tool-approval-card__target agent-tool-approval-card__target--connection"
-        role="group"
-        aria-label={t('approval.target', { name: locateName })}
-      >
-        <span className="agent-tool-approval-card__object-icon" aria-hidden="true">
-          <WorkbenchIcon role="workflow" size={18} />
-        </span>
-        <div className="agent-tool-approval-card__target-copy">
-          <span className="agent-tool-approval-card__target-type">
-            {t('approval.targetConnection')}
-          </span>
-          <div className="agent-tool-approval-card__connection-endpoints">
-            <ConnectionEndpoint
-              direction="upstream"
-              id={presentation.sourceBlock.id}
-              name={presentation.sourceBlock.name}
-            />
-            <span className="agent-tool-approval-card__connection-arrow" aria-hidden="true">
-              →
-            </span>
-            <ConnectionEndpoint
-              direction="downstream"
-              id={presentation.targetBlock.id}
-              name={presentation.targetBlock.name}
-            />
-          </div>
-          <div className="agent-tool-approval-card__target-meta">
-            <TooltipLabel content={presentation.connection.id}>
-              <code
-                aria-label={t('approval.connectionId', {
-                  connectionId: presentation.connection.id
-                })}
-                tabIndex={0}
-              >
-                {t('approval.connectionId', { connectionId: presentation.connection.id })}
-              </code>
-            </TooltipLabel>
-          </div>
-        </div>
-        <LocateTargetButton disabled={isLocatingDisabled} name={locateName} onLocate={onLocate} />
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className="agent-tool-approval-card__target"
-      role="group"
-      aria-label={t('approval.target', { name: presentation.group.name })}
-    >
-      <span className="agent-tool-approval-card__object-icon" aria-hidden="true">
-        <WorkbenchIcon role="terminal-group" size={18} />
-      </span>
-      <div className="agent-tool-approval-card__target-copy">
-        <span className="agent-tool-approval-card__target-type">{t('approval.targetGroup')}</span>
-        <strong>{presentation.group.name}</strong>
-        <span className="agent-tool-approval-card__description">
-          {t('approval.groupMembers', {
-            count: presentation.memberBlocks.length,
-            members:
-              presentation.memberBlocks
-                .map((block) => block.name)
-                .join(locale === 'zh-CN' ? '、' : ', ') || t('approval.noMembers')
-          })}
-        </span>
-        <div className="agent-tool-approval-card__target-meta">
-          <TooltipLabel content={presentation.group.id}>
-            <code>{t('approval.targetId', { id: shortenId(presentation.group.id) })}</code>
-          </TooltipLabel>
-        </div>
-      </div>
-      <LocateTargetButton
-        disabled={isLocatingDisabled}
-        name={presentation.group.name}
-        onLocate={onLocate}
-      />
-    </div>
-  )
-}
-
-interface ConnectionEndpointProps {
-  readonly direction: 'upstream' | 'downstream'
-  readonly id: string
-  readonly name: string
-}
-
-function ConnectionEndpoint({ direction, id, name }: ConnectionEndpointProps) {
-  const { t } = useI18n()
-  return (
-    <span className="agent-tool-approval-card__connection-endpoint">
-      <span className="agent-tool-approval-card__target-type">
-        {direction === 'upstream'
-          ? t('approval.upstreamTerminal')
-          : t('approval.downstreamTerminal')}
-      </span>
-      <strong>{name}</strong>
-      <TooltipLabel content={id}>
-        <code>{t('approval.targetId', { id: shortenId(id) })}</code>
-      </TooltipLabel>
-    </span>
-  )
-}
-
-interface LocateTargetButtonProps {
-  readonly disabled: boolean
-  readonly name: string
-  readonly onLocate: () => void
-}
-
-function LocateTargetButton({ disabled, name, onLocate }: LocateTargetButtonProps) {
-  const { t } = useI18n()
-  return (
-    <button
-      className="agent-tool-approval-card__locate"
-      type="button"
-      aria-label={t('approval.locate', { name })}
-      disabled={disabled}
-      onClick={onLocate}
-    >
-      <WorkbenchIcon role="locate" size={14} />
-      {t('approval.locateShort')}
-    </button>
-  )
-}
-
-function createImpact(presentation: AgentApprovalPresentation, t: Translate): string {
-  if (presentation.status === 'missing') {
-    return t('approval.impactMissing')
-  }
-
-  if (presentation.targetKind === 'terminal') {
-    return t('approval.impactTerminal')
-  }
-
-  if (presentation.targetKind === 'connection') {
-    return t('approval.impactConnection')
-  }
-
-  if (presentation.targetKind === 'todo')
-    return t('approval.impactTodo', { count: presentation.rows.length })
-  return t('approval.impactGroup')
-}
-
-function createActionCopy(
-  targetKind: AgentApprovalPresentation['targetKind'],
-  isApproving: boolean,
-  t: Translate
-): {
-  readonly destructiveLabel: string
-  readonly heading: string
-  readonly retainLabel: string
-} {
-  if (targetKind === 'todo')
-    return {
-      heading: t('approval.mergeTodos'),
-      retainLabel: t('common.cancel'),
-      destructiveLabel: isApproving ? t('approval.merging') : t('approval.confirmMerge')
-    }
-  if (targetKind === 'terminal') {
-    return {
-      destructiveLabel: isApproving ? t('approval.deleting') : t('approval.confirmDelete'),
-      heading: t('approval.deleteTerminal'),
-      retainLabel: t('approval.retainTerminal')
-    }
-  }
-
-  if (targetKind === 'connection') {
-    return {
-      destructiveLabel: isApproving ? t('approval.disconnecting') : t('approval.confirmDisconnect'),
-      heading: t('approval.disconnect'),
-      retainLabel: t('approval.retainConnection')
-    }
-  }
-
-  return {
-    destructiveLabel: isApproving ? t('approval.dissolving') : t('approval.confirmDissolve'),
-    heading: t('approval.dissolve'),
-    retainLabel: t('approval.retainGroup')
-  }
-}
-
-function shortenId(id: string): string {
-  return id.length > 18 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id
 }

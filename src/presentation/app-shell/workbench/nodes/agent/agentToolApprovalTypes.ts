@@ -8,8 +8,7 @@ export interface AgentToolApprovalViewState {
   readonly request: AgentToolApprovalPresentationRequest
 }
 
-export type AgentApprovalNodeIntent =
-  'contains-delete' | 'contains-disconnect' | 'delete' | 'dissolve'
+export type AgentApprovalNodeIntent = 'contains-delete' | 'delete'
 
 export interface AgentToolApprovalController {
   readonly approvals: readonly AgentToolApprovalViewState[]

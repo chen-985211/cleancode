@@ -4,11 +4,7 @@ import { Fragment, memo } from 'react'
 import { TerminalGroupCard } from '../../../../../contexts/block-graph/presentation/components/TerminalGroupCard'
 import { TerminalGroupMoreMenu } from './TerminalGroupMoreMenu'
 import { useI18n } from '../../../../i18n/useI18n'
-import {
-  agentApprovalConnectionSourceHandleId,
-  agentApprovalConnectionTargetHandleId,
-  agentApprovalTargetHandleId
-} from '../agent/agentApprovalHandles'
+import { agentApprovalTargetHandleId } from '../agent/agentApprovalHandles'
 import type { TerminalGroupFlowNode } from '../../../types/terminalGroupFlowNode'
 import { useWorkbenchObjectMotionPresentation } from '../useWorkbenchObjectMotionPresentation'
 import { WorkbenchNodeSelectionVeil } from '../WorkbenchNodeSelectionVeil'
@@ -61,20 +57,6 @@ export const TerminalGroupNode = memo(function TerminalGroupNode({
             isConnectable={false}
           />
           <Handle
-            id={agentApprovalConnectionSourceHandleId}
-            className="agent-approval-intent-handle agent-approval-connection-handle--source"
-            type="source"
-            position={Position.Right}
-            isConnectable={false}
-          />
-          <Handle
-            id={agentApprovalConnectionTargetHandleId}
-            className="agent-approval-intent-handle agent-approval-connection-handle--target"
-            type="target"
-            position={Position.Left}
-            isConnectable={false}
-          />
-          <Handle
             id={agentApprovalTargetHandleId}
             className="agent-approval-intent-handle agent-approval-intent-handle--target"
             type="target"
@@ -83,8 +65,6 @@ export const TerminalGroupNode = memo(function TerminalGroupNode({
           />
           {data.approvalIntent === 'contains-delete' ? (
             <span className="agent-approval-target-chip">{t('group.containsDelete')}</span>
-          ) : data.approvalIntent === 'contains-disconnect' ? (
-            <span className="agent-approval-target-chip">{t('group.containsDisconnect')}</span>
           ) : null}
         </Fragment>
       }
