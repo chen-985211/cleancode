@@ -127,23 +127,80 @@ it.each(['light', 'dark'] as const)(
   }
 )
 
-it('identifies the terminal and explains the effect before a decision at minimum size', async () => {
-  const page = host.page
-  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
-  await page.goto(host.baseUrl + 'tests/fixtures/presentation/todoApproval.html?delete')
-  const node = page.locator('.agent-console-node')
-  const card = node.getByRole('region', { name: 'Agent 工具授权' })
-  await card.getByRole('heading', { name: '删除终端' }).waitFor()
-  const target = card.getByRole('group', { name: '审批目标 本地预览' })
-  expect(await target.textContent()).toContain('前端开发服务器')
-  expect(await target.getByRole('button', { name: '在画布中查看 本地预览' }).isVisible()).toBe(true)
-  expect(await card.getByText(/清除会话恢复记录/).isVisible()).toBe(true)
-  expect(await card.getByRole('button', { name: '确认删除' }).isEnabled()).toBe(true)
-  await node.screenshot({ path: join(directory, 'delete-terminal.png') })
-  await card.getByRole('button', { name: '保留终端' }).click()
-  await card.waitFor({ state: 'detached' })
-  expect(await page.evaluate(() => window.todoApprovalFixture.decision)).toBe('reject')
-})
+it.each([
+  {
+    colorScheme: 'dark',
+    query: 'delete&wide',
+    heading: '删除「删除审批测试」？',
+    locate: '在画布中查看 删除审批测试',
+    keep: '保留',
+    remove: '删除',
+    impact: '会话将结束，恢复记录和画布连线也会被移除。'
+  },
+  {
+    colorScheme: 'light',
+    query: 'delete&en&long',
+    heading: 'Delete “Frontend preview for the shared component library and documentation site”?',
+    locate:
+      'Show Frontend preview for the shared component library and documentation site on canvas',
+    keep: 'Keep',
+    remove: 'Delete',
+    impact: 'Ends the session and removes its recovery data and canvas connections.'
+  }
+] as const)(
+  'groups the terminal name and deletion actions and reveals the impact on demand in $colorScheme',
+  { timeout: 30_000 },
+  async ({ colorScheme, query, heading, locate, keep, remove, impact }) => {
+    const page = host.page
+    await page.emulateMedia({ colorScheme })
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/todoApproval.html?' + query)
+    const node = page.locator('.agent-console-node')
+    const card = node.getByRole('region', { name: /Agent (工具授权|tool approval)/ })
+    const title = card.getByRole('heading', { name: heading })
+    await title.waitFor()
+    await title.hover()
+    const retain = card.getByRole('button', { name: keep, exact: true })
+    const confirm = card.getByRole('button', { name: remove, exact: true })
+    expect(await card.getByRole('button', { name: locate }).isVisible()).toBe(true)
+    expect(await card.innerText()).not.toMatch(/preview-server|前端开发服务器/)
+    expect(await card.innerText()).not.toContain(impact)
+    expect(await confirm.getAttribute('aria-description')).toBe(impact)
+    const actionBox = (await retain.boundingBox())!
+    const headingBox = (await title.boundingBox())!
+    expect(actionBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height)
+    expect(actionBox.y - headingBox.y - headingBox.height).toBeLessThan(32)
+    const bounds = (await card.boundingBox())!
+    const deleteBox = (await confirm.boundingBox())!
+    expect(headingBox.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(headingBox.x + headingBox.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    expect(deleteBox.y + deleteBox.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    expect((actionBox.x + deleteBox.x + deleteBox.width) / 2).toBeCloseTo(
+      bounds.x + bounds.width / 2,
+      0
+    )
+    const fills = await card
+      .locator('footer button')
+      .evaluateAll((actions) => actions.map((action) => getComputedStyle(action).backgroundColor))
+    expect(fills[0]).toBe(fills[1])
+    await node.screenshot({ path: join(directory, 'delete-terminal-' + colorScheme + '.png') })
+
+    const tooltip = page.getByRole('tooltip', { name: impact })
+    await confirm.hover()
+    await tooltip.waitFor()
+    await title.hover()
+    await tooltip.waitFor({ state: 'hidden' })
+    await retain.focus()
+    await page.keyboard.press('Tab')
+    await tooltip.waitFor()
+    expect(await confirm.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await page.evaluate(() => window.todoApprovalFixture.decision)).toBe('')
+    await (colorScheme === 'dark' ? retain : confirm).click()
+    await card.waitFor({ state: 'detached' })
+    expect(await page.evaluate(() => window.todoApprovalFixture.decision)).toBe(
+      colorScheme === 'dark' ? 'reject' : 'approve'
+    )
+  }
+)
 
 it.each([
   ['light', 'no-preference'],

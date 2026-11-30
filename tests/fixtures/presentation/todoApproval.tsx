@@ -26,7 +26,9 @@ applyEffectiveTheme(theme)
 const terminal = {
   id: 'preview-server',
   type: 'terminal' as const,
-  name: '本地预览',
+  name: params.has('long')
+    ? 'Frontend preview for the shared component library and documentation site'
+    : '删除审批测试',
   description: '前端开发服务器',
   launchCommand: 'pnpm dev',
   position: { x: 0, y: 0 },
@@ -44,7 +46,10 @@ const agent = {
   projectId: workbench.project.id,
   layout: {
     position: { x: 0, y: 0 },
-    size: params.has('pair') ? { width: 720, height: 420 } : minimumAgentConsoleSize
+    size:
+      params.has('pair') || params.has('wide')
+        ? { width: 720, height: 420 }
+        : minimumAgentConsoleSize
   }
 }
 const registry = createTerminalRenderingServices(1).terminalSurfaceRegistry

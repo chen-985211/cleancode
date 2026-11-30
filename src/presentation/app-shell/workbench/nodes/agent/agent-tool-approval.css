@@ -44,9 +44,8 @@
   transform: rotate(-90deg);
 }
 
-.agent-tool-approval-card__queue,
-.agent-tool-approval-card__target-copy code,
-.agent-tool-approval-card__notice code {
+.agent-tool-approval-card__queue {
+  margin-inline-start: auto;
   color: var(--cc-muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -234,42 +233,67 @@
   transform: translateY(-50%) rotate(45deg);
 }
 
-.agent-tool-approval-card__target {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+.agent-tool-approval-card[data-target-kind='terminal'] {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+.agent-tool-approval-card[data-target-kind='terminal'] .agent-tool-approval-card__header {
+  padding: 0;
+}
+
+.agent-tool-approval-card[data-target-kind='terminal'] .agent-tool-approval-card__body {
+  width: min(100%, 30rem);
+  margin: auto auto 0;
   align-items: center;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(8px * var(--cc-corner-radius-scale));
-  background: var(--cc-surface-subtle);
-  color: var(--cc-muted-strong);
+  padding: 0;
+  text-align: center;
 }
 
-.agent-tool-approval-card__target-copy,
-.agent-tool-approval-card__notice {
-  display: grid;
+.agent-tool-approval-card__terminal-icon {
+  flex: none;
+  color: var(--cc-muted);
+}
+
+.agent-tool-approval-card__subject {
+  max-width: 100%;
+  text-wrap: balance;
+}
+
+.agent-tool-approval-card__subject h3 {
+  display: inline;
+}
+
+.agent-tool-approval-card__question {
   min-width: 0;
-  gap: 3px;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
-.agent-tool-approval-card__target-copy strong {
+  margin: 0;
   color: var(--cc-foreground);
-  font-size: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
-.agent-tool-approval-card__impact,
+.agent-tool-approval-card[data-target-kind='terminal'] .agent-tool-approval-card__actions {
+  flex: none;
+  justify-content: center;
+  margin-block: 16px auto;
+  padding: 0;
+}
+
+.agent-tool-approval-card[data-target-kind='terminal'] .agent-tool-approval-card__actions button {
+  min-width: 72px;
+  border-color: var(--cc-border);
+}
+
 .agent-tool-approval-card__error {
   margin: 0;
-  color: var(--cc-muted-strong);
+  color: var(--cc-danger-strong);
   font-size: 12px;
   line-height: 1.5;
-}
-
-.agent-tool-approval-card__error {
-  color: var(--cc-danger-strong);
+  overflow-wrap: anywhere;
 }
 
 .agent-tool-approval-card__actions {
@@ -304,8 +328,12 @@
 
 .agent-tool-approval-card__locate {
   width: 30px;
+  margin-inline-start: 2px;
   border-color: transparent;
   padding: 0;
+  background: transparent;
+  color: var(--cc-muted);
+  vertical-align: middle;
 }
 
 .agent-tool-approval-card button:hover:enabled {

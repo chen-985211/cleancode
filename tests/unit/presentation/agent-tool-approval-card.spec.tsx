@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import type { AgentToolApprovalRequest } from '../../../src/contexts/agent/application/dto/AgentSessionProtocol'
 import type { BlockGraphSnapshot } from '../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
@@ -37,7 +37,7 @@ describe('Agent tool approval card', () => {
     fireEvent.click(screen.getByRole('button', { name: '合并' }))
     expect(onApprove).toHaveBeenCalledOnce()
   })
-  it('names the terminal, its group, and the real deletion impact', () => {
+  it('asks about the named terminal and exposes the deletion impact on its action', () => {
     const onApprove = vi.fn()
     const onLocate = vi.fn()
     const onReject = vi.fn()
@@ -57,19 +57,20 @@ describe('Agent tool approval card', () => {
       />
     )
 
-    expect(screen.getByRole('heading', { name: '删除终端' })).toBeInTheDocument()
-    expect(screen.getByText('Backend API')).toBeInTheDocument()
-    expect(screen.getByText('FastAPI 开发服务器')).toBeInTheDocument()
-    expect(screen.getByText('位于组合「启动项目」')).toBeInTheDocument()
-    expect(screen.getByText('ID terminal-api')).toBeInTheDocument()
-    expect(screen.getByText(/结束.*会话/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '删除「Backend API」？' })).toBeVisible()
+    expect(screen.queryByText('FastAPI 开发服务器')).not.toBeInTheDocument()
+    expect(screen.queryByText(/启动项目|terminal-api/)).not.toBeInTheDocument()
+    expect(screen.queryByTitle('terminal-api')).not.toBeInTheDocument()
+    const remove = screen.getByRole('button', { name: '删除' })
+    expect(remove).toHaveAccessibleDescription('会话将结束，恢复记录和画布连线也会被移除。')
+    expect(screen.queryByText(/会话将结束/)).not.toBeInTheDocument()
     expect(screen.getByText('1 / 3')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByRole('status')).toHaveTextContent('当前第 1 个，共 3 个审批请求')
 
-    const target = screen.getByRole('group', { name: '审批目标 Backend API' })
-    fireEvent.click(within(target).getByRole('button', { name: '在画布中查看 Backend API' }))
-    fireEvent.click(screen.getByRole('button', { name: '保留终端' }))
-    fireEvent.click(screen.getByRole('button', { name: '确认删除' }))
+    fireEvent.click(screen.getByRole('button', { name: '在画布中查看 Backend API' }))
+    expect(onApprove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '保留' }))
+    fireEvent.click(remove)
     expect(onLocate).toHaveBeenCalledOnce()
     expect(onReject).toHaveBeenCalledOnce()
     expect(onApprove).toHaveBeenCalledOnce()
@@ -88,8 +89,12 @@ describe('Agent tool approval card', () => {
       />
     )
 
-    expect(screen.getByText('目标已不在当前画布中')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '确认删除' })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('终端已不在画布上')
+    expect(screen.queryByText(/missing-terminal/)).not.toBeInTheDocument()
+    expect(screen.queryByTitle('missing-terminal')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /在画布中查看/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '删除' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '保留' })).toBeEnabled()
 
     rerender(
       <AgentToolApprovalCard

@@ -177,7 +177,7 @@ describe('Agent destructive approval canvas', () => {
       )
     )
     expect(document.querySelector('.agent-tool-approval-card')).toBeInTheDocument()
-    expect(await screen.findByText('删除终端')).toBeInTheDocument()
+    expect(await screen.findByText('删除「Backend API」？')).toBeInTheDocument()
     const toggle = screen.getByLabelText('收起审批卡', { selector: 'button' })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(shell).toHaveAttribute('inert')
@@ -199,21 +199,22 @@ describe('Agent destructive approval canvas', () => {
     fireEvent.click(screen.getByLabelText('展开审批卡', { selector: 'button' }))
     expect(screen.getByText('1 / 2')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText('当前第 1 个，共 2 个审批请求')).toBeInTheDocument()
-    fireEvent.keyDown(screen.getByText('确认删除', { selector: 'button' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getByText('删除', { selector: 'button' }), { key: 'Escape' })
     expect(screen.getByLabelText('展开审批卡', { selector: 'button' })).toHaveAttribute(
       'aria-expanded',
       'false'
     )
     fireEvent.click(toggle)
-    expect(screen.getAllByText('Backend API')).toHaveLength(2)
+    expect(screen.getByText('删除「Backend API」？')).toBeInTheDocument()
+    expect(screen.getByText('Backend API')).toBeInTheDocument()
     const approvalTarget = document.querySelector('[data-terminal-block-id="terminal-1"]')
     expect(approvalTarget).toHaveClass('terminal-node--approval-target')
     expect(approvalTarget?.querySelector('.agent-approval-target-chip')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByText('确认删除', { selector: 'button' }))
+    fireEvent.click(screen.getByText('删除', { selector: 'button' }))
     expect(approveAgentTool).toHaveBeenCalledWith({ approvalId: 'approval-1' })
 
-    await screen.findByLabelText('审批目标 Admin Web')
-    fireEvent.click(await screen.findByText('保留终端', { selector: 'button' }))
+    await screen.findByText('删除「Admin Web」？')
+    fireEvent.click(await screen.findByText('保留', { selector: 'button' }))
     expect(rejectAgentTool).toHaveBeenCalledWith({ approvalId: 'approval-2' })
     await waitFor(() =>
       expect(
