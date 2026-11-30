@@ -83,6 +83,8 @@ export const enAgentMessages = {
   'approval.deleting': 'Deleting…',
   'approval.confirmDelete': 'Delete',
   'approval.deleteNamedTerminal': 'Delete “{name}”?',
+  'approval.namesake': 'Terminal {index} of {count} with this name',
+  'approval.namesakeInGroup': '{group} · Terminal {index} of {count} with this name',
   'approval.retainTerminal': 'Keep',
   'approval.edgeDelete': 'Delete',
   'agentActivity.turnCompleted': 'Turn completed',

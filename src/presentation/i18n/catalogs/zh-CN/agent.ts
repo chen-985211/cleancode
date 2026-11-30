@@ -75,6 +75,8 @@ export const zhCNAgentMessages = {
   'approval.deleting': '正在删除…',
   'approval.confirmDelete': '删除',
   'approval.deleteNamedTerminal': '删除「{name}」？',
+  'approval.namesake': '同名终端 {index}/{count}',
+  'approval.namesakeInGroup': '{group} · 同名终端 {index}/{count}',
   'approval.retainTerminal': '保留',
   'approval.edgeDelete': '删除',
   'agentActivity.turnCompleted': '本轮已完成',

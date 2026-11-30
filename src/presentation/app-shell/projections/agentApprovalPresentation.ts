@@ -40,6 +40,7 @@ export type AgentApprovalPresentation =
   | (AgentApprovalPresentationBase & {
       readonly block: TerminalBlockSnapshot
       readonly containingGroup: TerminalGroupSnapshot | null
+      readonly nameDetail?: string
       readonly isGroupProxy: boolean
       readonly status: 'resolved'
       readonly targetKind: 'terminal'
@@ -53,7 +54,8 @@ export interface AgentApprovalIntentEdgeData extends Record<string, unknown> {
 
 export function resolveAgentApprovalPresentation(
   approval: AgentToolApprovalViewState | AgentToolApprovalPresentationRequest,
-  graph: BlockGraphSnapshot | null
+  graph: BlockGraphSnapshot | null,
+  t: Translate = defaultTranslate
 ): AgentApprovalPresentation {
   const viewState = toApprovalViewState(approval)
   const request = viewState.request
@@ -72,7 +74,7 @@ export function resolveAgentApprovalPresentation(
   const targetId = request.target.blockId
   const block = graph?.blocks.find((candidate) => candidate.id === targetId)
 
-  if (!block) {
+  if (!graph || !block) {
     return {
       agentNodeId,
       approval: viewState,
@@ -83,7 +85,7 @@ export function resolveAgentApprovalPresentation(
   }
 
   const containingGroup =
-    graph?.terminalGroups.find((group) => group.memberBlockIds.includes(block.id)) ?? null
+    graph.terminalGroups.find((group) => group.memberBlockIds.includes(block.id)) ?? null
   const isGroupProxy = containingGroup?.isCollapsed === true
 
   return {
@@ -91,12 +93,38 @@ export function resolveAgentApprovalPresentation(
     approval: viewState,
     block,
     containingGroup,
+    nameDetail: describeSameNameTerminal(block, graph.blocks, containingGroup, t),
     isGroupProxy,
     status: 'resolved',
     targetId,
     targetKind: 'terminal',
     visibleTargetNodeId: isGroupProxy && containingGroup ? containingGroup.id : block.id
   }
+}
+
+function describeSameNameTerminal(
+  target: TerminalBlockSnapshot,
+  blocks: BlockGraphSnapshot['blocks'],
+  group: TerminalGroupSnapshot | null,
+  t: Translate
+): string | undefined {
+  const namesakes = blocks.filter((block) => block.name === target.name)
+  if (namesakes.length < 2) return
+
+  const description = target.description.trim()
+  if (
+    description &&
+    namesakes.every((block) => block.id === target.id || block.description.trim() !== description)
+  ) {
+    return description
+  }
+
+  // Use canvas reading order, keeping snapshot order for overlapping terminals.
+  namesakes.sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+  const position = { index: namesakes.indexOf(target) + 1, count: namesakes.length }
+  return group
+    ? t('approval.namesakeInGroup', { group: group.name, ...position })
+    : t('approval.namesake', position)
 }
 
 export function createAgentApprovalIntentEdges(

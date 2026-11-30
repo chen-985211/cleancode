@@ -281,6 +281,91 @@ it.each([
   }
 )
 
+it(
+  'routes canvas input away from the previous terminal when the destination has an open approval',
+  { timeout: 30_000 },
+  async () => {
+    const page = host.page
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/todoApproval.html?pair&navigate')
+    const node = page.locator('.agent-console-node')
+    await node.locator('[data-terminal-content-ready="true"]').waitFor()
+    const previous = page.getByRole('textbox', { name: 'Other terminal' })
+    await previous.focus()
+    await page.evaluate(() => window.todoApprovalFixture.request())
+    const toggle = node.getByRole('button', { name: '收起审批卡' })
+    await toggle.waitFor()
+    expect(await previous.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await page.evaluate(() => window.todoApprovalFixture.activateInput())).toBe(true)
+    expect(await toggle.evaluate((el) => el === document.activeElement)).toBe(true)
+    await page.keyboard.type('abc')
+    expect(await previous.inputValue()).toBe('')
+    expect(await page.evaluate(() => window.todoApprovalFixture.draft)).toBe('')
+    const decisionButton = node.getByRole('button', { name: '取消', exact: true })
+    await decisionButton.focus()
+    expect(await page.evaluate(() => window.todoApprovalFixture.activateInput())).toBe(true)
+    expect(await decisionButton.evaluate((el) => el === document.activeElement)).toBe(true)
+    await page.keyboard.press('Escape')
+    await previous.focus()
+    expect(await page.evaluate(() => window.todoApprovalFixture.activateInput())).toBe(true)
+    await page.keyboard.type('xyz')
+    await page.waitForFunction(() => window.todoApprovalFixture.draft === 'xyz')
+    expect(await previous.inputValue()).toBe('')
+  }
+)
+
+it.each([
+  ['合并', '取消', 'Tab', 'merge', 'Enter', 'approve'],
+  ['取消', '合并', 'Shift+Tab', 'keep', 'Space', 'reject']
+] as const)(
+  'keeps the preview aligned with the keyboard decision %s while the mouse crosses the other button',
+  async (focused, hovered, tab, preview, key, decision) => {
+    const page = host.page
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/todoApproval.html?pair')
+    await page.evaluate(() => window.todoApprovalFixture.request())
+    const card = page.getByRole('region', { name: 'Agent 工具授权' })
+    const keyboardButton = card.getByRole('button', { name: focused, exact: true })
+    const mouseButton = card.getByRole('button', { name: hovered, exact: true })
+    await mouseButton.focus()
+    await page.keyboard.press(tab)
+    await mouseButton.hover()
+    expect(await keyboardButton.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await card.getAttribute('data-merge-preview')).toBe(preview)
+    await expect
+      .poll(() => readMergeDiagram(card.locator('.agent-merge')))
+      .toMatchObject(
+        preview === 'merge'
+          ? { resultCentered: true, resultOpacity: 1, sourcesOpacity: 0 }
+          : { sourcesCentered: true, sourcesOpacity: 1, resultOpacity: 0 }
+      )
+    await card.getByRole('heading').hover()
+    expect(await card.getAttribute('data-merge-preview')).toBe(preview)
+    await mouseButton.hover()
+    await page.keyboard.press(key)
+    await card.waitFor({ state: 'detached' })
+    expect(await page.evaluate(() => window.todoApprovalFixture.decision)).toBe(decision)
+  }
+)
+
+it('shows the distinguishing detail for a deletion at minimum width in English', async () => {
+  const page = host.page
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto(
+    host.baseUrl + 'tests/fixtures/presentation/todoApproval.html?delete&en&long&namesake'
+  )
+  const card = page.getByRole('region', { name: 'Agent tool approval' })
+  const detail = card.getByText('Terminal 1 of 2 with this name', { exact: true })
+  await card.getByRole('heading').waitFor()
+  expect(await detail.isVisible()).toBe(true)
+  const bounds = (await card.boundingBox())!
+  const hint = (await detail.boundingBox())!
+  expect(hint.x).toBeGreaterThanOrEqual(bounds.x)
+  expect(hint.x + hint.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+  expect(hint.y + hint.height).toBeLessThanOrEqual(
+    (await card.getByRole('button', { name: 'Delete', exact: true }).boundingBox())!.y
+  )
+  await card.screenshot({ path: join(directory, 'delete-namesake.png') })
+})
+
 function readMergeDiagram(graph: Locator) {
   return graph.evaluate((el) => {
     const box = el.getBoundingClientRect()

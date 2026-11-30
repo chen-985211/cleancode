@@ -2,6 +2,7 @@ import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/type
 import {
   activateWorkbenchNodeInput,
   createWorkbenchNodeInputSurfaceReadiness,
+  isExactWorkbenchNodeInputTarget,
   isWorkbenchNodeInputSurfaceReady,
   observeWorkbenchNodeInputSurfaceReady
 } from '../../../src/presentation/app-shell/workbench/creation/workbenchNodeInputActivation'
@@ -39,6 +40,41 @@ describe('workbench node input activation', () => {
 
     expect(activated).toBe(true)
     expect(document.querySelector('[aria-label="Agent input"]')).toHaveFocus()
+  })
+
+  it('activates the visible approval control and returns to the exact xterm when collapsed', async () => {
+    const node = renderPendingAgentInput()
+    const consoleNode = document.querySelector('[data-agent-console-node]')!
+    const editor = consoleNode.querySelector('textarea')!
+    const previous = document.createElement('textarea')
+    document.body.prepend(previous)
+    previous.focus()
+    const toggle = document.createElement('button')
+    toggle.setAttribute('data-agent-approval-toggle', '')
+    toggle.setAttribute('aria-expanded', 'false')
+    consoleNode.prepend(toggle)
+
+    const onReady = vi.fn()
+    const stop = observeWorkbenchNodeInputSurfaceReady(node, onReady)
+    expect(onReady).not.toHaveBeenCalled()
+    toggle.setAttribute('aria-expanded', 'true')
+    await nextMutationDelivery()
+    expect(onReady).toHaveBeenCalledWith('ready')
+    expect(isWorkbenchNodeInputSurfaceReady(node)).toBe(true)
+    expect(activateWorkbenchNodeInput(node)).toBe(true)
+    expect(toggle).toHaveFocus()
+    expect(isExactWorkbenchNodeInputTarget(node, toggle)).toBe(true)
+    expect(isExactWorkbenchNodeInputTarget(node, editor)).toBe(false)
+    stop()
+
+    toggle.setAttribute('aria-expanded', 'false')
+    expect(isWorkbenchNodeInputSurfaceReady(node)).toBe(false)
+    consoleNode
+      .querySelector('.agent-terminal-viewport')!
+      .setAttribute('data-terminal-attached-session-id', 'terminal-session-2')
+    expect(isWorkbenchNodeInputSurfaceReady(node)).toBe(true)
+    expect(activateWorkbenchNodeInput(node)).toBe(true)
+    expect(editor).toHaveFocus()
   })
 
   it('treats a terminal input as ready only when the attached surface matches its session', () => {

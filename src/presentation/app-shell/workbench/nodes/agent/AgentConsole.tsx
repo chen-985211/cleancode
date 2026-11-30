@@ -124,7 +124,7 @@ export function AgentConsole({
     ) ?? []
   const activeApproval = agentApprovals[0]
   const activeApprovalPresentation = activeApproval
-    ? resolveAgentApprovalPresentation(activeApproval, currentWorkbench?.graph ?? null)
+    ? resolveAgentApprovalPresentation(activeApproval, currentWorkbench?.graph ?? null, t)
     : null
 
   const {
@@ -141,8 +141,7 @@ export function AgentConsole({
   const todoDrop = useTodoAgentDrop(
     currentWorkbench?.project.id,
     activeAgent.name,
-    !approvalOpen &&
-      !isExiting &&
+    !isExiting &&
       !providerFeedback.blocking &&
       session?.agentId === activeAgent.agentId &&
       session.workspaceId === currentWorkspaceId
@@ -249,10 +248,14 @@ export function AgentConsole({
         type="button"
         ref={approvalToggleRef}
         className="agent-console-actions__more nodrag"
+        data-agent-approval-toggle=""
         aria-controls={approvalPanelId}
         aria-expanded={approvalOpen}
         aria-label={approvalLabel}
-        onClick={toggleApproval}
+        onClick={(event) => {
+          event.stopPropagation()
+          toggleApproval()
+        }}
       >
         <WorkbenchIcon role="approval" size={17} />
       </button>

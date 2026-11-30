@@ -276,6 +276,15 @@
   text-wrap: balance;
 }
 
+.agent-tool-approval-card__name-detail {
+  max-width: 100%;
+  margin: 0;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .agent-tool-approval-card[data-target-kind='terminal'] .agent-tool-approval-card__actions {
   flex: none;
   justify-content: center;

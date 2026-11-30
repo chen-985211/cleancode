@@ -1,4 +1,4 @@
-import { useState, type ButtonHTMLAttributes } from 'react'
+import { useId, useState, type ButtonHTMLAttributes } from 'react'
 
 import type { AgentApprovalPresentation } from '../../../projections/agentApprovalPresentation'
 import { useI18n } from '../../../../i18n/useI18n'
@@ -30,23 +30,27 @@ export function AgentToolApprovalCard({
   const isApproving = phase === 'approving'
   const isMissing = presentation.status === 'missing'
   const isMerge = presentation.targetKind === 'todo'
-  const [preview, setPreview] = useState<MergeChoice>()
+  const [hoveredChoice, setHoveredChoice] = useState<MergeChoice>()
+  const [focusedChoice, setFocusedChoice] = useState<MergeChoice>()
+  const detailId = useId()
   const canPreview = isMerge && !isMissing && phase === 'awaiting'
   const deleteImpact = !isMerge && !isMissing ? t('approval.impactTerminal') : undefined
 
   function previewEvents(choice: MergeChoice): ButtonHTMLAttributes<HTMLButtonElement> | undefined {
     if (!canPreview) return
-    const clear = () => setPreview((current) => (current === choice ? undefined : current))
+    const clearHover = () =>
+      setHoveredChoice((current) => (current === choice ? undefined : current))
     return {
       onPointerEnter: (event) => {
-        if (event.pointerType === 'mouse') setPreview(choice)
+        if (event.pointerType === 'mouse') setHoveredChoice(choice)
       },
-      onPointerLeave: clear,
-      onPointerCancel: clear,
+      onPointerLeave: clearHover,
+      onPointerCancel: clearHover,
+      onPointerDown: () => setFocusedChoice(undefined),
       onFocus: (event) => {
-        if (event.currentTarget.matches(':focus-visible')) setPreview(choice)
+        if (event.currentTarget.matches(':focus-visible')) setFocusedChoice(choice)
       },
-      onBlur: clear
+      onBlur: () => setFocusedChoice(undefined)
     }
   }
 
@@ -74,7 +78,7 @@ export function AgentToolApprovalCard({
       aria-label={t('approval.region')}
       aria-busy={isApproving}
       data-target-kind={presentation.targetKind}
-      data-merge-preview={canPreview ? preview : undefined}
+      data-merge-preview={canPreview ? (focusedChoice ?? hoveredChoice) : undefined}
     >
       {(isMerge || queueCount > 0) && (
         <header className="agent-tool-approval-card__header">
@@ -107,7 +111,10 @@ export function AgentToolApprovalCard({
               size={36}
             />
             <div className="agent-tool-approval-card__subject">
-              <h3 className="agent-tool-approval-card__question">
+              <h3
+                className="agent-tool-approval-card__question"
+                aria-describedby={presentation.nameDetail ? detailId : undefined}
+              >
                 {t('approval.deleteNamedTerminal', { name: presentation.block.name })}
               </h3>
               <TooltipLabel content={t('approval.locateShort')}>
@@ -122,6 +129,11 @@ export function AgentToolApprovalCard({
                 </button>
               </TooltipLabel>
             </div>
+            {presentation.nameDetail && (
+              <p id={detailId} className="agent-tool-approval-card__name-detail">
+                {presentation.nameDetail}
+              </p>
+            )}
           </>
         )}
         {phase === 'failed' && (

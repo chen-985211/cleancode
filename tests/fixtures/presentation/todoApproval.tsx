@@ -8,7 +8,11 @@ import type {
   AgentToolApprovalController,
   AgentToolApprovalViewState
 } from '../../../src/presentation/app-shell/workbench/nodes/agent/agentToolApprovalTypes'
-import { minimumAgentConsoleSize } from '../../../src/presentation/app-shell/projections/agentConsoleFlowNode'
+import {
+  createAgentConsoleFlowNode,
+  minimumAgentConsoleSize
+} from '../../../src/presentation/app-shell/projections/agentConsoleFlowNode'
+import { activateWorkbenchNodeInput } from '../../../src/presentation/app-shell/workbench/creation/workbenchNodeInputActivation'
 import { createTerminalRenderingServices } from '../../../src/presentation/app-shell/context-adapters/run/terminalRenderingWorkloadCoordinator'
 import { TerminalSurfaceRegistryProvider } from '../../../src/contexts/run/presentation/components/TerminalSurfaceRegistryProvider'
 import type { TerminalSnapshot } from '../../../src/contexts/run/application/dto/TerminalModelSnapshot'
@@ -35,7 +39,15 @@ const terminal = {
   size: { width: 420, height: 300 }
 }
 const baseWorkbench = createWorkbenchSnapshot('/fixture', 'fixture')
-const workbench = { ...baseWorkbench, graph: { ...baseWorkbench.graph, blocks: [terminal] } }
+const workbench = {
+  ...baseWorkbench,
+  graph: {
+    ...baseWorkbench.graph,
+    blocks: params.has('namesake')
+      ? [terminal, { ...terminal, id: 'second-preview', position: { x: 500, y: 0 } }]
+      : [terminal]
+  }
+}
 const workspace = workbench.project.workspaces[0]!
 const agent = {
   agentId: 'agent-1',
@@ -52,6 +64,20 @@ const agent = {
         : minimumAgentConsoleSize
   }
 }
+const consoleProps = {
+  agent,
+  currentWorkbench: workbench,
+  currentWorkspace: workspace,
+  onGraphUpdated: () => undefined,
+  onRename: async () => undefined,
+  onRemove: async () => undefined,
+  onMcpCapabilityChange: async () => undefined
+}
+const node = createAgentConsoleFlowNode({
+  ...consoleProps,
+  isSelected: false,
+  onResize: async () => undefined
+})
 const registry = createTerminalRenderingServices(1).terminalSurfaceRegistry
 const identity = {
   agentId: agent.agentId,
@@ -87,7 +113,13 @@ const history =
 let dimensions = { columns: 80, rows: 24 }
 let viewId = ''
 let sequence = 1
-const fixture = { draft: '', attachments: 0, decision: '', request: () => renderFixture(true) }
+const fixture = {
+  draft: '',
+  attachments: 0,
+  decision: '',
+  request: () => renderFixture(true),
+  activateInput: () => activateWorkbenchNodeInput(node)
+}
 declare global {
   interface Window {
     todoApprovalFixture: typeof fixture
@@ -218,17 +250,14 @@ function renderFixture(pending: boolean) {
   root.render(
     <I18nProvider initialLocale={locale}>
       <TerminalSurfaceRegistryProvider registry={registry}>
-        <div className="agent-console-node" style={agent.layout.size}>
-          <AgentConsole
-            agent={agent}
-            approvalController={controller}
-            currentWorkbench={workbench}
-            currentWorkspace={workspace}
-            onRename={async () => undefined}
-            onRemove={async () => undefined}
-            onMcpCapabilityChange={async () => undefined}
-          />
+        <div
+          className="agent-console-node"
+          data-agent-console-node={agent.agentId}
+          style={agent.layout.size}
+        >
+          <AgentConsole {...consoleProps} approvalController={controller} />
         </div>
+        {params.has('navigate') && <textarea aria-label="Other terminal" />}
       </TerminalSurfaceRegistryProvider>
     </I18nProvider>
   )

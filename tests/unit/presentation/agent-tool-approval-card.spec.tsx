@@ -76,6 +76,54 @@ describe('Agent tool approval card', () => {
     expect(onApprove).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['terminal-api', '启动项目 · 同名终端 1/2'],
+    ['terminal-web', '启动项目 · 同名终端 2/2']
+  ])('identifies %s among identical terminals in the same collapsed group', (blockId, detail) => {
+    const duplicateGraph = {
+      ...graph,
+      blocks: [...graph.blocks].reverse().map((block) => ({
+        ...block,
+        name: '预览',
+        description: '',
+        launchCommand: 'pnpm dev'
+      })),
+      terminalGroups: graph.terminalGroups.map((group) => ({ ...group, isCollapsed: true }))
+    }
+    const request = createApproval({ kind: 'terminal_block', blockId })
+    const card = (snapshot: BlockGraphSnapshot) => (
+      <AgentToolApprovalCard
+        presentation={resolveAgentApprovalPresentation(request, snapshot)}
+        queueCount={0}
+        onApprove={vi.fn()}
+        onDismiss={vi.fn()}
+        onLocate={vi.fn()}
+        onReject={vi.fn()}
+      />
+    )
+    const view = render(card(duplicateGraph))
+    const heading = screen.getByRole('heading', { name: '删除「预览」？' })
+    expect(screen.getByText(detail)).toBeVisible()
+    expect(heading).toHaveAccessibleDescription(detail)
+    expect(screen.queryByText(/terminal-api|terminal-web/)).not.toBeInTheDocument()
+
+    view.rerender(
+      card({
+        ...duplicateGraph,
+        blocks: duplicateGraph.blocks.map((block) =>
+          block.id === blockId ? { ...block, description: '前端预览' } : block
+        )
+      })
+    )
+    expect(heading).toHaveAccessibleDescription('前端预览')
+    expect(screen.queryByText(detail)).not.toBeInTheDocument()
+
+    view.rerender(card({ ...duplicateGraph, terminalGroups: [] }))
+    expect(heading).toHaveAccessibleDescription(detail.replace('启动项目 · ', ''))
+    view.rerender(card(graph))
+    expect(heading).not.toHaveAccessibleDescription()
+  })
+
   it('shows deterministic progress and missing-target states', () => {
     const request = createApproval({ blockId: 'missing-terminal', kind: 'terminal_block' })
     const { rerender } = render(

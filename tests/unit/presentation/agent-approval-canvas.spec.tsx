@@ -1,12 +1,27 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactFlowProps } from '@xyflow/react'
+import type * as ReactFlowModule from '@xyflow/react'
 
 import type { AgentToolApprovalRequest } from '../../../src/contexts/agent/application/dto/AgentSessionProtocol'
 import { AppShell } from '../../../src/presentation/app-shell/shell/AppShell'
+import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import {
   createAgentSessionSnapshot,
   createRuntimeApi,
   createWorkbenchSnapshot
 } from '../../fixtures/presentation/appShellFixtures'
+
+const flow = vi.hoisted(() => ({ props: null as ReactFlowProps<WorkbenchFlowNode> | null }))
+vi.mock('@xyflow/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactFlowModule>()
+  return {
+    ...actual,
+    ReactFlow: (props: ReactFlowProps<WorkbenchFlowNode>) => {
+      flow.props = props
+      return <actual.ReactFlow {...props} />
+    }
+  }
+})
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class FakeTerminal {
@@ -90,6 +105,7 @@ describe('Agent destructive approval canvas', () => {
             type: 'terminal' as const
           }
         ],
+        connections: [{ id: 'api-web', sourceBlockId: 'terminal-1', targetBlockId: 'terminal-2' }],
         terminalGroups: [
           {
             id: 'group-1',
@@ -181,7 +197,11 @@ describe('Agent destructive approval canvas', () => {
     const toggle = screen.getByLabelText('收起审批卡', { selector: 'button' })
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(shell).toHaveAttribute('inert')
+    const selectedEdge = () => flow.props?.edges?.find((edge) => edge.id === 'api-web')?.selected
+    act(() => flow.props!.onEdgesChange!([{ id: 'api-web', type: 'select', selected: true }]))
+    expect(selectedEdge()).toBe(true)
     fireEvent.click(toggle)
+    expect(selectedEdge()).toBe(true)
     expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toHaveAttribute('hidden')
     expect(shell).not.toHaveAttribute('inert')
     expect(consoleNode.querySelector('.agent-console__terminal-shell')).toBe(shell)
@@ -197,6 +217,9 @@ describe('Agent destructive approval canvas', () => {
     expect(approveAgentTool).not.toHaveBeenCalled()
     expect(rejectAgentTool).not.toHaveBeenCalled()
     fireEvent.click(screen.getByLabelText('展开审批卡', { selector: 'button' }))
+    expect(selectedEdge()).toBe(true)
+    fireEvent.click(consoleNode.querySelector('.agent-console__header')!)
+    expect(selectedEdge()).toBe(false)
     expect(screen.getByText('1 / 2')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByText('当前第 1 个，共 2 个审批请求')).toBeInTheDocument()
     fireEvent.keyDown(screen.getByText('删除', { selector: 'button' }), { key: 'Escape' })
