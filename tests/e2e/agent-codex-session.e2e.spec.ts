@@ -88,11 +88,13 @@ describe('Codex Agent session e2e', () => {
       await waitForAgentProviderInstalled(page, 'codex')
       await selectAgentProviderFromCreateMenu(page, 'Codex')
       const first = await waitForCodexLaunch(fakeCodex.reportPath, 1)
-      const next = waitForAgentLaunchReady(page)
+      const firstTerminal = await waitForAgentTerminalReady(page)
       await page.getByRole('button', { name: '新建 Agent', exact: true }).click()
-      const target = await next
+      await waitForAgentCount(page, 2)
       const second = await waitForCodexLaunch(fakeCodex.reportPath, 2)
-      const node = page.locator(`[data-agent-console-node="${target.agentId}"]`)
+      const node = page.locator(
+        `[data-agent-console-node]:not([data-agent-console-node="${firstTerminal.agentId}"])`
+      )
       const input = node.locator('.xterm-helper-textarea')
       await input.focus()
       await page.keyboard.type('existing draft ')
