@@ -39,12 +39,31 @@ it.each([
       locale === 'en' ? 'screenshot' : '截图'
     )
     await rows.focus()
-    await page.keyboard.press('End')
-    await page.waitForFunction(() => {
-      const list = document.querySelector('ul')!
-      return list.scrollTop > 0 && list.scrollTop + list.clientHeight >= list.scrollHeight - 2
+    const keyboardScroll = await rows.evaluateHandle((el) => {
+      const state = { ended: false }
+      el.addEventListener(
+        'scrollend',
+        () => {
+          state.ended = true
+        },
+        { once: true }
+      )
+      return state
     })
-    const readingPosition = await rows.evaluate((el) => el.scrollTop)
+    await page.keyboard.press('End')
+    await page.waitForFunction((state) => state.ended, keyboardScroll, { timeout: 5000 })
+    await keyboardScroll.dispose()
+    const {
+      scrollTop: readingPosition,
+      scrollHeight,
+      clientHeight
+    } = await rows.evaluate(({ scrollTop, scrollHeight, clientHeight }) => ({
+      scrollTop,
+      scrollHeight,
+      clientHeight
+    }))
+    expect(readingPosition).toBeGreaterThan(0)
+    expect(readingPosition + clientHeight).toBeGreaterThanOrEqual(scrollHeight - 2)
     const connector = card.locator('.agent-merge__connector')
     await button.hover()
     await expect.poll(() => connector.evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
