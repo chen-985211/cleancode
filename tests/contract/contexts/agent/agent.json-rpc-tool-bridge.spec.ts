@@ -4,7 +4,7 @@ import { CleancodeAgentJsonRpcToolBridge } from '../../../../src/contexts/agent/
 import { createExpectedAppError } from '../../../../src/shared-kernel/application/errors/AppError'
 
 describe('cleancode agent JSON-RPC tool bridge', () => {
-  it('returns cleancode workspace instructions during MCP initialization', async () => {
+  it('points legacy clients to live permissions during MCP initialization', async () => {
     const bridge = new CleancodeAgentJsonRpcToolBridge({
       executeMcpTool: vi.fn(),
       projectDirectory: '/tmp/project',
@@ -22,7 +22,7 @@ describe('cleancode agent JSON-RPC tool bridge', () => {
       id: 1,
       jsonrpc: '2.0',
       result: expect.objectContaining({
-        instructions: expect.stringContaining('canvas_inspect'),
+        instructions: expect.stringContaining('cleancode://mcp/access'),
         serverInfo: { name: 'cleancode-agent-tools', version: '1.0.0' }
       })
     })

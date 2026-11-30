@@ -24,6 +24,8 @@ export const zhCNAgentMessages = {
   'agent.mcpStatus.unavailable': 'CleanCode MCP 当前不可用，可尝试重新连接',
   'agent.mcpUpdateFailed': '未能切换 CleanCode MCP，请重试。',
   'agent.mcpReconnect': '重新连接 CleanCode MCP',
+  'agent.mcpReconnectHint': '优先恢复当前连接。若 CLI 需要新端点，将重新启动并恢复已保存的对话。',
+  'agent.mcpReconnectUnbound': '当前 CLI 已保留。请在对话保存后重试连接。',
   'agent.mcpReconnectFailed': '未能重新连接 CleanCode MCP，请重试。',
   'agent.statusClose': '关闭 Agent 状态',
   'agent.statusCount': '{agentName} 有 {count} 个状态需要处理',

@@ -13,7 +13,7 @@ describe('live Agent MCP catalog', () => {
       projectDirectory: '/project',
       sessionId: 'one',
       workspaceId: 'main',
-      configuration: createAgentMcpConfiguration({ canvas: false, collaboration: false })
+      configuration: createAgentMcpConfiguration(undefined, false)
     })
     const updates: string[][] = []
     const client = new Client(
@@ -47,6 +47,8 @@ describe('live Agent MCP catalog', () => {
       await vi.waitFor(() => expect(updates.at(-1)).toContain('canvas_inspect'))
       const catalog = (await client.listTools()).tools
       expect(catalog).toHaveLength(6)
+      expect(client.getInstructions()).toBe(createAgentMcpConfiguration().instructions)
+      expect(client.getInstructions()).toContain('cleancode://mcp/access')
       expect(JSON.stringify(catalog).length).toBeLessThan(5_000)
       const types = await client.callTool({
         name: 'canvas_inspect',

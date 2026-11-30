@@ -52,7 +52,10 @@ export async function createManagedAgentLaunchPlan(command: {
       cleancodeMcp: session.mcpRegistration
         ? {
             bearerToken: session.mcpRegistration.bearerToken,
-            toolCategories: session.mcpConfiguration?.toolCategories,
+            toolCategories:
+              session.cleancodeMcpEnabled && session.mcpConfiguration?.available !== false
+                ? session.mcpConfiguration?.toolCategories
+                : { canvas: false, collaboration: false },
             serverUrl: session.mcpRegistration.url
           }
         : undefined,

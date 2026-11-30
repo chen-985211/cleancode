@@ -1,7 +1,9 @@
 import { createAgentError } from '../errors/AgentErrors'
-import { admitAgentMcpTool, applyAgentMcpAccess } from './AgentSessionMcpAccess'
+import * as McpAccess from './AgentSessionMcpAccess'
+import { needsAgentMcpReconnect, recoverAgentMcpLaunch } from './AgentSessionMcpRecovery'
+import type { UpdateWorkspaceAgentMcpCapabilityCommand } from '../ports/WorkspaceAgentRuntimePort'
 import type { AgentToolCategories } from '../../domain/value-objects/AgentToolCategories'
-import { agentMcpDenial, createAgentMcpConfiguration } from '../dto/AgentMcpConfiguration'
+import { agentMcpDenial } from '../dto/AgentMcpConfiguration'
 import type {
   AgentSessionInput,
   AgentSessionSnapshot,
@@ -55,14 +57,12 @@ import {
   disposeAllAgentSessionRuntimeResources,
   disposeAgentLaunchArtifacts,
   findOwnedManagedAgentSession,
-  recordAgentMcpRegistrationFailure,
   recordAgentSessionStartFailure,
   recordAgentSessionStopFailure,
   recordAgentTerminalExit,
   recordAgentTerminalRunning,
   recordAgentTerminalStartFailure,
   recordAgentTerminalStopped,
-  registerAgentMcpEndpoint,
   requireManagedAgentSession,
   toAgentSessionSnapshot,
   unregisterAgentMcpEndpoint,
@@ -371,7 +371,7 @@ export class AgentSessionService {
       throw createAgentError('AGENT_SESSION_NOT_FOUND', 'Agent session service is shutting down.')
     }
     const session = requireManagedAgentSession(this.sessions.values(), command.sessionId)
-    const permission = admitAgentMcpTool(session, command.toolName)
+    const permission = McpAccess.admitAgentMcpTool(session, command.toolName)
     return this.toolInvocations.runSessionToolCall(session.sessionId, () =>
       this.approvalCoordinator.execute(session, command, permission)
     )
@@ -429,18 +429,15 @@ export class AgentSessionService {
     )
   }
 
-  async reconfigureAgent(command: {
-    readonly agentId: string
-    readonly cleancodeMcpEnabled: boolean
-    readonly projectId: string
-    readonly workspaceId: string
-  }): Promise<AgentSessionSnapshot | null> {
+  async reconfigureAgent(
+    command: UpdateWorkspaceAgentMcpCapabilityCommand
+  ): Promise<AgentSessionSnapshot | null> {
     const results = await this.runtimeCoordinator.runStartForOwners(
       (owner) =>
         owner.agentId === command.agentId &&
         owner.projectId === command.projectId &&
         owner.workspaceId === command.workspaceId,
-      (owner) => this.reconfigureRuntimeOwner(owner, command.cleancodeMcpEnabled)
+      (owner) => this.reconfigureRuntimeOwner(owner, command)
     )
     return results.find((result) => result !== null) ?? null
   }
@@ -526,15 +523,45 @@ export class AgentSessionService {
 
   private async reconfigureRuntimeOwner(
     owner: AgentSessionRuntimeOwner,
-    cleancodeMcpEnabled: boolean
+    command: UpdateWorkspaceAgentMcpCapabilityCommand
   ): Promise<AgentSessionSnapshot | null> {
     const session = findOwnedManagedAgentSession(this.sessions.values(), owner)
     if (!session || session.runtime.terminal.status !== 'running') return null
     await validateManagedAgentRuntimeScope(session, this.scopeValidation)
-    session.cleancodeMcpEnabled = cleancodeMcpEnabled
+    if (command.intent === 'reconnect') {
+      if (!needsAgentMcpReconnect(session)) return toAgentSessionSnapshot(session)
+      if (McpAccess.hasStandbyMcpEndpoint(session)) {
+        await this.updateSessionMcp(session, await this.readMcpCategories(), true)
+        return toAgentSessionSnapshot(session)
+      }
+      const recovered = await recoverAgentMcpLaunch(session, {
+        canResume: this.providers.require(session.providerId).descriptor.capabilities.resume,
+        prepare: (candidate) => this.registerMcpEndpoint(candidate, false),
+        settleIdentity: () => this.persistence.waitForIdle(),
+        suspend: () => this.suspendRuntimeOwner(owner),
+        forget: (id) => this.toolInvocations.forgetSession(id),
+        start: async (candidate) => {
+          this.sessions.set(candidate.scope.key, candidate)
+          await this.updateSessionMcp(
+            candidate,
+            this.latestMcpCategories ?? candidate.mcpConfiguration?.toolCategories
+          )
+          await this.startManagedProcess(candidate)
+        }
+      })
+      return toAgentSessionSnapshot(recovered)
+    }
+    const restoreStandby =
+      command.cleancodeMcpEnabled &&
+      !session.cleancodeMcpEnabled &&
+      McpAccess.hasStandbyMcpEndpoint(session)
+    session.cleancodeMcpEnabled = command.cleancodeMcpEnabled
     await this.updateSessionMcp(
       session,
-      this.latestMcpCategories ?? session.mcpConfiguration?.toolCategories
+      restoreStandby
+        ? await this.readMcpCategories()
+        : (this.latestMcpCategories ?? session.mcpConfiguration?.toolCategories),
+      restoreStandby ? true : undefined
     )
     return toAgentSessionSnapshot(session)
   }
@@ -548,10 +575,11 @@ export class AgentSessionService {
 
   private async updateSessionMcp(
     session: ManagedAgentSession,
-    categories?: AgentToolCategories
+    categories?: AgentToolCategories,
+    available?: boolean
   ): Promise<void> {
     if (!session.mcpSupported) return
-    const configuration = applyAgentMcpAccess(session, categories)
+    const configuration = McpAccess.applyAgentMcpAccess(session, categories, available)
     if (agentMcpDenial(configuration, 'collaboration'))
       this.toolInvocations.cancelWaits(session.sessionId)
     await this.approvalCoordinator.cancelDisallowed(session)
@@ -616,32 +644,27 @@ export class AgentSessionService {
     await this.providerLaunch.launch(session, false)
   }
 
-  private async registerMcpEndpoint(session: ManagedAgentSession): Promise<void> {
+  private async readMcpCategories(): Promise<AgentToolCategories> {
+    const preferences = await this.providerPreferences.load()
+    return this.latestMcpCategories ?? preferences.mcpToolCategories
+  }
+
+  private async registerMcpEndpoint(
+    session: ManagedAgentSession,
+    allowStandby = true
+  ): Promise<void> {
     if (this.isApplicationShuttingDown) {
       this.beginSessionToolClosing(session)
       return
     }
-    if (!session.mcpSupported) {
-      await registerAgentMcpEndpoint(session, this.mcpServerPort, (toolCommand) =>
-        this.executeMcpTool(toolCommand)
-      )
-      this.toolInvocations.beginSessionClosing(session.sessionId)
-      return
-    }
-    this.toolInvocations.reopenSession(session.sessionId)
-    try {
-      const preferences = await this.providerPreferences.load()
-      session.mcpConfiguration = createAgentMcpConfiguration(
-        this.latestMcpCategories ?? preferences.mcpToolCategories,
-        session.cleancodeMcpEnabled
-      )
-      await registerAgentMcpEndpoint(session, this.mcpServerPort, (toolCommand) =>
-        this.executeMcpTool(toolCommand)
-      )
-    } catch {
-      recordAgentMcpRegistrationFailure(session)
-      this.toolInvocations.beginSessionClosing(session.sessionId)
-    }
+    await McpAccess.openAgentMcpAccess(
+      session,
+      this.mcpServerPort,
+      (command) => this.executeMcpTool(command),
+      this.toolInvocations,
+      () => this.readMcpCategories(),
+      allowStandby
+    )
   }
 
   private async disposeManagedSession(

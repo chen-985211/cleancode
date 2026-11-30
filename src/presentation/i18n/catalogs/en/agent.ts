@@ -28,6 +28,10 @@ export const enAgentMessages = {
   'agent.mcpStatus.unavailable': 'CleanCode MCP is unavailable; reconnect is available',
   'agent.mcpUpdateFailed': 'Could not switch CleanCode MCP. Try again.',
   'agent.mcpReconnect': 'Reconnect CleanCode MCP',
+  'agent.mcpReconnectHint':
+    'Recover the current connection. If the CLI needs a new endpoint, relaunch it and resume the saved conversation.',
+  'agent.mcpReconnectUnbound':
+    'The current CLI is still open. Reconnect once the conversation has been saved.',
   'agent.mcpReconnectFailed': 'Could not reconnect CleanCode MCP. Try again.',
   'agent.statusClose': 'Close Agent status',
   'agent.statusCount': '{agentName} has {count} statuses that need attention',

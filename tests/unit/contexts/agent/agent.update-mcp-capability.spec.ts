@@ -7,6 +7,32 @@ import { AgentProviderRegistry } from '../../../../src/contexts/agent/applicatio
 import type { AgentProviderContribution } from '../../../../src/contexts/agent/application/ports/AgentProviderContribution'
 
 describe('update workspace Agent MCP capability', () => {
+  it.each([true, false])(
+    'retries only when MCP is still enabled without writing preferences (enabled = %s)',
+    async (enabled) => {
+      const agent = createAgent({ cleancodeMcpEnabled: enabled })
+      const repository = new MemoryAgentRepository(agent)
+      const save = vi.spyOn(repository, 'save')
+      const runtime = new RecordingWorkspaceAgentRuntime(repository)
+      const useCase = new UpdateWorkspaceAgentMcpCapabilityUseCase(
+        repository,
+        runtime,
+        new AgentProviderRegistry([createProviderContribution('codex', true)])
+      )
+      const command = {
+        agentId: agent.id,
+        projectId: agent.projectId,
+        workspaceId: agent.workspaceId,
+        cleancodeMcpEnabled: true,
+        intent: 'reconnect' as const
+      }
+      const result = await useCase.execute(command)
+      expect(result.agent.cleancodeMcpEnabled).toBe(enabled)
+      expect(runtime.reconfigured).toEqual(enabled ? [command] : [])
+      expect(save).not.toHaveBeenCalled()
+    }
+  )
+
   it('persists the desired capability before reconfiguring only the target Agent runtime', async () => {
     const agent = createAgent()
     const repository = new MemoryAgentRepository(agent)

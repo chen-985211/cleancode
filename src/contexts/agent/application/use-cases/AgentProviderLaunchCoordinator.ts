@@ -11,7 +11,10 @@ import type { AgentMessageMailbox } from '../services/AgentMessageMailbox'
 import type { ManagedAgentActivityRegistry } from './ManagedAgentActivityRegistry'
 import type { AgentProviderSessionPersistenceCoordinator } from './AgentProviderSessionPersistenceCoordinator'
 import type { AgentProviderLaunchShutdownCoordinator } from './AgentProviderLaunchShutdownCoordinator'
-import { resolvePersistedAgentProviderLaunchProfile } from '../services/AgentProviderLaunchProfileResolver'
+import {
+  resolvePersistedAgentProviderLaunchProfile,
+  usesCustomProviderExecutable
+} from '../services/AgentProviderLaunchProfileResolver'
 import { createManagedAgentLaunchPlan } from './AgentProviderLaunchPlanFactory'
 import {
   beginAgentMcpInitializationTimeout,
@@ -47,7 +50,6 @@ export class AgentProviderLaunchCoordinator {
     const processSessionId = session.sessionId
     if (!canLaunchAgentProvider(session, processSessionId)) return
     const provider = this.providers.require(session.providerId)
-    await validateAgentProviderAvailability(provider, this.providerAvailability, refresh)
     const launchProfile = await resolvePersistedAgentProviderLaunchProfile(
       provider.descriptor.launch,
       this.providerPreferences,
@@ -81,6 +83,15 @@ export class AgentProviderLaunchCoordinator {
         'Agent execution directory is no longer available.'
       )
     if (session.executionDirectory) session.executionDirectory = resolved
+    const providerVersion = await validateAgentProviderAvailability(
+      provider,
+      this.providerAvailability,
+      {
+        refresh,
+        launchProfile,
+        workingDirectory: session.executionDirectory ?? session.workspaceDirectory
+      }
+    )
     let directorySequence = 0
     const isCurrentLaunch = (): boolean =>
       Boolean(
@@ -113,11 +124,10 @@ export class AgentProviderLaunchCoordinator {
     const plan = await createManagedAgentLaunchPlan({
       mailbox: this.mailbox,
       providerVersion:
-        launchProfile &&
-        (launchProfile.executable !== provider.descriptor.launch?.executable ||
-          Object.keys(launchProfile.environment).some((key) => key.toUpperCase() === 'PATH'))
+        !provider.detector.inspectLaunch &&
+        usesCustomProviderExecutable(launchProfile, provider.descriptor.launch?.executable)
           ? undefined
-          : ((await this.providerAvailability.inspect(session.providerId)).version ?? undefined),
+          : providerVersion,
       ...(launchProfile ? { launchProfile } : {}),
       onActivityChanged: managedActivity.recordStatus,
       onExecutionDirectoryChanged,
@@ -137,7 +147,7 @@ export class AgentProviderLaunchCoordinator {
       const lifecycle = createAgentLaunchRuntimeController({
         attempt: providerLaunchGeneration,
         onStartedAccepted: () => {
-          if (provider.descriptor.capabilities.activityTracking) {
+          if (provider.descriptor.capabilities.activityTracking && !plan.waitForActivitySignal) {
             managedActivity.recordStatus('idle')
           }
           if (plan.providerSessionRefOnStarted) {

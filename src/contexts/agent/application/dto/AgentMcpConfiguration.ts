@@ -5,7 +5,7 @@ import {
 } from '../../domain/value-objects/AgentToolCategories'
 import { agentCollaborationToolDefinitions } from './AgentCollaborationProtocol'
 import { canvasMcpDefinitions } from './AgentCanvasMcpCatalog'
-import { createCleancodeMcpInstructions, agentMcpLaunchInstructions } from './AgentMcpInstructions'
+import { cleancodeMcpInstructions, agentMcpLaunchInstructions } from './AgentMcpInstructions'
 import { createAgentError } from '../errors/AgentErrors'
 
 export const agentMcpAccessResource = {
@@ -15,10 +15,14 @@ export const agentMcpAccessResource = {
   description: 'Current Agent switch and category permissions.'
 }
 
-export function createAgentMcpConfiguration(categories?: AgentToolCategories, enabled = true) {
+export function createAgentMcpConfiguration(
+  categories?: AgentToolCategories,
+  enabled = true,
+  available = true
+) {
   const toolCategories = normalizeAgentToolCategories(categories)
   const tools = [
-    ...(enabled && toolCategories.collaboration
+    ...(available && enabled && toolCategories.collaboration
       ? agentCollaborationToolDefinitions.map(
           ({ name, description, inputSchema, annotations }) => ({
             name,
@@ -28,20 +32,24 @@ export function createAgentMcpConfiguration(categories?: AgentToolCategories, en
           })
         )
       : []),
-    ...(enabled && toolCategories.canvas ? canvasMcpDefinitions : [])
+    ...(available && enabled && toolCategories.canvas ? canvasMcpDefinitions : [])
   ]
-  const instructions = enabled
-    ? createCleancodeMcpInstructions(toolCategories)
-    : 'CleanCode MCP is disabled for this Agent by the user. No CleanCode tools are available.'
   const catalog = {
     tools,
-    _meta: { 'cleancode.dev/access': { enabled, categories: toolCategories } }
+    _meta: {
+      'cleancode.dev/access': {
+        enabled,
+        categories: toolCategories,
+        ...(!available ? { available: false } : {})
+      }
+    }
   }
   return {
+    available,
     enabled,
     toolCategories,
     catalog,
-    instructions,
+    instructions: cleancodeMcpInstructions,
     developerInstructions: agentMcpLaunchInstructions
   }
 }
@@ -72,6 +80,12 @@ export function agentMcpDenial(configuration: AgentMcpConfiguration, category: A
       'AGENT_TOOL_UNAVAILABLE',
       `The ${category} tool category is disabled in CleanCode settings.`,
       { reason: 'category_disabled', category }
+    )
+  if (!configuration.available)
+    return createAgentError(
+      'AGENT_TOOL_UNAVAILABLE',
+      'CleanCode MCP is waiting for endpoint recovery.',
+      { reason: 'endpoint_unavailable' }
     )
   return undefined
 }

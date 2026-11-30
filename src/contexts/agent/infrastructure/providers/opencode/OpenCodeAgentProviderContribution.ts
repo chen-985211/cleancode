@@ -227,7 +227,10 @@ class OpenCodeLaunchPlanner implements AgentLaunchPlanner {
     // the same official initial-prompt path used by MCP-created Agents.
     const initialPrompt =
       command.initialPrompt ??
-      (command.messageDelivery && command.cleancodeMcp && !sessionRef
+      (command.messageDelivery &&
+      command.cleancodeMcp &&
+      command.cleancodeMcp.toolCategories?.collaboration !== false &&
+      !sessionRef
         ? agentInboxWakeupPrompt
         : undefined)
     return {

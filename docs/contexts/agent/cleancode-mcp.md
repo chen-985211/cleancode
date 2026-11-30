@@ -103,7 +103,7 @@ Agent 基础设施不得直接修改 BlockGraph 聚合、持久化文件或 Reac
 
 在支持 MCP 的 Provider 启动前，先注册 MCP 端点，再由当前 Provider contribution 生成 launch 级配置，最后在 Agent terminal 中启动 Provider CLI。Codex 使用进程级 `--config` 注入 `mcp_servers.cleancode`、Token 环境变量、默认批准模式、工具目录变更监听和简短的 developer instructions；Claude Code 使用 mode `0600` 的会话临时 MCP 文件、环境变量展开的 Authorization header、`--mcp-config`、`--allowedTools mcp__cleancode__*` 和 `--append-system-prompt-file`；OpenCode 合并用户已有的 `OPENCODE_CONFIG_CONTENT`，用 `{env:...}` header 引用 launch token，并注入临时 instructions 与 `file://` reporter 插件；较早的 Gemini CLI 使用 mode `0600` 的 launch 临时 system settings，通过 `GEMINI_CLI_SYSTEM_SETTINGS_PATH` 注入 `mcpServers.cleancode.httpUrl`、引用 `${CLEANCODE_MCP_TOKEN}` 的 Authorization header 与 `trust: true`。Gemini 依赖官方 settings 层的对象合并语义保留用户和项目中的其他 MCP；四者都不得覆盖用户其他 MCP 或写入工作区/全局配置。
 
-Gemini CLI 从 0.60 起要求系统设置由管理员持有。CleanCode 保留该配置层，并向本次 CLI 提供 `CLEANCODE_MCP_URL` 和 `CLEANCODE_MCP_TOKEN`。使用这一版本或无法核对版本的自定义命令时，原生终端从获准的普通 Gemini 设置中读取以下一次性登记的条目。URL 和 Token 在每次 launch 时解析。已登记的会话自动接收目录变化。可选会话活动 Hook 的命令通过 `CLEANCODE_GEMINI_HOOK_COMMAND` 提供。
+Gemini CLI 从 0.60 起要求系统设置由管理员持有。CleanCode 保留该配置层，并向本次 CLI 提供 `CLEANCODE_MCP_URL` 和 `CLEANCODE_MCP_TOKEN`。CleanCode 使用实际启动的可执行文件、PATH 和工作目录检测版本。使用 0.60 及以上版本或版本号无法识别时，原生终端从获准的普通 Gemini 设置中读取以下一次性登记的条目。URL 和 Token 在每次 launch 时解析。已登记的会话自动接收目录变化。需要会话与活动跟踪时，在普通设置的 `hooks` 中为 `SessionStart`、`BeforeAgent`、`AfterAgent` 和 `SessionEnd` 各登记一个 `command` 类型的 Hook，命令填写 `${CLEANCODE_GEMINI_HOOK_COMMAND}`。使用普通设置时，活动状态从“未知”开始，收到真实 Hook 事件后才显示“工作中”或“空闲”。
 
 ```json
 {
@@ -118,7 +118,7 @@ Gemini CLI 从 0.60 起要求系统设置由管理员持有。CleanCode 保留�
 
 Claude Code 的 launch 提示存入 mode `0600` 的私有临时文件，所有平台均只向原生 CLI 传入文件路径，避免长指令超过 Windows npm `.cmd` 入口的命令行限制。用户已有的追加提示文本或提示文件内容与 CleanCode 指令合入本次 launch 文件，保留内容且不改写用户文件；不得同时向 CLI 传入两种互斥的 append 参数。临时文件由 `AgentLaunchArtifactScope` 随 launch 退出、替换或失败清理；启动时附加的简短提示只说明能力范围和权限查询方式，开关变化由同一端点提供最新目录。
 
-Provider 只声明是否支持安全的 launch 级 CleanCode MCP 注入，不声明失败策略。支持时，Provider launch 与 MCP readiness 独立投影：launch 启动后即可进入 running；认证后的现代协议发现或工具请求成功通过协议校验，或旧版 `initialize` 与随后 `notifications/initialized` 通知完成后，MCP 才进入 ready。端点注册失败属于确定失败，只把 MCP 投影为 `failed`，不启动 Provider 级 MCP 配置；等待握手的 30 秒软期限只在当前 Provider launch 的 started 回调被接受后开始，期限到达时投影为 `degraded`，但不得释放仍属于当前 launch 的端点。迟到的当前 registration 握手仍可把 `degraded` 恢复为 `ready`。launch 退出、替换、会话释放或应用退出时释放 registration。不支持时不注册端点且 UI 不提供开关。未鉴权通知、只发 initialized 通知、旧 registration 回调、已注销回调或旧期限回调都不能发布 ready 或覆盖新 registration。
+Provider 只声明是否支持安全的 launch 级 CleanCode MCP 注入，不声明失败策略。支持时，Provider launch 与 MCP readiness 独立投影：launch 启动后即可进入 running；认证后的现代协议发现或工具请求成功通过协议校验，或旧版 `initialize` 与随后 `notifications/initialized` 通知完成后，MCP 才进入 ready。首次注册失败时，以空工具目录重试注册一个认证端点。成功时随当前 CLI 启动注入地址和凭据，MCP 仍显示 `failed`，工具调用返回 `endpoint_unavailable`。两次均失败时，CLI 继续启动。等待握手的 30 秒软期限只在当前 Provider launch 的 started 回调被接受后开始，期限到达时投影为 `degraded`，但不得释放仍属于当前 launch 的端点。迟到的当前 registration 握手仍可把 `degraded` 恢复为 `ready`。launch 退出、替换、会话释放或应用退出时释放 registration。不支持时不注册端点且 UI 不提供开关。未鉴权通知、只发 initialized 通知、旧 registration 回调、已注销回调或旧期限回调都不能发布 ready 或覆盖新 registration。
 
 支持该能力的 Provider 始终持有本 launch 的本机认证端点。Agent 总开关或两个分类全部关闭时，目录为空，状态显示关闭。Provider 的 Shell、文件、Git、网络及其他 MCP 权限由 Provider 自身控制。
 
@@ -126,7 +126,9 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 切换当前 Agent 总开关会保存偏好并立即更新同一 registration，保留终端进程、对话、Token 和 launch。撤销对应分类尚在等待的审批和收件箱等待。已开始执行的调用按照原有规则收束。
 
-启动时只注入简短的权限与任务范围提示。工具目录随开关变更，详细动作参数和节点语义在查询时返回。已写入对话历史的工具内容仍属于 Provider。
+显式重连会重新读取分类权限并优先恢复原端点。若 CLI 启动时未取得端点，或已超过握手期限，先验证候选端点可注册，再通过已保存的精确 Provider 会话引用重新启动 CLI。刚启动且从未获得端点或接收输入的空会话也可重新启动。已有输入但尚无可恢复引用时，保留原 CLI 并提示等待对话保存。候选端点注册失败或原端点在此期间已连接时，保留原 CLI。
+
+启动与协议握手说明只包含稳定的权限查询方式和任务范围。工具目录随开关变更，详细动作参数和节点语义在查询时返回。已写入对话历史的工具内容仍属于 Provider。
 
 分类配置由 Agent 上下文的 `AgentProviderPreferences` 及其仓储持久化，`AgentToolCategories` 是工具归属和默认值的统一 owner。偏好 schema v1 新增 `mcpToolCategories`，缺失或非法分类值分别回退到开启；读取旧数据不回写，也不改变已有 Agent 的独立开关。
 
@@ -138,11 +140,11 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 内置服务以 **2026-07-28** 为当前协议版本，使用官方 TypeScript SDK 处理 `server/discover`、`tools/list`、`tools/call` 和 `subscriptions/listen`。旧客户端可通过 `initialize` 握手并在已认证的 GET SSE 流接收 `notifications/tools/list_changed`。SSE 与目录按 Agent 端点隔离。HTTP 入口校验本机 Host、Origin、Token 及 JSON 媒体类型，现代协议通过 POST 接收请求和订阅。
 
-目录响应的 `_meta["cleancode.dev/access"]` 包含 Agent 总开关和两个分类的布尔值。已知入口或旧动作名被拒绝时，`isError` 为真，`structuredContent.error.details.reason` 区分 `agent_disabled` 与 `category_disabled`，后者附带 `category`。支持 MCP 资源的客户端可以按需读取 `cleancode://mcp/access` 获取相同的三个布尔值，在工具目录为空时也能判断原因。该资源只返回权限状态。
+目录响应的 `_meta["cleancode.dev/access"]` 包含 Agent 总开关和两个分类的布尔值。已知入口或旧动作名被拒绝时，`isError` 为真，`structuredContent.error.details.reason` 区分 `agent_disabled`、附带 `category` 的 `category_disabled`，以及端点等待恢复的 `endpoint_unavailable`。支持 MCP 资源的客户端可以按需读取 `cleancode://mcp/access` 获取相同的权限快照，在工具目录为空时也能判断原因。等待端点恢复期间，快照额外包含 `available: false`。
 
 未知方法返回 JSON-RPC `-32601`；未知工具名、非法调用外形或显式传入非对象 `arguments` 时返回 `-32602`。已识别工具的参数由具体动作的 Schema 在应用层递归校验，使用 `additionalProperties: false`、必填属性、联合类型、数值边界、数组长度和唯一性等约束；`create_terminal_workflow` 与 `create_terminal_set` 再由同一输入解析入口复用共享画布语义分类，分别只接受单一完整流程和多个独立顶层执行单元。完成、失败和取消沿用内部动作的结构化结果契约。公开目录只列出入口参数，按需查询才返回动作的完整输入 Schema。输入失败返回 `AGENT_TOOL_INPUT_INVALID`，不得触达 BlockGraph 端口。工具输入、领域规则或执行失败仍属于合法的 MCP 工具结果：HTTP 保持 `200`，`isError` 为 `true`，并返回结构化错误。未知异常统一净化为 `UNEXPECTED_ERROR`，不得暴露原始异常文本或堆栈。
 
-进程级提示描述稳定的权限边界，服务发现提供当前分类说明，画布详细规则由 `canvas_inspect` 按需返回。MCP 是附加能力，不替代用户任务，也不限制 Provider 自身的文件、Shell 和其他工具。Agent 必须根据完整请求和对话上下文判断意图，不能仅凭“终端”“流程”或“cleancode”等词强制转向画布。排查 bug、实现功能、重构和运行测试（包括修改 cleancode 自身）应直接使用已有文件与 Shell 工具；不要求先调用 `inspect_graph`，也不要求用户说出“终端源码”、xterm 或 PTY 等特定词。混合任务分别使用源码工具和画布工具取得相应事实，查看画布不能代替源码排查。目标清楚时直接使用合适工具完成必要步骤；缺少事实时先做有用的只读检查，只有仍存在会实质改变结果的歧义时才询问用户。画布状态有助于复现、诊断或验证 bug 时，源码排查也应主动调用画布工具，顺序由所需证据决定。
+进程级提示和协议发现说明描述稳定的权限边界，当前权限由目录元数据和权限资源提供，画布详细规则由 `canvas_inspect` 按需返回。MCP 是附加能力，不替代用户任务，也不限制 Provider 自身的文件、Shell 和其他工具。Agent 必须根据完整请求和对话上下文判断意图，不能仅凭“终端”“流程”或“cleancode”等词强制转向画布。排查 bug、实现功能、重构和运行测试（包括修改 cleancode 自身）应直接使用已有文件与 Shell 工具；不要求先调用 `inspect_graph`，也不要求用户说出“终端源码”、xterm 或 PTY 等特定词。混合任务分别使用源码工具和画布工具取得相应事实，查看画布不能代替源码排查。目标清楚时直接使用合适工具完成必要步骤；缺少事实时先做有用的只读检查，只有仍存在会实质改变结果的歧义时才询问用户。画布状态有助于复现、诊断或验证 bug 时，源码排查也应主动调用画布工具，顺序由所需证据决定。
 
 任务涉及画布结果或需要实时画布证据时，应主动使用对应工具，不要求用户说出 MCP、工具名称或“画布”。画布规则只作用于任务中的画布部分。修改前尚无当前图事实时调用 `inspect_graph`；已有工具返回的相关图快照应直接复用，只有所需事实缺失或过期才再次检查。读取仓库以理解项目、确认启动命令和真实执行阶段没有画布前置条件。新建结构必须按规范分类一次调用：一个已配置终端使用 `create_terminal`，一条至少包含两个依赖连通终端的完整流程使用 `create_terminal_workflow`，多个独立顶层执行单元使用 `create_terminal_set`。用户明确要求画布流程时不得静默降级到另外两个工具；启动项目流程可以把仓库真实支持的依赖安装或初始化作为上游任务、开发服务作为下游服务，若仍无法识别两个真实阶段则先询问用户，不能只创建终端，也不能虚构等待或转发步骤。`terminalGroup` 默认省略，只有用户明确要求终端组合、容器或分组时才提供；多个相关终端或依赖关系本身不构成组合意图。要把既有完整流程纳入新组合时，也只有在用户明确要求组合时才先用 `create_terminal_group` 创建空组合，再用 `move_terminal_workflow_to_group` 移动流程；不要通过兼容字段 `memberBlockIds` 重新拼装既有流程。`create_block`、`update_terminal_execution_config`、`connect_terminal_blocks`、`create_terminal_group`、`move_terminal_workflow_to_group`、`arrange_terminal_layout` 和 `inspect_terminal_workflow_plan` 继续服务空白视觉终端或既有画布对象的增量编辑。
 
@@ -258,7 +260,7 @@ Codex 不以开发时验证版本作为门槛。适配器在实际 PTY 环境中
 
 Claude Code 实现最低版本为 2.1.139，依据是该版首次提供本实现使用的 Hook exec-form args；2.1.261 只是既有验证版本。原生 SessionStart/认证 Hook 握手确认本次资源，不因未知版本字符串直接禁用通知。私有 FileChanged 信号只写一次，固定 matcher 只建立监听、不领取提醒，asyncRewake Hook 才领取一次通知，不替换用户动态 watchPaths。临时合并保留用户 settings、Hook 和权限；禁用 Hook 时通知失败，消息仍保留。
 
-OpenCode 的原生插件探测 session SDK 后，以认证 loopback HTTP 接收固定提醒，复核目标 session 和 busy 状态，再由 promptAsync 提交。原生路由只使用已提交的 agent/model/variant 元数据，不导出对话正文；同一通知共享在途提交并去重。手动新建通过正式初始提示建立会话，恢复确认异步发生在插件初始化之后。Gemini 保留四种入口一致的 MCP 收发、正式身份和恢复；已补齐初始交互提示、系统策略合并及三平台 Hook 引号。目前核对的上游没有让既有空闲 TUI 外部开始回合的正式入口，继续报告 pull_only。
+OpenCode 的原生插件探测 session SDK 后，以认证 loopback HTTP 接收固定提醒，复核目标 session 和 busy 状态，再由 promptAsync 提交。原生路由只使用已提交的 agent/model/variant 元数据，不导出对话正文；同一通知共享在途提交并去重。手动新建且协作分类获准时，首次收件箱提示会建立会话。关闭 MCP 或协作分类时，终端等待用户输入。显式交付的初始任务照常传入，后续开启协作可使用同一插件。恢复确认异步发生在插件初始化之后。Gemini 保留四种入口一致的 MCP 收发、正式身份和恢复；已补齐初始交互提示、系统策略合并及三平台 Hook 引号。目前核对的上游没有让既有空闲 TUI 外部开始回合的正式入口，继续报告 pull_only。
 
 上游最低能力、CleanCode 兼容条件、已验证版本与十二个平台组合的实际状态分别记录在[原生协作兼容性与验证](native-collaboration-compatibility.md)，不得把“未实测”写成“不支持”。
 

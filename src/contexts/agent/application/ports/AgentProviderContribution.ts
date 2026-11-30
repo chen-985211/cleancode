@@ -110,6 +110,10 @@ export type AgentProviderAvailability =
 
 export interface AgentProviderDetector {
   inspect(): Promise<AgentProviderAvailability>
+  inspectLaunch?(
+    profile: Pick<AgentProviderLaunchProfile, 'executable' | 'environment'>,
+    workingDirectory?: string
+  ): Promise<AgentProviderAvailability>
 }
 
 export interface AgentRuntimeArtifact {
@@ -121,6 +125,8 @@ interface AgentLaunchArtifactRegistrar {
 }
 
 export interface AgentLaunchPlan {
+  /** The Provider's optional activity hook must report before an initial status is known. */
+  readonly waitForActivitySignal?: boolean
   readonly workingDirectory?: string
   readonly args: readonly string[]
   /** Set only when the Provider confirms the prior conversation has no saved record. */

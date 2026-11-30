@@ -54,8 +54,13 @@ export class UpdateWorkspaceAgentMcpCapabilityUseCase {
       )
     }
 
-    agent.setCleancodeMcpEnabled(command.cleancodeMcpEnabled)
-    await this.repository.save(agent)
+    if (command.intent === 'reconnect') {
+      if (!agent.cleancodeMcpEnabled)
+        return { agent: toWorkspaceAgentSnapshot(agent), session: null }
+    } else {
+      agent.setCleancodeMcpEnabled(command.cleancodeMcpEnabled)
+      await this.repository.save(agent)
+    }
     const session = await this.runtime.reconfigureAgent(command)
 
     return { agent: toWorkspaceAgentSnapshot(agent), session }

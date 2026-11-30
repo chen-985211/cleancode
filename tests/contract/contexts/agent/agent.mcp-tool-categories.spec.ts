@@ -144,10 +144,8 @@ describe('CleanCode MCP category configuration', () => {
       })
       const initialized = await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'initialize' })
       expect(initialized).toMatchObject({ result: { instructions: configuration.instructions } })
-      expect(configuration.instructions.includes('canvas_inspect')).toBe(toolCategories.canvas)
-      expect(configuration.instructions.includes('wait_agent_message')).toBe(
-        toolCategories.collaboration
-      )
+      expect(configuration.instructions).toBe(createAgentMcpConfiguration().instructions)
+      expect(configuration.instructions).toContain('cleancode://mcp/access')
       for (const tool of agentToolDefinitions.filter((tool) => !expected.includes(tool))) {
         expect(
           await bridge.handle({

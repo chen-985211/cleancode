@@ -4,6 +4,7 @@ import {
   defaultAgentLayoutSize,
   type WorkspaceAgentSnapshot
 } from '../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
+import type { ChangeAgentMcpCapability } from '../types/agentConsoleFlowNode'
 import { toAgentFlowNodeId } from '../projections/agentConsoleFlowNode'
 import { findCurrentWorkspace } from '../context-adapters/project/findCurrentWorkspace'
 import type { WorkbenchNodeLayoutInput } from '../types/workbenchNodeLayout'
@@ -254,11 +255,12 @@ export function useWorkspaceAgentActions({
     [updateAgentInWorkspace]
   )
 
-  const updateWorkspaceAgentMcpCapability = useCallback(
-    async (agent: WorkspaceAgentSnapshot, cleancodeMcpEnabled: boolean) => {
+  const updateWorkspaceAgentMcpCapability = useCallback<ChangeAgentMcpCapability>(
+    async (agent, cleancodeMcpEnabled, intent) => {
       const result = await window.cleancode?.updateWorkspaceAgentMcpCapability({
         agentId: agent.agentId,
         cleancodeMcpEnabled,
+        ...(intent === 'reconnect' ? { intent } : {}),
         projectId: agent.projectId,
         workspaceId: agent.workspaceId
       })

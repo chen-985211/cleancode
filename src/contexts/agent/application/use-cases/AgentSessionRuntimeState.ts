@@ -31,7 +31,10 @@ import {
 import type { ProviderSessionRefSnapshot } from '../../domain/value-objects/ProviderSessionRef'
 import type { AgentProviderContribution } from '../ports/AgentProviderContribution'
 import type { AgentLaunchArtifactScope } from '../services/AgentLaunchArtifactScope'
-import type { AgentProviderAvailabilityService } from '../services/AgentProviderAvailabilityService'
+import type {
+  AgentProviderAvailabilityService,
+  InspectAgentProviderOptions
+} from '../services/AgentProviderAvailabilityService'
 
 import {
   isOwnedAgentSession,
@@ -73,6 +76,7 @@ export interface ManagedAgentSession {
   executionDirectory?: string | null
   messageDelivery?: AgentMessageDeliveryLease
   initialPrompt?: string
+  hasConversationInput?: boolean
   readonly agentId: string
   agentName?: string
   callbacks: AgentSessionCallbacks
@@ -273,6 +277,7 @@ export function createAgentLaunchRuntimeController(command: {
         status: 'running'
       }
     })
+    if (command.session.initialPrompt) command.session.hasConversationInput = true
     command.session.initialPrompt = undefined
     command.onStartedAccepted?.()
   }
@@ -391,12 +396,12 @@ export async function validateAgentRuntimeScope(
 export async function validateAgentProviderAvailability(
   provider: AgentProviderContribution,
   availabilityService?: AgentProviderAvailabilityService,
-  refresh = true
-): Promise<void> {
+  options: InspectAgentProviderOptions = { refresh: true }
+) {
   const availability = availabilityService
-    ? await availabilityService.inspect(provider.descriptor.id, { refresh })
+    ? await availabilityService.inspect(provider.descriptor.id, options)
     : await provider.detector.inspect()
-  if (availability.status === 'installed') return
+  if (availability.status === 'installed') return availability.version
   throw createAgentError(
     'AGENT_PROVIDER_UNAVAILABLE',
     `Agent Provider "${provider.descriptor.id}" is unavailable.`,
@@ -446,12 +451,22 @@ export async function registerAgentMcpEndpoint(
     return
   }
 
-  const disabled = () =>
-    !session.cleancodeMcpEnabled || session.mcpConfiguration?.catalog.tools.length === 0
-  transitionAgentRuntime(session, { mcp: disabled() ? 'disabled' : 'initializing' })
   let registration: ManagedAgentMcpRegistration | null = null
   let initializationTimeout: ReturnType<typeof setTimeout> | null = null
   let initialized = false
+  const status = () => {
+    const configuration = session.mcpConfiguration
+    if (
+      !session.cleancodeMcpEnabled ||
+      (configuration &&
+        !configuration.toolCategories.canvas &&
+        !configuration.toolCategories.collaboration)
+    )
+      return 'disabled'
+    if (configuration?.available === false) return 'failed'
+    return initialized ? 'ready' : 'initializing'
+  }
+  transitionAgentRuntime(session, { mcp: status() })
   const clearInitializationTimeout = (): void => {
     if (initializationTimeout === null) return
     clearTimeout(initializationTimeout)
@@ -460,9 +475,7 @@ export async function registerAgentMcpEndpoint(
   const publishInitialized = (): void => {
     if (!registration || session.mcpRegistration !== registration) return
     clearInitializationTimeout()
-    transitionAgentRuntime(session, {
-      mcp: disabled() ? 'disabled' : 'ready'
-    })
+    transitionAgentRuntime(session, { mcp: status() })
   }
   const initialConfiguration = session.mcpConfiguration
   const providerRegistration = await mcpServerPort.registerSession({
@@ -480,15 +493,12 @@ export async function registerAgentMcpEndpoint(
     updateConfiguration(configuration) {
       providerRegistration.updateConfiguration(configuration)
       clearInitializationTimeout()
-      transitionAgentRuntime(session, {
-        mcp: disabled() ? 'disabled' : initialized ? 'ready' : 'initializing'
-      })
+      transitionAgentRuntime(session, { mcp: status() })
       if (session.runtime.launch.status === 'running') registration?.beginInitializationTimeout()
     },
     beginInitializationTimeout() {
       if (
-        disabled() ||
-        initialized ||
+        status() !== 'initializing' ||
         initializationTimeout !== null ||
         session.mcpRegistration !== registration
       ) {

@@ -11,6 +11,27 @@ import {
 import { createAgentSessionRepository } from './agent.execute-tool-fixtures'
 
 describe('Agent session activity registry integration', () => {
+  it('waits for a verified activity signal when the Provider cannot install hooks', async () => {
+    const providers = new RecordingAgentProviderRegistry('codex', { activityTracking: true })
+    const launcher = providers.contribution.launcher
+    const launch = launcher.createLaunchPlan.bind(launcher)
+    vi.spyOn(launcher, 'createLaunchPlan').mockImplementation(async (command) => ({
+      ...(await launch(command)),
+      waitForActivitySignal: true
+    }))
+    const service = createService({
+      providers,
+      terminalRuntime: new RecordingAgentTerminalRuntime(),
+      activityRegistry: new AgentActivityRegistry()
+    })
+    try {
+      expect((await attach(service)).runtime.activity.status).toBe('unavailable')
+      providers.launchCommands[0]!.onActivityChanged?.('working')
+      expect((await attach(service)).runtime.activity.status).toBe('working')
+    } finally {
+      await service.disposeAll()
+    }
+  })
   it('registers the managed terminal and records only the current Provider launch lifecycle', async () => {
     const terminalRuntime = new RecordingAgentTerminalRuntime()
     const providers = new RecordingAgentProviderRegistry('codex', { activityTracking: true })

@@ -25,6 +25,7 @@ describe('Gemini Agent Provider contribution', () => {
           CLEANCODE_MCP_TOKEN: 'test-token'
         })
         expect(plan.env).not.toHaveProperty('GEMINI_CLI_SYSTEM_SETTINGS_PATH')
+        expect(plan.waitForActivitySignal).toBe(true)
       } finally {
         artifacts.seal()
         await artifacts.dispose()

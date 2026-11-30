@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isSerializedAppError } from '../../../../../shared-kernel/application/errors/AppError'
 
 import type { AgentProviderIcon as AgentProviderIconDescriptor } from '../../../../../contexts/agent/application/ports/AgentProviderContribution'
 import { AgentMcpCapabilityToggle } from '../../../../../contexts/agent/presentation/components/AgentMcpCapabilityToggle'
@@ -183,7 +184,7 @@ export function AgentConsole({
     const requestWorkspaceKey = currentWorkspaceKey
     setIsMcpCapabilityUpdating(true)
     try {
-      const result = await onMcpCapabilityChange(agent, enabled)
+      const result = await onMcpCapabilityChange(agent, enabled, intent)
       if (!result) return
       if (!enabled) approvalController?.clearForAgent(activeAgent.agentId)
       if (
@@ -203,12 +204,20 @@ export function AgentConsole({
           title: t(intent === 'reconnect' ? 'agent.mcpReconnectFailed' : 'agent.mcpUpdateFailed')
         })
       }
-    } catch {
+    } catch (error) {
       if (isMountedRef.current && requestGeneration === workspaceGenerationRef.current) {
         notifications.notify({
           autoDismissMs: 6_000,
           kind: 'warning',
-          title: t(intent === 'reconnect' ? 'agent.mcpReconnectFailed' : 'agent.mcpUpdateFailed')
+          title: t(
+            intent !== 'reconnect'
+              ? 'agent.mcpUpdateFailed'
+              : isSerializedAppError(error) &&
+                  error.code === 'AGENT_TOOL_UNAVAILABLE' &&
+                  error.details?.reason === 'conversation_unbound'
+                ? 'agent.mcpReconnectUnbound'
+                : 'agent.mcpReconnectFailed'
+          )
         })
       }
     } finally {

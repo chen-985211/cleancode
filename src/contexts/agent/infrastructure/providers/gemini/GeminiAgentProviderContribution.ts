@@ -126,6 +126,7 @@ class GeminiMcpCapabilityInjector implements AgentCapabilityInjector {
 }
 
 interface GeminiTelemetryPreparation {
+  readonly waitForActivitySignal?: boolean
   readonly args: readonly string[]
   readonly env: Readonly<Record<string, string>>
 }
@@ -173,6 +174,7 @@ class GeminiTelemetryContribution implements AgentTelemetryContribution {
     // settings layer intact; a regular MCP entry resolves the launch URL and token.
     if (matchesMinimumProviderVersion(command.providerVersion, '0.60.0') !== false) {
       return {
+        waitForActivitySignal: true,
         args: [],
         env: {
           ...env,
@@ -279,6 +281,7 @@ class GeminiLaunchPlanner implements AgentLaunchPlanner {
           }).env)
       },
       executable: command.launchProfile?.executable ?? this.options.command,
+      waitForActivitySignal: telemetry.waitForActivitySignal,
       ...(session.sessionRef ? { providerSessionRefOnStarted: session.sessionRef } : {})
     }
   }

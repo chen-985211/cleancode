@@ -11,7 +11,8 @@ describe('progressive CleanCode MCP instructions', () => {
     expect(all.developerInstructions).not.toContain('create_terminal_workflow')
     expect(all.instructions).toContain('CleanCode UI approval')
     expect(all.instructions.length).toBeLessThan(900)
-    expect(off.instructions).toContain('disabled for this Agent')
+    expect(off.instructions).toBe(all.instructions)
+    expect(off.instructions).toContain('cleancode://mcp/access')
   })
   it('returns exact action schemas and type-specific rules only on demand', () => {
     const info = describeCanvasAction({ action: 'create_terminal_workflow' })

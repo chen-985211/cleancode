@@ -1,3 +1,4 @@
+import type { ChangeAgentMcpCapability } from '../types/agentConsoleFlowNode'
 import {
   useCallback,
   useEffect,
@@ -9,7 +10,6 @@ import {
 } from 'react'
 import type { WorkspaceAgentSnapshot } from '../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
 import type { AgentGraphUpdatedEvent } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
-import type { UpdateWorkspaceAgentMcpCapabilityResult } from '../../../contexts/agent/application/use-cases/UpdateWorkspaceAgentMcpCapabilityUseCase'
 import type { TerminalWorkflowNodeState } from '../../../contexts/run/presentation/view-models/TerminalPresentationTypes'
 
 import { createAgentConsoleFlowNode } from '../projections/agentConsoleFlowNode'
@@ -63,10 +63,7 @@ interface UseWorkbenchFlowNodesInput {
   readonly workflowNodeStates?: Readonly<Record<string, TerminalWorkflowNodeState>>
   readonly terminalWorkflowBuildPresentation?: TerminalWorkflowBuildPresentation | null
   readonly onRemoveAgent: (agent: WorkspaceAgentSnapshot) => Promise<void>
-  readonly onMcpCapabilityChange: (
-    agent: WorkspaceAgentSnapshot,
-    enabled: boolean
-  ) => Promise<UpdateWorkspaceAgentMcpCapabilityResult | undefined>
+  readonly onMcpCapabilityChange: ChangeAgentMcpCapability
   readonly onRenameAgent: (agent: WorkspaceAgentSnapshot, name: string) => Promise<void>
   readonly onResizeAgent: (
     agent: WorkspaceAgentSnapshot,
