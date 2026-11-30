@@ -1,3 +1,4 @@
+import { requiresAgentToolApproval } from '../../domain/policies/AgentToolApprovalPolicy'
 import { failedToolResultSchema, canceledToolResultSchema } from './AgentToolProtocolSchemas'
 import type { AgentTodoInputs } from '../ports/AgentTodoToolPort'
 import type { AgentToolDefinition } from './AgentToolDefinition'
@@ -104,10 +105,10 @@ export const agentTodoToolDefinitions: readonly AgentToolDefinition[] = (
     oneOf: [
       completed,
       failedToolResultSchema(),
-      ...(name === 'todo_merge' ? [canceledToolResultSchema()] : [])
+      ...(requiresAgentToolApproval(name) ? [canceledToolResultSchema()] : [])
     ]
   },
-  requiresApproval: name === 'todo_merge',
+  requiresApproval: requiresAgentToolApproval(name),
   annotations: {
     readOnlyHint: name === 'todo_inspect',
     destructiveHint: name === 'todo_merge',

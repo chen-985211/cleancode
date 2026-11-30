@@ -36,10 +36,10 @@ describe('Agent tool approval coordinator', () => {
     )
     const calls = sessions.map((session, index) =>
       coordinator.execute(session, {
-        input: { connectionId: 'connection-1' },
+        input: { blockId: 'terminal-1' },
         sessionId: session.sessionId,
         toolCallId: `approval-${index}`,
-        toolName: 'disconnect_terminal_blocks'
+        toolName: 'delete_block'
       })
     )
     await vi.waitFor(() => expect(coordinator.list()).toHaveLength(4))
@@ -74,10 +74,10 @@ describe('Agent tool approval coordinator', () => {
       () => session
     )
     const call = coordinator.execute(session, {
-      input: { connectionId: 'connection-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'approval-1',
-      toolName: 'disconnect_terminal_blocks'
+      toolName: 'delete_block'
     })
     await vi.waitFor(() => expect(coordinator.list()).toHaveLength(1))
     const publish = vi.mocked(session.callbacks.onToolApprovalRequested)
@@ -116,10 +116,10 @@ describe('Agent tool approval coordinator', () => {
     const session = createManagedSession()
     const coordinator = new AgentToolApprovalCoordinator({ cancel, execute }, () => session)
     const toolResult = coordinator.execute(session, {
-      input: { connectionId: 'connection-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'tool-call-1',
-      toolName: 'disconnect_terminal_blocks'
+      toolName: 'delete_block'
     })
 
     await vi.waitFor(() => expect(coordinator.list()).toHaveLength(1))
@@ -139,7 +139,7 @@ describe('Agent tool approval coordinator', () => {
         approved: true,
         projectId: 'project-1',
         toolCallId: 'tool-call-1',
-        toolName: 'disconnect_terminal_blocks'
+        toolName: 'delete_block'
       })
     )
 
@@ -288,10 +288,10 @@ describe('Agent tool approval coordinator', () => {
       () => session
     )
     const toolResult = coordinator.execute(session, {
-      input: { connectionId: 'connection-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'tool-call-failed',
-      toolName: 'disconnect_terminal_blocks'
+      toolName: 'delete_block'
     })
 
     await vi.waitFor(() => expect(coordinator.list()).toHaveLength(1))
@@ -320,10 +320,10 @@ describe('Agent tool approval coordinator', () => {
     const session = createManagedSession()
     const coordinator = new AgentToolApprovalCoordinator({ cancel, execute }, () => session)
     const toolResult = coordinator.execute(session, {
-      input: { connectionId: 'connection-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'tool-call-closing',
-      toolName: 'disconnect_terminal_blocks'
+      toolName: 'delete_block'
     })
 
     session.isStopping = true
@@ -353,10 +353,10 @@ describe('Agent tool approval coordinator', () => {
       () => session
     )
     const toolResult = coordinator.execute(session, {
-      input: { connectionId: 'connection-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'tool-call-cancel-failed',
-      toolName: 'disconnect_terminal_blocks'
+      toolName: 'delete_block'
     })
 
     await vi.waitFor(() => expect(coordinator.list()).toHaveLength(1))
@@ -396,10 +396,10 @@ describe('Agent tool approval coordinator', () => {
 
     await expect(
       coordinator.execute(session, {
-        input: { connectionId: 'connection-1' },
+        input: { blockId: 'terminal-1' },
         sessionId: session.sessionId,
         toolCallId: 'tool-call-notification-failed',
-        toolName: 'disconnect_terminal_blocks'
+        toolName: 'delete_block'
       })
     ).resolves.toMatchObject({
       status: 'canceled',
@@ -497,9 +497,9 @@ function createManagedSession(): ManagedAgentSession {
 function awaitingApproval(toolCallId: string): AgentToolExecutionResult {
   return {
     approval: {
-      summary: '断开终端依赖 connection-1',
-      target: { connectionId: 'connection-1', kind: 'terminal_connection' },
-      toolName: 'disconnect_terminal_blocks'
+      summary: '删除终端积木 terminal-1',
+      target: { blockId: 'terminal-1', kind: 'terminal_block' },
+      toolName: 'delete_block'
     },
     status: 'awaiting_approval',
     toolCallId

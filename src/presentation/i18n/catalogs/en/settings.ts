@@ -150,7 +150,7 @@ export const enSettingsMessages = {
   'settings.mcp.tool.canvas_connect': 'Add a dependency between terminals',
   'settings.mcp.tool.canvas_act': 'Arrange the layout or move a complete workflow between groups',
   'settings.mcp.tool.canvas_remove':
-    'Delete a terminal, dissolve a group or disconnect a dependency with approval',
+    'Delete a terminal with approval, or directly dissolve a group or disconnect a dependency',
   'settings.mcp.tool.list_agents': 'List workspace Agents',
   'settings.mcp.tool.list_agent_providers': 'Discover available Agent Providers',
   'settings.mcp.tool.create_agent': 'Create a peer Agent with an initial task',

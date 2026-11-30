@@ -46,7 +46,6 @@
 @import '../../../contexts/agent/presentation/styles/agent-settings.css';
 @import '../../../contexts/agent/presentation/styles/agent-mcp-settings.css';
 @import '../workbench/nodes/agent/agent-tool-approval.css';
-@import '../workbench/nodes/agent/agent-tool-approval-connection.css';
 @import '../../../contexts/agent/presentation/styles/agent-mcp-capability.css';
 @import '../workbench/nodes/terminal/terminal-surface-visibility.css';
 @import '../workbench/nodes/workbench-object-motion.css';

@@ -477,9 +477,9 @@ describe('agent session service', () => {
   it('returns a canceled result when a destructive MCP tool is rejected or its session is disposed', async () => {
     const executeAgentTool = vi.fn<ExecuteAgentTool>(async () => ({
       approval: {
-        summary: '删除组合终端 group-1',
-        target: { kind: 'terminal_group', terminalGroupId: 'group-1' },
-        toolName: 'delete_terminal_group'
+        summary: '删除终端积木 terminal-1',
+        target: { kind: 'terminal_block', blockId: 'terminal-1' },
+        toolName: 'delete_block'
       },
       status: 'awaiting_approval',
       toolCallId: 'approval-1'
@@ -487,10 +487,10 @@ describe('agent session service', () => {
     const service = createSessionService({ executeAgentTool })
     const session = await attachMainSession(service)
     const rejectedResultPromise = service.executeMcpTool({
-      input: { terminalGroupId: 'group-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'approval-1',
-      toolName: 'delete_terminal_group'
+      toolName: 'delete_block'
     })
 
     await vi.waitFor(() => expect(service.listPendingApprovals()).toHaveLength(1))
@@ -501,10 +501,10 @@ describe('agent session service', () => {
     })
 
     const disposedResultPromise = service.executeMcpTool({
-      input: { terminalGroupId: 'group-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'approval-1',
-      toolName: 'delete_terminal_group'
+      toolName: 'delete_block'
     })
     await vi.waitFor(() => expect(service.listPendingApprovals()).toHaveLength(1))
     const lease = await service.disposeSession({

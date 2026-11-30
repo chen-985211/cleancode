@@ -8,7 +8,7 @@ import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/type
 import { useAgentToolApprovals } from '../../../src/presentation/app-shell/coordinators/useAgentToolApprovals'
 import { createRuntimeApi } from '../../fixtures/presentation/appShellFixtures'
 
-describe('Agent connection approval location', () => {
+describe('Agent terminal approval location', () => {
   beforeEach(() => {
     stubImmediateMotion()
     const canvas = document.createElement('div')
@@ -49,7 +49,7 @@ describe('Agent connection approval location', () => {
           workspaceId: 'main'
         })
       )
-      act(() => result.current.locate(connectionApproval))
+      act(() => result.current.locate(terminalApproval))
       const viewport = setViewport.mock.calls[0]![0] as unknown as {
         x: number
         y: number
@@ -61,11 +61,10 @@ describe('Agent connection approval location', () => {
     }
   )
 
-  it('fits the Agent and both visible connection endpoints without changing selection', () => {
+  it('fits the Agent and the visible terminal proxy without changing selection', () => {
     const visibleNodes = new Map([
       ['agent:agent-1', createFlowNode('agent:agent-1')],
-      ['group-source', createFlowNode('group-source')],
-      ['group-target', createFlowNode('group-target')]
+      ['group-source', createFlowNode('group-source')]
     ])
     const getNode = vi.fn((nodeId: string) => visibleNodes.get(nodeId))
     const getNodesBounds = vi.fn(() => ({ height: 400, width: 800, x: 40, y: 40 }))
@@ -86,17 +85,12 @@ describe('Agent connection approval location', () => {
       })
     )
 
-    act(() => result.current.locate(connectionApproval))
+    act(() => result.current.locate(terminalApproval))
 
-    expect(getNode.mock.calls.map(([nodeId]) => nodeId)).toEqual([
-      'agent:agent-1',
-      'group-source',
-      'group-target'
-    ])
+    expect(getNode.mock.calls.map(([nodeId]) => nodeId)).toEqual(['agent:agent-1', 'group-source'])
     expect(getNodesBounds).toHaveBeenCalledWith([
       visibleNodes.get('agent:agent-1'),
-      visibleNodes.get('group-source'),
-      visibleNodes.get('group-target')
+      visibleNodes.get('group-source')
     ])
     expect(setViewport).toHaveBeenCalledWith(expect.any(Object), { duration: 0 })
   })
@@ -107,17 +101,17 @@ describe('Agent connection approval location', () => {
       let approvalListener: ((request: AgentToolApprovalPresentationRequest) => void) | null = null
       const approveAgentTool = vi.fn(async () => ({
         error: {
-          code: 'TERMINAL_CONNECTION_NOT_FOUND',
+          code: 'BLOCK_NOT_FOUND',
           isExpected: true,
-          message: 'Terminal connection no longer exists.'
+          message: 'Terminal block no longer exists.'
         },
         status: 'failed' as const
       }))
       if (delivery === 'rejection')
         approveAgentTool.mockRejectedValue({
-          code: 'TERMINAL_CONNECTION_NOT_FOUND',
+          code: 'BLOCK_NOT_FOUND',
           isExpected: true,
-          message: 'Terminal connection no longer exists.'
+          message: 'Terminal block no longer exists.'
         })
       Object.defineProperty(window, 'cleancode', {
         configurable: true,
@@ -139,15 +133,15 @@ describe('Agent connection approval location', () => {
         })
       )
 
-      act(() => approvalListener?.(connectionApproval))
-      await act(async () => result.current.approve(connectionApproval))
+      act(() => approvalListener?.(terminalApproval))
+      await act(async () => result.current.approve(terminalApproval))
 
-      expect(approveAgentTool).toHaveBeenCalledWith({ approvalId: 'approval-connection-1' })
+      expect(approveAgentTool).toHaveBeenCalledWith({ approvalId: 'approval-terminal-1' })
       expect(result.current.approvals).toEqual([
         {
-          errorMessage: '操作未完成：Terminal connection no longer exists.',
+          errorMessage: '操作未完成：Terminal block no longer exists.',
           phase: 'failed',
-          request: connectionApproval
+          request: terminalApproval
         }
       ])
     }
@@ -158,14 +152,14 @@ function createFlowNode(id: string): WorkbenchFlowNode {
   return { data: {}, id, position: { x: 0, y: 0 }, type: 'terminal' } as WorkbenchFlowNode
 }
 
-const connectionApproval: AgentToolApprovalPresentationRequest = {
+const terminalApproval: AgentToolApprovalPresentationRequest = {
   agentId: 'agent-1',
-  approvalId: 'approval-connection-1',
+  approvalId: 'approval-terminal-1',
   projectDirectory: '/repo/app',
   sessionId: 'session-1',
-  summary: '断开终端依赖 connection-a-b',
-  target: { connectionId: 'connection-a-b', kind: 'terminal_connection' },
-  toolName: 'disconnect_terminal_blocks',
+  summary: '删除终端积木 terminal-a',
+  target: { blockId: 'terminal-a', kind: 'terminal_block' },
+  toolName: 'delete_block',
   workspaceId: 'main'
 }
 

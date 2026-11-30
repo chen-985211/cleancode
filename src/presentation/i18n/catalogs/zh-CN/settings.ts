@@ -143,7 +143,7 @@ export const zhCNSettingsMessages = {
   'settings.mcp.tool.canvas_update': '编辑终端、执行配置或组合',
   'settings.mcp.tool.canvas_connect': '连接终端之间的依赖',
   'settings.mcp.tool.canvas_act': '调整布局，或将完整工作流移入、移出组合',
-  'settings.mcp.tool.canvas_remove': '经审批删除终端、解散组合或断开依赖',
+  'settings.mcp.tool.canvas_remove': '删除终端需审批，解散组合和断开依赖直接执行',
   'settings.mcp.tool.list_agents': '列出当前工作区的 Agent',
   'settings.mcp.tool.list_agent_providers': '查询可创建的 Agent 类型',
   'settings.mcp.tool.create_agent': '创建协作 Agent 并交付初始任务',

@@ -151,14 +151,7 @@ export function useAgentToolApprovals({
       if (!instance || presentation.status === 'missing' || presentation.targetKind === 'todo')
         return
 
-      const visibleTargetNodeIds =
-        presentation.targetKind === 'connection'
-          ? [presentation.visibleSourceNodeId, presentation.visibleTargetNodeId]
-          : [presentation.visibleTargetNodeId]
-      const focusNodeIds = [presentation.agentNodeId, ...visibleTargetNodeIds].filter(
-        (nodeId, index, nodeIds) => nodeIds.indexOf(nodeId) === index
-      )
-      const focusNodes = focusNodeIds
+      const focusNodes = [presentation.agentNodeId, presentation.visibleTargetNodeId]
         .map((nodeId) => instance.getNode(nodeId))
         .filter((node): node is WorkbenchFlowNode => Boolean(node))
 

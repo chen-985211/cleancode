@@ -268,3 +268,22 @@
   color: var(--cc-muted);
   font-size: 12px;
 }
+
+.agent-console__content {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.agent-console__terminal-shell[inert] {
+  visibility: hidden;
+}
+
+.agent-console__approval {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}

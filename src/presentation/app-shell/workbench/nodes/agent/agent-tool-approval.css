@@ -1,445 +1,350 @@
 .agent-tool-approval-card {
-  position: relative;
-  z-index: 3;
+  box-sizing: border-box;
+  display: grid;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  container: agent-approval / inline-size;
   overflow: hidden;
-  flex: 0 0 auto;
-  margin: 10px 12px 2px;
-  border: 1px solid color-mix(in srgb, var(--cc-warning) 24%, var(--cc-border));
-  border-radius: calc(12px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface-raised);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    var(--cc-shadow-sm);
-  animation: agent-approval-enter var(--cc-motion-duration-surface) var(--cc-easing-enter) both;
+  background: var(--cc-surface);
+  color: var(--cc-foreground);
 }
 
-.agent-tool-approval-card--failed,
-.agent-tool-approval-card--missing {
-  border-color: color-mix(in srgb, var(--cc-danger) 26%, var(--cc-border));
+.agent-tool-approval-card__header,
+.agent-tool-approval-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 16px 20px;
 }
 
 .agent-tool-approval-card__header {
-  display: grid;
+  justify-content: space-between;
+  padding-bottom: 6px;
+}
+
+.agent-tool-approval-card__header h3 {
+  display: flex;
   min-width: 0;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 12px 13px 10px;
-}
-
-.agent-tool-approval-card__status-icon {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: transparent;
-  color: var(--cc-warning-strong);
-}
-
-.agent-tool-approval-card--failed .agent-tool-approval-card__status-icon,
-.agent-tool-approval-card--missing .agent-tool-approval-card__status-icon {
-  color: var(--cc-danger-strong);
-}
-
-.agent-tool-approval-card__heading {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.agent-tool-approval-card__eyebrow {
-  overflow: hidden;
-  color: var(--cc-warning-strong);
-  font-size: 10.5px;
-  font-weight: 680;
-  letter-spacing: 0.035em;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-tool-approval-card--failed .agent-tool-approval-card__eyebrow,
-.agent-tool-approval-card--missing .agent-tool-approval-card__eyebrow {
-  color: var(--cc-danger-strong);
-}
-
-.agent-tool-approval-card h3 {
-  overflow: hidden;
-  min-width: 0;
+  gap: 8px;
   margin: 0;
-  color: var(--cc-foreground);
   font-size: 15px;
-  font-weight: 720;
-  letter-spacing: -0.02em;
-  line-height: 1.3;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-weight: 630;
+  line-height: 1.45;
 }
 
-.agent-tool-approval-card__queue {
-  display: inline-flex;
-  height: 24px;
-  align-items: center;
-  border: 1px solid var(--cc-border);
-  border-radius: 999px;
-  corner-shape: round;
-  padding: 0 8px;
-  background: var(--cc-surface-subtle);
-  box-shadow: 0 1px 0 var(--cc-highlight-inset) inset;
+.agent-tool-approval-card__header svg {
+  flex: none;
   color: var(--cc-muted);
-  font-size: 10.5px;
+}
+
+.agent-tool-approval-card__header [data-icon-role='merge'] {
+  transform: rotate(-90deg);
+}
+
+.agent-tool-approval-card__queue,
+.agent-tool-approval-card__target-copy code,
+.agent-tool-approval-card__notice code {
+  color: var(--cc-muted);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-  font-weight: 680;
-  line-height: 1;
 }
 
 .agent-tool-approval-card__body {
-  display: grid;
+  display: flex;
+  min-height: 0;
   min-width: 0;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 20px;
+}
+
+.agent-merge {
+  --agent-merge-travel: transform var(--cc-motion-duration-todo-confirm)
+    var(--cc-easing-todo-disclosure);
+  --agent-merge-fade: opacity var(--cc-motion-duration-surface) var(--cc-easing-standard);
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(30px, 13%, 100px) minmax(0, 1.06fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+  align-items: center;
+  color: var(--cc-muted);
+}
+
+.agent-merge[data-pair] {
+  flex-shrink: 0;
+  grid-template-rows: auto;
+}
+
+.agent-merge__sources {
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-border-strong) transparent;
+  overscroll-behavior: contain;
+}
+
+.agent-merge__sources,
+.agent-merge__result {
+  transition: var(--agent-merge-travel), var(--agent-merge-fade);
+}
+
+.agent-merge[data-pair] .agent-merge__sources {
+  display: grid;
+  align-self: stretch;
+  grid-auto-rows: 1fr;
+}
+
+.agent-merge[data-pair] li {
+  transition: var(--agent-merge-travel);
+}
+
+.agent-merge__sources li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-block: 5px;
+}
+
+.agent-merge:not([data-pair]) .agent-merge__sources li {
+  padding-right: 12px;
+}
+
+.agent-merge:not([data-pair]) .agent-merge__sources li::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 11px;
+  border-right: 1px solid var(--cc-border-strong);
+  background: linear-gradient(var(--cc-border-strong), var(--cc-border-strong)) left center / 100%
+    1px no-repeat;
+  transition: var(--agent-merge-fade);
+}
+
+.agent-merge__item {
+  display: flex;
+  align-items: center;
   gap: 9px;
-  padding: 0 13px 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: calc(8px * var(--cc-corner-radius-scale));
+  background: var(--cc-surface-subtle);
+  color: var(--cc-muted-strong);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.agent-merge__item::before {
+  content: '';
+  flex: 0 0 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1px solid var(--cc-muted);
+  border-radius: 3px;
+}
+
+.agent-merge__result .agent-merge__item {
+  min-height: 46px;
+  border: 1px dashed var(--cc-muted);
+  background: var(--cc-surface);
+  color: var(--cc-foreground);
+  font-weight: 600;
+}
+
+.agent-merge__connector {
+  position: relative;
+  align-self: stretch;
+  pointer-events: none;
+  margin-right: 3px;
+  transition: var(--agent-merge-fade);
+}
+
+.agent-tool-approval-card[data-merge-preview] .agent-merge__sources {
+  transform: translateX(calc(50cqw - 50%));
+}
+
+.agent-tool-approval-card[data-merge-preview] .agent-merge__connector,
+.agent-tool-approval-card[data-merge-preview] .agent-merge__sources li::after,
+.agent-tool-approval-card[data-merge-preview='keep'] .agent-merge__result {
+  opacity: 0;
+}
+
+.agent-tool-approval-card[data-merge-preview='merge'] .agent-merge__result {
+  transform: translateX(calc(50% - 50cqw));
+}
+
+.agent-tool-approval-card[data-merge-preview='merge'] .agent-merge__sources {
+  opacity: 0;
+  transition:
+    var(--agent-merge-travel),
+    var(--agent-merge-fade) var(--cc-motion-duration-press);
+}
+
+.agent-tool-approval-card[data-merge-preview='merge'] .agent-merge[data-pair] li:first-child {
+  transform: translateY(50%);
+}
+
+.agent-tool-approval-card[data-merge-preview='merge'] .agent-merge[data-pair] li:last-child {
+  transform: translateY(-50%);
+}
+
+.agent-merge__connector svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  stroke: currentColor;
+}
+
+.agent-merge__connector path {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.2;
+}
+
+.agent-merge__connector::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1.2px 1.2px 0 0;
+  transform: translateY(-50%) rotate(45deg);
 }
 
 .agent-tool-approval-card__target {
   display: grid;
-  min-width: 0;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  padding: 10px;
-  background: var(--cc-surface-subtle);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    0 1px 2px var(--cc-shadow-color);
-}
-
-.agent-tool-approval-card--todo {
-  display: flex;
-  min-height: 0;
-  max-height: calc(100% - 48px);
-  flex: 0 1 auto;
-  flex-direction: column;
-}
-
-.agent-tool-approval-card--todo .agent-tool-approval-card__body {
-  min-height: 0;
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.agent-tool-approval-card--todo :is(header, footer) {
-  flex: none;
-}
-
-.agent-tool-approval-card__todo-target {
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  align-items: stretch;
-  gap: 5px;
-}
-
-.agent-tool-approval-card__todo-target strong {
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-tool-approval-card__todo-target ul {
-  min-height: 0;
-  max-height: 14rem;
-  margin: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0 4px 0 0;
-  list-style: none;
-}
-
-.agent-tool-approval-card__todo-target li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 8px;
-  padding: 3px 0;
-  font-size: 12px;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.agent-tool-approval-card__object-icon {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(9px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface-raised);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    var(--cc-shadow-xs);
-  color: var(--cc-muted-strong);
-}
-
-.agent-tool-approval-card__target-copy {
-  display: grid;
-  min-width: 0;
-  gap: 1px;
-}
-
-.agent-tool-approval-card__target-type {
-  color: var(--cc-muted);
-  font-size: 9.5px;
-  font-weight: 680;
-  letter-spacing: 0.05em;
-  line-height: 1.25;
-}
-
-.agent-tool-approval-card__target-copy > strong {
-  overflow: hidden;
-  min-width: 0;
-  color: var(--cc-foreground);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-tool-approval-card__description {
-  overflow: hidden;
-  color: var(--cc-muted-strong);
-  font-size: 11px;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-tool-approval-card__target-meta {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 9px;
-  margin-top: 2px;
-}
-
-.agent-tool-approval-card code {
-  color: var(--cc-muted);
-  font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
-    monospace;
-  font-size: 9.5px;
-  line-height: 1.35;
-}
-
-.agent-tool-approval-card__membership {
-  overflow: hidden;
-  color: var(--cc-muted);
-  font-size: 10px;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.agent-tool-approval-card__locate {
-  display: inline-flex;
-  height: 30px;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
+  padding: 12px;
   border: 1px solid var(--cc-border);
   border-radius: calc(8px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  padding: 0 9px;
-  background: var(--cc-surface-raised);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    var(--cc-shadow-xs);
-  color: var(--cc-primary);
-  font: inherit;
-  font-size: 10.5px;
-  font-weight: 660;
-  transition:
-    border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-  white-space: nowrap;
-}
-
-.agent-tool-approval-card__locate:hover:not(:disabled) {
-  border-color: var(--cc-primary-border);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    0 3px 8px var(--cc-shadow-color);
-  color: var(--cc-primary-hover);
-  transform: translateY(-1px);
-}
-
-.agent-tool-approval-card__locate:active:not(:disabled) {
-  box-shadow: none;
-  transform: translateY(0);
-}
-
-.agent-tool-approval-card__locate:disabled {
-  cursor: not-allowed;
-  color: var(--cc-disabled);
-  opacity: 0.7;
-}
-
-.agent-tool-approval-card__impact {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  padding: 0 3px;
+  background: var(--cc-surface-subtle);
   color: var(--cc-muted-strong);
-  font-size: 11px;
-  line-height: 1.45;
 }
 
-.agent-tool-approval-card__impact-icon {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  border-radius: calc(7px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: transparent;
-  color: var(--cc-warning-strong);
+.agent-tool-approval-card__target-copy,
+.agent-tool-approval-card__notice {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
 }
 
-.agent-tool-approval-card__notice,
+.agent-tool-approval-card__target-copy strong {
+  color: var(--cc-foreground);
+  font-size: 14px;
+}
+
+.agent-tool-approval-card__impact,
 .agent-tool-approval-card__error {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: 18px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  padding: 10px;
-  background: transparent;
+  margin: 0;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.agent-tool-approval-card__error {
   color: var(--cc-danger-strong);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.agent-tool-approval-card__notice svg,
-.agent-tool-approval-card__error svg {
-  margin-top: 1px;
-}
-
-.agent-tool-approval-card__notice span {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.agent-tool-approval-card__notice code {
-  color: currentColor;
-  opacity: 0.82;
 }
 
 .agent-tool-approval-card__actions {
-  display: flex;
-  min-height: 51px;
-  align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  border-top: 1px solid var(--cc-divider);
-  padding: 9px 13px;
-  background: var(--cc-surface-subtle);
-  box-shadow: 0 1px 0 var(--cc-highlight-inset) inset;
+  padding-top: 6px;
 }
 
-.agent-tool-approval-card__button {
+.agent-tool-approval-card__actions button,
+.agent-tool-approval-card__locate {
   display: inline-flex;
-  height: 32px;
+  min-height: 30px;
   align-items: center;
   justify-content: center;
   gap: 6px;
   border: 1px solid var(--cc-border-strong);
-  border-radius: calc(8px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  padding: 0 12px;
-  background: var(--cc-surface-raised);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    var(--cc-shadow-xs);
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  background: var(--cc-surface-subtle);
   color: var(--cc-muted-strong);
   font: inherit;
-  font-size: 11px;
-  font-weight: 680;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.3;
+}
+
+.agent-tool-approval-card__actions button {
+  min-width: 60px;
+  padding: 5px 13px;
   transition:
-    border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-  white-space: nowrap;
+    background-color var(--cc-motion-duration-press) var(--cc-easing-standard),
+    border-color var(--cc-motion-duration-press) var(--cc-easing-standard);
 }
 
-.agent-tool-approval-card__button:hover:not(:disabled) {
+.agent-tool-approval-card__locate {
+  width: 30px;
+  border-color: transparent;
+  padding: 0;
+}
+
+.agent-tool-approval-card button:hover:enabled {
   border-color: var(--cc-muted);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    0 3px 8px var(--cc-shadow-color);
   color: var(--cc-foreground);
-  transform: translateY(-1px);
 }
 
-.agent-tool-approval-card__button:active:not(:disabled) {
-  box-shadow: none;
-  transform: translateY(0);
+.agent-tool-approval-card__actions button:hover:enabled {
+  background: color-mix(in srgb, var(--cc-muted) 8%, var(--cc-surface-subtle));
 }
 
-.agent-tool-approval-card__button:focus-visible,
-.agent-tool-approval-card__locate:focus-visible {
+.agent-tool-approval-card button:active:enabled {
+  background: var(--cc-border);
+}
+
+.agent-tool-approval-card :is(button, ul):focus-visible {
   outline: 2px solid var(--cc-ring);
   outline-offset: -2px;
 }
 
-.agent-tool-approval-card__button:disabled {
-  cursor: not-allowed;
+.agent-tool-approval-card button:disabled {
   color: var(--cc-disabled);
-  opacity: 0.66;
-}
-
-.agent-tool-approval-card__button--danger {
-  border-color: var(--cc-danger);
-  background: var(--cc-danger);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    0 2px 5px var(--cc-danger-border);
-  color: var(--cc-primary-contrast);
-}
-
-.agent-tool-approval-card__button--danger:hover:not(:disabled) {
-  border-color: var(--cc-danger-strong);
-  background: var(--cc-danger-strong);
-  box-shadow:
-    0 1px 0 var(--cc-highlight-inset) inset,
-    0 4px 10px var(--cc-danger-border);
-  color: var(--cc-primary-contrast);
+  cursor: not-allowed;
 }
 
 .agent-tool-approval-card__spinner {
   animation: agent-approval-spin var(--cc-motion-duration-spinner) linear infinite;
+}
+
+@container agent-approval (max-width: 475px) {
+  .agent-tool-approval-card__header,
+  .agent-tool-approval-card__actions,
+  .agent-tool-approval-card__body {
+    padding-inline: 12px;
+  }
+  .agent-merge__item {
+    gap: 6px;
+    padding-inline: 8px;
+  }
 }
 
 .agent-approval-intent-handle {
@@ -489,12 +394,6 @@
     0 14px 36px var(--cc-shadow-color);
 }
 
-.agent-console-node--approval-source {
-  box-shadow:
-    0 0 0 2px var(--cc-warning-border),
-    var(--cc-shadow-node);
-}
-
 .agent-approval-target-chip {
   position: absolute;
   z-index: 7;
@@ -513,13 +412,6 @@
   font-weight: 680;
   line-height: 1;
   pointer-events: none;
-}
-
-@keyframes agent-approval-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-5px) scale(0.992);
-  }
 }
 
 @keyframes agent-approval-spin {

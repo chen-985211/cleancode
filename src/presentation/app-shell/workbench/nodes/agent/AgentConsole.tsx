@@ -11,6 +11,9 @@ import {
 import { AgentConsoleActions } from './AgentConsoleActions'
 import { AgentTerminalSurface } from './AgentTerminalSurface'
 import { useTodoAgentDrop } from './useTodoAgentDrop'
+import { useAgentApprovalPanel } from './useAgentApprovalPanel'
+import { TooltipLabel } from '../../../../shared/components/Tooltip'
+import { WorkbenchIcon } from '../../../../shared/components/WorkbenchIcons'
 import { AgentToolApprovalCard } from './AgentToolApprovalCard'
 import { resolveAgentApprovalPresentation } from '../../../projections/agentApprovalPresentation'
 import { deriveAgentProviderFeedback } from '../../../../../contexts/agent/presentation/view-models/agentProviderFeedback'
@@ -115,10 +118,31 @@ export function AgentConsole({
     terminalElementRef,
     workspaceKey: currentWorkspaceKey
   })
+  const agentApprovals =
+    approvalController?.approvals.filter(
+      (approval) => approval.request.agentId === activeAgent.agentId
+    ) ?? []
+  const activeApproval = agentApprovals[0]
+  const activeApprovalPresentation = activeApproval
+    ? resolveAgentApprovalPresentation(activeApproval, currentWorkbench?.graph ?? null)
+    : null
+
+  const {
+    open: approvalOpen,
+    panel: approvalPanelRef,
+    panelId: approvalPanelId,
+    terminal: terminalShellRef,
+    trigger: approvalToggleRef,
+    toggle: toggleApproval,
+    onKeyDown: onApprovalKeyDown,
+    rememberFocus,
+    releaseFocus
+  } = useAgentApprovalPanel(activeApproval?.request.approvalId)
   const todoDrop = useTodoAgentDrop(
     currentWorkbench?.project.id,
     activeAgent.name,
-    !isExiting &&
+    !approvalOpen &&
+      !isExiting &&
       !providerFeedback.blocking &&
       session?.agentId === activeAgent.agentId &&
       session.workspaceId === currentWorkspaceId
@@ -165,15 +189,6 @@ export function AgentConsole({
     currentWorkspaceId,
     onGraphUpdated
   ])
-
-  const agentApprovals =
-    approvalController?.approvals.filter(
-      (approval) => approval.request.agentId === activeAgent.agentId
-    ) ?? []
-  const activeApproval = agentApprovals[0]
-  const activeApprovalPresentation = activeApproval
-    ? resolveAgentApprovalPresentation(activeApproval, currentWorkbench?.graph ?? null)
-    : null
 
   async function updateMcpCapability(
     enabled: boolean,
@@ -227,8 +242,37 @@ export function AgentConsole({
     }
   }
 
+  const approvalLabel = t(approvalOpen ? 'approval.collapse' : 'approval.expand')
+  const approvalControl = activeApproval ? (
+    <TooltipLabel content={approvalLabel}>
+      <button
+        type="button"
+        ref={approvalToggleRef}
+        className="agent-console-actions__more nodrag"
+        aria-controls={approvalPanelId}
+        aria-expanded={approvalOpen}
+        aria-label={approvalLabel}
+        onClick={toggleApproval}
+      >
+        <WorkbenchIcon role="approval" size={17} />
+      </button>
+    </TooltipLabel>
+  ) : null
+
   return (
-    <div className="agent-console" {...todoDrop}>
+    <div
+      className="agent-console"
+      {...(approvalOpen ? {} : todoDrop)}
+      onKeyDown={onApprovalKeyDown}
+      onFocusCapture={(event) => rememberFocus(event.target)}
+      onBlurCapture={(event) => {
+        if (
+          event.relatedTarget instanceof Node &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          releaseFocus()
+      }}
+    >
       <div
         className="agent-console__header"
         onClick={(event) => {
@@ -241,6 +285,7 @@ export function AgentConsole({
           {agent && onRename && onRemove ? (
             <AgentConsoleActions
               agent={agent}
+              approvalControl={approvalControl}
               identityControl={
                 <AgentProviderIdentity
                   icon={providerCatalog.descriptor?.icon ?? null}
@@ -305,49 +350,64 @@ export function AgentConsole({
                   providerName={providerName}
                   state={providerController.state}
                 />
+                {approvalControl}
               </div>
             </div>
           )}
         </div>
       </div>
-      {activeApproval && activeApprovalPresentation && approvalController ? (
-        <AgentToolApprovalCard
-          presentation={activeApprovalPresentation}
-          queueCount={Math.max(0, agentApprovals.length - 1)}
-          onApprove={() => void approvalController.approve(activeApproval.request)}
-          onDismiss={() => approvalController.dismiss(activeApproval.request)}
-          onLocate={() => approvalController.locate(activeApproval.request)}
-          onReject={() => void approvalController.reject(activeApproval.request)}
-        />
-      ) : null}
-      <div
-        aria-busy={attachOperation.status === 'measuring' || attachOperation.status === 'pending'}
-        className="agent-console__terminal-shell"
-        data-agent-attach-operation-status={attachOperation.status}
-        role="region"
-        aria-label={t('agent.cliSession', { provider: providerName })}
-      >
-        {providerFeedback.blocking ? (
-          <AgentProviderBlockingState
-            blocking={providerFeedback.blocking}
-            onRetryAttachment={retryAttachment}
-            onRetryInspection={providerController.retry}
-            providerName={providerName}
-            state={providerController.state}
-          />
-        ) : currentWorkspaceKey ? (
-          <AgentTerminalSurface
-            activeOutput=""
-            providerName={providerName}
-            terminalElementRef={terminalElementRef}
-            onFallbackInput={writeAgentInput}
-            session={displayedSession}
-            useFallback={isTestRuntime()}
-            workspaceDisplayName={currentWorkspace?.displayName}
-          />
-        ) : (
-          <div className="agent-console__empty">{t('agent.noWorkspace')}</div>
-        )}
+      <div className="agent-console__content">
+        <div
+          aria-busy={attachOperation.status === 'measuring' || attachOperation.status === 'pending'}
+          className="agent-console__terminal-shell"
+          ref={terminalShellRef}
+          tabIndex={-1}
+          inert={approvalOpen || undefined}
+          aria-hidden={approvalOpen || undefined}
+          data-agent-attach-operation-status={attachOperation.status}
+          role="region"
+          aria-label={t('agent.cliSession', { provider: providerName })}
+        >
+          {providerFeedback.blocking ? (
+            <AgentProviderBlockingState
+              blocking={providerFeedback.blocking}
+              onRetryAttachment={retryAttachment}
+              onRetryInspection={providerController.retry}
+              providerName={providerName}
+              state={providerController.state}
+            />
+          ) : currentWorkspaceKey ? (
+            <AgentTerminalSurface
+              activeOutput=""
+              providerName={providerName}
+              terminalElementRef={terminalElementRef}
+              onFallbackInput={writeAgentInput}
+              session={displayedSession}
+              useFallback={isTestRuntime()}
+              workspaceDisplayName={currentWorkspace?.displayName}
+            />
+          ) : (
+            <div className="agent-console__empty">{t('agent.noWorkspace')}</div>
+          )}
+        </div>
+        {activeApproval && activeApprovalPresentation && approvalController ? (
+          <div
+            ref={approvalPanelRef}
+            id={approvalPanelId}
+            className="agent-console__approval"
+            hidden={!approvalOpen}
+          >
+            <AgentToolApprovalCard
+              key={activeApproval.request.approvalId}
+              presentation={activeApprovalPresentation}
+              queueCount={Math.max(0, agentApprovals.length - 1)}
+              onApprove={() => void approvalController.approve(activeApproval.request)}
+              onDismiss={() => approvalController.dismiss(activeApproval.request)}
+              onLocate={() => approvalController.locate(activeApproval.request)}
+              onReject={() => void approvalController.reject(activeApproval.request)}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   )

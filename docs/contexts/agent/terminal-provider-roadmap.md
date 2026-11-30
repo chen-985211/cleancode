@@ -37,7 +37,7 @@
 - 按项目、稳定物理工作区和 `agentId` 隔离的 Codex thread 绑定。
 - 真实 Codex CLI PTY、独立输入输出和主题化 xterm 控制台。
 - 每个 Agent 独立的 CleanCode MCP 开关、URL、Bearer Token、审批队列和审计。
-- 对破坏性画布工具调用的 cleancode UI 审批、目标高亮和审批意图连线。
+- 删除终端的 cleancode UI 审批、目标高亮和审批意图连线。
 - 项目 checkout、工作区归档、Agent 删除和应用退出期间的生命周期 lease、迟到 attach 拒绝与资源排空。
 - 多 Agent 共享工作目录但不伪装成文件级隔离的明确产品语义。
 
@@ -83,7 +83,7 @@ Run 当前已经具备可复用的技术基础：
 - 通过扫描历史目录、最近会话或终端输出猜测 Provider session ID。
 - 让 capability 不足的 Provider 假装支持恢复、精确状态或 CleanCode MCP。
 - 第一版允许 Agent terminal 在应用退出后继续运行。
-- 用 Provider 原生预批准替代 cleancode 对破坏性画布动作的独立审批。
+- 用 Provider 原生预批准替代 cleancode 对删除终端、合并待办的独立审批。
 
 ## 统一语言
 
@@ -115,7 +115,7 @@ Run 当前已经具备可复用的技术基础：
 9. Provider Hook、MCP 请求、前台任务退出和终端事件必须匹配当前 `agentId + terminal identity + launchId + generation`；迟到事件不得污染新 launch。
 10. MCP URL、Token、临时配置、待审批请求和进行中调用都是 Agent launch 的易失事实，不写入稳定 Agent 仓储。
 11. Provider 原生权限配置最多预批准当前 Agent 的 CleanCode MCP 工具，不得扩大 Shell、文件、Git、网络或其他 MCP 的权限。
-12. 所有破坏性画布工具继续进入 cleancode 领域策略、UI 审批和审计，不依赖 Provider 是否提示审批。
+12. 所有工具继续接受 cleancode 领域策略及审计，删除终端与合并待办需经 UI 审批。
 13. Agent 不获得普通终端积木的组合、端口、连接、批量运行或工作流动作。
 14. Project 的物理工作区归档和删除生命周期继续通过稳定端口协调 Agent；默认工作区 checkout 保留同一 Agent 运行态。Agent 再通过自己的终端端口使用 Run，不形成 Run 到 Agent 的反向依赖。
 15. 新增 Provider 不得要求修改 Agent domain、Run domain、通用 Agent IPC 或通用 AgentConsole 的控制流。
@@ -368,7 +368,7 @@ CleanCode MCP 继续由 Agent 上下文拥有，Provider 只负责把当前 laun
 5. MCP 注册失败时独立投影 `failed`；Provider started 后等待 30 秒仍未完成握手时投影 `degraded`，保留当前 registration 供迟到握手恢复；两者都保留基础 terminal/launch，并只在 MCP 控件提供状态与重连动作，不因被动启动状态发送应用通知。
 6. Agent CLI 退出时立即关闭新调用准入、取消等待审批、排空已准入调用、注销端点并清理临时配置；Agent terminal 继续运行。
 
-Provider 的预批准范围只能匹配当前 `cleancode` Server。即使 Provider 已预批准，删除积木、解散组合和断开依赖仍由 cleancode 自己的审批策略决定。
+Provider 的预批准范围只能匹配当前 `cleancode` Server。即使 Provider 已预批准，删除终端和合并待办仍需 cleancode 自己的审批。
 
 Provider 不支持安全的会话级 MCP 注入时，Agent 仍可使用基础终端能力，但 UI 不提供 CleanCode MCP 开关；不得先注册端点再静默降级。
 
@@ -794,7 +794,7 @@ PowerShell 脚本文本 unit、伪造进程或其他平台上的 `win32` 条件�
 | 旧 launch 事件污染新会话          | 全部 Hook、MCP、退出和输出携带并校验 launchId、generation 和 Token                 |
 | Provider session 串用             | Provider 固定在 Agent；稳定工作区归属校验；禁止最近会话和跨 Agent 回退             |
 | MCP 被静默禁用                    | 认证握手失败或超时时独立显示 unavailable，保留仍可用的 Provider launch             |
-| Provider 预批准扩大用户权限       | 只允许匹配 cleancode Server；破坏性动作继续走 cleancode 审批                       |
+| Provider 预批准扩大用户权限       | 只允许匹配 cleancode Server；删除终端和合并待办继续走 cleancode 审批               |
 | shell 命令注入或参数损坏          | 内建 Provider 使用结构化 executable/argv；平台编码集中在 Run；session ref 严格校验 |
 | Agent 与 Run 形成循环依赖         | Agent 定义端口，外层适配器调用 Run 用例；Run 不导入 Agent 类型                     |
 | 普通终端行为被 Agent owner 破坏   | typed owner capability gate；Run 普通终端和工作流全量回归                          |

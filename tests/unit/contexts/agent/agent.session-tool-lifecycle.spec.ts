@@ -244,10 +244,10 @@ describe('Agent session tool lifecycle', () => {
     )
     const session = await service.attach(attachCommand())
     const toolResult = service.executeMcpTool({
-      input: { connectionId: 'connection-1' },
+      input: { blockId: 'terminal-1' },
       sessionId: session.sessionId,
       toolCallId: 'approval-to-replay',
-      toolName: 'disconnect_terminal_blocks'
+      toolName: 'delete_block'
     })
     await vi.waitFor(() => expect(service.listPendingApprovals()).toHaveLength(1))
 
@@ -334,9 +334,9 @@ function completedResult(toolCallId: string): AgentToolExecutionResult {
 function awaitingApproval(toolCallId: string): AgentToolExecutionResult {
   return {
     approval: {
-      summary: '断开终端依赖 connection-1',
-      target: { connectionId: 'connection-1', kind: 'terminal_connection' },
-      toolName: 'disconnect_terminal_blocks'
+      summary: '删除终端积木 terminal-1',
+      target: { blockId: 'terminal-1', kind: 'terminal_block' },
+      toolName: 'delete_block'
     },
     status: 'awaiting_approval',
     toolCallId

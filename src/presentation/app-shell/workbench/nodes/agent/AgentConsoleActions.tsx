@@ -26,6 +26,7 @@ interface MenuPosition {
 
 export function AgentConsoleActions({
   agent,
+  approvalControl,
   capabilityControl,
   identityControl,
   onRemove,
@@ -34,6 +35,7 @@ export function AgentConsoleActions({
   statusControl
 }: {
   readonly agent: WorkspaceAgentSnapshot
+  readonly approvalControl?: ReactNode
   readonly capabilityControl?: ReactNode
   readonly identityControl?: ReactNode
   readonly onRemove: (agent: WorkspaceAgentSnapshot) => Promise<void>
@@ -212,6 +214,7 @@ export function AgentConsoleActions({
       <div className="agent-console-actions__center">{capabilityControl}</div>
       <div className="agent-console-actions__end">
         {mode !== 'rename' ? statusControl : null}
+        {approvalControl}
         {mode !== 'rename' ? (
           <span className="agent-console-actions__menu-anchor">
             <TooltipLabel content={t('sidebar.more')}>

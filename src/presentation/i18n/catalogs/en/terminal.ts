@@ -136,7 +136,6 @@ export const enTerminalMessages = {
   'terminal.paste.pathUnavailable': 'The clipboard file path is unavailable',
   'terminal.paste.tooLarge': 'Paste exceeds the 1 MiB limit',
   'group.containsDelete': 'Contains a terminal pending deletion',
-  'group.containsDisconnect': 'Contains a dependency pending disconnection',
   'group.name': 'Group name',
   'group.defaultName': 'Terminal group {index}',
   'group.action.start': 'Run group launch commands',

@@ -1,3 +1,4 @@
+import { requiresAgentToolApproval } from '../../domain/policies/AgentToolApprovalPolicy'
 import {
   agentCollaborationToolDefinitions,
   type AgentCollaborationInputByName,
@@ -159,7 +160,6 @@ export const agentToolDefinitions: readonly AgentToolDefinition[] = [
   }),
   graphTool({
     annotations: destructiveWriteToolAnnotations,
-    canceled: true,
     description:
       'Delete a terminal block from the CleanCode canvas. This destructive action requires separate CleanCode UI approval.',
     graphChanged: true,
@@ -247,9 +247,7 @@ export const agentToolDefinitions: readonly AgentToolDefinition[] = [
   }),
   graphTool({
     annotations: destructiveWriteToolAnnotations,
-    canceled: true,
-    description:
-      'Dissolve a visual terminal group while preserving its terminal blocks. This requires separate CleanCode UI approval.',
+    description: 'Dissolve a visual terminal group while preserving its terminal blocks.',
     graphChanged: true,
     inputSchema: objectSchema({ terminalGroupId: { type: 'string' } }, ['terminalGroupId']),
     name: 'delete_terminal_group',
@@ -286,9 +284,7 @@ export const agentToolDefinitions: readonly AgentToolDefinition[] = [
   }),
   graphTool({
     annotations: destructiveWriteToolAnnotations,
-    canceled: true,
-    description:
-      'Disconnect one terminal dependency while preserving both terminal blocks. This requires separate CleanCode UI approval.',
+    description: 'Disconnect one terminal dependency while preserving both terminal blocks.',
     graphChanged: true,
     inputSchema: objectSchema({ connectionId: { type: 'string' } }, ['connectionId']),
     name: 'disconnect_terminal_blocks',
@@ -638,23 +634,23 @@ function terminalStructureCreatedOutputSchema(
 
 function graphTool(input: {
   readonly annotations: AgentToolAnnotations
-  readonly canceled?: boolean
   readonly description: string
   readonly graphChanged: boolean | 'dynamic'
   readonly inputSchema: AgentToolObjectJsonSchema
   readonly name: AgentToolName
   readonly output: AgentToolJsonSchema
 }): AgentToolDefinition {
+  const requiresApproval = requiresAgentToolApproval(input.name)
   return {
     annotations: input.annotations,
     description: input.description,
     inputSchema: input.inputSchema,
     name: input.name,
     outputSchema: graphToolResultSchema({
-      canceled: input.canceled ?? false,
+      canceled: requiresApproval,
       graphChanged: input.graphChanged,
       output: input.output
     }),
-    requiresApproval: input.canceled ?? false
+    requiresApproval
   }
 }

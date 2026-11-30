@@ -42,7 +42,7 @@ describe('agent tool protocol', () => {
     ])
     expect(
       agentToolDefinitions.filter((tool) => tool.requiresApproval).map((tool) => tool.name)
-    ).toEqual(['todo_merge', 'delete_block', 'delete_terminal_group', 'disconnect_terminal_blocks'])
+    ).toEqual(['todo_merge', 'delete_block'])
     expect(agentToolDefinitions.map((tool) => tool.name)).not.toEqual(
       expect.arrayContaining([
         'list_project_files',
@@ -247,9 +247,12 @@ describe('agent tool protocol', () => {
     expect(requireTool('inspect_terminal_workflow_plan').outputSchema).toEqual(
       expect.objectContaining({ oneOf: expect.arrayContaining([completedPlanResultSchema]) })
     )
-    expect(requireTool('disconnect_terminal_blocks').outputSchema).toEqual(
+    expect(requireTool('delete_block').outputSchema).toEqual(
       expect.objectContaining({ oneOf: expect.arrayContaining([canceledResultSchema]) })
     )
+    for (const name of ['delete_terminal_group', 'disconnect_terminal_blocks'] as const) {
+      expect(requireTool(name).outputSchema.oneOf).not.toContainEqual(canceledResultSchema)
+    }
   })
 
   it('describes canvas tools with strict schemas for Codex tool planning', () => {

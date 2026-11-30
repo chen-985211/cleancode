@@ -2,7 +2,6 @@ import { useMemo, useRef } from 'react'
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import type { WorkbenchCanvasProps } from './workbenchCanvasProps'
 import { createAgentApprovalIntentEdges } from '../projections/agentApprovalPresentation'
-import { projectAgentConnectionApprovalsOntoWorkflowEdges } from '../projections/agentApprovalConnectionProjection'
 import { projectTerminalWorkflowBuildOntoEdges } from '../projections/terminalWorkflowBuildEdgePresentation'
 import { createWorkbenchObjectMotionEdgeProjector } from '../projections/workbenchObjectMotion'
 import { useI18n } from '../../i18n/useI18n'
@@ -28,11 +27,7 @@ export function useWorkbenchCanvasEdges({
   const graph = currentWorkbench?.graph ?? null
   const baseEdges = useMemo(
     () => [
-      ...projectAgentConnectionApprovalsOntoWorkflowEdges(
-        projectTerminalWorkflowBuildOntoEdges(workflow.edges, terminalWorkflowBuildPresentation),
-        approvalIntents,
-        graph
-      ),
+      ...projectTerminalWorkflowBuildOntoEdges(workflow.edges, terminalWorkflowBuildPresentation),
       ...createAgentApprovalIntentEdges(approvalIntents, graph, t)
     ],
     [workflow.edges, terminalWorkflowBuildPresentation, approvalIntents, graph, t]
