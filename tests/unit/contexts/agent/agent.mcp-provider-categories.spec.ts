@@ -9,9 +9,9 @@ describe.each(['darwin', 'linux', 'win32'] as const)(
   'category-scoped Provider instructions on %s',
   (runtimePlatform) => {
     it.each([
-      { canvas: false, collaboration: true },
-      { canvas: true, collaboration: false },
-      { canvas: true, collaboration: true }
+      { canvas: false, collaboration: true, todo: false },
+      { canvas: true, collaboration: false, todo: false },
+      { canvas: true, collaboration: true, todo: true }
     ])('uses the same launch instructions for supported Providers: %j', async (toolCategories) => {
       const expected = createAgentMcpConfiguration(toolCategories).developerInstructions
       const artifacts = new AgentLaunchArtifactScope()

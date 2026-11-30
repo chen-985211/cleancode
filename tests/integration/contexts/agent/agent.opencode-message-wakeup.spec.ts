@@ -23,7 +23,7 @@ describe('OpenCode native message transport', () => {
         cleancodeMcp: {
           bearerToken: 'test',
           serverUrl: 'http://127.0.0.1/',
-          toolCategories: { canvas: true, collaboration }
+          toolCategories: { canvas: true, collaboration, todo: false }
         }
       })
       const index = plan.args.indexOf('--prompt')

@@ -15,6 +15,8 @@ export interface TodoDraft {
 export interface TodoItem extends TodoDraft {
   createdAt: number
   completedAt: number | null
+  revision?: number
+  mergedFrom?: string[]
   groupPosition?: number
 }
 export interface TodoGroupOrder {
@@ -58,6 +60,9 @@ export function isTodoItem(value: unknown): value is TodoItem {
   const item = value as TodoItem
   return (
     Number.isFinite(item.createdAt) &&
+    (item.revision === undefined || (Number.isSafeInteger(item.revision) && item.revision > 0)) &&
+    (item.mergedFrom === undefined ||
+      (Array.isArray(item.mergedFrom) && item.mergedFrom.every(isTodoId))) &&
     (item.groupPosition === undefined ||
       (Number.isSafeInteger(item.groupPosition) && item.groupPosition >= 0)) &&
     (item.status === 'done' ? Number.isFinite(item.completedAt) : item.completedAt === null)
@@ -127,8 +132,14 @@ export function applyTodoGroupOrder(items: TodoItem[], order: TodoGroupOrder) {
   rows.forEach((row, index) => positions.set(members.has(row.id) ? ids[next++] : row.id, index))
   if (rows.every((row, i) => positions.get(row.id) === i)) return items
   return items.map((row) =>
-    positions.has(row.id) ? { ...row, groupPosition: positions.get(row.id) } : row
+    positions.has(row.id) && positions.get(row.id) !== row.groupPosition
+      ? { ...row, groupPosition: positions.get(row.id), revision: (row.revision ?? 1) + 1 }
+      : row
   )
+}
+
+function sameStrings(a: string[], b: string[]) {
+  return a.length === b.length && a.every((value, index) => value === b[index])
 }
 
 function compactStatusOrders(byId: Map<string, TodoItem>) {
@@ -169,7 +180,7 @@ export function updateTodoList(
       lastOrder = Math.max(lastOrder + 1, draft.statusOrder ?? 0)
       statusOrder = lastOrder
     }
-    byId.set(draft.id, {
+    const item: TodoItem = {
       id: draft.id,
       text: draft.text,
       note: draft.note,
@@ -177,13 +188,24 @@ export function updateTodoList(
       links: [...new Set(draft.links.map((link) => httpLink(link)!))],
       images: [...new Set(draft.images)],
       createdAt: old?.createdAt ?? now,
+      ...(old?.mergedFrom && { mergedFrom: old.mergedFrom }),
       statusOrder,
       ...(!entered && old?.groupPosition !== undefined && { groupPosition: old.groupPosition }),
       completedAt:
         draft.status === 'done'
           ? ((newerEntry ? draft.completedAt : old?.completedAt) ?? now)
           : null
-    })
+    }
+    const changed =
+      !old ||
+      old.text !== item.text ||
+      old.note !== item.note ||
+      old.status !== item.status ||
+      old.statusOrder !== item.statusOrder ||
+      old.completedAt !== item.completedAt ||
+      !sameStrings(old.links, item.links) ||
+      !sameStrings(old.images, item.images)
+    byId.set(draft.id, changed ? { ...item, revision: old ? (old.revision ?? 1) + 1 : 1 } : old)
   }
   return [...byId.values()]
 }

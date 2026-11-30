@@ -4,6 +4,8 @@ describe('agent tool approval policy', () => {
   it('requires right-panel approval only for destructive cleancode graph operations', () => {
     const policy = new AgentToolApprovalPolicy()
 
+    expect(policy.requiresApproval('todo_merge')).toBe(true)
+    expect(policy.requiresApproval('todo_update')).toBe(false)
     expect(policy.requiresApproval('delete_block')).toBe(true)
     expect(policy.requiresApproval('delete_terminal_group')).toBe(true)
     expect(policy.requiresApproval('disconnect_terminal_blocks')).toBe(true)

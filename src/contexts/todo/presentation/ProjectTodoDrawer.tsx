@@ -51,7 +51,7 @@ export function ProjectTodoDrawer({
   onCoverCanvas,
   ref
 }: {
-  projectId: string
+  projectId?: string
   api: TodoApi
   canvasWidth?: number
   reservedCanvasWidth?: number
@@ -69,7 +69,7 @@ export function ProjectTodoDrawer({
     Math.floor(Math.min(canvasWidth * 0.64, canvasWidth - reservedCanvasWidth))
   )
   const width = Math.min(Math.max(minDrawerWidth, preferredWidth), maxWidth)
-  const [sessions] = useState(() => new Map<string, TodoSession>())
+  const [sessions] = useState(() => new Map<string | undefined, TodoSession>())
   const session = useMemo(() => {
     let found = sessions.get(projectId)
     if (!found) {
@@ -80,8 +80,14 @@ export function ProjectTodoDrawer({
   }, [api, projectId, sessions])
   const state = useSyncExternalStore(session.subscribe, session.snapshot)
   useEffect(() => {
-    session.start()
-  }, [session])
+    if (!api.onTodosChanged) {
+      session.start()
+      return
+    }
+    const unsubscribe = api.onTodosChanged(session.refresh)
+    session.refresh()
+    return unsubscribe
+  }, [api, session])
   useEffect(() => {
     const flush = () => sessions.forEach((project) => project.flushOnPageHide())
     const unsubscribe = api.onTodoPageHide?.(flush)

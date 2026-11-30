@@ -22,7 +22,8 @@ describe('Agent CleanCode MCP capability toggle', () => {
     fireEvent.focus(toggle)
     const tooltip = await screen.findByRole('tooltip')
     expect(tooltip).toHaveTextContent('画布')
-    expect(tooltip).toHaveTextContent('设置中开启的画布和协作工具')
+    expect(tooltip).toHaveTextContent('设置中开启的画布、TODO 和协作工具')
+    expect(tooltip).toHaveTextContent('合并待办')
     expect(tooltip).toHaveTextContent('当前终端和对话会保留')
     expect(tooltip).toHaveTextContent('断开依赖')
 

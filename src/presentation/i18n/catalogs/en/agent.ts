@@ -20,7 +20,7 @@ export const enAgentMessages = {
   'agent.creationFailedDescription':
     'The default Agent is unavailable. Check Agent settings and try again.',
   'agent.mcpTooltip':
-    'Allow this Agent to use the canvas and collaboration tools enabled in settings. Changes apply in the current conversation. Deleting a terminal, dissolving a group or disconnecting a dependency requires CleanCode approval.',
+    'Allow this Agent to use the canvas, TODO and collaboration tools enabled in settings. Changes apply in the current conversation. Deleting a terminal, dissolving a group, disconnecting a dependency or merging TODOs requires CleanCode approval.',
   'agent.mcpName': 'CleanCode MCP',
   'agent.mcpStatus.connecting': 'CleanCode MCP is connecting',
   'agent.mcpStatus.degraded': 'CleanCode MCP is taking longer to connect and is still waiting',
@@ -69,6 +69,12 @@ export const enAgentMessages = {
   'approval.status.awaiting': 'Confirmation required',
   'approval.region': 'Agent tool approval',
   'approval.queue': 'Request 1 of {count}',
+  'approval.mergeTodos': 'Merge TODOs',
+  'approval.confirmMerge': 'Merge tasks',
+  'approval.merging': 'Merging',
+  'approval.todoResult': 'Merged task “{title}”',
+  'approval.impactTodo':
+    'These {count} tasks will become one row. Notes, links and images will be retained.',
   'approval.targetMissing': 'The target is no longer on the current canvas',
   'approval.targetId': 'ID {id}',
   'approval.failedFallback': 'The action was not completed. The AI can request it again.',

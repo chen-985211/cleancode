@@ -67,6 +67,10 @@ export function useAgentProviderPreferences() {
         preferences: {
           ...current.preferences,
           ...command,
+          mcpToolCategories: {
+            ...current.preferences.mcpToolCategories,
+            ...command.mcpToolCategories
+          },
           disabledProviderIds: [
             ...(command.disabledProviderIds ?? current.preferences.disabledProviderIds)
           ],

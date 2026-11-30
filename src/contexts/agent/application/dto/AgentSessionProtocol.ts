@@ -95,6 +95,11 @@ export type AgentGraphChange =
 
 export type AgentToolApprovalTarget =
   | {
+      readonly kind: 'todo_merge'
+      readonly rows: readonly { id: string; text: string }[]
+      readonly text?: string
+    }
+  | {
       readonly blockId: string
       readonly kind: 'terminal_block'
     }
@@ -109,7 +114,7 @@ export type AgentToolApprovalTarget =
 
 export type AgentToolApprovalDecisionResult =
   | {
-      readonly graph: AgentBlockGraphSnapshot
+      readonly graph?: AgentBlockGraphSnapshot
       readonly status: 'completed'
     }
   | {

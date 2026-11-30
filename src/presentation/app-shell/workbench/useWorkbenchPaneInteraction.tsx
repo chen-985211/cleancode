@@ -108,16 +108,15 @@ export function useWorkbenchPaneInteraction({
     onNodeContextMenu,
     capturePress,
     click,
-    drawer:
-      projectId && window.cleancode?.listTodos ? (
-        <ProjectTodoDrawer
-          projectId={projectId}
-          canvasWidth={canvasWidth}
-          reservedCanvasWidth={minimumWorkbenchCreationCanvasWidth}
-          api={window.cleancode}
-          ref={drawer}
-          onCoverCanvas={isolateCoveredWorkbenchControls}
-        />
-      ) : null
+    drawer: window.cleancode?.listTodos ? (
+      <ProjectTodoDrawer
+        projectId={projectId}
+        canvasWidth={canvasWidth}
+        reservedCanvasWidth={minimumWorkbenchCreationCanvasWidth}
+        api={window.cleancode}
+        ref={drawer}
+        onCoverCanvas={isolateCoveredWorkbenchControls}
+      />
+    ) : null
   }
 }

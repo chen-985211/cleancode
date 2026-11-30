@@ -37,6 +37,9 @@ export class TodoSession {
   }
   private readonly listeners = new Set<() => void>()
   private readonly latest = new Map<string, TodoDraft>()
+  private readonly bases = new Map<string, TodoDraft>()
+  private refreshPending = false
+  private readVersion = 0
   private readonly orders = new Map<TodoState, TodoGroupOrder>()
   private inFlight: TodoDraft[] | null = null
   private writing: Promise<void> = Promise.resolve()
@@ -45,7 +48,7 @@ export class TodoSession {
   private readonly pendingPastes = new Map<Promise<TodoImage[]>, string>()
   constructor(
     private readonly api: TodoApi,
-    readonly projectId: string
+    readonly projectId?: string
   ) {}
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -65,12 +68,18 @@ export class TodoSession {
       void this.load()
     }
   }
+  refresh = () => {
+    this.refreshPending = true
+    if (!this.inFlight && !this.latest.size && !this.orders.size) void this.load()
+  }
   private async load() {
-    this.publish({ loading: true, loadFailed: false })
+    const version = ++this.readVersion
+    this.refreshPending = false
     try {
-      this.publish({ items: await this.api.listTodos(this.projectId), loading: false })
+      const items = await this.api.listTodos(this.projectId)
+      if (version === this.readVersion) this.publish({ items, loading: false, loadFailed: false })
     } catch {
-      this.publish({ loadFailed: true, loading: false })
+      if (version === this.readVersion) this.publish({ loadFailed: true, loading: false })
     }
   }
   find(id: string) {
@@ -121,6 +130,8 @@ export class TodoSession {
         for (const [read, id] of this.pendingPastes)
           if (id === draft.id) this.pendingPastes.delete(read)
       }
+      const base = this.find(draft.id)
+      if (!this.latest.has(draft.id) && base) this.bases.set(draft.id, base)
       this.latest.set(draft.id, {
         ...draft,
         statusOrder: item?.statusOrder,
@@ -130,6 +141,8 @@ export class TodoSession {
     this.scheduleSave(items)
   }
   private scheduleSave(items: TodoItem[]) {
+    this.readVersion++
+    if (this.api.onTodosChanged) this.refreshPending = true
     this.publish({ items })
     if (this.inFlight) this.writeQueued = true
     else void this.writePending()
@@ -146,18 +159,23 @@ export class TodoSession {
     const imageIds = new Set(drafts.flatMap((draft) => draft.images))
     const images = [...imageIds].flatMap((id) => this.unsavedImages.get(id) ?? [])
     const content = drafts.length === 1 ? { draft: drafts[0] } : { drafts }
+    const bases = drafts.flatMap((draft) => this.bases.get(draft.id) ?? [])
     let saveFailed = false
     try {
       await this.api.saveTodo({
         projectId: this.projectId,
         ...content,
+        ...(bases.length && { bases }),
         images,
         ...(orders.length && { orders })
       })
       if (this.inFlight !== drafts) return
       for (const image of images) this.unsavedImages.delete(image.id)
       for (const draft of drafts) {
-        if (this.latest.get(draft.id) === draft) this.latest.delete(draft.id)
+        if (this.latest.get(draft.id) === draft) {
+          this.latest.delete(draft.id)
+          this.bases.delete(draft.id)
+        } else this.bases.set(draft.id, draft)
       }
       for (const order of orders) {
         if (this.orders.get(order.status) === order) this.orders.delete(order.status)
@@ -172,11 +190,12 @@ export class TodoSession {
     else {
       this.writeQueued = false
       if (this.state.saveFailed !== saveFailed) this.publish({ saveFailed })
+      if (!saveFailed && this.refreshPending) this.refresh()
     }
   }
   flushOnPageHide() {
     // The renderer may leave before the acknowledgement. Hand the full pending
-    // batch to the main process's per-project queue while IPC is still available.
+    // batch to the main process's TODO queue while IPC is still available.
     if (this.writeQueued || (this.state.saveFailed && !this.inFlight)) void this.writePending()
   }
   retry() {

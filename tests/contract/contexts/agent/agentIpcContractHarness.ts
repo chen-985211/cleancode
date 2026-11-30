@@ -157,7 +157,7 @@ export function createAgentIpcHandlersInput(input: {
 export function createAgentProviderPreferences() {
   return {
     defaultCleancodeMcpEnabled: true,
-    mcpToolCategories: { canvas: true, collaboration: true },
+    mcpToolCategories: { canvas: true, collaboration: true, todo: true },
     defaultProviderId: null,
     disabledProviderIds: [],
     permissionMode: 'yolo' as const,

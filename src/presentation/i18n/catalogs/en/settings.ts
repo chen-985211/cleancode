@@ -136,6 +136,9 @@ export const enSettingsMessages = {
   'settings.mcp.unavailable': 'MCP settings are unavailable. Reopen settings to try again.',
   'settings.mcp.saveFailed': 'Could not save settings. Please try again.',
   'settings.mcp.toolCount': '{count} tools',
+  'settings.mcp.todo': 'TODO tools',
+  'settings.mcp.tool.todo_inspect': 'Read unfinished tasks, details and available actions',
+  'settings.mcp.tool.todo_edit': 'Add, edit, reorder or merge tasks',
   'settings.mcp.canvas': 'Canvas tools',
   'settings.mcp.collaboration': 'Agent collaboration tools',
   'settings.mcp.tool.canvas_inspect':

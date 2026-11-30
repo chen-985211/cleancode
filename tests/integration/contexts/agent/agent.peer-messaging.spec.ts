@@ -1,14 +1,17 @@
+import {
+  agent,
+  attach,
+  memoryRepository,
+  unavailableGraphTools
+} from '../../../fixtures/agentMcpSession'
 import { AgentMessageMailbox } from '../../../../src/contexts/agent/application/services/AgentMessageMailbox'
-import { AgentSession } from '../../../../src/contexts/agent/domain/aggregates/AgentSession'
 import { AgentSessionService } from '../../../../src/contexts/agent/application/use-cases/AgentSessionService'
 import { ExecuteAgentToolUseCase } from '../../../../src/contexts/agent/application/use-cases/ExecuteAgentToolUseCase'
 import { AgentCollaborationTools } from '../../../../src/contexts/agent/application/services/AgentCollaborationTools'
 import { AgentProviderRegistry } from '../../../../src/contexts/agent/application/services/AgentProviderRegistry'
 import { AgentProviderAvailabilityService } from '../../../../src/contexts/agent/application/services/AgentProviderAvailabilityService'
 import { defaultAgentProviderPreferencesRepository } from '../../../../src/contexts/agent/application/ports/AgentProviderPreferencesRepository'
-import type { AgentSessionRepository } from '../../../../src/contexts/agent/application/ports/AgentSessionRepository'
 import type { AgentAuditRecord } from '../../../../src/contexts/agent/domain/entities/AgentAuditRecord'
-import type { AgentBlockGraphToolPort } from '../../../../src/contexts/agent/application/ports/AgentBlockGraphToolPort'
 import type { AgentToolName } from '../../../../src/contexts/agent/domain/value-objects/AgentToolName'
 import { agentToolDefinitions } from '../../../../src/contexts/agent/application/dto/AgentToolProtocol'
 import { findAgentToolJsonSchemaIssue } from '../../../../src/contexts/agent/application/dto/AgentToolJsonSchema'
@@ -198,49 +201,6 @@ async function initialize(endpoint: { readonly serverUrl: string; readonly beare
   }
 }
 
-function agent(agentId: string, providerId: string) {
-  return AgentSession.create({
-    agentId,
-    providerId,
-    name: agentId,
-    projectId: 'p',
-    workspaceId: 'w',
-    layout: { position: { x: 0, y: 0 }, size: { width: 720, height: 460 } }
-  })
-}
-
-function attach(agentId: string, providerId: string) {
-  return {
-    agentId,
-    providerId,
-    projectId: 'p',
-    workspaceId: 'w',
-    projectDirectory: '/repo',
-    workspaceDirectory: '/repo',
-    terminalSourceTheme: 'dark' as const,
-    persistenceMode: 'ephemeral' as const,
-    onGraphUpdated: () => undefined,
-    onToolApprovalRequested: () => undefined
-  }
-}
-
-function memoryRepository(agents: AgentSession[]): AgentSessionRepository {
-  return {
-    findWorkspace: async (projectId, workspaceId) =>
-      agents.filter((entry) => entry.projectId === projectId && entry.workspaceId === workspaceId),
-    findAgent: async (projectId, workspaceId, agentId) =>
-      agents.find(
-        (entry) =>
-          entry.projectId === projectId && entry.workspaceId === workspaceId && entry.id === agentId
-      ) ?? null,
-    find: async () => null,
-    save: async () => undefined,
-    delete: async () => undefined,
-    deleteAgent: async () => undefined,
-    deleteProject: async () => undefined
-  }
-}
-
 async function call(
   endpoint: { readonly serverUrl: string; readonly bearerToken: string },
   name: AgentToolName,
@@ -270,26 +230,4 @@ async function call(
     )
   ).toBeNull()
   return structured
-}
-
-function unavailableGraphTools(): AgentBlockGraphToolPort {
-  const unavailable = async (): Promise<never> => {
-    throw new Error('Peer messaging must not access the block graph.')
-  }
-  return {
-    arrangeTerminalLayout: unavailable,
-    inspectGraph: unavailable,
-    createTerminalBlock: unavailable,
-    createTerminalWorkflow: unavailable,
-    updateTerminalBlock: unavailable,
-    deleteTerminalBlock: unavailable,
-    createTerminalGroup: unavailable,
-    moveTerminalWorkflowToGroup: unavailable,
-    updateTerminalGroup: unavailable,
-    deleteTerminalGroup: unavailable,
-    updateTerminalExecutionConfig: unavailable,
-    connectTerminalBlocks: unavailable,
-    disconnectTerminalBlocks: unavailable,
-    inspectTerminalWorkflowPlan: unavailable
-  }
 }

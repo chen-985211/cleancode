@@ -72,10 +72,10 @@ describe('agent IPC contract', () => {
   })
 
   it.each([
-    { canvas: false, collaboration: true },
-    { canvas: true, collaboration: false },
-    { canvas: false, collaboration: false },
-    { canvas: true, collaboration: true }
+    { canvas: false, collaboration: true, todo: false },
+    { canvas: true, collaboration: false, todo: false },
+    { canvas: false, collaboration: false, todo: false },
+    { canvas: true, collaboration: true, todo: true }
   ])('accepts a complete MCP category patch %j', async (mcpToolCategories) => {
     const ipcMain = new FakeIpcMain()
     const updateAgentProviderPreferences = vi.fn(async () => ({

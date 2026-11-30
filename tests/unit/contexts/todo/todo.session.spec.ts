@@ -155,6 +155,7 @@ describe('to-do autosave', () => {
     expect(saveTodo).toHaveBeenLastCalledWith({
       projectId: 'project',
       draft: { ...draft, text: '20', statusOrder: 1 },
+      bases: [{ ...draft, statusOrder: 1 }],
       images: []
     })
   })

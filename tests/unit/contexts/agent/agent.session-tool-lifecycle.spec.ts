@@ -210,8 +210,8 @@ describe('Agent session tool lifecycle', () => {
     const first = service.executeMcpTool({ ...command, toolCallId: 'first' })
     await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
     const queued = service.executeMcpTool({ ...command, toolCallId: 'old-grant' })
-    await service.updateMcpCategories({ canvas: false, collaboration: true })
-    await service.updateMcpCategories({ canvas: true, collaboration: true })
+    await service.updateMcpCategories({ canvas: false, collaboration: true, todo: false })
+    await service.updateMcpCategories({ canvas: true, collaboration: true, todo: true })
     hold.resolve(completedResult('first'))
     await first
     await expect(queued).resolves.toMatchObject({

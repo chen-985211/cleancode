@@ -1,6 +1,6 @@
+import { applyDesktopTodoDrafts } from '../domain/rebaseTodoDraft'
 import {
   applyTodoGroupOrder,
-  updateTodoList,
   type TodoDraft,
   type TodoGroupOrder,
   type TodoItem
@@ -26,59 +26,61 @@ export interface TodoAgentPreparation extends TodoAgentContent {
 }
 export type TodoAttachmentSelection = { kind: 'link'; url: string } | { kind: 'image'; id: string }
 export interface TodoAgentSource {
-  projectId: string
+  projectId?: string
   id: string
   selection?: TodoAttachmentSelection
 }
 export interface TodoRepository {
-  list(projectId: string): Promise<TodoItem[]>
+  list(): Promise<TodoItem[]>
   prepareForAgent(
-    projectId: string,
     id: string,
     pngImages?: readonly TodoImage[],
     selection?: TodoAttachmentSelection
   ): Promise<TodoAgentPreparation>
-  image(projectId: string, id: string): Promise<string>
-  change(
-    projectId: string,
-    images: TodoImage[],
-    apply: (items: TodoItem[]) => TodoItem[]
-  ): Promise<void>
+  image(id: string): Promise<string>
+  change(images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]): Promise<void>
 }
 export class ProjectTodos {
   constructor(private readonly repository: TodoRepository) {}
-  list(projectId: string) {
-    return this.repository.list(projectId)
+  list() {
+    return this.repository.list()
   }
   prepareForAgent(
-    projectId: string,
     id: string,
     pngImages?: readonly TodoImage[],
     selection?: TodoAttachmentSelection
   ) {
-    return this.repository.prepareForAgent(projectId, id, pngImages, selection)
+    return this.repository.prepareForAgent(id, pngImages, selection)
   }
-  image(projectId: string, id: string) {
-    return this.repository.image(projectId, id)
+  image(id: string) {
+    return this.repository.image(id)
   }
   save(
-    projectId: string,
     changes: TodoDraft | TodoDraft[],
     images: TodoImage[] = [],
-    orders: TodoGroupOrder[] = []
+    orders: TodoGroupOrder[] = [],
+    bases?: TodoDraft[]
   ) {
-    return this.repository.change(projectId, images, (items) =>
-      orders.reduce(applyTodoGroupOrder, updateTodoList(items, changes, Date.now()))
-    )
+    return this.repository.change(images, (items) => {
+      const drafts = Array.isArray(changes) ? changes : [changes]
+      return orders.reduce(
+        applyTodoGroupOrder,
+        applyDesktopTodoDrafts(items, drafts, bases ?? [], Date.now())
+      )
+    })
   }
 }
 export interface TodoApi {
+  onTodosChanged?(refresh: () => void): () => void
   onTodoPageHide?(flush: () => void): () => void
-  listTodos(projectId: string): Promise<TodoItem[]>
+  listTodos(projectId?: string): Promise<TodoItem[]>
   saveTodo(
-    command: { projectId: string; images?: TodoImage[]; orders?: TodoGroupOrder[] } & (
-      { draft: TodoDraft } | { drafts: TodoDraft[] }
-    )
+    command: {
+      projectId?: string
+      bases?: TodoDraft[]
+      images?: TodoImage[]
+      orders?: TodoGroupOrder[]
+    } & ({ draft: TodoDraft } | { drafts: TodoDraft[] })
   ): Promise<void>
-  readTodoImage(command: { projectId: string; id: string }): Promise<string>
+  readTodoImage(command: { projectId?: string; id: string }): Promise<string>
 }

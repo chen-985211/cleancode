@@ -83,7 +83,7 @@ describe('Agent settings pane', () => {
 function AgentSettingsHarness() {
   const [preferences, setPreferences] = useState<AgentProviderPreferencesSnapshot>({
     defaultCleancodeMcpEnabled: true,
-    mcpToolCategories: { canvas: true, collaboration: true },
+    mcpToolCategories: { canvas: true, collaboration: true, todo: true },
     defaultProviderId: 'codex',
     disabledProviderIds: [],
     permissionMode: 'yolo',
@@ -99,6 +99,7 @@ function AgentSettingsHarness() {
           setPreferences((current) => ({
             ...current,
             ...command,
+            mcpToolCategories: { ...current.mcpToolCategories, ...command.mcpToolCategories },
             disabledProviderIds: [...(command.disabledProviderIds ?? current.disabledProviderIds)],
             providerOverrides: {
               ...(command.providerOverrides ?? current.providerOverrides)

@@ -1,0 +1,143 @@
+import { failedToolResultSchema, canceledToolResultSchema } from './AgentToolProtocolSchemas'
+import type { AgentTodoInputs } from '../ports/AgentTodoToolPort'
+import type { AgentToolDefinition } from './AgentToolDefinition'
+import {
+  objectSchema,
+  type AgentToolJsonSchema,
+  type AgentToolObjectJsonSchema
+} from './AgentToolJsonSchema'
+
+const names = ['create', 'update', 'reorder', 'merge'] as const
+export function todoEditOperation(value: unknown) {
+  return names.find((name) => name === value)
+}
+const oneOf = (values: readonly string[]) => ({ oneOf: values.map((value) => ({ const: value })) })
+const status = oneOf(['todo', 'active', 'done'])
+const id = {
+  type: 'string',
+  pattern: '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$'
+} as const
+const revision = { type: 'integer', minimum: 1 } as const
+const string = { type: 'string' } as const
+const fields = {
+  text: string,
+  note: string,
+  status,
+  links: { type: 'array', items: string, uniqueItems: true }
+} as const
+const ref = objectSchema({ id, revision }, ['id', 'revision'])
+const rows = (items: AgentToolJsonSchema, minItems = 1): AgentToolJsonSchema => ({
+  type: 'array',
+  items,
+  minItems
+})
+const batch = (items: AgentToolJsonSchema) => objectSchema({ items: rows(items) }, ['items'])
+const listFields = {
+  status: oneOf(['unfinished', 'all', 'todo', 'active', 'done']),
+  offset: { type: 'integer', minimum: 0 },
+  limit: { type: 'integer', minimum: 1, maximum: 100 }
+} as const
+const inspectSchema: AgentToolObjectJsonSchema = {
+  type: 'object',
+  oneOf: [objectSchema(listFields), objectSchema({ id }, ['id'])]
+}
+const schemas = {
+  todo_inspect: inspectSchema,
+  todo_create: batch(objectSchema({ ...fields, id }, ['text'])),
+  todo_update: batch(objectSchema({ id, revision, ...fields }, ['id', 'revision'])),
+  todo_reorder: objectSchema({ status, items: rows(ref, 2) }, ['status', 'items']),
+  todo_merge: objectSchema({ items: rows(ref, 2), text: string, note: string }, ['items'])
+} satisfies Record<keyof AgentTodoInputs, AgentToolObjectJsonSchema>
+const descriptions = {
+  todo_inspect:
+    'List unfinished TODO rows in display order. Filter by status, paginate, or supply id for notes, links and image IDs.',
+  todo_create:
+    'Add one or more TODO rows atomically. Each item has a title (text) and optional note, links and status. Supply stable UUIDs to retry a creation safely.',
+  todo_update:
+    'Edit just the supplied fields of existing rows in one transaction. Read each current revision first.',
+  todo_reorder:
+    'Place selected rows of one status in the supplied order, preserving other rows in their slots.',
+  todo_merge:
+    'Merge two or more rows into the first after CleanCode approval. Source notes, links and images are retained. Suggesting a grouping only requires inspection.'
+} as const
+const summaryRow = objectSchema(
+  {
+    id,
+    revision,
+    status,
+    text: string,
+    note: string,
+    links: rows(string, 0),
+    images: rows(id, 0),
+    mergedFrom: rows(id, 0),
+    createdAt: { type: 'number' },
+    completedAt: { oneOf: [{ type: 'number' }, { type: 'null' }] }
+  },
+  ['id', 'revision', 'text', 'status']
+)
+const completed = objectSchema(
+  {
+    graphChanged: { const: false },
+    status: { const: 'completed' },
+    toolCallId: string,
+    output: objectSchema(
+      {
+        type: { const: 'todos' },
+        items: rows(summaryRow, 0),
+        total: { type: 'integer' },
+        nextOffset: { type: 'integer' }
+      },
+      ['type', 'items']
+    )
+  },
+  ['graphChanged', 'output', 'status', 'toolCallId']
+)
+export const agentTodoToolDefinitions: readonly AgentToolDefinition[] = (
+  Object.keys(schemas) as (keyof AgentTodoInputs)[]
+).map((name) => ({
+  name,
+  description: descriptions[name],
+  inputSchema: schemas[name],
+  outputSchema: {
+    type: 'object',
+    oneOf: [
+      completed,
+      failedToolResultSchema(),
+      ...(name === 'todo_merge' ? [canceledToolResultSchema()] : [])
+    ]
+  },
+  requiresApproval: name === 'todo_merge',
+  annotations: {
+    readOnlyHint: name === 'todo_inspect',
+    destructiveHint: name === 'todo_merge',
+    openWorldHint: false
+  }
+}))
+export function describeTodoEdit(operation: (typeof names)[number]) {
+  const key = `todo_${operation}` as const
+  return { operation, description: descriptions[key], inputSchema: schemas[key] }
+}
+export const todoMcpDefinitions = [
+  {
+    name: 'todo_inspect',
+    description:
+      'Read the shared TODO list. By default returns unfinished titles and revisions. Use id for detail or action=describe with operation for edit parameters.',
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    inputSchema: objectSchema({
+      ...listFields,
+      id,
+      action: { const: 'describe' },
+      operation: oneOf(names)
+    })
+  },
+  {
+    name: 'todo_edit',
+    description:
+      'Create, edit, reorder or merge TODO rows. Get the exact input with todo_inspect action=describe.',
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    inputSchema: objectSchema(
+      { action: oneOf(names), input: { type: 'object', additionalProperties: true } },
+      ['action', 'input']
+    )
+  }
+] as const

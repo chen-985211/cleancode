@@ -54,7 +54,7 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
         await preparing.promise
         if (outcome === 'late handshake') original.onInitialized?.()
         if (outcome === 'disabled categories')
-          await service.updateMcpCategories({ canvas: false, collaboration: false })
+          await service.updateMcpCategories({ canvas: false, collaboration: false, todo: false })
         proceed.resolve()
         const recovered = await reconnect
         if (outcome === 'still degraded') {
@@ -159,7 +159,7 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
   it('applies category settings without reconnecting and blocks cached actions in the application', async () => {
     let preferences = AgentProviderPreferences.restore({
       version: 1,
-      mcpToolCategories: { canvas: false, collaboration: true }
+      mcpToolCategories: { canvas: false, collaboration: true, todo: false }
     }).toSnapshot()
     const processPort = new RecordingProcessPort()
     const mcp = new RecordingMcpServerPort()
@@ -179,7 +179,8 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
     const first = await service.attach(attachCommand())
     expect(processPort.providers.launchCommands[0]?.cleancodeMcp?.toolCategories).toEqual({
       canvas: false,
-      collaboration: true
+      collaboration: true,
+      todo: false
     })
     await expect(
       service.executeMcpTool({
@@ -195,7 +196,9 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
       processPort.providers,
       (categories) => service.updateMcpCategories(categories)
     )
-    await updatePreferences.execute({ mcpToolCategories: { canvas: true, collaboration: false } })
+    await updatePreferences.execute({
+      mcpToolCategories: { canvas: true, collaboration: false, todo: false }
+    })
     expect(processPort.launches).toHaveLength(1)
     expect(mcp.configurations.at(-1)?.toolCategories).toEqual(preferences.mcpToolCategories)
     expect(mcp.unregistered).toEqual([])
@@ -213,7 +216,7 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
   it('retains an empty endpoint when both categories are disabled', async () => {
     const preferences = AgentProviderPreferences.restore({
       version: 1,
-      mcpToolCategories: { canvas: false, collaboration: false }
+      mcpToolCategories: { canvas: false, collaboration: false, todo: false }
     }).toSnapshot()
     const processPort = new RecordingProcessPort()
     const mcp = new RecordingMcpServerPort()
@@ -243,7 +246,8 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
     expect(mcpServer.configurations[0]?.catalog.tools).toEqual([])
     expect(processPort.providers.launchCommands[0]?.cleancodeMcp?.toolCategories).toEqual({
       canvas: false,
-      collaboration: false
+      collaboration: false,
+      todo: false
     })
     await service.disposeAll()
     expect(processPort.providers.launchCommands[0]?.cleancodeMcp).toBeDefined()

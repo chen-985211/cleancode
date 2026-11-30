@@ -16,6 +16,7 @@ import {
   agentErrorCodes,
   isAgentErrorCode
 } from '../../contexts/agent/application/errors/AgentErrors'
+import { todoErrorCodes } from '../../contexts/todo/application/errors/TodoErrors'
 import { ipcErrorCodes } from './IpcError'
 
 export const registeredApplicationErrorCodes = [
@@ -25,6 +26,7 @@ export const registeredApplicationErrorCodes = [
   ...canvasArrangementErrorCodes,
   ...runErrorCodes,
   ...agentErrorCodes,
+  ...todoErrorCodes,
   ...ipcErrorCodes
 ] as const
 
@@ -36,6 +38,7 @@ export function isRegisteredApplicationErrorCode(code: unknown): boolean {
     isCanvasArrangementErrorCode(code) ||
     isRunErrorCode(code) ||
     isAgentErrorCode(code) ||
+    todoErrorCodes.some((candidate) => candidate === code) ||
     ipcErrorCodes.some((candidate) => candidate === code)
   )
 }

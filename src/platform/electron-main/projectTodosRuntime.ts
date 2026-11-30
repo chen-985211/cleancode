@@ -10,6 +10,7 @@ import {
   isTodoGroupOrder,
   isTodoId
 } from '../../contexts/todo/domain/ProjectTodoList'
+import { TodoTools } from '../../contexts/todo/application/TodoTools'
 import { FileTodoRepository } from '../../contexts/todo/infrastructure/FileTodoRepository'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
@@ -18,8 +19,9 @@ import type { Logger } from '../logging/Logger'
 const invalid = (): never => {
   throw createIpcError('INVALID_IPC_COMMAND', 'Invalid to-do command.')
 }
-function project(value: unknown): string {
-  return typeof value === 'string' && value.trim() && value.length <= 512 ? value : invalid()
+function validateLegacyProject(value: unknown): void {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !value.trim() || value.length > 512) invalid()
 }
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || !value || Array.isArray(value)) return invalid()
@@ -43,8 +45,13 @@ interface TodoIpcMain extends IpcMainLike {
   ): unknown
 }
 
-export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, logger: Logger) {
-  const repository = new FileTodoRepository(directory)
+export function registerProjectTodos(
+  directory: string,
+  ipcMain: TodoIpcMain,
+  logger: Logger,
+  changed?: () => void
+) {
+  const repository = new FileTodoRepository(directory, changed)
   const todos = new ProjectTodos(repository)
   const base = { ipcMain, logger, scope: 'todo' }
   registerIpcHandler({
@@ -70,7 +77,10 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
     ...base,
     channel: todoChannels.list,
     operation: 'listTodos',
-    handler: (value) => todos.list(project(value))
+    handler: (value) => {
+      validateLegacyProject(value)
+      return todos.list()
+    }
   })
   registerIpcHandler({
     ...base,
@@ -86,7 +96,8 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
         )
       )
         return invalid()
-      return todos.prepareForAgent(project(projectId), id, pngImages, attachment(selection))
+      validateLegacyProject(projectId)
+      return todos.prepareForAgent(id, pngImages, attachment(selection))
     }
   })
   registerIpcHandler({
@@ -96,7 +107,8 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
     handler: (value) => {
       const { projectId, id } = record(value)
       if (!isTodoId(id)) return invalid()
-      return todos.image(project(projectId), id)
+      validateLegacyProject(projectId)
+      return todos.image(id)
     }
   })
   registerIpcHandler({
@@ -128,8 +140,17 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
         !images.every((image) => referenced.has(image.id))
       )
         return invalid()
-      return todos.save(project(projectId), drafts, images, orders)
+      const bases = command.bases
+      if (
+        bases !== undefined &&
+        (!Array.isArray(bases) ||
+          !bases.every(isTodoDraft) ||
+          bases.some((base) => !drafts.some((draft) => draft.id === base.id)))
+      )
+        return invalid()
+      validateLegacyProject(projectId)
+      return todos.save(drafts, images, orders, bases)
     }
   })
-  return repository
+  return { tools: new TodoTools(repository), drain: () => repository.drain() }
 }

@@ -113,7 +113,7 @@ export function useAgentToolApprovals({
           )
           return
         }
-        if (result?.status === 'completed') setCurrentGraph(result.graph)
+        if (result?.status === 'completed' && result.graph) setCurrentGraph(result.graph)
         removeApproval(request.approvalId)
       } catch (error) {
         setApprovalFailure(setApprovals, request.approvalId, readApprovalError(error, t))
@@ -148,7 +148,8 @@ export function useAgentToolApprovals({
       const instance = reactFlowInstanceRef.current
       const presentation = resolveAgentApprovalPresentation(request, graphRef.current)
 
-      if (!instance || presentation.status === 'missing') return
+      if (!instance || presentation.status === 'missing' || presentation.targetKind === 'todo')
+        return
 
       const visibleTargetNodeIds =
         presentation.targetKind === 'connection'

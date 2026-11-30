@@ -1,7 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isTodoId, isTodoItem, type TodoItem } from '../domain/ProjectTodoList'
+import { isTodoId, type TodoItem } from '../domain/ProjectTodoList'
 import {
   parseTodoImageData,
   type TodoAttachmentSelection,
@@ -9,33 +8,38 @@ import {
   type TodoRepository
 } from '../application/ProjectTodos'
 
-// Serialize each project's complete read–modify–replace operation, including attachment cleanup.
+import { missing, readItems, replaceFile } from './todoStoreFiles'
+import { openTodoDirectory } from './openTodoDirectory'
+
 export class FileTodoRepository implements TodoRepository {
-  private readonly pending = new Map<string, Promise<unknown>>()
+  private pending?: Promise<unknown>
+  private directory?: string
   // A pasted path must still resolve if the user removes the source before submitting the prompt.
   private readonly handedOffImages = new Set<string>()
-  constructor(private readonly root: string) {}
+  constructor(
+    private readonly root: string,
+    private readonly changed?: () => void
+  ) {}
   async drain() {
-    while (this.pending.size) await Promise.allSettled(this.pending.values())
+    while (this.pending) await this.pending.catch(() => undefined)
   }
-  list(projectId: string) {
-    return this.serial(projectId, async (dir) => {
+  list() {
+    return this.serial(async (dir) => {
       const items = await readItems(dir)
       await discardUnusedImages(dir, items, this.handedOffImages)
       return items
     })
   }
-  async image(projectId: string, id: string) {
+  async image(id: string) {
     if (!isTodoId(id)) throw new Error('Invalid to-do image identifier.')
-    return readFile(join(this.directory(projectId), id + '.image'), 'utf8')
+    return this.serial((dir) => readFile(join(dir, id + '.image'), 'utf8'))
   }
   prepareForAgent(
-    projectId: string,
     id: string,
     pngImages: readonly TodoImage[] = [],
     selection?: TodoAttachmentSelection
   ) {
-    return this.serial(projectId, async (dir) => {
+    return this.serial(async (dir) => {
       const item = (await readItems(dir)).find((row) => row.id === id)
       if (!item) throw new Error('To-do is no longer available.')
       if (
@@ -53,7 +57,7 @@ export class FileTodoRepository implements TodoRepository {
       const imagesForPng: TodoImage[] = []
       const imagePaths: string[] = []
       for (const imageId of imageIds) {
-        const data = await this.image(projectId, imageId)
+        const data = await readFile(join(dir, imageId + '.image'), 'utf8')
         let image = parseTodoImageData(data)
         if (!image) throw new Error('Invalid to-do image data.')
         if (image.extension === 'avif' || image.extension === 'bmp') {
@@ -80,10 +84,11 @@ export class FileTodoRepository implements TodoRepository {
       return content
     })
   }
-  change(projectId: string, images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]) {
-    return this.serial(projectId, async (dir) => {
+  change(images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]) {
+    return this.serial(async (dir) => {
       const before = await readItems(dir)
       const after = apply(before)
+      if (before.length === after.length && before.every((row, i) => row === after[i])) return
       const known = new Set(before.flatMap((item) => item.images))
       const needed = new Set(after.flatMap((item) => item.images))
       const added = new Map(images.map((image) => [image.id, image.data]))
@@ -95,45 +100,29 @@ export class FileTodoRepository implements TodoRepository {
         await replaceFile(dir, id + '.image', data)
       }
       await replaceFile(dir, 'list.json', JSON.stringify({ version: 1, items: after }))
+      try {
+        this.changed?.()
+      } catch {
+        // A closed renderer cannot undo the committed list or require a write retry.
+      }
       for (const id of known)
         if (!needed.has(id)) await rm(join(dir, id + '.image'), { force: true })
     })
   }
-  private directory(projectId: string) {
-    return join(this.root, 'todos', createHash('sha256').update(projectId).digest('hex'))
-  }
-  private async serial<T>(key: string, work: (dir: string) => Promise<T>): Promise<T> {
-    const next = (this.pending.get(key) ?? Promise.resolve())
+  private async serial<T>(work: (dir: string) => Promise<T>): Promise<T> {
+    const next = (this.pending ?? Promise.resolve())
       .catch(() => undefined)
-      .then(() => work(this.directory(key)))
-    this.pending.set(key, next)
+      .then(async () => {
+        this.directory ??= await openTodoDirectory(this.root)
+        return work(this.directory)
+      })
+    this.pending = next
     try {
       return await next
     } finally {
-      if (this.pending.get(key) === next) this.pending.delete(key)
+      if (this.pending === next) this.pending = undefined
     }
   }
-}
-function missing(error: unknown) {
-  return (error as NodeJS.ErrnoException)?.code === 'ENOENT'
-}
-async function readItems(dir: string): Promise<TodoItem[]> {
-  let raw: string
-  try {
-    raw = await readFile(join(dir, 'list.json'), 'utf8')
-  } catch (error) {
-    if (missing(error)) return []
-    throw error
-  }
-  let data
-  try {
-    data = JSON.parse(raw)
-  } catch {
-    throw new Error('Invalid to-do store.')
-  }
-  if (data?.version !== 1 || !Array.isArray(data.items) || !data.items.every(isTodoItem))
-    throw new Error('Invalid to-do store.')
-  return data.items
 }
 async function discardUnusedImages(dir: string, items: TodoItem[], handedOff: ReadonlySet<string>) {
   const keep = new Set(items.flatMap((item) => item.images))
@@ -154,28 +143,5 @@ async function discardUnusedImages(dir: string, items: TodoItem[], handedOff: Re
       name.endsWith('.tmp')
     )
       await rm(join(dir, name), { force: true })
-  }
-}
-async function replaceFile(dir: string, name: string, data: string | Buffer) {
-  const tmp = join(dir, randomUUID() + '.tmp')
-  try {
-    const f = await open(tmp, 'wx', 0o600)
-    try {
-      await f.writeFile(data)
-      await f.sync()
-    } finally {
-      await f.close()
-    }
-    await rename(tmp, join(dir, name))
-    if (process.platform !== 'win32') {
-      const d = await open(dir, 'r')
-      try {
-        await d.sync()
-      } finally {
-        await d.close()
-      }
-    }
-  } finally {
-    await rm(tmp, { force: true })
   }
 }

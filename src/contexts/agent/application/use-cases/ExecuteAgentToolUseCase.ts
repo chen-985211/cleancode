@@ -15,6 +15,7 @@ import { parseAgentToolInput } from '../dto/AgentToolInputValidation'
 import { agentToolAuditInput } from '../dto/AgentToolAuditInput'
 import type { AgentToolApprovalTarget } from '../dto/AgentSessionProtocol'
 import type { AgentAuditRepository } from '../ports/AgentAuditRepository'
+import type { AgentTodoToolPort } from '../ports/AgentTodoToolPort'
 import type { AgentBlockGraphToolPort } from '../ports/AgentBlockGraphToolPort'
 import type { AgentCanvasLayoutRegion } from '../ports/AgentBlockGraphToolPort'
 import type { AgentSessionRepository } from '../ports/AgentSessionRepository'
@@ -54,7 +55,8 @@ export class ExecuteAgentToolUseCase {
     private readonly blockGraphTools: AgentBlockGraphToolPort,
     private readonly auditRepository: AgentAuditRepository,
     private readonly agentSessionRepository: AgentSessionRepository,
-    private readonly collaboration?: AgentCollaborationTools
+    private readonly collaboration?: AgentCollaborationTools,
+    private readonly todos?: AgentTodoToolPort
   ) {}
 
   async execute(command: ExecuteAgentToolCommand): Promise<AgentToolExecutionResult> {
@@ -68,11 +70,23 @@ export class ExecuteAgentToolUseCase {
     }
 
     if (requiresApproval && command.approved !== true) {
+      let target: AgentToolApprovalTarget
+      try {
+        target =
+          invocation.toolName === 'todo_merge'
+            ? {
+                kind: 'todo_merge',
+                ...(await this.todoTools().previewMerge(invocation.input))
+              }
+            : createApprovalTarget(invocation)
+      } catch (error) {
+        return this.fail(command, requiresApproval, error)
+      }
       await this.recordAudit(command, requiresApproval, 'awaiting_approval')
       return {
         approval: {
           summary: createApprovalSummary(invocation),
-          target: createApprovalTarget(invocation),
+          target,
           toolName: invocation.toolName
         },
         status: 'awaiting_approval',
@@ -113,6 +127,11 @@ export class ExecuteAgentToolUseCase {
     }
   }
 
+  private todoTools() {
+    if (!this.todos) throw createAgentError('AGENT_TOOL_UNAVAILABLE', 'TODO tools are unavailable.')
+    return this.todos
+  }
+
   private async executeApprovedTool(
     command: ExecuteAgentToolCommand,
     invocation: ParsedAgentToolInvocation
@@ -122,7 +141,24 @@ export class ExecuteAgentToolUseCase {
       workspaceId: command.workspaceId
     }
 
+    const done = (output: Awaited<ReturnType<AgentTodoToolPort['inspect']>>) =>
+      ({
+        status: 'completed',
+        graphChanged: false,
+        toolCallId: command.toolCallId,
+        output
+      }) as const
     switch (invocation.toolName) {
+      case 'todo_inspect':
+        return done(await this.todoTools().inspect(invocation.input, command.permission))
+      case 'todo_create':
+        return done(await this.todoTools().create(invocation.input, command.permission))
+      case 'todo_update':
+        return done(await this.todoTools().update(invocation.input, command.permission))
+      case 'todo_reorder':
+        return done(await this.todoTools().reorder(invocation.input, command.permission))
+      case 'todo_merge':
+        return done(await this.todoTools().merge(invocation.input, command.permission))
       case 'list_agents':
       case 'list_agent_providers':
       case 'create_agent':
@@ -420,6 +456,8 @@ function createApprovalSummary(invocation: ParsedAgentToolInvocation): string {
   if (invocation.toolName === 'disconnect_terminal_blocks') {
     return `断开终端依赖 ${invocation.input.connectionId}`
   }
+  if (invocation.toolName === 'todo_merge')
+    return `Merge ${invocation.input.items.length} TODO rows`
   return invocation.toolName
 }
 

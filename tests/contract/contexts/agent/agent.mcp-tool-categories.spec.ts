@@ -2,6 +2,7 @@ import {
   canvasMcpNames,
   canvasOperations
 } from '../../../../src/contexts/agent/application/dto/AgentMcpToolCatalog'
+import { agentToolCategoryByName } from '../../../../src/contexts/agent/domain/value-objects/AgentToolCategories'
 import { agentToolDefinitions } from '../../../../src/contexts/agent/application/dto/AgentToolProtocol'
 import { createAgentMcpConfiguration } from '../../../../src/contexts/agent/application/dto/AgentMcpConfiguration'
 import { CleancodeAgentJsonRpcToolBridge } from '../../../../src/contexts/agent/infrastructure/rpc/CleancodeAgentJsonRpcToolBridge'
@@ -26,7 +27,7 @@ describe('CleanCode MCP category configuration', () => {
     const routed = canvasMcpNames.flatMap((name) => [...canvasOperations(name)])
     expect([...routed].sort()).toEqual(
       agentToolDefinitions
-        .filter((tool) => !collaborationNames.includes(tool.name))
+        .filter((tool) => agentToolCategoryByName[tool.name] === 'canvas')
         .map((tool) => tool.name)
         .sort()
     )
@@ -131,9 +132,11 @@ describe('CleanCode MCP category configuration', () => {
         configuration
       })
       const expected = agentToolDefinitions.filter((tool) =>
-        collaborationNames.includes(tool.name)
-          ? toolCategories.collaboration
-          : toolCategories.canvas
+        agentToolCategoryByName[tool.name] === 'todo'
+          ? false
+          : collaborationNames.includes(tool.name)
+            ? toolCategories.collaboration
+            : toolCategories.canvas
       )
       expect(await bridge.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).toMatchObject({
         result: {

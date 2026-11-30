@@ -42,7 +42,7 @@ describe('live Agent MCP catalog', () => {
       const subscription = await client.listen({ toolsListChanged: true })
       expect(subscription.honoredFilter.toolsListChanged).toBe(true)
       registration.updateConfiguration(
-        createAgentMcpConfiguration({ canvas: true, collaboration: false })
+        createAgentMcpConfiguration({ canvas: true, collaboration: false, todo: false })
       )
       await vi.waitFor(() => expect(updates.at(-1)).toContain('canvas_inspect'))
       const catalog = (await client.listTools()).tools
@@ -58,7 +58,7 @@ describe('live Agent MCP catalog', () => {
         types: expect.arrayContaining([expect.objectContaining({ type: 'terminal' })])
       })
       registration.updateConfiguration(
-        createAgentMcpConfiguration({ canvas: false, collaboration: true })
+        createAgentMcpConfiguration({ canvas: false, collaboration: true, todo: false })
       )
       await vi.waitFor(() => expect(updates.at(-1)).toContain('send_agent_message'))
       const denied = await client.callTool({
@@ -89,15 +89,15 @@ describe('live Agent MCP catalog', () => {
       }
       expect(await readAccess()).toEqual({
         enabled: false,
-        categories: { canvas: true, collaboration: true }
+        categories: { canvas: true, collaboration: true, todo: true }
       })
       registration.updateConfiguration(
-        createAgentMcpConfiguration({ canvas: false, collaboration: false })
+        createAgentMcpConfiguration({ canvas: false, collaboration: false, todo: false })
       )
       expect((await client.listTools()).tools).toEqual([])
       expect(await readAccess()).toEqual({
         enabled: true,
-        categories: { canvas: false, collaboration: false }
+        categories: { canvas: false, collaboration: false, todo: false }
       })
       registration.updateConfiguration(createAgentMcpConfiguration(undefined, false))
       for (const name of ['delete_block', 'canvas_inspect', 'send_agent_message']) {

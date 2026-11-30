@@ -32,6 +32,7 @@ describe('CleanCode MCP settings', () => {
     expect(screen.getByText('canvas_inspect')).toBeVisible()
     expect(screen.getByText('list_agents')).not.toBeVisible()
     fireEvent.click(collaborationDisclosure)
+    fireEvent.click(screen.getByRole('button', { name: /TODO 工具/ }))
     for (const tool of createAgentMcpConfiguration().catalog.tools)
       expect(screen.getByText(tool.name)).toBeVisible()
     expect(
@@ -40,6 +41,11 @@ describe('CleanCode MCP settings', () => {
     expect(
       within(screen.getByRole('region', { name: /Agent 协作工具/ })).getAllByRole('listitem')
     ).toHaveLength(5)
+    const todo = screen.getByRole('switch', { name: 'TODO 工具' })
+    expect(screen.getByText('todo_inspect')).toBeVisible()
+    expect(screen.getByText('todo_edit')).toBeVisible()
+    fireEvent.click(todo)
+    await waitFor(() => expect(todo).toHaveAttribute('aria-checked', 'false'))
     const canvas = screen.getByRole('switch', { name: '画布工具' })
     const collaboration = screen.getByRole('switch', { name: 'Agent 协作工具' })
     fireEvent.click(canvas)

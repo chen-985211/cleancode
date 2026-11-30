@@ -145,6 +145,23 @@ interface TargetDetailsProps {
 function TargetDetails({ isLocatingDisabled, onLocate, presentation }: TargetDetailsProps) {
   const { locale, t } = useI18n()
   if (presentation.status === 'missing') return null
+  if (presentation.targetKind === 'todo')
+    return (
+      <div className="agent-tool-approval-card__target">
+        <strong>
+          {t('approval.todoResult', {
+            title: presentation.text || presentation.rows[0]!.text || presentation.targetId
+          })}
+        </strong>
+        <ul>
+          {presentation.rows.map((row) => (
+            <li key={row.id}>
+              {row.text} <code title={row.id}>{shortenId(row.id)}</code>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
 
   if (presentation.targetKind === 'terminal') {
     return (
@@ -330,6 +347,8 @@ function createImpact(presentation: AgentApprovalPresentation, t: Translate): st
     return t('approval.impactConnection')
   }
 
+  if (presentation.targetKind === 'todo')
+    return t('approval.impactTodo', { count: presentation.rows.length })
   return t('approval.impactGroup')
 }
 
@@ -342,6 +361,12 @@ function createActionCopy(
   readonly heading: string
   readonly retainLabel: string
 } {
+  if (targetKind === 'todo')
+    return {
+      heading: t('approval.mergeTodos'),
+      retainLabel: t('common.cancel'),
+      destructiveLabel: isApproving ? t('approval.merging') : t('approval.confirmMerge')
+    }
   if (targetKind === 'terminal') {
     return {
       destructiveLabel: isApproving ? t('approval.deleting') : t('approval.confirmDelete'),

@@ -43,7 +43,7 @@ export function applyAgentMcpAccess(
     available
   )
   session.mcpConfiguration = configuration
-  for (const category of ['canvas', 'collaboration'] as const) {
+  for (const category of ['canvas', 'collaboration', 'todo'] as const) {
     const denied = agentMcpDenial(configuration, category)
     if (denied && session.mcpGrants?.[category]) {
       session.mcpGrants[category].abort(denied)
@@ -51,10 +51,7 @@ export function applyAgentMcpAccess(
     }
   }
   if (session.mcpRegistration) session.mcpRegistration.updateConfiguration(configuration)
-  else if (
-    !configuration.enabled ||
-    (!configuration.toolCategories.canvas && !configuration.toolCategories.collaboration)
-  )
+  else if (!configuration.enabled || !Object.values(configuration.toolCategories).some(Boolean))
     transitionAgentRuntime(session, { mcp: 'disabled' })
   else if (session.runtime.launch.status === 'running')
     transitionAgentRuntime(session, { mcp: 'failed' })

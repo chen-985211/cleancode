@@ -3,6 +3,7 @@ import { FindProjectByDirectoryUseCase } from '../../contexts/project/applicatio
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
 import { createAgentProviderRuntime } from './createAgentProviderRuntime'
 import { createAgentSessionRuntime } from './createAgentSessionRuntime'
+import { todoChannels } from '../ipc/todoChannels'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -302,11 +303,16 @@ const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
   updateTerminalExecutionConfig: (command) => updateTerminalExecutionConfigUseCase.execute(command),
   updateTerminalGroupMetadata: (command) => updateTerminalGroupMetadataUseCase.execute(command)
 })
+const todoRuntime = registerProjectTodos(appStateDirectoryPath, ipcMain, consoleLogger, () => {
+  for (const win of BrowserWindow.getAllWindows())
+    if (!win.isDestroyed()) win.webContents.send(todoChannels.changed)
+})
 const executeAgentToolUseCase = new ExecuteAgentToolUseCase(
   agentBlockGraphToolAdapter,
   agentAuditRepository,
   agentSessionRepository,
-  collaborationTools
+  collaborationTools,
+  todoRuntime.tools
 )
 const agentSessionService = createAgentSessionRuntime({
   terminalSessions: terminalSessionService,
@@ -425,7 +431,6 @@ registerBlockGraphIpcHandlers({
 })
 
 blockTemplates.register(ipcMain, consoleLogger)
-const todoRepository = registerProjectTodos(appStateDirectoryPath, ipcMain, consoleLogger)
 workspaceInitialization.register(ipcMain, consoleLogger)
 canvasArrangementRuntime.registerIpcHandlers(ipcMain, consoleLogger)
 const terminalViewLifecycle = registerTerminalIpcHandlers({
@@ -680,6 +685,6 @@ const applicationQuitLifecycle = bindApplicationQuitLifecycle({
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
     await applicationRuntimeShutdown.dispose()
-    await todoRepository.drain()
+    await todoRuntime.drain()
   }
 })

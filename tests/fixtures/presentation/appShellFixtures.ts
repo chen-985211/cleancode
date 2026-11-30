@@ -9,7 +9,7 @@ import type { AgentProviderPreferencesSnapshot } from '../../../src/contexts/age
 
 const defaultAgentProviderPreferences: AgentProviderPreferencesSnapshot = {
   defaultCleancodeMcpEnabled: true,
-  mcpToolCategories: { canvas: true, collaboration: true },
+  mcpToolCategories: { canvas: true, collaboration: true, todo: true },
   defaultProviderId: 'codex',
   disabledProviderIds: [],
   permissionMode: 'yolo',

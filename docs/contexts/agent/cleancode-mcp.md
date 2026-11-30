@@ -24,7 +24,7 @@ cleancode 原生 MCP 已经实现。它是 cleancode 为声明支持该能力的
 
 当前能力包括：
 
-- 为每个工作区 Agent 持久化独立能力开关；新建和旧数据迁移默认开启。应用设置提供独立的 CleanCode MCP 页面，保存新 Agent 默认开关和应用级画布、Agent 协作两类工具开关。
+- 为每个工作区 Agent 持久化独立能力开关；新建和旧数据迁移默认开启。应用设置提供独立的 CleanCode MCP 页面，保存新 Agent 默认开关和应用级画布、TODO、Agent 协作三类工具开关。
 - 为每个支持 MCP 的运行中 Agent 会话注册独立 MCP 端点和 Bearer Token。
 - 由 Provider contribution 生成只作用于本次 launch 的 MCP 配置、Token 传递和画布路由 instructions，不修改用户全局配置。
 - Provider 原生预批准范围只允许当前 `cleancode` Server；CLI 自身不重复询问时，破坏性动作仍必须经过 cleancode UI 审批。
@@ -81,9 +81,8 @@ Provider CLI
   -> Agent MCP HTTP 入站适配器
   -> Agent JSON-RPC 工具桥接层
   -> Agent 应用层用例
-  -> AgentBlockGraphToolPort
-  -> BlockGraph 应用层用例
-  -> BlockGraph 聚合与仓储
+  -> AgentBlockGraphToolPort -> BlockGraph 应用层用例 -> 积木图
+  -> AgentTodoToolPort -> TodoTools -> 桌面和 MCP 共用的清单
 ```
 
 Agent 基础设施不得直接修改 BlockGraph 聚合、持久化文件或 React 状态。BlockGraph 也不得依赖 Agent 的 MCP 协议类型。
@@ -120,7 +119,7 @@ Claude Code 的 launch 提示存入 mode `0600` 的私有临时文件，所有�
 
 Provider 只声明是否支持安全的 launch 级 CleanCode MCP 注入，不声明失败策略。支持时，Provider launch 与 MCP readiness 独立投影：launch 启动后即可进入 running；认证后的现代协议发现或工具请求成功通过协议校验，或旧版 `initialize` 与随后 `notifications/initialized` 通知完成后，MCP 才进入 ready。首次注册失败时，以空工具目录重试注册一个认证端点。成功时随当前 CLI 启动注入地址和凭据，MCP 仍显示 `failed`，工具调用返回 `endpoint_unavailable`。两次均失败时，CLI 继续启动。等待握手的 30 秒软期限只在当前 Provider launch 的 started 回调被接受后开始，期限到达时投影为 `degraded`，但不得释放仍属于当前 launch 的端点。迟到的当前 registration 握手仍可把 `degraded` 恢复为 `ready`。launch 退出、替换、会话释放或应用退出时释放 registration。不支持时不注册端点且 UI 不提供开关。未鉴权通知、只发 initialized 通知、旧 registration 回调、已注销回调或旧期限回调都不能发布 ready 或覆盖新 registration。
 
-支持该能力的 Provider 始终持有本 launch 的本机认证端点。Agent 总开关或两个分类全部关闭时，目录为空，状态显示关闭。Provider 的 Shell、文件、Git、网络及其他 MCP 权限由 Provider 自身控制。
+支持该能力的 Provider 始终持有本 launch 的本机认证端点。Agent 总开关或所有分类关闭时，目录为空，状态显示关闭。Provider 的 Shell、文件、Git、网络及其他 MCP 权限由 Provider 自身控制。
 
 Agent launch 退出、替换或会话释放时，先同步关闭新工具调用准入并用精确 handle 注销对应端点，再取消仍在等待的审批、等待全部已经准入或开始执行的调用收束，最后由 `AgentLaunchArtifactScope` 按 LIFO 释放 Provider reporter、临时配置和插件；只有删除、挂起或上层生命周期清理才停止底层 Agent terminal。已经批准并开始的调用不能伪装成取消。首次检查返回待审批与登记审批之间也受同一关闭门控，不能在旧 launch 结束后补登记。成功清理的 artifact 不得重复执行，失败项必须保留供后续重试。应用退出时必须尝试全部会话的排空与 scope 清理并关闭 HTTP Server，再聚合报告错误。端点 URL、Token、待审批请求和进行中的 HTTP 调用都是易失状态。
 
@@ -130,7 +129,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 启动与协议握手说明只包含稳定的权限查询方式和任务范围。工具目录随开关变更，详细动作参数和节点语义在查询时返回。已写入对话历史的工具内容仍属于 Provider。
 
-分类配置由 Agent 上下文的 `AgentProviderPreferences` 及其仓储持久化，`AgentToolCategories` 是工具归属和默认值的统一 owner。偏好 schema v1 新增 `mcpToolCategories`，缺失或非法分类值分别回退到开启；读取旧数据不回写，也不改变已有 Agent 的独立开关。
+分类配置由 Agent 上下文的 `AgentProviderPreferences` 及其仓储持久化，`AgentToolCategories` 是工具归属和默认值的统一 owner。偏好 schema v1 新增 `mcpToolCategories`，无分类配置时启用三类。已有分类设置缺少 TODO 授权时，TODO 初始关闭，可在设置中开启；读取旧数据不回写，也不改变已有 Agent 的独立开关。
 
 偏好保存成功时，AgentSessionService 将分类应用到所有受影响的活动 registration。新 Agent 默认开关只用于创建时初始化。
 
@@ -140,7 +139,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 内置服务以 **2026-07-28** 为当前协议版本，使用官方 TypeScript SDK 处理 `server/discover`、`tools/list`、`tools/call` 和 `subscriptions/listen`。旧客户端可通过 `initialize` 握手并在已认证的 GET SSE 流接收 `notifications/tools/list_changed`。SSE 与目录按 Agent 端点隔离。HTTP 入口校验本机 Host、Origin、Token 及 JSON 媒体类型，现代协议通过 POST 接收请求和订阅。
 
-目录响应的 `_meta["cleancode.dev/access"]` 包含 Agent 总开关和两个分类的布尔值。已知入口或旧动作名被拒绝时，`isError` 为真，`structuredContent.error.details.reason` 区分 `agent_disabled`、附带 `category` 的 `category_disabled`，以及端点等待恢复的 `endpoint_unavailable`。支持 MCP 资源的客户端可以按需读取 `cleancode://mcp/access` 获取相同的权限快照，在工具目录为空时也能判断原因。等待端点恢复期间，快照额外包含 `available: false`。
+目录响应的 `_meta["cleancode.dev/access"]` 包含 Agent 总开关和各分类的布尔值。已知入口或旧动作名被拒绝时，`isError` 为真，`structuredContent.error.details.reason` 区分 `agent_disabled`、附带 `category` 的 `category_disabled`，以及端点等待恢复的 `endpoint_unavailable`。支持 MCP 资源的客户端可以按需读取 `cleancode://mcp/access` 获取相同的权限快照，在工具目录为空时也能判断原因。等待端点恢复期间，快照额外包含 `available: false`。
 
 未知方法返回 JSON-RPC `-32601`；未知工具名、非法调用外形或显式传入非对象 `arguments` 时返回 `-32602`。已识别工具的参数由具体动作的 Schema 在应用层递归校验，使用 `additionalProperties: false`、必填属性、联合类型、数值边界、数组长度和唯一性等约束；`create_terminal_workflow` 与 `create_terminal_set` 再由同一输入解析入口复用共享画布语义分类，分别只接受单一完整流程和多个独立顶层执行单元。完成、失败和取消沿用内部动作的结构化结果契约。公开目录只列出入口参数，按需查询才返回动作的完整输入 Schema。输入失败返回 `AGENT_TOOL_INPUT_INVALID`，不得触达 BlockGraph 端口。工具输入、领域规则或执行失败仍属于合法的 MCP 工具结果：HTTP 保持 `200`，`isError` 为 `true`，并返回结构化错误。未知异常统一净化为 `UNEXPECTED_ERROR`，不得暴露原始异常文本或堆栈。
 
@@ -156,7 +155,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 ## 当前工具目录
 
-设置提供画布和 Agent 协作两个分类开关。画布以六个入口公开，下表列出的动作传入 `action`，动作参数传入 `input`。五个协作工具沿用现有名称。旧版缓存的画布动作名可继续调用，权限、审批与审计均按实际动作处理。
+设置提供画布、TODO 和 Agent 协作三个分类开关。画布以六个入口公开，下表列出的动作传入 `action`，动作参数传入 `input`。五个协作工具沿用现有名称。旧版缓存的画布动作名可继续调用，权限、审批与审计均按实际动作处理。
 
 | 入口             | 用途                                                                          |
 | ---------------- | ----------------------------------------------------------------------------- |
@@ -211,6 +210,12 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 Agent 使用画布工具时应先调用 `inspect_graph` 获得当前 ID、配置和依赖，再执行后续变更。完整新建路径按结构选择 `create_terminal`、`create_terminal_workflow` 或 `create_terminal_set`，在一次提交中返回新对象 ID、排列结果和已验证计划，不需要再串联细粒度工具；只有用户明确要求把既有流程组成新组合时，才使用空 `create_terminal_group` 加 `move_terminal_workflow_to_group`，不要优先使用兼容的 `memberBlockIds`。既有对象编辑路径仍按实际需要使用细粒度工具并在需要时重新排列、检查计划。Agent 的最终说明应报告持久化的策略与注入方式，不能把请求端口误报为本次运行的实际端点。
 
 所有工具通过 MCP `annotations` 如实声明副作用：`inspect_graph` 和 `inspect_terminal_workflow_plan` 的 `readOnlyHint` 为 `true`；创建、更新、连接和完整流程成员移动属于非破坏性写入；删除积木、解散组合和断开依赖的 `destructiveHint` 为 `true`；所有当前工具的 `openWorldHint` 都为 `false`。即使 Provider launch 已允许当前 Server 的工具，这些注解仍必须真实描述风险，并且不能替代 cleancode UI 审批。
+
+### TODO 工具
+
+`todo_inspect` 默认分页返回待办和进行中的行 ID、标题、状态与版本。传 `status` 筛选，按 `id` 读取备注、链接、图片引用、时间及合并来源。传 `action=describe` 和 `operation` 可按需读取编辑参数。
+
+`todo_edit` 支持 `create`、`update`、`reorder` 和 `merge`。新增时可传稳定 UUID 安全重试。编辑、排序和合并核对版本。合并保留第一条的 ID，审批展示所有选中条目，再次核对版本后原子提交。建议哪些任务适合一同开发只需读取清单。所有调用共用桌面清单，权限撤销即时生效，审计保留操作和行数。
 
 ## 原生 Agent 协作
 
@@ -270,14 +275,14 @@ OpenCode 的原生插件探测 session SDK 后，以认证 loopback HTTP 接收�
 
 支持该能力的 Provider 只为当前 CleanCode MCP Server 建立精确工具允许范围，不由 Provider 原生界面重复询问。该允许范围只决定 CLI 是否再次提示，不授予绕过 cleancode 应用层、领域规则或工具审批的权限。
 
-已识别工具先使用协议 Schema 校验输入；校验失败只记录 `failed`，不得调用目标上下文。合法的非破坏性工具直接进入 `ExecuteAgentToolUseCase`，用例在执行前记录 `started`，完成后记录 `completed`，领域或执行错误记录 `failed`；图读取、写入和计划构建都通过 `AgentBlockGraphToolPort` 进入 BlockGraph 应用层。
+已识别工具先使用协议 Schema 校验输入；校验失败只记录 `failed`，不得调用目标上下文。合法的非破坏性工具直接进入 `ExecuteAgentToolUseCase`，用例在执行前记录 `started`，完成后记录 `completed`，领域或执行错误记录 `failed`；图操作通过 `AgentBlockGraphToolPort` 进入 BlockGraph，清单操作通过 `AgentTodoToolPort` 进入 Todo。
 
-`delete_block`、`delete_terminal_group` 和 `disconnect_terminal_blocks` 需要独立的 cleancode UI 审批：
+`delete_block`、`delete_terminal_group`、`disconnect_terminal_blocks` 和 `todo_merge` 需要独立的 cleancode UI 审批：
 
-1. 首次调用只记录 `awaiting_approval`，不得修改积木图。
-2. Agent 会话向 UI 发出包含结构化目标的审批请求：删除终端携带 `blockId`，解散组合携带 `terminalGroupId`，断开依赖只携带 `connectionId`；名称和端点继续由当前 BlockGraph 快照解析，当前工具调用等待用户决定。
+1. 首次调用只记录 `awaiting_approval`，等待期间不修改积木图或待办。
+2. Agent 会话向 UI 发出包含结构化目标的审批请求：删除终端携带 `blockId`，解散组合携带 `terminalGroupId`，断开依赖只携带 `connectionId`；名称和端点继续由当前 BlockGraph 快照解析，待办合并展示所选条目与合并标题。当前工具调用等待用户决定。
 3. UI 用临时审批意图连线与目标高亮表达作用对象。断开依赖时，展开端点高亮真实工作流边；折叠端点使用 `approval:` 临时不可交互代理边；两个端点处于同一折叠组合时不画自环，只标记组合包含待断开依赖。这些投影不进入 BlockGraph 持久化。
-4. 批准后，以显式 `approved` 状态重新进入工具用例；批准 IPC 必须等待工具真正执行结束，成功时返回最新图快照并移除审批，异常时返回失败而不能提前显示成功。
+4. 批准后，以显式 `approved` 状态重新进入工具用例；批准 IPC 必须等待工具真正执行结束，成功时移除审批，画布操作返回最新图快照，待办变更通过清单事件刷新，异常时返回失败而不能提前显示成功。
 5. 拒绝或会话释放时，仍在等待的调用使用同一 `toolCallId` 追加 `canceled` 审计并且不执行写入；已经批准和开始的调用不得回滚或伪报取消，会话释放必须等待其完成或失败。
 
 Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏性规则由 `AgentToolApprovalPolicy` 决定，不能依赖某个 CLI 自身的批准设置。

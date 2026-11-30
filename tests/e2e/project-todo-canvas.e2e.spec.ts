@@ -7,6 +7,43 @@ import { startProjectTodoScenario } from '../support/projectTodoE2e'
 import { waitForCreatedWorkbenchNodeResult } from '../support/workbenchNodeCreationE2e'
 
 it(
+  'shows the same saved row before and after opening a project and reflects external writes',
+  async () => {
+    const { page } = await startProjectTodoScenario({ openProject: false })
+    const open = page.getByRole('button', { name: '打开待办清单', exact: true })
+    await open.click()
+    await page.getByRole('button', { name: '记一条' }).click()
+    const title = page.getByRole('textbox', { name: '待办内容' })
+    await title.fill('应用级待办')
+    await title.press('Enter')
+    const id = await page.evaluate(async () => {
+      const row = (await window.cleancode!.listTodos()).find((item) => item.text === '应用级待办')
+      if (!row) throw new Error('Missing saved TODO')
+      await window.cleancode!.saveTodo({
+        draft: { ...row, text: '外部修改后的待办' },
+        bases: [row]
+      })
+      return row.id
+    })
+    await page.getByText('外部修改后的待办', { exact: true }).first().waitFor()
+    await page
+      .getByRole('complementary', { name: '待办清单' })
+      .getByRole('button', { name: '收起待办清单' })
+      .click()
+    await page.getByRole('button', { name: '添加项目', exact: true }).click()
+    await open.click()
+    await page.getByText('外部修改后的待办', { exact: true }).first().waitFor()
+    expect(
+      await page.evaluate(
+        async (id) => (await window.cleancode!.listTodos()).filter((row) => row.id === id).length,
+        id
+      )
+    ).toBe(1)
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
   'keeps the canvas in place and restores covered controls when the drawer closes',
   async () => {
     const { page } = await startProjectTodoScenario()
