@@ -1,6 +1,6 @@
+import type { ChangeAgentMcpCapability } from '../../../types/agentConsoleFlowNode'
 import type { AgentGraphUpdatedEvent } from '../../../../../contexts/agent/application/dto/AgentSessionProtocol'
 import type { WorkspaceAgentSnapshot } from '../../../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
-import type { UpdateWorkspaceAgentMcpCapabilityResult } from '../../../../../contexts/agent/application/use-cases/UpdateWorkspaceAgentMcpCapabilityUseCase'
 import {
   defaultAgentLayoutPosition,
   defaultAgentLayoutSize
@@ -24,10 +24,7 @@ export interface AgentConsoleProps {
   readonly currentWorkbench?: WorkbenchSnapshot | null
   readonly currentWorkspace?: WorkbenchSnapshot['project']['workspaces'][number] | null
   readonly onGraphUpdated?: (event: AgentGraphUpdatedEvent) => void
-  readonly onMcpCapabilityChange?: (
-    agent: WorkspaceAgentSnapshot,
-    enabled: boolean
-  ) => Promise<UpdateWorkspaceAgentMcpCapabilityResult | undefined>
+  readonly onMcpCapabilityChange?: ChangeAgentMcpCapability
   readonly onRemove?: (agent: WorkspaceAgentSnapshot) => Promise<void>
   readonly onRename?: (agent: WorkspaceAgentSnapshot, name: string) => Promise<void>
   readonly onSelect?: () => void

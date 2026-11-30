@@ -134,6 +134,7 @@ function mountAttachment(
     runtime,
     {
       registerSession: async () => ({
+        updateConfiguration: vi.fn(),
         bearerToken: 'fixture',
         url: 'http://127.0.0.1/fixture',
         dispose: () => undefined

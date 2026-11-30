@@ -25,7 +25,7 @@ export interface AgentPeerCanvasResponse {
 }
 
 export interface AgentCollaborationInputByName {
-  readonly list_agents: Record<string, never>
+  readonly list_agents: { readonly includeGuidance?: boolean }
   readonly list_agent_providers: Record<string, never>
   readonly create_agent: CreatePeerAgentInput
   readonly send_agent_message: AgentMessageInput
@@ -110,8 +110,8 @@ const messageSchema = objectSchema({ ...messageFields, fromAgentId: text }, [
 export const agentCollaborationToolDefinitions: readonly AgentToolDefinition[] = [
   tool(
     'list_agents',
-    'List every Agent in this workspace, including agents outside the viewport. waitingForMessage is an active MCP wait, not guessed CLI readiness.',
-    {},
+    'List workspace Agents and delivery state. Set includeGuidance to load the peer messaging rules.',
+    { includeGuidance: { type: 'boolean' } },
     [],
     'agents',
     {

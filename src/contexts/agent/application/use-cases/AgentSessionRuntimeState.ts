@@ -31,7 +31,10 @@ import {
 import type { ProviderSessionRefSnapshot } from '../../domain/value-objects/ProviderSessionRef'
 import type { AgentProviderContribution } from '../ports/AgentProviderContribution'
 import type { AgentLaunchArtifactScope } from '../services/AgentLaunchArtifactScope'
-import type { AgentProviderAvailabilityService } from '../services/AgentProviderAvailabilityService'
+import type {
+  AgentProviderAvailabilityService,
+  InspectAgentProviderOptions
+} from '../services/AgentProviderAvailabilityService'
 
 import {
   isOwnedAgentSession,
@@ -73,6 +76,7 @@ export interface ManagedAgentSession {
   executionDirectory?: string | null
   messageDelivery?: AgentMessageDeliveryLease
   initialPrompt?: string
+  hasConversationInput?: boolean
   readonly agentId: string
   agentName?: string
   callbacks: AgentSessionCallbacks
@@ -82,6 +86,7 @@ export interface ManagedAgentSession {
   isTerminalRunning: boolean
   isStopping: boolean
   launchArtifacts: AgentLaunchArtifactScope | null
+  mcpGrants?: Partial<Record<keyof AgentMcpConfiguration['toolCategories'], AbortController>>
   mcpConfiguration?: AgentMcpConfiguration
   mcpRegistration?: ManagedAgentMcpRegistration
   readonly mcpSupported: boolean
@@ -272,6 +277,7 @@ export function createAgentLaunchRuntimeController(command: {
         status: 'running'
       }
     })
+    if (command.session.initialPrompt) command.session.hasConversationInput = true
     command.session.initialPrompt = undefined
     command.onStartedAccepted?.()
   }
@@ -390,12 +396,12 @@ export async function validateAgentRuntimeScope(
 export async function validateAgentProviderAvailability(
   provider: AgentProviderContribution,
   availabilityService?: AgentProviderAvailabilityService,
-  refresh = true
-): Promise<void> {
+  options: InspectAgentProviderOptions = { refresh: true }
+) {
   const availability = availabilityService
-    ? await availabilityService.inspect(provider.descriptor.id, { refresh })
+    ? await availabilityService.inspect(provider.descriptor.id, options)
     : await provider.detector.inspect()
-  if (availability.status === 'installed') return
+  if (availability.status === 'installed') return availability.version
   throw createAgentError(
     'AGENT_PROVIDER_UNAVAILABLE',
     `Agent Provider "${provider.descriptor.id}" is unavailable.`,
@@ -438,21 +444,29 @@ export async function registerAgentMcpEndpoint(
   executeTool: (command: AgentMcpToolCallCommand) => Promise<AgentToolExecutionResult>
 ): Promise<void> {
   unregisterAgentMcpEndpoint(session)
-  if (
-    !session.cleancodeMcpEnabled ||
-    !session.mcpSupported ||
-    session.mcpConfiguration?.tools.length === 0
-  ) {
+  if (!session.mcpSupported) {
     transitionAgentRuntime(session, {
       mcp: session.cleancodeMcpEnabled && !session.mcpSupported ? 'unsupported' : 'disabled'
     })
     return
   }
 
-  transitionAgentRuntime(session, { mcp: 'initializing' })
   let registration: ManagedAgentMcpRegistration | null = null
   let initializationTimeout: ReturnType<typeof setTimeout> | null = null
   let initialized = false
+  const status = () => {
+    const configuration = session.mcpConfiguration
+    if (
+      !session.cleancodeMcpEnabled ||
+      (configuration &&
+        !configuration.toolCategories.canvas &&
+        !configuration.toolCategories.collaboration)
+    )
+      return 'disabled'
+    if (configuration?.available === false) return 'failed'
+    return initialized ? 'ready' : 'initializing'
+  }
+  transitionAgentRuntime(session, { mcp: status() })
   const clearInitializationTimeout = (): void => {
     if (initializationTimeout === null) return
     clearTimeout(initializationTimeout)
@@ -461,13 +475,12 @@ export async function registerAgentMcpEndpoint(
   const publishInitialized = (): void => {
     if (!registration || session.mcpRegistration !== registration) return
     clearInitializationTimeout()
-    transitionAgentRuntime(session, {
-      mcp: 'ready'
-    })
+    transitionAgentRuntime(session, { mcp: status() })
   }
+  const initialConfiguration = session.mcpConfiguration
   const providerRegistration = await mcpServerPort.registerSession({
     executeTool,
-    configuration: session.mcpConfiguration,
+    configuration: initialConfiguration,
     onInitialized: () => {
       initialized = true
       publishInitialized()
@@ -477,9 +490,15 @@ export async function registerAgentMcpEndpoint(
     workspaceId: session.workspaceId
   })
   registration = {
+    updateConfiguration(configuration) {
+      providerRegistration.updateConfiguration(configuration)
+      clearInitializationTimeout()
+      transitionAgentRuntime(session, { mcp: status() })
+      if (session.runtime.launch.status === 'running') registration?.beginInitializationTimeout()
+    },
     beginInitializationTimeout() {
       if (
-        initialized ||
+        status() !== 'initializing' ||
         initializationTimeout !== null ||
         session.mcpRegistration !== registration
       ) {
@@ -499,6 +518,8 @@ export async function registerAgentMcpEndpoint(
     url: providerRegistration.url
   }
   session.mcpRegistration = registration
+  if (session.mcpConfiguration && initialConfiguration !== session.mcpConfiguration)
+    registration.updateConfiguration(session.mcpConfiguration)
   if (initialized) {
     publishInitialized()
   }
@@ -612,7 +633,7 @@ export function createAgentRuntimeSessionId(): string {
 }
 
 function inactiveAgentMcpStatus(session: ManagedAgentSession): AgentMcpRuntimeStatus {
-  if (!session.cleancodeMcpEnabled || session.mcpConfiguration?.tools.length === 0)
+  if (!session.cleancodeMcpEnabled || session.mcpConfiguration?.catalog.tools.length === 0)
     return 'disabled'
   return session.mcpSupported ? 'inactive' : 'unsupported'
 }

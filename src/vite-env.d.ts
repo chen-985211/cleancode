@@ -29,6 +29,7 @@ import type {
   CanvasArrangementSnapshot
 } from './contexts/canvas-arrangement/application/dto/CanvasArrangementSnapshot'
 import type { UpdateWorkspaceAgentMcpCapabilityResult } from './contexts/agent/application/use-cases/UpdateWorkspaceAgentMcpCapabilityUseCase'
+import type { UpdateWorkspaceAgentMcpCapabilityCommand } from './contexts/agent/application/ports/WorkspaceAgentRuntimePort'
 import type { SaveCanvasLayerOrderCommand } from './contexts/canvas-arrangement/application/use-cases/SaveCanvasLayerOrderUseCase'
 import type {
   AgentProviderAvailability,
@@ -272,12 +273,9 @@ declare global {
         readonly projectId: string
         readonly workspaceId: string
       }): Promise<WorkspaceAgentSnapshot>
-      updateWorkspaceAgentMcpCapability(command: {
-        readonly agentId: string
-        readonly cleancodeMcpEnabled: boolean
-        readonly projectId: string
-        readonly workspaceId: string
-      }): Promise<UpdateWorkspaceAgentMcpCapabilityResult>
+      updateWorkspaceAgentMcpCapability(
+        command: UpdateWorkspaceAgentMcpCapabilityCommand
+      ): Promise<UpdateWorkspaceAgentMcpCapabilityResult>
       removeWorkspaceAgent(command: {
         readonly agentId: string
         readonly projectId: string

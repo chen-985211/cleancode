@@ -419,10 +419,19 @@ describe('Codex Agent session e2e', () => {
         .locator('[data-agent-console-node]')
         .filter({ has: page.getByRole('img', { name: 'Codex' }) })
         .locator('.agent-terminal-viewport')
+      const mcpSwitch = { name: 'CleanCode MCP' }
+      await page.getByRole('switch', { ...mcpSwitch, checked: true }).click()
+      await page.getByRole('switch', { ...mcpSwitch, checked: false }).click()
+      await page.getByRole('switch', { ...mcpSwitch, checked: true }).waitFor()
+      expect(await codexTerminal.getAttribute('data-agent-terminal-session-id')).toBe(
+        firstLaunchRuntime.sessionId
+      )
       await codexTerminal.click()
       await enterCodexResumeCommand(electronApp, page)
       await page.keyboard.press('Enter')
       await waitForCodexResumeSelection(fakeCodex.reportPath, fakeCodex.switchSessionId)
+      const reports = await readFakeCodexCliReports(fakeCodex.reportPath)
+      expect(reports.find((report) => report.kind === 'resume')?.pid).toBe(firstLaunch.pid)
       expect(
         (await readFakeCodexCliReports(fakeCodex.reportPath)).filter(
           (report) => report.kind === 'session-end-hook'

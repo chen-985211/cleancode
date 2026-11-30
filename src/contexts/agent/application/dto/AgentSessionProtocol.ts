@@ -121,6 +121,7 @@ export type AgentToolApprovalDecisionResult =
     }
 
 export interface AgentToolApprovalRequest {
+  readonly withdrawn?: true
   readonly agentId: string
   readonly approvalId: string
   readonly projectDirectory: string

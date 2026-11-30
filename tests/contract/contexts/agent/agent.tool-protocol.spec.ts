@@ -3,6 +3,7 @@ import {
   cleancodeMcpDeveloperInstructions,
   cleancodeMcpInstructions
 } from '../../../../src/contexts/agent/application/dto/AgentToolProtocol'
+import { canvasAuthoringInstructions } from '../../../../src/contexts/agent/application/dto/AgentMcpInstructions'
 import { canvasExecutionSemanticInstructions } from '../../../../src/shared-kernel/domain/policies/CanvasExecutionSemantics'
 import {
   findAgentToolJsonSchemaIssue,
@@ -213,14 +214,9 @@ describe('agent tool protocol', () => {
       fixedBindings?.oneOf?.find((binding) => readBindingType(binding) === 'none')?.description
     ).toContain('does not inject')
 
-    for (const instructions of [cleancodeMcpDeveloperInstructions, cleancodeMcpInstructions]) {
-      expect(instructions).toContain('preferred')
-      expect(instructions).toContain('auto')
-      expect(instructions).toContain('fixed')
-      expect(instructions).toContain('{port}')
-      expect(instructions).toContain('worktree')
-      expect(instructions).toContain('actual allocated port')
-    }
+    expect(canvasAuthoringInstructions).toContain('preferred')
+    expect(canvasAuthoringInstructions).toContain('{port}')
+    expect(canvasAuthoringInstructions).toContain('actual allocated port')
   })
 
   it('declares an output schema for every structured tool result', () => {
@@ -320,47 +316,12 @@ describe('agent tool protocol', () => {
     )
   })
 
-  it('inspects canvas facts before authoring requested canvas objects', () => {
-    for (const instructions of [cleancodeMcpDeveloperInstructions, cleancodeMcpInstructions]) {
-      expect(instructions).toContain(
-        'For canvas work, call inspect_graph before modifying canvas objects'
-      )
-      expect(instructions).toContain('整理终端')
-      expect(instructions).toContain('终端布局')
-      expect(instructions).toContain('终端组合')
-    }
-  })
-
-  it('requires enabled Codex sessions to complete startup terminal groups through canvas tools', () => {
-    expect(cleancodeMcpDeveloperInstructions).toContain('启动项目的终端组合')
-    expect(cleancodeMcpDeveloperInstructions).toContain('inspect_graph')
-    expect(cleancodeMcpDeveloperInstructions).toContain('create_block')
-    expect(cleancodeMcpDeveloperInstructions).toContain('create_terminal_workflow')
-    expect(cleancodeMcpDeveloperInstructions).toContain('create_terminal_group')
-    expect(cleancodeMcpDeveloperInstructions).toContain('update_terminal_execution_config')
-    expect(cleancodeMcpDeveloperInstructions).toContain('connect_terminal_blocks')
-    expect(cleancodeMcpDeveloperInstructions).toContain('arrange_terminal_layout')
-    expect(cleancodeMcpDeveloperInstructions).toContain('inspect_terminal_workflow_plan')
-    expect(cleancodeMcpDeveloperInstructions).toContain('shell processes')
-    expect(cleancodeMcpDeveloperInstructions).toMatch(/do not claim/i)
-    expect(cleancodeMcpDeveloperInstructions).toContain('cannot start it')
-    expect(cleancodeMcpDeveloperInstructions).toContain('source-code implementation')
-    expect(cleancodeMcpDeveloperInstructions).toContain('existing canvas content')
-    expect(cleancodeMcpDeveloperInstructions).not.toContain('around the active Agent')
-    expect(cleancodeMcpInstructions).toContain('not workflow nodes')
-  })
-
-  it('routes configured terminals from one request through one atomic workflow call', () => {
-    for (const instructions of [cleancodeMcpDeveloperInstructions, cleancodeMcpInstructions]) {
-      expect(instructions).toContain('one or more new configured terminals requested together')
-      expect(instructions).toContain('Use create_block only for one empty visual terminal')
-      expect(instructions).toContain('create_terminal for exactly one configured terminal')
-      expect(instructions).toContain('create_terminal_workflow only for one workflow')
-      expect(instructions).toContain('create_terminal_set for multiple independent')
-      expect(instructions).toContain('must not silently downgrade')
-      expect(instructions).toContain('do not invent fake steps')
-    }
-
+  it('exposes atomic creation scopes and authoritative authoring rules on demand', () => {
+    expect(canvasAuthoringInstructions).toContain('Use one canvas_create call')
+    expect(canvasAuthoringInstructions).toContain('cannot start a workflow')
+    expect(canvasAuthoringInstructions).toContain('only when explicitly requested')
+    expect(cleancodeMcpDeveloperInstructions).toContain('existing permissions')
+    expect(cleancodeMcpInstructions).toContain('CleanCode UI approval')
     expect(requireTool('create_block').description).toContain('one empty visual terminal')
     expect(requireTool('create_terminal').description).toContain(
       'exactly one configured CleanCode terminal'
@@ -380,23 +341,13 @@ describe('agent tool protocol', () => {
       'terminalGroup'
     ) as AgentToolJsonSchema
 
-    for (const instructions of [cleancodeMcpDeveloperInstructions, cleancodeMcpInstructions]) {
-      expect(instructions).toContain('Omit terminalGroup by default')
-      expect(instructions).toContain('explicitly asks')
-      expect(instructions).toContain('dependencies alone do not imply a group')
-    }
     expect(createWorkflow.description).toContain('Omit terminalGroup by default')
     expect(terminalGroupSchema.description).toContain('explicitly requested')
   })
 
   it('projects the canonical canvas execution semantics into MCP and Provider instructions', () => {
-    for (const instructions of [cleancodeMcpDeveloperInstructions, cleancodeMcpInstructions]) {
-      expect(instructions).toContain(canvasExecutionSemanticInstructions)
-      expect(instructions).toContain('persistent visual container')
-      expect(instructions).toContain('may remain empty')
-      expect(instructions).toContain('must not cross combination boundaries')
-    }
-
+    expect(canvasAuthoringInstructions).toContain(canvasExecutionSemanticInstructions)
+    expect(cleancodeMcpDeveloperInstructions).not.toContain(canvasExecutionSemanticInstructions)
     const createGroup = requireTool('create_terminal_group')
     const moveWorkflowToGroup = requireTool('move_terminal_workflow_to_group')
     expect(createGroup.description).toContain('may start empty')
@@ -408,17 +359,7 @@ describe('agent tool protocol', () => {
     })
     expect(moveWorkflowToGroup.description).toContain('complete workflow')
     expect(moveWorkflowToGroup.description).toContain('group stays anchored')
-    expect(cleancodeMcpInstructions).toContain('move_terminal_workflow_to_group')
-  })
-
-  it('describes Codex MCP pre-approval without weakening other permission boundaries', () => {
-    expect(cleancodeMcpInstructions).toContain('Provider launch integration')
-    expect(cleancodeMcpInstructions).toContain('Provider sandbox or approval policy')
-    expect(cleancodeMcpInstructions).not.toMatch(/\b(?:Codex|Claude|OpenCode)\b/)
-    expect(cleancodeMcpInstructions).toContain('other MCP servers')
-    expect(cleancodeMcpInstructions).toContain(
-      'Deletion tools still require independent CleanCode UI approval'
-    )
+    expect(canvasAuthoringInstructions).toContain('move the complete workflow')
   })
 
   it('advertises accurate MCP safety annotations for every canvas tool', () => {

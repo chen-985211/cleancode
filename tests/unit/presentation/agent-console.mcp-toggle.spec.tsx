@@ -124,7 +124,7 @@ describe('Agent console CleanCode MCP toggle', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'CleanCode MCP' }))
 
-    await waitFor(() => expect(onMcpCapabilityChange).toHaveBeenCalledWith(agent, false))
+    await waitFor(() => expect(onMcpCapabilityChange).toHaveBeenCalledWith(agent, false, 'toggle'))
     expect(clearForAgent).toHaveBeenCalledWith(agent.agentId)
   })
 
@@ -271,10 +271,23 @@ describe('Agent console CleanCode MCP toggle', () => {
     )
 
     fireEvent.click(await screen.findByRole('button', { name: '重新连接 CleanCode MCP' }))
-    await waitFor(() => expect(onMcpCapabilityChange).toHaveBeenCalledWith(agent, true))
+    await waitFor(() =>
+      expect(onMcpCapabilityChange).toHaveBeenCalledWith(agent, true, 'reconnect')
+    )
   })
 
-  it('notifies only after an explicit degraded MCP reconnect fails', async () => {
+  it.each([
+    [new Error('reconnect failed'), '未能重新连接 CleanCode MCP，请重试。'],
+    [
+      {
+        code: 'AGENT_TOOL_UNAVAILABLE',
+        isExpected: true,
+        message: 'Unbound',
+        details: { reason: 'conversation_unbound' }
+      },
+      '当前 CLI 已保留。请在对话保存后重试连接。'
+    ]
+  ])('explains an explicit reconnect failure', async (error, expected) => {
     const workbench = createWorkbenchSnapshot('/repo/app', 'app')
     const currentWorkspace = workbench.project.workspaces[0]!
     const agent = createAgent(workbench.project.id, currentWorkspace.workspaceId)
@@ -299,7 +312,7 @@ describe('Agent console CleanCode MCP toggle', () => {
           currentWorkbench={workbench}
           currentWorkspace={currentWorkspace}
           onMcpCapabilityChange={vi.fn(async () => {
-            throw new Error('reconnect failed')
+            throw error
           })}
           onRemove={vi.fn(async () => undefined)}
           onRename={vi.fn(async () => undefined)}
@@ -309,7 +322,7 @@ describe('Agent console CleanCode MCP toggle', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: '重新连接 CleanCode MCP' }))
     const notification = await screen.findByRole('status')
-    expect(notification).toHaveTextContent('未能重新连接 CleanCode MCP，请重试。')
+    expect(notification).toHaveTextContent(expected as string)
     expect(notification).toHaveClass('notification-card--uniform')
   })
 })

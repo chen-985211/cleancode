@@ -20,7 +20,7 @@ export const enAgentMessages = {
   'agent.creationFailedDescription':
     'The default Agent is unavailable. Check Agent settings and try again.',
   'agent.mcpTooltip':
-    'Allow this Agent to use the tool categories enabled in CleanCode MCP settings: terminal canvas tools inspect and edit terminal blocks, groups, execution settings, and dependency workflows; Agent collaboration tools discover and create Agents and exchange messages. Switching restarts this Agent and continues the same conversation without changing the Provider sandbox or permission settings. Deleting canvas objects, dissolving groups, and disconnecting dependencies still require separate CleanCode confirmation.',
+    'Allow this Agent to use the canvas and collaboration tools enabled in settings. Changes apply in the current conversation. Deleting a terminal, dissolving a group or disconnecting a dependency requires CleanCode approval.',
   'agent.mcpName': 'CleanCode MCP',
   'agent.mcpStatus.connecting': 'CleanCode MCP is connecting',
   'agent.mcpStatus.degraded': 'CleanCode MCP is taking longer to connect and is still waiting',
@@ -28,6 +28,10 @@ export const enAgentMessages = {
   'agent.mcpStatus.unavailable': 'CleanCode MCP is unavailable; reconnect is available',
   'agent.mcpUpdateFailed': 'Could not switch CleanCode MCP. Try again.',
   'agent.mcpReconnect': 'Reconnect CleanCode MCP',
+  'agent.mcpReconnectHint':
+    'Recover the current connection. If the CLI needs a new endpoint, relaunch it and resume the saved conversation.',
+  'agent.mcpReconnectUnbound':
+    'The current CLI is still open. Reconnect once the conversation has been saved.',
   'agent.mcpReconnectFailed': 'Could not reconnect CleanCode MCP. Try again.',
   'agent.statusClose': 'Close Agent status',
   'agent.statusCount': '{agentName} has {count} statuses that need attention',

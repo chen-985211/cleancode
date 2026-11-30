@@ -8,6 +8,7 @@ import {
 import { AgentSessionService } from '../../../../src/contexts/agent/application/use-cases/AgentSessionService'
 import type { AgentToolExecutionResult } from '../../../../src/contexts/agent/application/use-cases/ExecuteAgentToolUseCase'
 import { AgentMessageMailbox } from '../../../../src/contexts/agent/application/services/AgentMessageMailbox'
+import { createDeferred } from '../../../fixtures/deferred'
 
 describe('Agent session tool lifecycle', () => {
   it.each(['idle', 'completed'])(
@@ -151,7 +152,7 @@ describe('Agent session tool lifecycle', () => {
     expect(processPort.stop).toHaveBeenCalledWith(session.sessionId)
   })
 
-  it('restores the original MCP endpoint and gate when reconfiguration cannot stop the PTY', async () => {
+  it('revokes access on the original endpoint without touching the PTY', async () => {
     const processPort = createProcessPort()
     const mcpServer = createMcpServer()
     const execute = vi.fn(async (command: { readonly toolCallId: string }) =>
@@ -175,7 +176,8 @@ describe('Agent session tool lifecycle', () => {
         projectId: 'project-1',
         workspaceId: 'main'
       })
-    ).rejects.toThrow('PTY stop failed')
+    ).resolves.toMatchObject({ sessionId: session.sessionId })
+    expect(processPort.stop).not.toHaveBeenCalled()
 
     expect(mcpServer.disposedSessionIds).toEqual([])
     await expect(
@@ -185,7 +187,42 @@ describe('Agent session tool lifecycle', () => {
         toolCallId: 'tool-after-failed-reconfigure',
         toolName: 'inspect_graph'
       })
+    ).rejects.toMatchObject({ details: { reason: 'agent_disabled' } })
+    expect(execute).not.toHaveBeenCalled()
+  })
+
+  it('does not execute a queued canvas write after its category was disabled and re-enabled', async () => {
+    const hold = createDeferred<AgentToolExecutionResult>()
+    const execute = vi
+      .fn()
+      .mockImplementationOnce(() => hold.promise)
+      .mockResolvedValue(completedResult('next-call'))
+    const service = new AgentSessionService(
+      createProcessPort(),
+      createMcpServer(),
+      { cancel: vi.fn(), execute },
+      createSessionRepository(),
+      new RecordingAgentProviderRegistry(),
+      'codex'
+    )
+    const { sessionId } = await service.attach(attachCommand())
+    const command = { sessionId, input: {}, toolName: 'create_block' as const }
+    const first = service.executeMcpTool({ ...command, toolCallId: 'first' })
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+    const queued = service.executeMcpTool({ ...command, toolCallId: 'old-grant' })
+    await service.updateMcpCategories({ canvas: false, collaboration: true })
+    await service.updateMcpCategories({ canvas: true, collaboration: true })
+    hold.resolve(completedResult('first'))
+    await first
+    await expect(queued).resolves.toMatchObject({
+      status: 'failed',
+      error: { details: { reason: 'category_disabled', category: 'canvas' } }
+    })
+    await expect(
+      service.executeMcpTool({ ...command, toolCallId: 'new-grant' })
     ).resolves.toMatchObject({ status: 'completed' })
+    expect(execute.mock.calls.map(([call]) => call.toolCallId)).toEqual(['first', 'new-grant'])
+    await service.disposeAll()
   })
 
   it('replays a waiting approval when the renderer reattaches to a running session', async () => {
@@ -257,6 +294,7 @@ function createMcpServer(): AgentMcpServerPort & {
     disposedSessionIds,
     dispose: vi.fn(),
     registerSession: vi.fn(async (session) => ({
+      updateConfiguration: vi.fn(),
       bearerToken: `token-${session.sessionId}`,
       dispose: vi.fn(() => disposedSessionIds.push(session.sessionId)),
       url: `http://127.0.0.1/mcp/${session.sessionId}`

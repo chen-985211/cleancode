@@ -25,6 +25,7 @@ interface AgentMcpEndpoint {
 }
 
 export interface AgentMcpRegistration extends AgentMcpEndpoint {
+  updateConfiguration(configuration: AgentMcpConfiguration): void
   dispose(): void
 }
 

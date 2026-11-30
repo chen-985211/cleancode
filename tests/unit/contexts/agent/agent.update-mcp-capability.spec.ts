@@ -2,10 +2,37 @@ import { UpdateWorkspaceAgentMcpCapabilityUseCase } from '../../../../src/contex
 import type { AgentSessionRepository } from '../../../../src/contexts/agent/application/ports/AgentSessionRepository'
 import type { WorkspaceAgentRuntimePort } from '../../../../src/contexts/agent/application/ports/WorkspaceAgentRuntimePort'
 import { AgentSession } from '../../../../src/contexts/agent/domain/aggregates/AgentSession'
+import { createDeferred } from '../../../fixtures/deferred'
 import { AgentProviderRegistry } from '../../../../src/contexts/agent/application/services/AgentProviderRegistry'
 import type { AgentProviderContribution } from '../../../../src/contexts/agent/application/ports/AgentProviderContribution'
 
 describe('update workspace Agent MCP capability', () => {
+  it.each([true, false])(
+    'retries only when MCP is still enabled without writing preferences (enabled = %s)',
+    async (enabled) => {
+      const agent = createAgent({ cleancodeMcpEnabled: enabled })
+      const repository = new MemoryAgentRepository(agent)
+      const save = vi.spyOn(repository, 'save')
+      const runtime = new RecordingWorkspaceAgentRuntime(repository)
+      const useCase = new UpdateWorkspaceAgentMcpCapabilityUseCase(
+        repository,
+        runtime,
+        new AgentProviderRegistry([createProviderContribution('codex', true)])
+      )
+      const command = {
+        agentId: agent.id,
+        projectId: agent.projectId,
+        workspaceId: agent.workspaceId,
+        cleancodeMcpEnabled: true,
+        intent: 'reconnect' as const
+      }
+      const result = await useCase.execute(command)
+      expect(result.agent.cleancodeMcpEnabled).toBe(enabled)
+      expect(runtime.reconfigured).toEqual(enabled ? [command] : [])
+      expect(save).not.toHaveBeenCalled()
+    }
+  )
+
   it('persists the desired capability before reconfiguring only the target Agent runtime', async () => {
     const agent = createAgent()
     const repository = new MemoryAgentRepository(agent)
@@ -58,6 +85,31 @@ describe('update workspace Agent MCP capability', () => {
 
     expect(save).not.toHaveBeenCalled()
     expect(runtime.reconfigured).toEqual([])
+  })
+
+  it('applies rapid opposite switches in request order even when the first save is slow', async () => {
+    const agent = createAgent()
+    const repository = new MemoryAgentRepository(agent)
+    const runtime = new RecordingWorkspaceAgentRuntime(repository)
+    const useCase = new UpdateWorkspaceAgentMcpCapabilityUseCase(
+      repository,
+      runtime,
+      new AgentProviderRegistry([createProviderContribution('codex', true)])
+    )
+    const firstSave = createDeferred<void>()
+    const save = repository.save.bind(repository)
+    vi.spyOn(repository, 'save').mockImplementationOnce(async (updated) => {
+      await firstSave.promise
+      return save(updated)
+    })
+    const target = { agentId: agent.id, projectId: agent.projectId, workspaceId: agent.workspaceId }
+    const off = useCase.execute({ ...target, cleancodeMcpEnabled: false })
+    await vi.waitFor(() => expect(repository.save).toHaveBeenCalledOnce())
+    const on = useCase.execute({ ...target, cleancodeMcpEnabled: true })
+    firstSave.resolve()
+    await Promise.all([off, on])
+    expect(runtime.persistedValuesAtReconfigure).toEqual([false, true])
+    expect((await repository.findAgent())?.cleancodeMcpEnabled).toBe(true)
   })
 })
 

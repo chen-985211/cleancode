@@ -5,12 +5,19 @@ import type {
 } from '../../domain/value-objects/TerminalRunScope'
 import { isAppError } from '../../../../shared-kernel/application/errors/AppError'
 import type { TerminalModelPort } from '../ports/TerminalModelPort'
-import type { TerminalProcessPort } from '../ports/TerminalProcessPort'
+import type {
+  TerminalProcessPort,
+  TerminalWorkingDirectorySnapshot
+} from '../ports/TerminalProcessPort'
 import type { TerminalModelDiagnosticsSnapshot } from '../dto/TerminalModelSnapshot'
 import type { TerminalLinkIdentity } from '../dto/TerminalLink'
 import type { TerminalSession } from '../../domain/aggregates/TerminalSession'
 import type { TerminalSourceTheme } from '../../domain/aggregates/TerminalSession'
-import { resolveTerminalOwnerRef } from '../../domain/value-objects/TerminalRunScope'
+import {
+  createTerminalRunSlotKey,
+  isBlockTerminalOwner,
+  resolveTerminalOwnerRef
+} from '../../domain/value-objects/TerminalRunScope'
 import type { TerminalSessionSnapshot } from '../dto/TerminalSessionSnapshot'
 import type { TerminalPrivateOutputControl } from '../dto/TerminalPrivateOutputControl'
 import type { TerminalLaunchEnvironmentPreparationPort } from '../ports/TerminalLaunchEnvironmentPreparationPort'
@@ -64,12 +71,35 @@ export function listTerminalSessionSnapshots(
   })
 }
 
+export function readScopedTerminalStates(
+  sessions: Iterable<TerminalSession>,
+  generations: ReadonlyMap<string, number>,
+  scope: Pick<TerminalRunScope, 'projectId' | 'projectDirectory' | 'workspaceId'>
+) {
+  const states = new Map<string, Pick<TerminalSessionSnapshot, 'status' | 'exitCode'>>()
+  for (const session of sessions) {
+    const owner = session.scope
+    if (
+      owner.projectId !== scope.projectId ||
+      owner.projectDirectory !== scope.projectDirectory ||
+      owner.workspaceId !== scope.workspaceId ||
+      !isBlockTerminalOwner(owner) ||
+      generations.get(createTerminalRunSlotKey(owner)) !== owner.generation
+    )
+      continue
+    const { status, exitCode } = session.toSnapshot()
+    states.set(owner.blockId, { status, exitCode })
+  }
+  return states
+}
+
 export async function readBestEffortWorkingDirectory(
   session: TerminalSession,
   processes: TerminalProcessPort,
   models: TerminalModelPort | undefined
 ): Promise<string> {
   let workingDirectory = models?.readWorkingDirectory(session.scope) ?? session.workingDirectory
+  if (session.status !== 'running') return workingDirectory
   try {
     const observed = await processes.readWorkingDirectory(session.id)
     if (observed) {
@@ -80,6 +110,31 @@ export async function readBestEffortWorkingDirectory(
     // CWD inspection is auxiliary; retain the event-fed model cache on failure.
   }
   return workingDirectory
+}
+
+export async function listRunningWorkingDirectories(
+  sessionIds: readonly string[],
+  sessions: ReadonlyMap<string, TerminalSession>,
+  processes: TerminalProcessPort,
+  models: TerminalModelPort | undefined,
+  isShuttingDown: () => boolean
+): Promise<TerminalWorkingDirectorySnapshot[]> {
+  if (isShuttingDown()) return []
+  const workingDirectories: TerminalWorkingDirectorySnapshot[] = []
+
+  for (const sessionId of sessionIds) {
+    if (isShuttingDown()) return []
+    const session = sessions.get(sessionId)
+
+    if (!session || session.status !== 'running') continue
+
+    const workingDirectory = await readBestEffortWorkingDirectory(session, processes, models)
+    if (isShuttingDown()) return []
+
+    workingDirectories.push({ sessionId, workingDirectory })
+  }
+
+  return workingDirectories
 }
 
 export function observeTerminalEnded(

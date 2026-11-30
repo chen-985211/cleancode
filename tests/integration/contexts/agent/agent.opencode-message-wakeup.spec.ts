@@ -8,6 +8,32 @@ import { OpenCodeAgentProviderContribution } from '../../../../src/contexts/agen
 // Real plugin module and loopback transport; the native OpenCode SDK is simulated.
 describe('OpenCode native message transport', () => {
   it.each([
+    { collaboration: false, supplied: undefined, expected: undefined },
+    { collaboration: true, supplied: undefined, expected: agentInboxWakeupPrompt },
+    { collaboration: false, supplied: 'User task', expected: 'User task' }
+  ])('starts with the authorized prompt for %j', async ({ collaboration, supplied, expected }) => {
+    const artifacts = new AgentLaunchArtifactScope()
+    try {
+      const plan = await new OpenCodeAgentProviderContribution().launcher.createLaunchPlan({
+        artifacts,
+        workspaceDirectory: process.cwd(),
+        initialPrompt: supplied,
+        messageDelivery: vi.fn(),
+        onProviderSessionIdentified: vi.fn(),
+        cleancodeMcp: {
+          bearerToken: 'test',
+          serverUrl: 'http://127.0.0.1/',
+          toolCategories: { canvas: true, collaboration }
+        }
+      })
+      const index = plan.args.indexOf('--prompt')
+      expect(index < 0 ? undefined : plan.args[index + 1]).toBe(expected)
+      expect(plan.env.CLEANCODE_OPENCODE_NATIVE_MESSAGES).toBe('1')
+    } finally {
+      await artifacts.dispose()
+    }
+  })
+  it.each([
     {
       name: 'legacy top-level variant',
       modelVariant: undefined,

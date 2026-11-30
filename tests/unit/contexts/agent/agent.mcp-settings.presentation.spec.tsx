@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { useState } from 'react'
 import { AgentMcpSettingsPane } from '../../../../src/contexts/agent/presentation/components/AgentMcpSettingsPane'
 import { AgentProviderPreferences } from '../../../../src/contexts/agent/domain/aggregates/AgentProviderPreferences'
-import { agentToolDefinitions } from '../../../../src/contexts/agent/application/dto/AgentToolProtocol'
+import { createAgentMcpConfiguration } from '../../../../src/contexts/agent/application/dto/AgentMcpConfiguration'
 
 describe('CleanCode MCP settings', () => {
   it('collapses each category independently and keeps its switch separate', async () => {
@@ -20,7 +20,7 @@ describe('CleanCode MCP settings', () => {
       )
     }
     render(<Harness />)
-    const canvasDisclosure = screen.getByRole('button', { name: /终端画布工具/ })
+    const canvasDisclosure = screen.getByRole('button', { name: /画布工具/ })
     const collaborationDisclosure = screen.getByRole('button', { name: /Agent 协作工具/ })
     expect(canvasDisclosure).toHaveAttribute('aria-expanded', 'false')
     expect(collaborationDisclosure).toHaveAttribute('aria-expanded', 'false')
@@ -29,17 +29,18 @@ describe('CleanCode MCP settings', () => {
     fireEvent.click(canvasDisclosure)
     expect(canvasDisclosure).toHaveAttribute('aria-expanded', 'true')
     expect(collaborationDisclosure).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('inspect_graph')).toBeVisible()
+    expect(screen.getByText('canvas_inspect')).toBeVisible()
     expect(screen.getByText('list_agents')).not.toBeVisible()
     fireEvent.click(collaborationDisclosure)
-    for (const tool of agentToolDefinitions) expect(screen.getByText(tool.name)).toBeVisible()
+    for (const tool of createAgentMcpConfiguration().catalog.tools)
+      expect(screen.getByText(tool.name)).toBeVisible()
     expect(
-      within(screen.getByRole('region', { name: /终端画布工具/ })).getAllByRole('listitem')
-    ).toHaveLength(16)
+      within(screen.getByRole('region', { name: /画布工具/ })).getAllByRole('listitem')
+    ).toHaveLength(6)
     expect(
       within(screen.getByRole('region', { name: /Agent 协作工具/ })).getAllByRole('listitem')
     ).toHaveLength(5)
-    const canvas = screen.getByRole('switch', { name: '终端画布工具' })
+    const canvas = screen.getByRole('switch', { name: '画布工具' })
     const collaboration = screen.getByRole('switch', { name: 'Agent 协作工具' })
     fireEvent.click(canvas)
     await waitFor(() => expect(canvas).toHaveAttribute('aria-checked', 'false'))
@@ -56,13 +57,13 @@ describe('CleanCode MCP settings', () => {
     fireEvent.click(canvasDisclosure)
     expect(canvasDisclosure).toHaveAttribute('aria-expanded', 'false')
     expect(
-      within(screen.getByRole('region', { name: /终端画布工具/ })).queryByRole('list')
+      within(screen.getByRole('region', { name: /画布工具/ })).queryByRole('list')
     ).not.toBeInTheDocument()
     expect(screen.getByText('list_agents')).toBeVisible()
     expect(canvas).toHaveAttribute('aria-checked', 'false')
     expect(collaboration).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(canvasDisclosure)
-    expect(screen.getByText('inspect_graph')).toBeVisible()
+    expect(screen.getByText('canvas_inspect')).toBeVisible()
     expect(canvas).toHaveAttribute('aria-checked', 'false')
   })
 
@@ -94,7 +95,7 @@ describe('CleanCode MCP settings', () => {
         onPreferencesChange={onPreferencesChange}
       />
     )
-    fireEvent.click(screen.getByRole('switch', { name: '终端画布工具' }))
+    fireEvent.click(screen.getByRole('switch', { name: '画布工具' }))
     for (const toggle of screen.getAllByRole('switch')) {
       expect(toggle).toHaveAttribute('aria-disabled', 'true')
       expect(toggle).toBeEnabled()
@@ -104,11 +105,8 @@ describe('CleanCode MCP settings', () => {
     rejectSave(new Error('private internal details'))
     expect(await screen.findByRole('alert')).toHaveTextContent('保存失败')
     expect(screen.queryByText('private internal details')).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: '终端画布工具' })).toHaveAttribute(
-      'aria-checked',
-      'true'
-    )
-    await waitFor(() => expect(screen.getByRole('switch', { name: '终端画布工具' })).toBeEnabled())
+    expect(screen.getByRole('switch', { name: '画布工具' })).toHaveAttribute('aria-checked', 'true')
+    await waitFor(() => expect(screen.getByRole('switch', { name: '画布工具' })).toBeEnabled())
   })
 
   it.each(['loading', 'unavailable'] as const)(
@@ -118,8 +116,8 @@ describe('CleanCode MCP settings', () => {
         <AgentMcpSettingsPane preferencesStatus={preferencesStatus} onPreferencesChange={vi.fn()} />
       )
       for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: /终端画布工具/ }))
-      expect(screen.getByText('inspect_graph')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /画布工具/ }))
+      expect(screen.getByText('canvas_inspect')).toBeVisible()
     }
   )
 })

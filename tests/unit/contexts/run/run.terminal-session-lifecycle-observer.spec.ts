@@ -3,6 +3,39 @@ import type { TerminalSessionLifecycleObserverPort } from '../../../../src/conte
 import { TerminalSessionService } from '../../../../src/contexts/run/application/use-cases/TerminalSessionService'
 
 describe('terminal session lifecycle observer', () => {
+  it('projects the latest block runtime state from only the requested workspace', async () => {
+    const port = new LifecycleTerminalProcessPort()
+    const service = new TerminalSessionService(port)
+    const owner = {
+      projectId: 'proj',
+      projectDirectory: '/proj',
+      workspaceId: 'main',
+      workspaceDirectory: '/proj',
+      gitBranch: null
+    }
+    const start = {
+      ...owner,
+      terminalBlockId: 'b',
+      workingDirectory: '/proj',
+      onOutput: vi.fn(),
+      onExit: vi.fn()
+    }
+    await service.start({ ...start, workspaceId: 'other' })
+    expect(service.readCanvasBlockStates(owner).size).toBe(0)
+    const session = await service.start(start)
+    expect(service.readCanvasBlockStates(owner).get('b')).toEqual({
+      status: 'running',
+      exitCode: null
+    })
+    port.emitExit(session.id, 7)
+    expect(service.readCanvasBlockStates(owner).get('b')).toEqual({ status: 'exited', exitCode: 7 })
+    await service.start(start)
+    expect(service.readCanvasBlockStates(owner).get('b')).toEqual({
+      status: 'running',
+      exitCode: null
+    })
+  })
+
   it('reports accepted terminal output sequence without changing output delivery', async () => {
     const terminalProcessPort = new LifecycleTerminalProcessPort()
     const onOutput = vi.fn()

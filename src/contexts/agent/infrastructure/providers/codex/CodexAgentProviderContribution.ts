@@ -11,7 +11,7 @@ import type {
   AgentTelemetryContribution,
   CreateAgentLaunchPlanCommand
 } from '../../../application/ports/AgentProviderContribution'
-import { createAgentMcpConfiguration } from '../../../application/dto/AgentMcpConfiguration'
+import { agentMcpLaunchInstructions } from '../../../application/dto/AgentMcpInstructions'
 import {
   ProviderSessionRef,
   type ProviderSessionRefSnapshot
@@ -275,9 +275,11 @@ class CodexCleancodeCapabilityInjector implements AgentCapabilityInjector {
     return {
       args: [
         '--config',
+        'features.mcp_tool_list_changed=true',
+        '--config',
         `mcp_servers.cleancode={url=${serialize(command.serverUrl)},bearer_token_env_var=${serialize('CLEANCODE_MCP_TOKEN')},enabled=true,default_tools_approval_mode=${serialize('approve')}}`,
         '--config',
-        `developer_instructions=${serialize(createAgentMcpConfiguration(command.toolCategories).developerInstructions)}`
+        `developer_instructions=${serialize(agentMcpLaunchInstructions)}`
       ],
       env: createMcpEnvironment(command.bearerToken)
     }

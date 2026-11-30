@@ -5,6 +5,17 @@ import {
   type Server,
   type ServerResponse
 } from 'node:http'
+import {
+  isJsonContentType,
+  isLegacyRequest,
+  SUPPORTED_PROTOCOL_VERSIONS as legacyHandshakeVersions
+} from '@modelcontextprotocol/server'
+import {
+  localhostHostValidation,
+  localhostOriginValidation,
+  toWebRequest
+} from '@modelcontextprotocol/node'
+import { createCleancodeModernMcpHandler } from './CleancodeModernMcpHandler'
 import { randomBytes } from 'node:crypto'
 
 import type {
@@ -15,6 +26,8 @@ import type {
 import { CleancodeAgentJsonRpcToolBridge } from '../rpc/CleancodeAgentJsonRpcToolBridge'
 
 const maximumMcpRequestBodyBytes = 1_048_576
+const validateHost = localhostHostValidation()
+const validateOrigin = localhostOriginValidation()
 
 export class CleancodeMcpHttpServer implements AgentMcpServerPort {
   private readonly sessions = new Map<string, RegisteredHttpMcpSession>()
@@ -31,21 +44,24 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
     await this.ensureListening()
 
     const bearerToken = createBearerToken()
+    const bridge = new CleancodeAgentJsonRpcToolBridge({
+      executeMcpTool: session.executeTool,
+      configuration: session.configuration,
+      onInitialized: () => {
+        if (registeredSession.active) session.onInitialized?.()
+      },
+      projectDirectory: session.projectDirectory,
+      sessionId: session.sessionId,
+      workspaceId: session.workspaceId
+    })
     const registeredSession: RegisteredHttpMcpSession = {
       active: true,
       requests: new Set(),
+      streams: new Set(),
+      clients: new Set(),
       bearerToken,
-      bridge: new CleancodeAgentJsonRpcToolBridge({
-        executeMcpTool: session.executeTool,
-        configuration: session.configuration,
-        onInitialized: () => {
-          if (registeredSession.active) session.onInitialized?.()
-        },
-        projectDirectory: session.projectDirectory,
-        sessionId: session.sessionId,
-        workspaceId: session.workspaceId
-      }),
-      session
+      bridge,
+      modern: createCleancodeModernMcpHandler(bridge)
     }
 
     this.deactivateSession(session.sessionId)
@@ -53,17 +69,23 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
 
     return {
       bearerToken,
+      updateConfiguration: (configuration) => {
+        if (!registeredSession.active) return
+        bridge.configuration = configuration
+        registeredSession.modern.changed()
+        for (const stream of registeredSession.streams) {
+          stream.write(
+            'event: message\ndata: {"jsonrpc":"2.0","method":"notifications/tools/list_changed"}\n\n'
+          )
+        }
+      },
       dispose: () => this.deactivateRegistration(session.sessionId, registeredSession),
       url: `${this.baseUrl()}/mcp/${encodeURIComponent(session.sessionId)}`
     }
   }
 
   dispose(): void {
-    for (const session of this.sessions.values()) {
-      session.active = false
-      for (const controller of session.requests) controller.abort()
-    }
-    this.sessions.clear()
+    for (const [id, session] of this.sessions) this.deactivateRegistration(id, session)
     this.server?.close()
     this.server = null
   }
@@ -128,7 +150,17 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    if (request.method !== 'POST') {
+    if (!validateHost(request, response) || !validateOrigin(request, response)) return
+    const version = request.headers['mcp-protocol-version']
+    const allowsSessionMethods =
+      version === undefined ||
+      (typeof version === 'string' && legacyHandshakeVersions.includes(version))
+    const legacyStream =
+      request.method === 'GET' && request.headers.accept?.includes('text/event-stream')
+    const legacySessionRequest =
+      allowsSessionMethods && (request.method === 'DELETE' || legacyStream)
+    if (request.method !== 'POST' && !legacySessionRequest) {
+      response.setHeader('Allow', allowsSessionMethods ? 'POST, GET, DELETE' : 'POST')
       writeJson(response, 405, { error: 'Method not allowed.' })
       return
     }
@@ -146,6 +178,39 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
         return
       }
 
+      if (request.method === 'POST' && !isJsonContentType(request.headers['content-type'])) {
+        writeJson(response, 415, { error: 'Expected application/json.' })
+        return
+      }
+      const clientId = request.headers['mcp-session-id']
+      if (
+        clientId !== undefined &&
+        (typeof clientId !== 'string' || !session.clients.has(clientId))
+      ) {
+        writeJson(response, 404, { error: 'MCP client session not found.' })
+        return
+      }
+      if (request.method === 'DELETE') {
+        if (!clientId) {
+          writeJson(response, 400, { error: 'Expected MCP session ID.' })
+          return
+        }
+        session.clients.delete(clientId)
+        for (const stream of session.streams)
+          if (stream.req.headers['mcp-session-id'] === clientId) stream.end()
+        response.writeHead(200).end()
+        return
+      }
+      if (request.method === 'GET') {
+        response.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-store'
+        })
+        response.write(': connected\n\n')
+        session.streams.add(response)
+        response.once('close', () => session.streams.delete(response))
+        return
+      }
       const body = await readJsonBody(request)
 
       if (!isJsonRpcRequest(body)) {
@@ -153,11 +218,16 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
         return
       }
 
+      const legacy = await isLegacyRequest(await toWebRequest(request, body), body)
       if (!session.active) {
         writeJson(response, 404, { error: 'MCP session not found.' })
         return
       }
 
+      if (!legacy) {
+        await session.modern.serve(request, response, body)
+        return
+      }
       const controller = new AbortController()
       const abort = () => controller.abort()
       session.requests.add(controller)
@@ -178,6 +248,11 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
         return
       }
 
+      if (body.method === 'initialize' && 'result' in result) {
+        const id = createBearerToken()
+        session.clients.add(id)
+        response.setHeader('Mcp-Session-Id', id)
+      }
       writeJson(response, 200, result)
     } catch (error) {
       if (error instanceof McpRequestBodyTooLargeError) {
@@ -211,6 +286,9 @@ export class CleancodeMcpHttpServer implements AgentMcpServerPort {
 
   private deactivateRegistration(sessionId: string, registration: RegisteredHttpMcpSession): void {
     registration.active = false
+    for (const stream of registration.streams) stream.end()
+    registration.streams.clear()
+    void registration.modern.close()
     for (const controller of registration.requests) controller.abort()
     if (this.sessions.get(sessionId) === registration) this.sessions.delete(sessionId)
   }
@@ -227,7 +305,9 @@ interface RegisteredHttpMcpSession {
   active: boolean
   readonly bearerToken: string
   readonly bridge: CleancodeAgentJsonRpcToolBridge
-  readonly session: RegisteredAgentMcpSession
+  readonly clients: Set<string>
+  readonly streams: Set<ServerResponse>
+  readonly modern: ReturnType<typeof createCleancodeModernMcpHandler>
 }
 
 function isAuthorized(request: IncomingMessage, bearerToken: string): boolean {
@@ -272,6 +352,7 @@ class McpRequestBodyTooLargeError extends Error {}
 
 function writeJson(response: ServerResponse, statusCode: number, body: unknown): void {
   response.statusCode = statusCode
+  response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json')
   response.end(JSON.stringify(body))
 }

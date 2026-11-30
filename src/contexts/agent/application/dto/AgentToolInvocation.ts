@@ -4,6 +4,7 @@ import type { AgentPeerCreationPort } from '../ports/AgentPeerCreationPort'
 export interface ExecuteAgentToolCommand {
   readonly peerCreation?: AgentPeerCreationPort
   readonly signal?: AbortSignal
+  readonly permission?: AbortSignal
   readonly agentId: string
   readonly approved?: boolean
   readonly input: unknown

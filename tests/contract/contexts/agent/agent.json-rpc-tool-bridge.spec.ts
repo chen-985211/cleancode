@@ -4,7 +4,7 @@ import { CleancodeAgentJsonRpcToolBridge } from '../../../../src/contexts/agent/
 import { createExpectedAppError } from '../../../../src/shared-kernel/application/errors/AppError'
 
 describe('cleancode agent JSON-RPC tool bridge', () => {
-  it('returns cleancode workspace instructions during MCP initialization', async () => {
+  it('points legacy clients to live permissions during MCP initialization', async () => {
     const bridge = new CleancodeAgentJsonRpcToolBridge({
       executeMcpTool: vi.fn(),
       projectDirectory: '/tmp/project',
@@ -22,8 +22,8 @@ describe('cleancode agent JSON-RPC tool bridge', () => {
       id: 1,
       jsonrpc: '2.0',
       result: expect.objectContaining({
-        instructions: expect.stringMatching(/arrange_terminal_layout[\s\S]*preferred/),
-        serverInfo: { name: 'cleancode-agent-tools', version: '0.9.0' }
+        instructions: expect.stringContaining('cleancode://mcp/access'),
+        serverInfo: { name: 'cleancode-agent-tools', version: '1.0.0' }
       })
     })
   })
@@ -36,106 +36,18 @@ describe('cleancode agent JSON-RPC tool bridge', () => {
       workspaceId: 'main'
     })
 
-    await expect(
-      bridge.handle({
-        id: 1,
-        jsonrpc: '2.0',
-        method: 'tools/list'
-      })
-    ).resolves.toEqual({
-      id: 1,
-      jsonrpc: '2.0',
-      result: {
-        tools: expect.arrayContaining([
-          expect.objectContaining({
-            description: expect.stringContaining('cleancode canvas'),
-            inputSchema: expect.objectContaining({
-              additionalProperties: false,
-              properties: expect.objectContaining({
-                launchCommand: expect.objectContaining({ type: 'string' }),
-                name: expect.objectContaining({ type: 'string' }),
-                position: expect.objectContaining({
-                  required: ['x', 'y'],
-                  type: 'object'
-                }),
-                type: expect.objectContaining({ const: 'terminal' })
-              }),
-              required: ['type', 'name'],
-              type: 'object'
-            }),
-            name: 'create_block'
-          }),
-          expect.objectContaining({
-            description: expect.stringContaining('persistent terminal-group space'),
-            inputSchema: expect.objectContaining({
-              additionalProperties: false,
-              properties: expect.objectContaining({
-                memberBlockIds: expect.objectContaining({ type: 'array' }),
-                name: expect.objectContaining({ type: 'string' }),
-                position: expect.objectContaining({ required: ['x', 'y'], type: 'object' })
-              }),
-              required: ['name'],
-              type: 'object'
-            }),
-            name: 'create_terminal_group'
-          }),
-          expect.objectContaining({
-            description: expect.stringContaining('complete workflow'),
-            name: 'move_terminal_workflow_to_group'
-          })
-        ])
-      }
-    })
-    const response = await bridge.handle({
-      id: 2,
-      jsonrpc: '2.0',
-      method: 'tools/list'
-    })
-    const result = readToolsListResult(response)
-
-    expect(result.tools.find((tool) => tool.name === 'inspect_graph')?.annotations).toEqual({
-      destructiveHint: false,
-      openWorldHint: false,
-      readOnlyHint: true
-    })
-    expect(result.tools.find((tool) => tool.name === 'create_block')?.annotations).toEqual({
-      destructiveHint: false,
-      openWorldHint: false,
-      readOnlyHint: false
-    })
-    expect(result.tools.find((tool) => tool.name === 'create_terminal_workflow')).toMatchObject({
-      annotations: {
-        destructiveHint: false,
-        openWorldHint: false,
-        readOnlyHint: false
-      },
-      inputSchema: {
-        additionalProperties: false,
-        required: ['terminals', 'connections'],
-        type: 'object'
-      }
-    })
-    expect(result.tools.find((tool) => tool.name === 'delete_block')?.annotations).toEqual({
-      destructiveHint: true,
-      openWorldHint: false,
-      readOnlyHint: false
-    })
-    expect(result.tools.find((tool) => tool.name === 'arrange_terminal_layout')).toMatchObject({
-      annotations: {
-        destructiveHint: false,
-        openWorldHint: false,
-        readOnlyHint: false
-      },
-      inputSchema: {
-        additionalProperties: false,
-        required: ['blockIds'],
-        type: 'object'
-      }
-    })
-
-    expect(result.tools.map((tool) => tool.name)).not.toEqual(
-      expect.arrayContaining(['list_project_files', 'read_project_file', 'run_shell_command'])
+    const response = await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    const { tools } = readToolsListResult(response)
+    expect(tools).toHaveLength(11)
+    expect(tools.find((tool) => tool.name === 'canvas_inspect')?.annotations?.readOnlyHint).toBe(
+      true
     )
+    expect(tools.find((tool) => tool.name === 'canvas_remove')?.annotations?.destructiveHint).toBe(
+      true
+    )
+    expect(tools.find((tool) => tool.name === 'canvas_create')).toMatchObject({
+      inputSchema: { required: ['action'], additionalProperties: false }
+    })
   })
 
   it('returns a complete tool catalog that conforms to the MCP wire contract', async () => {
@@ -333,7 +245,7 @@ describe('cleancode agent JSON-RPC tool bridge', () => {
     })
   })
 
-  it('publishes closed combination boundaries during initialization', async () => {
+  it('publishes closed combination boundaries when the group type is described', async () => {
     const bridge = new CleancodeAgentJsonRpcToolBridge({
       executeMcpTool: vi.fn(),
       projectDirectory: '/tmp/project',
@@ -341,9 +253,21 @@ describe('cleancode agent JSON-RPC tool bridge', () => {
       workspaceId: 'main'
     })
     await expect(
-      bridge.handle({ id: 1, jsonrpc: '2.0', method: 'initialize' })
+      bridge.handle({
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: {
+          name: 'canvas_inspect',
+          arguments: { action: 'describe', input: { type: 'terminal-group' } }
+        }
+      })
     ).resolves.toMatchObject({
-      result: { instructions: expect.stringContaining('must not cross combination boundaries') }
+      result: {
+        structuredContent: {
+          rules: expect.stringContaining('must not cross combination boundaries')
+        }
+      }
     })
   })
 })

@@ -1,4 +1,11 @@
-import type { AgentProviderAvailability } from '../ports/AgentProviderContribution'
+import type {
+  AgentProviderAvailability,
+  AgentProviderContribution,
+  AgentProviderLaunchProfile
+} from '../ports/AgentProviderContribution'
+import type { AgentProviderPreferencesRepository } from '../ports/AgentProviderPreferencesRepository'
+import type { AgentProviderOverrideSnapshot } from '../../domain/aggregates/AgentProviderPreferences'
+import { usesCustomProviderExecutable } from './AgentProviderLaunchProfileResolver'
 import type {
   AgentProviderDetectionEnvironmentPort,
   PrepareAgentProviderDetectionEnvironmentOptions
@@ -6,7 +13,10 @@ import type {
 import type { AgentProviderRegistryPort } from '../ports/AgentProviderRegistryPort'
 import type { CreatableAgentProviderSnapshot } from '../dto/AgentProviderDiscoverySnapshot'
 
-export type InspectAgentProviderOptions = PrepareAgentProviderDetectionEnvironmentOptions
+export interface InspectAgentProviderOptions extends PrepareAgentProviderDetectionEnvironmentOptions {
+  readonly launchProfile?: AgentProviderLaunchProfile
+  readonly workingDirectory?: string
+}
 
 interface CachedInspection {
   pending: boolean
@@ -28,7 +38,8 @@ export class AgentProviderAvailabilityService {
 
   constructor(
     private readonly providers: AgentProviderRegistryPort,
-    private readonly environment: AgentProviderDetectionEnvironmentPort = inheritedDetectionEnvironment
+    private readonly environment: AgentProviderDetectionEnvironmentPort = inheritedDetectionEnvironment,
+    private readonly preferences?: AgentProviderPreferencesRepository
   ) {}
 
   async discoverCreatableProviders(
@@ -36,8 +47,15 @@ export class AgentProviderAvailabilityService {
   ): Promise<readonly CreatableAgentProviderSnapshot[]> {
     await this.prepareEnvironment(options)
     const descriptors = this.providers.listDescriptors()
+    const overrides = (await this.preferences?.load())?.providerOverrides
     const availability = await Promise.all(
-      descriptors.map((descriptor) => this.inspectPrepared(descriptor.id, options))
+      descriptors.map((descriptor) =>
+        this.inspectPrepared(
+          this.providers.require(descriptor.id),
+          options,
+          overrides?.[descriptor.id]
+        )
+      )
     )
 
     return descriptors.flatMap((descriptor, index) => {
@@ -52,21 +70,43 @@ export class AgentProviderAvailabilityService {
     providerId: string,
     options: InspectAgentProviderOptions = {}
   ): Promise<AgentProviderAvailability> {
-    this.providers.require(providerId)
+    const provider = this.providers.require(providerId)
     await this.prepareEnvironment(options)
-    return this.inspectPrepared(providerId, options)
+    const override = options.launchProfile
+      ? undefined
+      : (await this.preferences?.load())?.providerOverrides[providerId]
+    return this.inspectPrepared(provider, options, override)
   }
 
   private inspectPrepared(
-    providerId: string,
-    options: InspectAgentProviderOptions
+    { descriptor, detector }: AgentProviderContribution,
+    options: InspectAgentProviderOptions,
+    override?: AgentProviderOverrideSnapshot
   ): Promise<AgentProviderAvailability> {
+    const providerId = descriptor.id
+    const launch = descriptor.launch
+    const profile =
+      options.launchProfile ??
+      (override &&
+        launch && {
+          executable: override.executable ?? launch.executable,
+          environment: { ...launch.defaultEnvironment, ...override.environment }
+        })
+    if (
+      profile &&
+      detector.inspectLaunch &&
+      usesCustomProviderExecutable(profile, launch?.executable)
+    ) {
+      return this.inspectSafely(providerId, () =>
+        detector.inspectLaunch!(profile, options.workingDirectory)
+      )
+    }
     const cached = this.inspections.get(providerId)
     if (cached && (!options.refresh || cached.pending)) return cached.promise
 
     const entry: CachedInspection = {
       pending: true,
-      promise: this.inspectSafely(providerId)
+      promise: this.inspectSafely(providerId, () => this.providers.inspect(providerId))
     }
     this.inspections.set(providerId, entry)
     void entry.promise.then(
@@ -76,9 +116,12 @@ export class AgentProviderAvailabilityService {
     return entry.promise
   }
 
-  private async inspectSafely(providerId: string): Promise<AgentProviderAvailability> {
+  private async inspectSafely(
+    providerId: string,
+    inspect: () => Promise<AgentProviderAvailability>
+  ): Promise<AgentProviderAvailability> {
     try {
-      const availability = await this.providers.inspect(providerId)
+      const availability = await inspect()
       if (availability.providerId !== providerId) {
         return temporarilyUnavailable(providerId, 'invalid_output')
       }
@@ -98,7 +141,9 @@ export class AgentProviderAvailabilityService {
 
     let preparation: Promise<void>
     try {
-      preparation = Promise.resolve(this.environment.prepare(options))
+      preparation = Promise.resolve(
+        this.environment.prepare(options.refresh === undefined ? {} : { refresh: options.refresh })
+      )
     } catch {
       preparation = Promise.resolve()
     }

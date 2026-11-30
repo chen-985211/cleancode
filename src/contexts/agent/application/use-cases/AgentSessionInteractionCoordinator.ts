@@ -28,21 +28,24 @@ export class Coordinator {
   ) {}
 
   write(command: AgentSessionInput): void {
-    if (command.expectedLaunch) {
-      const session = this.findSessionById(command.sessionId)
-      if (
-        !session ||
-        !canLaunchAgentProvider(session, command.sessionId) ||
-        session.runtime.launch.status !== 'running' ||
-        !matchesAgentLaunch(session, command.expectedLaunch)
-      ) {
-        throw createAgentError(
-          'AGENT_WORKSPACE_SCOPE_STALE',
-          'The target Agent launch is no longer active.'
-        )
-      }
+    const session = this.findSessionById(command.sessionId)
+    if (
+      (session?.isStopping && session.runtime.launch.status === 'running') ||
+      (command.expectedLaunch &&
+        (!session ||
+          !canLaunchAgentProvider(session, command.sessionId) ||
+          session.runtime.launch.status !== 'running' ||
+          !matchesAgentLaunch(session, command.expectedLaunch)))
+    ) {
+      throw createAgentError(
+        'AGENT_WORKSPACE_SCOPE_STALE',
+        'The target Agent launch is no longer active.'
+      )
     }
     this.terminalRuntime.write(command.sessionId, command.input)
+    if (session && command.input && session.runtime.launch.status !== 'exited') {
+      session.hasConversationInput = true
+    }
   }
 
   resize(command: ResizeCommand): void {

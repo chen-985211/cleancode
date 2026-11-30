@@ -53,6 +53,8 @@ import {
   enqueueTerminalSlotOperation,
   getTerminalSessionErrorMessage,
   listTerminalSessionSnapshots,
+  listRunningWorkingDirectories,
+  readScopedTerminalStates,
   observeTerminalEnded,
   observeTerminalOutputAccepted,
   prepareTerminalSessionLaunch,
@@ -219,6 +221,12 @@ export class TerminalSessionService {
 
   getSession(sessionId: string): TerminalSessionSnapshot | null {
     return this.sessions.get(sessionId)?.toSnapshot() ?? null
+  }
+
+  readCanvasBlockStates(
+    scope: Pick<TerminalRunScope, 'projectId' | 'projectDirectory' | 'workspaceId'>
+  ) {
+    return readScopedTerminalStates(this.sessions.values(), this.generationsBySlot, scope)
   }
 
   listSessions(sessionIds: readonly string[]): TerminalSessionSnapshot[] {
@@ -493,14 +501,11 @@ export class TerminalSessionService {
       )
     }
 
-    const workingDirectory =
-      session.status === 'running'
-        ? await readBestEffortWorkingDirectory(
-            session,
-            this.terminalProcessPort,
-            this.terminalModelPort
-          )
-        : (this.terminalModelPort?.readWorkingDirectory(session.scope) ?? session.workingDirectory)
+    const workingDirectory = await readBestEffortWorkingDirectory(
+      session,
+      this.terminalProcessPort,
+      this.terminalModelPort
+    )
     return { workingDirectory, workspaceDirectory: session.scope.workspaceDirectory }
   }
 
@@ -515,26 +520,13 @@ export class TerminalSessionService {
   async listWorkingDirectories(
     sessionIds: readonly string[]
   ): Promise<TerminalWorkingDirectorySnapshot[]> {
-    if (this.isApplicationShuttingDown()) return []
-    const workingDirectories: TerminalWorkingDirectorySnapshot[] = []
-
-    for (const sessionId of sessionIds) {
-      if (this.isApplicationShuttingDown()) return []
-      const session = this.sessions.get(sessionId)
-
-      if (!session || session.status !== 'running') continue
-
-      const workingDirectory = await readBestEffortWorkingDirectory(
-        session,
-        this.terminalProcessPort,
-        this.terminalModelPort
-      )
-      if (this.isApplicationShuttingDown()) return []
-
-      workingDirectories.push({ sessionId, workingDirectory })
-    }
-
-    return workingDirectories
+    return listRunningWorkingDirectories(
+      sessionIds,
+      this.sessions,
+      this.terminalProcessPort,
+      this.terminalModelPort,
+      () => this.isApplicationShuttingDown()
+    )
   }
 
   private isApplicationShuttingDown(): boolean {

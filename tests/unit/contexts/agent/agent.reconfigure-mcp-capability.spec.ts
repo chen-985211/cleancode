@@ -9,27 +9,172 @@ import {
 import type { AgentSessionRepository } from '../../../../src/contexts/agent/application/ports/AgentSessionRepository'
 import type { AgentRuntimeScopeValidationPort } from '../../../../src/contexts/agent/application/ports/AgentRuntimeScopeValidationPort'
 import { AgentSessionService } from '../../../../src/contexts/agent/application/use-cases/AgentSessionService'
+import { UpdateAgentProviderPreferencesUseCase } from '../../../../src/contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
 import type { AgentToolExecutionResult } from '../../../../src/contexts/agent/application/use-cases/ExecuteAgentToolUseCase'
 import { AgentSession } from '../../../../src/contexts/agent/domain/aggregates/AgentSession'
 import { AgentProviderPreferences } from '../../../../src/contexts/agent/domain/aggregates/AgentProviderPreferences'
 import type { AgentProviderPreferencesRepository } from '../../../../src/contexts/agent/application/ports/AgentProviderPreferencesRepository'
 import { AgentConversationScope } from '../../../../src/contexts/agent/domain/value-objects/AgentConversationScope'
 import { ProviderSessionRef } from '../../../../src/contexts/agent/domain/value-objects/ProviderSessionRef'
+import { createDeferred } from '../../../fixtures/deferred'
 
 describe('reconfigure Agent CleanCode MCP capability', () => {
-  it('keeps the running category snapshot until reconnect and blocks disabled calls in the application', async () => {
+  it.each(['late handshake', 'disabled categories', 'still degraded'])(
+    'rechecks a degraded connection before replacing the CLI (%s)',
+    async (outcome) => {
+      vi.useFakeTimers()
+      const terminal = new RecordingProcessPort()
+      const server = new RecordingMcpServerPort()
+      const register = server.registerSession.bind(server)
+      const registration = vi.spyOn(server, 'registerSession')
+      const service = createService(
+        new MemoryAgentRepository(createAgent(true, true)),
+        terminal,
+        server
+      )
+      try {
+        const first = await service.attach(attachCommand())
+        const original = registration.mock.calls[0]![0]
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect((await service.attach(attachCommand())).runtime.mcp.status).toBe('degraded')
+        const preparing = createDeferred<void>()
+        const proceed = createDeferred<void>()
+        registration.mockImplementationOnce(async (command) => {
+          preparing.resolve()
+          await proceed.promise
+          return register(command)
+        })
+        const reconnect = service.reconfigureAgent({
+          agentId: 'agent-1',
+          projectId: 'project-1',
+          workspaceId: 'main',
+          cleancodeMcpEnabled: true,
+          intent: 'reconnect'
+        })
+        await preparing.promise
+        if (outcome === 'late handshake') original.onInitialized?.()
+        if (outcome === 'disabled categories')
+          await service.updateMcpCategories({ canvas: false, collaboration: false })
+        proceed.resolve()
+        const recovered = await reconnect
+        if (outcome === 'still degraded') {
+          expect(terminal.stops).toEqual([first.sessionId])
+          expect(terminal.providers.launchCommands[1]?.providerSessionRef).toEqual(
+            terminal.providers.launchCommands[0]?.providerSessionRef
+          )
+          expect(recovered?.runtime.mcp.status).toBe('initializing')
+        } else {
+          expect(recovered?.sessionId).toBe(first.sessionId)
+          expect(recovered?.runtime.mcp.status).toBe(
+            outcome === 'late handshake' ? 'ready' : 'disabled'
+          )
+          expect(terminal.stops).toEqual([])
+          expect(server.unregistered).toEqual([server.registered[1]])
+        }
+      } finally {
+        vi.useRealTimers()
+        await service.disposeAll()
+      }
+    }
+  )
+
+  it('retries a failed endpoint before replacing the unhealthy launch and resumes its exact conversation', async () => {
+    const process = new RecordingProcessPort()
+    const server = new RecordingMcpServerPort()
+    const register = vi.spyOn(server, 'registerSession')
+    register
+      .mockRejectedValueOnce(new Error('temporary listener error'))
+      .mockRejectedValueOnce(new Error('listener still offline at launch'))
+    const service = createService(
+      new MemoryAgentRepository(createAgent(true, true)),
+      process,
+      server
+    )
+    const owner = {
+      agentId: 'agent-1',
+      projectId: 'project-1',
+      workspaceId: 'main',
+      cleancodeMcpEnabled: true
+    }
+    try {
+      const first = await service.attach(attachCommand())
+      expect(first.runtime.mcp.status).toBe('failed')
+      register.mockRejectedValueOnce(new Error('still unavailable'))
+      await expect(
+        service.reconfigureAgent({ ...owner, intent: 'reconnect' })
+      ).rejects.toMatchObject({ code: 'AGENT_TOOL_UNAVAILABLE' })
+      expect((await service.attach(attachCommand())).runtime.mcp.status).toBe('failed')
+      expect(process.stops).toEqual([])
+      const recovered = await service.reconfigureAgent({ ...owner, intent: 'reconnect' })
+      expect(register).toHaveBeenCalledTimes(4)
+      expect(recovered?.runtime.mcp.status).toBe('initializing')
+      expect(process.providers.launchCommands.at(-1)).toMatchObject({
+        cleancodeMcp: { serverUrl: expect.stringContaining(recovered!.sessionId) },
+        providerSessionRef: process.providers.launchCommands[0]!.providerSessionRef
+      })
+      register.mock.calls.at(-1)![0].onInitialized?.()
+      expect((await service.attach(attachCommand())).runtime.mcp.status).toBe('ready')
+      await service.reconfigureAgent({ ...owner, intent: 'reconnect' })
+      expect(register).toHaveBeenCalledTimes(4)
+    } finally {
+      await service.disposeAll()
+    }
+  })
+  it.each([false, true])(
+    'recovers a previously unreachable launch and protects unbound input (has input = %s)',
+    async (hasInput) => {
+      const process = new RecordingProcessPort()
+      const server = new RecordingMcpServerPort()
+      vi.spyOn(server, 'registerSession')
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValueOnce(new Error('still offline'))
+      const service = createService(new MemoryAgentRepository(createAgent(true)), process, server)
+      try {
+        const first = await service.attach(attachCommand())
+        if (hasInput) service.write({ sessionId: first.sessionId, input: 'unfinished draft' })
+        const reconnect = service.reconfigureAgent({
+          agentId: 'agent-1',
+          projectId: 'project-1',
+          workspaceId: 'main',
+          cleancodeMcpEnabled: true,
+          intent: 'reconnect'
+        })
+        if (hasInput) {
+          await expect(reconnect).rejects.toMatchObject({
+            details: { reason: 'conversation_unbound' }
+          })
+          expect((await service.attach(attachCommand())).sessionId).toBe(first.sessionId)
+          expect(process.stops).toEqual([])
+          expect(server.unregistered).toEqual(server.registered)
+        } else {
+          expect((await reconnect)?.runtime.mcp.status).toBe('initializing')
+          expect(process.providers.launchCommands.at(-1)?.cleancodeMcp).toBeDefined()
+          expect(process.stops).toEqual([first.sessionId])
+        }
+      } finally {
+        await service.disposeAll()
+      }
+    }
+  )
+  it('applies category settings without reconnecting and blocks cached actions in the application', async () => {
     let preferences = AgentProviderPreferences.restore({
       version: 1,
       mcpToolCategories: { canvas: false, collaboration: true }
     }).toSnapshot()
     const processPort = new RecordingProcessPort()
     const mcp = new RecordingMcpServerPort()
+    const settings: AgentProviderPreferencesRepository = {
+      load: async () => preferences,
+      save: async (snapshot) => {
+        preferences = snapshot
+      }
+    }
     const service = createService(
       new MemoryAgentRepository(createAgent(true, true)),
       processPort,
       mcp,
       undefined,
-      { load: async () => preferences, save: async () => undefined }
+      settings
     )
     const first = await service.attach(attachCommand())
     expect(processPort.providers.launchCommands[0]?.cleancodeMcp?.toolCategories).toEqual({
@@ -45,25 +190,27 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
       })
     ).rejects.toMatchObject({ code: 'AGENT_TOOL_UNAVAILABLE' })
     expect(service.listPendingApprovals()).toEqual([])
-    preferences = { ...preferences, mcpToolCategories: { canvas: true, collaboration: false } }
-    await service.attach(attachCommand())
-    expect(processPort.launches).toHaveLength(1)
-    expect(mcp.configurations[0]?.toolCategories).toEqual({ canvas: false, collaboration: true })
-    await service.reconfigureAgent({
-      agentId: 'agent-1',
-      projectId: 'project-1',
-      workspaceId: 'main',
-      cleancodeMcpEnabled: true
-    })
-    expect(processPort.providers.launchCommands[1]?.cleancodeMcp?.toolCategories).toEqual(
-      preferences.mcpToolCategories
+    const updatePreferences = new UpdateAgentProviderPreferencesUseCase(
+      settings,
+      processPort.providers,
+      (categories) => service.updateMcpCategories(categories)
     )
-    expect(mcp.unregistered).toEqual([first.sessionId])
-    expect(processPort.providers.launchCommands[1]?.messageDelivery).toBeUndefined()
+    await updatePreferences.execute({ mcpToolCategories: { canvas: true, collaboration: false } })
+    expect(processPort.launches).toHaveLength(1)
+    expect(mcp.configurations.at(-1)?.toolCategories).toEqual(preferences.mcpToolCategories)
+    expect(mcp.unregistered).toEqual([])
+    await expect(
+      service.executeMcpTool({
+        sessionId: first.sessionId,
+        toolName: 'list_agents',
+        toolCallId: 'cached',
+        input: {}
+      })
+    ).rejects.toMatchObject({ details: { reason: 'category_disabled', category: 'collaboration' } })
     await service.disposeAll()
   })
 
-  it('starts normally without an endpoint when both categories are disabled', async () => {
+  it('retains an empty endpoint when both categories are disabled', async () => {
     const preferences = AgentProviderPreferences.restore({
       version: 1,
       mcpToolCategories: { canvas: false, collaboration: false }
@@ -78,13 +225,13 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
       { load: async () => preferences, save: async () => undefined }
     )
     const session = await service.attach(attachCommand())
-    expect(mcp.registered).toEqual([])
+    expect(mcp.registered).toEqual([session.sessionId])
     expect(processPort.launches).toHaveLength(1)
-    expect(processPort.providers.launchCommands[0]?.cleancodeMcp).toBeUndefined()
+    expect(processPort.providers.launchCommands[0]?.cleancodeMcp).toBeDefined()
     expect(session.runtime.mcp.status).toBe('disabled')
     await service.disposeAll()
   })
-  it('starts a disabled Agent without registering or injecting the built-in MCP', async () => {
+  it('starts a disabled Agent with an empty live catalog that can later be enabled', async () => {
     const repository = new MemoryAgentRepository(createAgent(false))
     const processPort = new RecordingProcessPort()
     const mcpServer = new RecordingMcpServerPort()
@@ -92,11 +239,17 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
 
     await service.attach(attachCommand())
 
-    expect(mcpServer.registered).toEqual([])
-    expect(processPort.providers.launchCommands[0]?.cleancodeMcp).toBeUndefined()
+    expect(mcpServer.registered).toHaveLength(1)
+    expect(mcpServer.configurations[0]?.catalog.tools).toEqual([])
+    expect(processPort.providers.launchCommands[0]?.cleancodeMcp?.toolCategories).toEqual({
+      canvas: false,
+      collaboration: false
+    })
+    await service.disposeAll()
+    expect(processPort.providers.launchCommands[0]?.cleancodeMcp).toBeDefined()
   })
 
-  it('cancels approvals and restarts only the target Agent on its original thread when disabled', async () => {
+  it('revokes approvals and keeps the original CLI, endpoint and thread across a toggle', async () => {
     const repository = new MemoryAgentRepository(createAgent(true, true))
     const processPort = new RecordingProcessPort()
     const mcpServer = new RecordingMcpServerPort()
@@ -118,21 +271,30 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
     })
 
     await expect(approval).resolves.toMatchObject({ status: 'canceled' })
-    expect(restarted?.sessionId).not.toBe(first.sessionId)
-    expect(processPort.stops).toEqual([first.sessionId])
-    expect(processPort.launches).toHaveLength(2)
-    expect(processPort.providers.launchCommands[1]).toMatchObject({
-      providerSessionRef: {
-        kind: 'codex-thread',
-        value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-      }
+    expect(restarted?.sessionId).toBe(first.sessionId)
+    expect(processPort.stops).toEqual([])
+    expect(processPort.launches).toHaveLength(1)
+    expect(mcpServer.unregistered).toEqual([])
+    await expect(
+      service.executeMcpTool({
+        sessionId: first.sessionId,
+        toolCallId: 'cached',
+        toolName: 'delete_block',
+        input: { blockId: 'a' }
+      })
+    ).rejects.toMatchObject({ details: { reason: 'agent_disabled' } })
+    const enabled = await service.reconfigureAgent({
+      agentId: 'agent-1',
+      projectId: 'project-1',
+      workspaceId: 'main',
+      cleancodeMcpEnabled: true
     })
-    expect(processPort.providers.launchCommands[1]?.cleancodeMcp).toBeUndefined()
-    expect(mcpServer.unregistered).toEqual([first.sessionId])
+    expect(enabled?.sessionId).toBe(first.sessionId)
+    expect(processPort.launches).toHaveLength(1)
     expect(service.listPendingApprovals()).toEqual([])
   })
 
-  it('ignores a late exit callback from the replaced PTY generation', async () => {
+  it('continues observing natural process exit on the original launch after a toggle', async () => {
     const repository = new MemoryAgentRepository(createAgent(true))
     const processPort = new RecordingProcessPort()
     const service = createService(repository, processPort, new RecordingMcpServerPort())
@@ -148,7 +310,8 @@ describe('reconfigure Agent CleanCode MCP capability', () => {
     const reattached = await service.attach(attachCommand())
 
     expect(reattached.sessionId).toBe(restarted?.sessionId)
-    expect(processPort.launches).toHaveLength(2)
+    expect(processPort.launches).toHaveLength(1)
+    expect(reattached.runtime.launch.status).not.toBe('running')
   })
 
   it('does not restart a suspended old-scope session after checkout commits', async () => {
@@ -225,6 +388,9 @@ class RecordingMcpServerPort implements AgentMcpServerPort {
     this.registered.push(session.sessionId)
     return {
       bearerToken: `token-${session.sessionId}`,
+      updateConfiguration: (
+        configuration: NonNullable<RegisteredAgentMcpSession['configuration']>
+      ) => this.configurations.push(configuration),
       dispose: () => this.unregistered.push(session.sessionId),
       url: `http://127.0.0.1:43123/mcp/${session.sessionId}`
     }

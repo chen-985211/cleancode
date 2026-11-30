@@ -1,6 +1,7 @@
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
+import { createAgentProviderRuntime } from './createAgentProviderRuntime'
 import { createAgentSessionRuntime } from './createAgentSessionRuntime'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
@@ -11,22 +12,13 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { createAgentWorkspaceRuntime } from './createAgentWorkspaceRuntime'
-import { DiscoverCreatableAgentProvidersUseCase } from '../../contexts/agent/application/use-cases/DiscoverCreatableAgentProvidersUseCase'
 import { ExecuteAgentToolUseCase } from '../../contexts/agent/application/use-cases/ExecuteAgentToolUseCase'
-import { AgentProviderAvailabilityService } from '../../contexts/agent/application/services/AgentProviderAvailabilityService'
-import { AgentProviderRegistry } from '../../contexts/agent/application/services/AgentProviderRegistry'
-import { InspectAgentProviderUseCase } from '../../contexts/agent/application/use-cases/InspectAgentProviderUseCase'
-import { ListAgentProvidersUseCase } from '../../contexts/agent/application/use-cases/ListAgentProvidersUseCase'
-import { GetAgentProviderPreferencesUseCase } from '../../contexts/agent/application/use-cases/GetAgentProviderPreferencesUseCase'
 import { RemoveWorkspaceAgentUseCase } from '../../contexts/agent/application/use-cases/RemoveWorkspaceAgentUseCase'
 import { UpdateAgentProviderPreferencesUseCase } from '../../contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
 import { UpdateWorkspaceAgentMcpCapabilityUseCase } from '../../contexts/agent/application/use-cases/UpdateWorkspaceAgentMcpCapabilityUseCase'
 import { BlockGraphAgentToolAdapter } from '../../contexts/agent/infrastructure/block-graph/BlockGraphAgentToolAdapter'
 import { FileSystemAgentAuditRepository } from '../../contexts/agent/infrastructure/persistence/FileSystemAgentAuditRepository'
-import { FileSystemAgentProviderPreferencesRepository } from '../../contexts/agent/infrastructure/persistence/FileSystemAgentProviderPreferencesRepository'
 import { FileSystemAgentSessionRepository } from '../../contexts/agent/infrastructure/persistence/FileSystemAgentSessionRepository'
-import { createBuiltinAgentProviderContributions } from '../../contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog'
-import { NodeAgentProviderShellPathHydrator } from '../../contexts/agent/infrastructure/providers/shared/NodeAgentProviderShellPathHydrator'
 import { AddQuickExecutionTargetUseCase } from '../../contexts/block-graph/application/use-cases/AddQuickExecutionTargetUseCase'
 import { ArrangeTerminalLayoutUseCase } from '../../contexts/block-graph/application/use-cases/ArrangeTerminalLayoutUseCase'
 import { BindQuickExecutionSlotUseCase } from '../../contexts/block-graph/application/use-cases/BindQuickExecutionSlotUseCase'
@@ -247,26 +239,20 @@ agentActivityRuntime.bindTerminalSessions(terminalSessionService)
 const deleteBlockUseCase = new DeleteBlockUseCase(graphRepository, terminalRuns)
 const deleteTerminalScopeUseCase = new DeleteTerminalScopeUseCase(graphRepository, terminalRuns)
 const defaultAgentProviderId = 'codex'
-const agentProviderRegistry = new AgentProviderRegistry(createBuiltinAgentProviderContributions())
-const agentProviderPreferencesRepository = new FileSystemAgentProviderPreferencesRepository(
-  join(appStateDirectoryPath, 'agent-provider-preferences.json')
-)
-const getAgentProviderPreferencesUseCase = new GetAgentProviderPreferencesUseCase(
-  agentProviderPreferencesRepository
-)
+const {
+  agentProviderRegistry,
+  agentProviderPreferencesRepository,
+  agentProviderAvailability,
+  getAgentProviderPreferencesUseCase,
+  discoverCreatableAgentProvidersUseCase,
+  inspectAgentProviderUseCase,
+  listAgentProvidersUseCase
+} = createAgentProviderRuntime(appStateDirectoryPath)
 const updateAgentProviderPreferencesUseCase = new UpdateAgentProviderPreferencesUseCase(
   agentProviderPreferencesRepository,
-  agentProviderRegistry
-)
-const agentProviderAvailability = new AgentProviderAvailabilityService(
   agentProviderRegistry,
-  new NodeAgentProviderShellPathHydrator({ platform: process.platform })
+  (categories) => agentSessionService.updateMcpCategories(categories)
 )
-const discoverCreatableAgentProvidersUseCase = new DiscoverCreatableAgentProvidersUseCase(
-  agentProviderAvailability
-)
-const inspectAgentProviderUseCase = new InspectAgentProviderUseCase(agentProviderAvailability)
-const listAgentProvidersUseCase = new ListAgentProvidersUseCase(agentProviderRegistry)
 const agentAuditRepository = new FileSystemAgentAuditRepository(
   join(appStateDirectoryPath, 'agent-audit.jsonl')
 )
@@ -296,6 +282,7 @@ const {
   agentSessionRepository
 )
 const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
+  readCanvasBlockStates: (scope) => terminalSessionService.readCanvasBlockStates(scope),
   arrangeTerminalLayout: (command) => arrangeTerminalLayoutUseCase.execute(command),
   buildTerminalWorkflowPlan: (query) => buildTerminalWorkflowPlanUseCase.execute(query),
   connectTerminalBlocks: (command) => connectTerminalBlocksUseCase.execute(command),
@@ -594,9 +581,8 @@ async function getDefaultGraphForAgent(command: {
   })
 
   return getDefaultGraphUseCase.execute({
-    projectDirectory: command.projectDirectory,
-    projectId: project?.id ?? command.projectDirectory,
-    workspaceId: command.workspaceId
+    ...command,
+    projectId: project?.id ?? command.projectDirectory
   })
 }
 

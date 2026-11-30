@@ -14,6 +14,17 @@ export type AgentArgumentTokenization =
   | { readonly ok: true; readonly tokens: readonly string[] }
   | { readonly error: 'UNCLOSED_QUOTE'; readonly ok: false }
 
+export function usesCustomProviderExecutable(
+  profile: Pick<AgentProviderLaunchProfile, 'executable' | 'environment'> | undefined,
+  defaultExecutable?: string
+): boolean {
+  return (
+    !!profile &&
+    (profile.executable !== defaultExecutable ||
+      Object.keys(profile.environment).some((key) => key.toUpperCase() === 'PATH'))
+  )
+}
+
 export function tokenizeAgentArguments(value: string): AgentArgumentTokenization {
   const tokens: string[] = []
   let token = ''

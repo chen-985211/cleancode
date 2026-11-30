@@ -47,7 +47,7 @@ Renderer 只能投影应用层返回的 Agent 列表；列表缺失或仍在加�
 3. 同一个 Agent 只保存最后一次由当前 Provider launch 正式确认的 session ref；新的不同引用覆盖旧引用，不维护切换历史。引用绑定到该 Agent、项目和稳定物理工作区，不因 Git 分支 checkout 改变。
 4. session ref 必须由固定 Provider 的 codec 校验 kind、版本和值。Codex 注入正式 `tui.terminal_title` 配置，并把 Run 解析出的结构化 OSC title metadata 作为当前 thread 事实：未命名 thread 直接报告完整 UUID；命名 thread 的截断 UUID 只能由同一 executable 和环境下的正式 `app-server thread/list` 唯一前缀匹配补全，零命中或多命中都不得持久化。完成回合 notify 与精确信任的 `SessionEnd` Hook 只作兼容补报；已经观察到当前 title 后，其他 thread 的退出事件不得覆盖它。Claude Code 的 fresh `SessionStart(source=startup)` 和 `/clear` 后的 `SessionStart(source=clear)` 只表示 CLI 已分配 UUID，不证明本地 transcript 已形成，因此必须等 `UserPromptSubmit` 后才确认 session ref；`SessionStart(source=resume)` 与 `SessionStart(source=compact)` 指向已有可恢复对话，可以立即确认。缺失或未知 `source` 必须失败关闭，不能建立绑定。OpenCode 使用顶层 `session.created`、`chat.message` Hook 或恢复时 SDK `session.get` 确认的正式 `ses_` session ID，并排除带 `parentID` 的子会话；Gemini 使用 cleancode 通过正式 `--session-id` 参数预分配的 UUID，并通过 `SessionStart` Hook 跟进 CLI 内部恢复后的当前 session UUID。Pi 使用 extension 报告的精确 session 文件路径，确认文件已保存后通过 `--session` 恢复；Hermes TUI 使用本次 gateway 的结构化响应，把前台选择的临时运行 ID 映射为持久 session ID，并通过 `--resume` 恢复。所有 Provider 都只通过正式恢复参数恢复。系统不扫描 Provider 历史目录、可见终端文本或“最近会话”。
 5. 同一工作区的多个相同或不同 Provider Agent 拥有独立 terminal、launch、对话、MCP、审批和审计，但共享工作目录。
-6. CleanCode MCP 开关和 Agent 布局随稳定 Agent 持久化；应用级工具分类与新 Agent 默认开关由 `AgentProviderPreferences` 独立持久化，当前 launch 在启动或重连时冻结分类快照，不随偏好保存热更新；URL、Token、Hook、活动状态、完成事件、终端和 launch 都不持久化。
+6. CleanCode MCP 开关和 Agent 布局随稳定 Agent 持久化；应用级工具分类与新 Agent 默认开关由 `AgentProviderPreferences` 独立持久化，当前 launch 在启动、分类设置变更、切换 MCP 或显式重连时按最新偏好更新分类目录与调用准入；URL、Token、Hook、活动状态、完成事件、终端和 launch 都不持久化。
 7. 当前 Agent 布局是其画布工具自动落位的权威锚点，其他 Agent 是保留区域；模型不能提供或伪造这些身份事实。
 
 文件系统仓储当前写入 schema v7，兼容读取 v5/v6；读取旧版本不回写，下次真实写入时保存为 v7。每个 Agent 只有一个 `providerSessionRef`，以及可选的已确认 `executionDirectory`；旧记录缺少目录时沿用归属工作区。更早 schema、未知 session ref 版本或畸形数据必须拒绝读取，不迁移或回写；产品尚未公开期间由新的应用状态代际生成全新数据。cleancode 不复制或解析 Provider 对话正文。
@@ -85,7 +85,7 @@ Provider contribution 只拥有对应 CLI 的检测、结构化启动参数、�
 | Codex       | 是   | 是       | 仅完成事件     | 是            | 结构化 terminal title、正式 `thread/list`/notify、精确信任的 `SessionEnd` Hook、`resume`、进程级 MCP config      |
 | Claude Code | 是   | 是       | 五态与完成     | 是            | 可恢复 `SessionStart` 或首次 `UserPromptSubmit` session ID、Hooks、环境变量 token 和 launch 临时 MCP/settings    |
 | OpenCode    | 是   | 是       | 五态与完成     | 是            | `--session`、顶层 session/plugin chat Hook、合并 `OPENCODE_CONFIG_CONTENT`、远程 MCP 环境变量和临时 instructions |
-| Gemini      | 是   | 是       | 工作/空闲/完成 | 是            | `--session-id` 预分配、`SessionStart` session ID、`--resume` 与合并 Hook/MCP 的 launch 临时 settings             |
+| Gemini      | 是   | 是       | 工作/空闲/完成 | 是            | `--session-id` 预分配、`SessionStart` session ID、`--resume` 与随版本选择的 MCP 和 Hook 配置                     |
 | Pi          | 是   | 是       | 状态与完成     | 否            | 临时 extension、已保存 session 文件的精确路径、`--session`                                                       |
 | Hermes      | 是   | 是       | 状态与完成     | 否            | 本地 TUI gateway 结构化身份与前台选择、首次输入确认、`--resume`                                                  |
 
@@ -119,7 +119,7 @@ macOS/Linux 的桌面进程可能没有用户交互 shell 的完整 `PATH`。首
 
 增加基础 Agent CLI 时，只需在 Provider 模块实现包含图标的 descriptor、detector 和 launcher，补充 contract/参数/清理测试，并在 composition root 注册。任意已注册 descriptor 都必须沿同一 Provider-neutral IPC 和 Presentation 投影；安装后会自动进入可创建发现，未安装时仍只存在于支持 catalog。新增 Provider 不得要求修改 `AgentConsole`、选择器或其他表现层组件。可选能力通过 contribution 增加；确需新的通用用户能力时，必须先扩展 capability 契约，并让所有现有 Provider 明确声明支持或诚实降级，不得在 Agent domain、Run domain、通用 IPC 或 Presentation 中按 Provider ID 分支。
 
-原生消息通知由 `nativeMessages` capability 声明适配能力，但实际可用性按本次 CLI 版本、平台、启动参数与正式就绪信号决定。Agent 应用层为每个 launch 建立独立收件箱投递 lease；手动 attach、MCP 创建及恢复共用该机制。launch 替换、退出、MCP 撤销时先同步关闭 lease，再等待原生通知取消与 LIFO 资源清理。通知成功不改变消息确认事实，也不代表任务完成。Codex 的临时原生 launcher 在既有 PTY 中启动同环境的 TUI 与独立 app-server，并通过官方队列通知；Claude 使用不覆盖动态 watchPaths 的临时 FileChanged Hook；OpenCode 使用当前 native SDK 的 launch 级插件，手动新建与 MCP 创建通过正式初始提示建立同一类会话，恢复在插件初始化后异步确认。Gemini 尚无正式的空闲外部唤醒入口，保留主动领取。协议状态由[原生 MCP](cleancode-mcp.md)维护，版本、平台与真实验证记录见[兼容性报告](native-collaboration-compatibility.md)。
+原生消息通知由 `nativeMessages` capability 声明适配能力，但实际可用性按本次 CLI 版本、平台、启动参数与正式就绪信号决定。Agent 应用层为每个 launch 建立独立收件箱投递 lease；手动 attach、MCP 创建及恢复共用该机制。launch 替换、退出、MCP 撤销时先同步关闭 lease，再等待原生通知取消与 LIFO 资源清理。通知成功不改变消息确认事实，也不代表任务完成。Codex 的临时原生 launcher 在既有 PTY 中启动同环境的 TUI 与独立 app-server，并通过官方队列通知；Claude 使用不覆盖动态 watchPaths 的临时 FileChanged Hook；OpenCode 使用当前 native SDK 的 launch 级插件。手动新建且协作已开启时自动提交收件箱提示，协作关闭时等待用户输入。明确交付的初始任务照常传入。恢复在插件初始化后异步确认。Gemini 尚无正式的空闲外部唤醒入口，保留主动领取。协议状态由[原生 MCP](cleancode-mcp.md)维护，版本、平台与真实验证记录见[兼容性报告](native-collaboration-compatibility.md)。
 
 收件箱投递的领取过程在无过滤空读取或当前 launch 的正式完成/idle 回调后释放；前一轮无关任务的完成不能重复排队尚未领取的通知。该调度资源属于 Agent 应用层，不改变下述工作区和会话身份。
 
@@ -147,7 +147,7 @@ macOS/Linux 的桌面进程可能没有用户交互 shell 的完整 `PATH`。首
 5. 能力开启时注册本 launch 独立的 CleanCode MCP URL、Bearer Token 和审批作用域；registration handle 精确拥有这一代注册，旧 handle 的释放或回调不能影响替代注册。
 6. 在生成 Provider 启动计划前验证固定 Provider；新 terminal 消费第 4 步的预检快照，既有 terminal 上的重新启动则刷新共享可用性结果。不可用时保留稳定 Agent 和既有 terminal 事实，但拒绝创建新的 Provider launch。
 7. Provider 生成启动计划；使用正式 session 参数的 Provider 可以同时给出候选 fresh session ref。Run 在长期 shell 中启动带 `launchId + generation` 的 `ForegroundJob`，候选引用在此之前不得持久化。
-8. session ref 只能由 Provider 正式结构化报告，或在仍匹配当前 Agent runtime session 与 Provider launch generation 的 `ForegroundJob` 启动回调中确认候选引用。同一引用的连续重复报告必须幂等合并；当前 generation 报告不同引用时必须接受切换。应用层为每个 Agent 建立独立的有序持久化通道，按接受顺序保存并只允许最后一个序号更新运行时绑定，因此较旧写入即使晚完成也不能成为最终恢复事实。旧 generation 和已经失效的 runtime 事件必须忽略；当前 generation 在有意关闭期间到达的最终身份仍必须进入同一有序通道。尚未产生可恢复对话的 Provider 启动事件不得提前建立稳定绑定。activity 同样只接受匹配当前 generation 的结构化回调。Provider launch 启动后独立进入 `running`；CleanCode MCP 继续等待认证后的 `initialize` + `notifications/initialized` 握手。注册失败投影为 `failed`；当前 launch started 后等待 30 秒仍未完成握手投影为 `degraded`，但保留端点并允许迟到握手恢复为 `ready`。两种状态都不得中断 Provider launch，旧 generation 的期限或握手也不得覆盖当前状态。
+8. session ref 只能由 Provider 正式结构化报告，或在仍匹配当前 Agent runtime session 与 Provider launch generation 的 `ForegroundJob` 启动回调中确认候选引用。同一引用的连续重复报告必须幂等合并；当前 generation 报告不同引用时必须接受切换。应用层为每个 Agent 建立独立的有序持久化通道，按接受顺序保存并只允许最后一个序号更新运行时绑定，因此较旧写入即使晚完成也不能成为最终恢复事实。旧 generation 和已经失效的 runtime 事件必须忽略；当前 generation 在有意关闭期间到达的最终身份仍必须进入同一有序通道。尚未产生可恢复对话的 Provider 启动事件不得提前建立稳定绑定。activity 同样只接受匹配当前 generation 的结构化回调。Provider launch 启动后独立进入 `running`；CleanCode MCP 继续等待认证后的协议发现或旧版初始化握手。注册失败投影为 `failed`；当前 launch started 后等待 30 秒仍未完成握手投影为 `degraded`，但保留端点并允许迟到握手恢复为 `ready`。两种状态都保留正在运行的 CLI。用户显式重连时优先恢复同一端点。确需替换 CLI 时先验证候选端点并携带已持久化的精确会话引用。已有输入且尚未取得可恢复引用的会话保留原进程。旧 generation 的期限或握手不得覆盖当前状态。
 
 Renderer 将首次 attach、重新启动和新对话请求投影为独立的 `measuring / pending / failed` 操作状态，不用 `null session` 冒充失败含义。失败必须保留可重试提示；同一作用域的重复重试只能形成一个在途 attach。已有 terminal binding 在重新启动或新对话 attach 失败时继续可用，旧工作区迟到的成功或失败结果不得覆盖当前作用域。该操作状态是 Presentation 的易失事实，不进入 `AgentRuntimeSnapshot`、持久化 schema 或 Provider capability。
 
@@ -193,12 +193,12 @@ App Shell 在窗口内为活动 Agent 控制台及 Run 热保留视图保留易�
 - 删除：停止目标 launch 和 terminal，取消审批、注销 MCP、删除定义和对话绑定；其他 Agent 不受影响。
 - 重新启动：在同一 Agent terminal 创建新 generation；Provider 支持恢复时使用该 Agent 的 session ref。
 - 新对话：清除该 Agent 的 session ref，在同一 Agent terminal 创建新 launch。
-- 切换 MCP：先保存偏好；活动运行时会关闭旧审批和端点并建立新 session/launch，其他 Agent 不受影响。
+- 切换 MCP：保存偏好后更新活动 registration 和调用准入，撤销失去授权的等待审批，保留当前进程及对话。
 - 修改 Provider 启动偏好：应用级保存权限模式、默认 Provider、启用集合、MCP 新建默认和逐 Provider 启动覆盖；只影响之后的创建或下一次 launch，不批量重启、不改写已有 Agent 的 MCP 开关。
 - 挂起/恢复：工作目录所有权变化时停止整个 Agent terminal；失败补偿可以按稳定 Provider session ref 恢复。
 - 应用退出：`prepare` 停止新附加，排空在途运行时操作，收敛工具/审批，并按 contribution 声明的有界分阶段输入请求 Agent Provider 前台 launch 正常结束；身份 reporter 与其他 launch artifact 在此期间保持可用，以接收并持久化最后的正式 session ref。随后 Run 把全部 PTY 一次性交给独立 Terminal Provider；`complete` 再关闭 launch artifact，二次排空最终绑定保存，并清除 Agent 的本地 session、runtime 和 terminal 引用。Agent 上下文不逐会话发起 PTY stop，正常退出请求超时后由 Run/Terminal Provider 的既有终止流程兜底；Agent terminal 永远不能启用退出保留，Terminal Provider 必须将其作为终止候选处理。
 
-挂起、重配和删除仍将 PTY stop 与 launch artifact cleanup 分开提交：如果 contribution 声明了正常退出协议，先对当前 generation 单次执行有界分阶段输入并等待 launch 退出，再调用 Run stop；PTY 一旦确认停止，后续临时资源清理失败不得把 terminal 补偿回 running；失败 scope 保留并在下一次清理重试。应用退出则由 Run/Terminal Provider 作为唯一 PTY shutdown authority 批量终止 Agent terminal；Agent 的 Provider 正常退出输入只作用于 PTY 内的前台 launch，不取得 PTY stop 所有权，`prepare/complete` 也不能把清除本地引用表述成 PTY 已物理退出。全局退出会尝试全部 scope、工具、审批、持久化、artifact 与 MCP 清理并聚合报告错误，不能因一个资源失败跳过其他 Agent；Electron 停止等待后，Terminal Provider 仍负责持有并安全清理未完成的 PTY。
+挂起和删除将 PTY stop 与 launch artifact cleanup 分开提交：如果 contribution 声明了正常退出协议，先对当前 generation 单次执行有界分阶段输入并等待 launch 退出，再调用 Run stop；PTY 一旦确认停止，后续临时资源清理失败不得把 terminal 补偿回 running；失败 scope 保留并在下一次清理重试。应用退出则由 Run/Terminal Provider 作为唯一 PTY shutdown authority 批量终止 Agent terminal；Agent 的 Provider 正常退出输入只作用于 PTY 内的前台 launch，不取得 PTY stop 所有权，`prepare/complete` 也不能把清除本地引用表述成 PTY 已物理退出。全局退出会尝试全部 scope、工具、审批、持久化、artifact 与 MCP 清理并聚合报告错误，不能因一个资源失败跳过其他 Agent；Electron 停止等待后，Terminal Provider 仍负责持有并安全清理未完成的 PTY。
 
 生命周期 lease 的 `release`、`resolve` 和 `quarantine` 语义继续由 Project 协调：清理返回不代表物理工作区归档、移除或仓储提交已经完成。默认工作区的分支 checkout 不创建 blocker。任何可能启动 terminal 或 launch 的操作都必须服从已有 blocker 并在启动前重新校验作用域。
 

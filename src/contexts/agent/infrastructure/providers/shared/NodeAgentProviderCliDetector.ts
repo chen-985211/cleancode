@@ -2,13 +2,18 @@ import { execFile } from 'node:child_process'
 
 import type {
   AgentProviderAvailability,
-  AgentProviderDetector
+  AgentProviderDetector,
+  AgentProviderLaunchProfile
 } from '../../../application/ports/AgentProviderContribution'
 
 export type AgentProviderCliCommandRunner = (
   executable: string,
   args: readonly string[],
-  options: { readonly timeoutMs: number }
+  options: {
+    readonly timeoutMs: number
+    readonly environment?: Readonly<Record<string, string>>
+    readonly cwd?: string
+  }
 ) => Promise<{ readonly stderr: string; readonly stdout: string }>
 
 export interface AgentProviderCliProcessInvocation {
@@ -36,32 +41,36 @@ export class NodeAgentProviderCliDetector implements AgentProviderDetector {
     this.runCommand = options.runCommand ?? runAgentProviderCliCommand
   }
 
-  async inspect(): Promise<AgentProviderAvailability> {
+  inspect(): Promise<AgentProviderAvailability> {
+    return this.inspectLaunch({ executable: this.options.executable, environment: {} })
+  }
+
+  async inspectLaunch(
+    profile: Pick<AgentProviderLaunchProfile, 'executable' | 'environment'>,
+    workingDirectory?: string
+  ): Promise<AgentProviderAvailability> {
     try {
       const result = await this.runCommand(
-        this.options.executable,
+        profile.executable,
         this.options.versionArgs ?? ['--version'],
-        { timeoutMs: resolveAgentProviderInspectionTimeout() }
+        {
+          timeoutMs: resolveAgentProviderInspectionTimeout(),
+          ...(Object.keys(profile.environment).length ? { environment: profile.environment } : {}),
+          ...(workingDirectory ? { cwd: workingDirectory } : {})
+        }
       )
       const version = `${result.stdout}\n${result.stderr}`.trim()
       if (!version) return this.unavailable('invalid_output')
-      if (this.options.minimumVersion) {
-        const parsedVersion = readSemanticVersion(version)
-        const minimumVersion = readSemanticVersion(this.options.minimumVersion)
-        // A successful custom build may not publish semver. Let its launch-time
-        // capability handshake decide; an unknown version is not an old version.
-        if (
-          parsedVersion &&
-          minimumVersion &&
-          compareSemanticVersions(parsedVersion, minimumVersion) < 0
-        ) {
-          return {
-            installCommand: this.options.installCommand,
-            minimumVersion: this.options.minimumVersion,
-            providerId: this.options.providerId,
-            status: 'upgrade_required',
-            version
-          }
+      if (
+        this.options.minimumVersion &&
+        matchesMinimumProviderVersion(version, this.options.minimumVersion) === false
+      ) {
+        return {
+          installCommand: this.options.installCommand,
+          minimumVersion: this.options.minimumVersion,
+          providerId: this.options.providerId,
+          status: 'upgrade_required',
+          version
         }
       }
       return {
@@ -113,6 +122,16 @@ export function resolveAgentProviderInspectionTimeout(
 
 type SemanticVersion = readonly [major: number, minor: number, patch: number]
 
+export function matchesMinimumProviderVersion(
+  version: string | undefined,
+  minimum: string
+): boolean | undefined {
+  const current = version && readSemanticVersion(version)
+  const threshold = readSemanticVersion(minimum)
+  if (!current || !threshold) return undefined
+  return compareSemanticVersions(current, threshold) >= 0
+}
+
 function readSemanticVersion(value: string): SemanticVersion | null {
   const match = /(?:^|\D)(\d+)\.(\d+)\.(\d+)(?:\D|$)/.exec(value)
   if (!match) return null
@@ -137,14 +156,18 @@ function readCommandError(error: unknown): {
 function runAgentProviderCliCommand(
   executable: string,
   args: readonly string[],
-  options: { readonly timeoutMs: number }
+  options: Parameters<AgentProviderCliCommandRunner>[2]
 ): Promise<{ readonly stderr: string; readonly stdout: string }> {
   const invocation = createAgentProviderCliProcessInvocation(executable, args)
   return new Promise((resolve, reject) => {
     execFile(
       invocation.executable,
       [...invocation.args],
-      { timeout: options.timeoutMs },
+      {
+        timeout: options.timeoutMs,
+        cwd: options.cwd,
+        env: providerInspectionEnvironment(options.environment)
+      },
       (error, stdout, stderr) => {
         if (error) {
           if (invocation.missingCommandMarker && stderr.includes(invocation.missingCommandMarker)) {
@@ -158,6 +181,21 @@ function runAgentProviderCliCommand(
       }
     )
   })
+}
+
+function providerInspectionEnvironment(
+  overrides?: Readonly<Record<string, string>>
+): NodeJS.ProcessEnv {
+  if (!overrides) return process.env
+  const environment = { ...process.env }
+  if (process.platform === 'win32') {
+    // Node forwards only one spelling of each variable to a Windows child.
+    const replaced = new Set(Object.keys(overrides).map((key) => key.toUpperCase()))
+    for (const key of Object.keys(environment)) {
+      if (replaced.has(key.toUpperCase())) delete environment[key]
+    }
+  }
+  return Object.assign(environment, overrides)
 }
 
 export function createAgentProviderCliProcessInvocation(

@@ -13,7 +13,10 @@ import type {
 } from '../../../application/ports/AgentProviderContribution'
 import { createCatalogProviderIcon } from '../catalog/CatalogProviderIcons'
 import { createAgentProviderLoopbackEnvironment } from '../shared/AgentProviderLoopbackEnvironment'
-import { NodeAgentProviderCommandDetector } from '../shared/NodeAgentProviderCommandDetector'
+import {
+  matchesMinimumProviderVersion,
+  NodeAgentProviderCliDetector
+} from '../shared/NodeAgentProviderCliDetector'
 import { createTemporaryProviderConfig } from '../shared/TemporaryProviderConfig'
 import { createClientAssignedTerminalCliSession } from '../terminal-cli/DeclarativeTerminalCliSession'
 import {
@@ -75,7 +78,8 @@ export class GeminiAgentProviderContribution implements AgentProviderContributio
     this.cleancodeCapability = new GeminiMcpCapabilityInjector()
     this.detector =
       options.detector ??
-      new NodeAgentProviderCommandDetector({
+      new NodeAgentProviderCliDetector({
+        installCommand: 'npm install -g @google/gemini-cli',
         executable: command,
         providerId: this.descriptor.id
       })
@@ -110,24 +114,19 @@ class GeminiMcpCapabilityInjector implements AgentCapabilityInjector {
     }
   }
 
-  async inject(command: Parameters<AgentCapabilityInjector['inject']>[0]) {
-    const settings = await createTemporaryProviderConfig(
-      'cleancode-gemini-settings-',
-      'settings.json',
-      JSON.stringify(this.createSettings(command.serverUrl))
-    )
-    command.artifacts.track('gemini-settings', settings)
+  inject(command: Parameters<AgentCapabilityInjector['inject']>[0]) {
     return {
       args: [],
       env: {
-        CLEANCODE_MCP_TOKEN: command.bearerToken,
-        GEMINI_CLI_SYSTEM_SETTINGS_PATH: settings.path
+        CLEANCODE_MCP_URL: command.serverUrl,
+        CLEANCODE_MCP_TOKEN: command.bearerToken
       }
     }
   }
 }
 
 interface GeminiTelemetryPreparation {
+  readonly waitForActivitySignal?: boolean
   readonly args: readonly string[]
   readonly env: Readonly<Record<string, string>>
 }
@@ -166,6 +165,27 @@ class GeminiTelemetryContribution implements AgentTelemetryContribution {
       geminiHookRelayScript
     )
     command.artifacts.track('gemini-hook-relay', relay)
+    const env = {
+      CLEANCODE_GEMINI_HOOK_TOKEN: reporter.token,
+      CLEANCODE_GEMINI_HOOK_URL: reporter.url,
+      ELECTRON_RUN_AS_NODE: '1'
+    }
+    // Since 0.60, system settings must belong to an administrator. Leave that
+    // settings layer intact; a regular MCP entry resolves the launch URL and token.
+    if (matchesMinimumProviderVersion(command.providerVersion, '0.60.0') !== false) {
+      return {
+        waitForActivitySignal: true,
+        args: [],
+        env: {
+          ...env,
+          CLEANCODE_GEMINI_HOOK_COMMAND: createGeminiHookCommand(
+            this.runtimeExecutable,
+            relay.path,
+            this.runtimePlatform
+          )
+        }
+      }
+    }
     const inherited = await readGeminiSystemSettings(
       command.launchProfile?.environment ?? {},
       this.runtimePlatform
@@ -184,9 +204,7 @@ class GeminiTelemetryContribution implements AgentTelemetryContribution {
     return {
       args: [],
       env: {
-        CLEANCODE_GEMINI_HOOK_TOKEN: reporter.token,
-        CLEANCODE_GEMINI_HOOK_URL: reporter.url,
-        ELECTRON_RUN_AS_NODE: '1',
+        ...env,
         GEMINI_CLI_SYSTEM_SETTINGS_PATH: settings.path,
         GEMINI_CLI_SYSTEM_DEFAULTS_PATH: inherited.defaults
       }
@@ -256,9 +274,14 @@ class GeminiLaunchPlanner implements AgentLaunchPlanner {
         ...createAgentProviderLoopbackEnvironment(),
         ...(command.launchProfile?.environment ?? {}),
         ...telemetry.env,
-        ...(command.cleancodeMcp ? { CLEANCODE_MCP_TOKEN: command.cleancodeMcp.bearerToken } : {})
+        ...(command.cleancodeMcp &&
+          this.options.capability.inject({
+            artifacts: command.artifacts,
+            ...command.cleancodeMcp
+          }).env)
       },
       executable: command.launchProfile?.executable ?? this.options.command,
+      waitForActivitySignal: telemetry.waitForActivitySignal,
       ...(session.sessionRef ? { providerSessionRefOnStarted: session.sessionRef } : {})
     }
   }

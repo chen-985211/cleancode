@@ -62,11 +62,12 @@ export function AgentMcpCapabilityToggle({
         </button>
       </TooltipLabel>
       {enabled && (status === 'degraded' || status === 'unavailable') && onReconnect ? (
-        <TooltipLabel content={t('agent.mcpReconnect')} side="bottom">
+        <TooltipLabel content={t('agent.mcpReconnectHint')} side="bottom">
           <button
             className="agent-mcp-capability__reconnect nodrag"
             type="button"
             aria-label={t('agent.mcpReconnect')}
+            aria-description={t('agent.mcpReconnectHint')}
             disabled={pending}
             onClick={(event) => {
               event.stopPropagation()

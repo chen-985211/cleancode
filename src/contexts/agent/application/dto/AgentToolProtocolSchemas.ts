@@ -328,6 +328,17 @@ function blockGraphSnapshotSchema(): AgentToolJsonSchema {
         items: objectSchema(
           {
             description: stringSchema,
+            runtime: objectSchema(
+              {
+                status: {
+                  oneOf: ['no_session', 'idle', 'running', 'stopping', 'exited', 'failed'].map(
+                    (value) => ({ const: value })
+                  )
+                },
+                exitCode: { oneOf: [{ type: 'integer' }, { type: 'null' }] }
+              },
+              ['status', 'exitCode']
+            ),
             executionConfig: terminalExecutionConfigSchema(),
             id: stringSchema,
             launchCommand: stringSchema,

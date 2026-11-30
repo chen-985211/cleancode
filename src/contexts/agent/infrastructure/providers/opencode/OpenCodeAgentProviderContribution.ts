@@ -2,7 +2,7 @@ import { createAgentError } from '../../../application/errors/AgentErrors'
 import { pathToFileURL } from 'node:url'
 
 import { agentInboxWakeupPrompt } from '../../../application/ports/AgentMessageDeliveryPort'
-import { createAgentMcpConfiguration } from '../../../application/dto/AgentMcpConfiguration'
+import { agentMcpLaunchInstructions } from '../../../application/dto/AgentMcpInstructions'
 import type {
   AgentCapabilityInjector,
   AgentLaunchPlanner,
@@ -218,7 +218,7 @@ class OpenCodeLaunchPlanner implements AgentLaunchPlanner {
       ? await createTemporaryProviderConfig(
           'cleancode-opencode-instructions-',
           'CLEANCODE.md',
-          createAgentMcpConfiguration(command.cleancodeMcp.toolCategories).developerInstructions
+          agentMcpLaunchInstructions
         )
       : undefined
     if (instructions) command.artifacts.track('opencode-mcp-instructions', instructions)
@@ -227,7 +227,10 @@ class OpenCodeLaunchPlanner implements AgentLaunchPlanner {
     // the same official initial-prompt path used by MCP-created Agents.
     const initialPrompt =
       command.initialPrompt ??
-      (command.messageDelivery && command.cleancodeMcp && !sessionRef
+      (command.messageDelivery &&
+      command.cleancodeMcp &&
+      command.cleancodeMcp.toolCategories?.collaboration !== false &&
+      !sessionRef
         ? agentInboxWakeupPrompt
         : undefined)
     return {

@@ -138,12 +138,13 @@ describe('Agent unified runtime readiness contract', () => {
     await harness.service.attach(attachCommand())
     const firstRegistration = harness.mcp.registrations[0]!
 
-    const replacement = await harness.service.reconfigureAgent({
+    const oldLease = await harness.service.disposeAgent({
       agentId: 'agent-1',
-      cleancodeMcpEnabled: true,
       projectId: 'project-1',
       workspaceId: 'main'
     })
+    oldLease.release()
+    const replacement = await harness.service.attach(attachCommand())
     const secondRegistration = harness.mcp.registrations[1]!
 
     expect(firstRegistration.dispose).toHaveBeenCalledOnce()
@@ -232,6 +233,7 @@ class RecordingMcpRegistrations implements AgentMcpServerPort {
     const dispose = vi.fn()
     this.registrations.push({ command, dispose })
     return {
+      updateConfiguration: vi.fn(),
       bearerToken: `token-${command.sessionId}`,
       dispose,
       url: `http://127.0.0.1/mcp/${command.sessionId}`

@@ -94,61 +94,79 @@ describe('Agent session Provider environment', () => {
     expect(contribution.detector.inspect).toHaveBeenCalledOnce()
   })
 
-  it('resolves the persisted Yolo mode and launch overrides before creating a launch plan', async () => {
-    const contribution = createContribution('codex', {
-      defaultArguments: ['--base'],
-      defaultEnvironment: { BASE: '1' },
-      executable: 'codex',
-      permission: {
-        arguments: ['--yolo'],
-        environment: { TRUSTED: '1' }
-      }
-    })
-    const registry = new AgentProviderRegistry([contribution])
-    const preferences = AgentProviderPreferences.create()
-    preferences.setProviderOverride('codex', {
-      argumentsText: '--profile "Clean Code"',
-      environment: { BASE: '2', CUSTOM: 'yes' },
-      executable: '/opt/bin/codex'
-    })
-    const service = new AgentSessionService(
-      new RecordingAgentTerminalRuntime(),
-      noopMcpServer,
-      unusedToolExecution,
-      restoredAgentRepository,
-      registry,
-      'codex',
-      allowAgentRuntimeScope,
-      new AgentProviderAvailabilityService(registry),
-      {
-        load: async () => preferences.toSnapshot(),
-        save: async () => undefined
-      }
-    )
-
-    await service.attach({
-      agentId: 'agent-1',
-      onGraphUpdated: vi.fn(),
-      onRuntimeChanged: vi.fn(),
-      onToolApprovalRequested: vi.fn(),
-      projectDirectory: '/repo/app',
-      projectId: 'project-1',
-      terminalSourceTheme: 'light',
-      workspaceDirectory: '/repo/app',
-      workspaceId: 'main'
-    })
-
-    expect(contribution.launcher.createLaunchPlan).toHaveBeenCalledWith(
-      expect.objectContaining({
-        providerVersion: undefined,
-        launchProfile: {
-          arguments: ['--base', '--yolo', '--profile', 'Clean Code'],
-          environment: { BASE: '2', CUSTOM: 'yes', TRUSTED: '1' },
-          executable: '/opt/bin/codex'
+  it.each([false, true])(
+    'passes the configured launch and its detected version to the Provider (profile-aware detector = %s)',
+    async (profileAware) => {
+      const contribution = createContribution('codex', {
+        defaultArguments: ['--base'],
+        defaultEnvironment: { BASE: '1' },
+        executable: 'codex',
+        permission: {
+          arguments: ['--yolo'],
+          environment: { TRUSTED: '1' }
         }
       })
-    )
-  })
+      const inspectLaunch = vi.fn(async (): Promise<AgentProviderAvailability> => ({
+        providerId: 'codex',
+        status: 'installed',
+        version: '0.59.0'
+      }))
+      if (profileAware) Object.assign(contribution.detector, { inspectLaunch })
+      const registry = new AgentProviderRegistry([contribution])
+      const preferences = AgentProviderPreferences.create()
+      preferences.setProviderOverride('codex', {
+        argumentsText: '--profile "Clean Code"',
+        environment: { BASE: '2', CUSTOM: 'yes' },
+        executable: '/opt/bin/codex'
+      })
+      const service = new AgentSessionService(
+        new RecordingAgentTerminalRuntime(),
+        noopMcpServer,
+        unusedToolExecution,
+        restoredAgentRepository,
+        registry,
+        'codex',
+        allowAgentRuntimeScope,
+        new AgentProviderAvailabilityService(registry),
+        {
+          load: async () => preferences.toSnapshot(),
+          save: async () => undefined
+        }
+      )
+
+      await service.attach({
+        agentId: 'agent-1',
+        onGraphUpdated: vi.fn(),
+        onRuntimeChanged: vi.fn(),
+        onToolApprovalRequested: vi.fn(),
+        projectDirectory: '/repo/app',
+        projectId: 'project-1',
+        terminalSourceTheme: 'light',
+        workspaceDirectory: '/repo/app',
+        workspaceId: 'main'
+      })
+
+      expect(contribution.launcher.createLaunchPlan).toHaveBeenCalledWith(
+        expect.objectContaining({
+          providerVersion: profileAware ? '0.59.0' : undefined,
+          launchProfile: {
+            arguments: ['--base', '--yolo', '--profile', 'Clean Code'],
+            environment: { BASE: '2', CUSTOM: 'yes', TRUSTED: '1' },
+            executable: '/opt/bin/codex'
+          }
+        })
+      )
+      if (profileAware)
+        expect(inspectLaunch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            executable: '/opt/bin/codex',
+            environment: { BASE: '2', CUSTOM: 'yes', TRUSTED: '1' }
+          }),
+          '/repo/app'
+        )
+      await service.disposeAll()
+    }
+  )
 })
 
 const restoredAgent = AgentSession.create({

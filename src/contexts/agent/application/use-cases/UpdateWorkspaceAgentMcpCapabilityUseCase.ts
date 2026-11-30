@@ -13,18 +13,29 @@ export interface UpdateWorkspaceAgentMcpCapabilityResult {
 }
 
 export class UpdateWorkspaceAgentMcpCapabilityUseCase {
+  private readonly pending = new Map<string, Promise<unknown>>()
+
   constructor(
     private readonly repository: AgentSessionRepository,
     private readonly runtime: WorkspaceAgentRuntimePort,
     private readonly providers: AgentProviderRegistryPort
   ) {}
 
-  async execute(command: {
-    readonly agentId: string
-    readonly cleancodeMcpEnabled: boolean
-    readonly projectId: string
-    readonly workspaceId: string
-  }): Promise<UpdateWorkspaceAgentMcpCapabilityResult> {
+  execute(
+    command: Parameters<WorkspaceAgentRuntimePort['reconfigureAgent']>[0]
+  ): Promise<UpdateWorkspaceAgentMcpCapabilityResult> {
+    const key = JSON.stringify([command.projectId, command.workspaceId, command.agentId])
+    const previous = this.pending.get(key) ?? Promise.resolve()
+    const update = previous.then(() => this.save(command))
+    const tail = update.catch(() => undefined)
+    this.pending.set(key, tail)
+    void tail.then(() => {
+      if (this.pending.get(key) === tail) this.pending.delete(key)
+    })
+    return update
+  }
+
+  private async save(command: Parameters<WorkspaceAgentRuntimePort['reconfigureAgent']>[0]) {
     const agent = await this.repository.findAgent(
       command.projectId,
       command.workspaceId,
@@ -43,8 +54,13 @@ export class UpdateWorkspaceAgentMcpCapabilityUseCase {
       )
     }
 
-    agent.setCleancodeMcpEnabled(command.cleancodeMcpEnabled)
-    await this.repository.save(agent)
+    if (command.intent === 'reconnect') {
+      if (!agent.cleancodeMcpEnabled)
+        return { agent: toWorkspaceAgentSnapshot(agent), session: null }
+    } else {
+      agent.setCleancodeMcpEnabled(command.cleancodeMcpEnabled)
+      await this.repository.save(agent)
+    }
     const session = await this.runtime.reconfigureAgent(command)
 
     return { agent: toWorkspaceAgentSnapshot(agent), session }

@@ -1,3 +1,5 @@
+import { agentToolCategoryByName } from '../../domain/value-objects/AgentToolCategories'
+import { agentMcpDenial } from '../dto/AgentMcpConfiguration'
 import type {
   AgentToolApprovalDecisionResult,
   AgentToolApprovalRequest
@@ -31,10 +33,12 @@ export class AgentToolApprovalCoordinator {
 
   async execute(
     session: ManagedAgentSession,
-    command: AgentMcpToolCallCommand
+    command: AgentMcpToolCallCommand,
+    permission?: AbortSignal
   ): Promise<AgentToolExecutionResult> {
     const toolCommand: ExecuteAgentToolCommand = {
       peerCreation: session.callbacks.peerCreation,
+      permission,
       ...(command.signal ? { signal: command.signal } : {}),
       agentId: session.agentId,
       input: command.input,
@@ -48,6 +52,14 @@ export class AgentToolApprovalCoordinator {
     const firstResult = await this.executeSafely(toolCommand)
 
     if (firstResult.status === 'awaiting_approval') {
+      const denial =
+        session.mcpConfiguration &&
+        agentMcpDenial(session.mcpConfiguration, agentToolCategoryByName[command.toolName])
+      if (denial || permission?.aborted)
+        return this.cancelSafely(
+          toolCommand,
+          denial?.message ?? 'CleanCode permission was revoked before approval.'
+        )
       if (!this.isSessionActive(session)) {
         return this.cancelSafely(
           toolCommand,
@@ -85,6 +97,26 @@ export class AgentToolApprovalCoordinator {
     const pending = this.pendingApprovals.get(approvalId)
     if (!pending || pending.state !== 'waiting') return
     await this.cancelPending(pending, 'User rejected the tool call.')
+  }
+
+  async cancelDisallowed(session: ManagedAgentSession): Promise<void> {
+    const config = session.mcpConfiguration
+    if (!config) return
+    await Promise.all(
+      [...this.pendingApprovals.values()].map((pending) => {
+        if (pending.sessionId !== session.sessionId || pending.state !== 'waiting') return
+        const denied = agentMcpDenial(config, agentToolCategoryByName[pending.command.toolName])
+        if (denied) {
+          const canceled = this.cancelPending(pending, denied.message)
+          try {
+            session.callbacks.onToolApprovalRequested({ ...pending.request, withdrawn: true })
+          } catch {
+            /* Approval authority is independent of the view. */
+          }
+          return canceled
+        }
+      })
+    )
   }
 
   async cancelSession(sessionId: string): Promise<void> {

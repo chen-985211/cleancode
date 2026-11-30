@@ -532,6 +532,7 @@ class RecordingMcpServerPort implements AgentMcpServerPort {
   async registerSession(session: RegisteredAgentMcpSession): Promise<AgentMcpRegistration> {
     this.sessions.set(session.sessionId, session)
     return {
+      updateConfiguration: vi.fn(),
       bearerToken: `token-${session.sessionId}`,
       dispose: () => this.sessions.delete(session.sessionId),
       url: `http://127.0.0.1:3000/mcp/${session.sessionId}`

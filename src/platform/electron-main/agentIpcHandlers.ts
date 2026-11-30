@@ -13,6 +13,7 @@ import type { WorkspaceAgentSnapshot } from '../../contexts/agent/application/dt
 import type { AgentProviderPreferencesSnapshot } from '../../contexts/agent/domain/aggregates/AgentProviderPreferences'
 import type { UpdateAgentProviderPreferencesCommand } from '../../contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
 import type { UpdateWorkspaceAgentMcpCapabilityResult } from '../../contexts/agent/application/use-cases/UpdateWorkspaceAgentMcpCapabilityUseCase'
+import type { UpdateWorkspaceAgentMcpCapabilityCommand } from '../../contexts/agent/application/ports/WorkspaceAgentRuntimePort'
 import type {
   AgentProviderAvailability,
   AgentProviderDescriptor
@@ -108,12 +109,9 @@ export interface AgentIpcHandlersInput {
     readonly projectId: string
     readonly workspaceId: string
   }) => Promise<WorkspaceAgentSnapshot>
-  readonly updateWorkspaceAgentMcpCapability: (command: {
-    readonly agentId: string
-    readonly cleancodeMcpEnabled: boolean
-    readonly projectId: string
-    readonly workspaceId: string
-  }) => Promise<UpdateWorkspaceAgentMcpCapabilityResult>
+  readonly updateWorkspaceAgentMcpCapability: (
+    command: UpdateWorkspaceAgentMcpCapabilityCommand
+  ) => Promise<UpdateWorkspaceAgentMcpCapabilityResult>
   readonly updateAgentProviderPreferences: (
     command: UpdateAgentProviderPreferencesCommand
   ) => Promise<AgentProviderPreferencesSnapshot>
@@ -348,12 +346,7 @@ export function registerAgentIpcHandlers(input: AgentIpcHandlersInput): () => vo
   })
 
   registerIpcHandler<
-    {
-      readonly agentId: string
-      readonly cleancodeMcpEnabled: boolean
-      readonly projectId: string
-      readonly workspaceId: string
-    },
+    UpdateWorkspaceAgentMcpCapabilityCommand,
     UpdateWorkspaceAgentMcpCapabilityResult
   >({
     channel: 'cleancode:update-workspace-agent-mcp-capability',
@@ -363,6 +356,13 @@ export function registerAgentIpcHandlers(input: AgentIpcHandlersInput): () => vo
           'INVALID_IPC_COMMAND',
           'Invalid IPC command: cleancodeMcpEnabled must be a boolean.'
         )
+      }
+      if (
+        command.intent !== undefined &&
+        command.intent !== 'toggle' &&
+        !(command.intent === 'reconnect' && command.cleancodeMcpEnabled)
+      ) {
+        throw createIpcError('INVALID_IPC_COMMAND', 'Invalid CleanCode MCP configuration intent.')
       }
       return input.updateWorkspaceAgentMcpCapability(command)
     },

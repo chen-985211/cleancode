@@ -324,6 +324,7 @@ function createHarness(
   }
   const mcp: AgentMcpServerPort = {
     registerSession: async () => ({
+      updateConfiguration: vi.fn(),
       bearerToken: 'fixture',
       url: 'http://127.0.0.1/fixture',
       dispose: () => undefined

@@ -18,12 +18,22 @@ export interface UpdateAgentProviderPreferencesCommand {
 }
 
 export class UpdateAgentProviderPreferencesUseCase {
+  private tail: Promise<unknown> = Promise.resolve()
   constructor(
     private readonly repository: AgentProviderPreferencesRepository,
-    private readonly providers: AgentProviderRegistryPort
+    private readonly providers: AgentProviderRegistryPort,
+    private readonly updateCategories?: (categories: AgentToolCategories) => Promise<void>
   ) {}
 
-  async execute(
+  execute(
+    command: UpdateAgentProviderPreferencesCommand
+  ): Promise<AgentProviderPreferencesSnapshot> {
+    const update = this.tail.then(() => this.save(command))
+    this.tail = update.catch(() => undefined)
+    return update
+  }
+
+  private async save(
     command: UpdateAgentProviderPreferencesCommand
   ): Promise<AgentProviderPreferencesSnapshot> {
     this.validateProviderIds(command)
@@ -31,6 +41,13 @@ export class UpdateAgentProviderPreferencesUseCase {
     const preferences = AgentProviderPreferences.restore({ ...current, ...command, version: 1 })
     const snapshot = preferences.toSnapshot()
     await this.repository.save(snapshot)
+    if (
+      command.mcpToolCategories &&
+      (current.mcpToolCategories.canvas !== snapshot.mcpToolCategories.canvas ||
+        current.mcpToolCategories.collaboration !== snapshot.mcpToolCategories.collaboration)
+    ) {
+      await this.updateCategories?.(snapshot.mcpToolCategories)
+    }
     return snapshot
   }
 

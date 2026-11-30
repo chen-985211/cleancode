@@ -1,7 +1,6 @@
 import type { AgentGraphUpdatedEvent } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
 import type { WorkspaceAgentSnapshot } from '../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
-import type { UpdateWorkspaceAgentMcpCapabilityResult } from '../../../contexts/agent/application/use-cases/UpdateWorkspaceAgentMcpCapabilityUseCase'
-import type { AgentConsoleFlowNode } from '../types/agentConsoleFlowNode'
+import type { AgentConsoleFlowNode, ChangeAgentMcpCapability } from '../types/agentConsoleFlowNode'
 import type { WorkbenchNodeLayoutInput } from '../types/workbenchNodeLayout'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
 import type { AgentToolApprovalController } from '../workbench/nodes/agent/agentToolApprovalTypes'
@@ -20,10 +19,7 @@ interface CreateAgentConsoleFlowNodeInput {
   readonly isRemovalPending?: boolean
   readonly isSelected: boolean
   readonly onGraphUpdated: (event: AgentGraphUpdatedEvent) => void
-  readonly onMcpCapabilityChange: (
-    agent: WorkspaceAgentSnapshot,
-    enabled: boolean
-  ) => Promise<UpdateWorkspaceAgentMcpCapabilityResult | undefined>
+  readonly onMcpCapabilityChange: ChangeAgentMcpCapability
   readonly onRemove: (agent: WorkspaceAgentSnapshot) => Promise<void>
   readonly onRename: (agent: WorkspaceAgentSnapshot, name: string) => Promise<void>
   readonly onResize: (

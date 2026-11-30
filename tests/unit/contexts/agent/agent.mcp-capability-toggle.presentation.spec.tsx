@@ -22,18 +22,15 @@ describe('Agent CleanCode MCP capability toggle', () => {
     fireEvent.focus(toggle)
     const tooltip = await screen.findByRole('tooltip')
     expect(tooltip).toHaveTextContent('画布')
-    expect(tooltip).toHaveTextContent('设置中启用的工具分类')
-    expect(tooltip).toHaveTextContent('Agent 协作')
-    expect(tooltip).toHaveTextContent('执行配置')
-    expect(tooltip).toHaveTextContent('依赖工作流')
-    expect(tooltip).toHaveTextContent('sandbox')
+    expect(tooltip).toHaveTextContent('设置中开启的画布和协作工具')
+    expect(tooltip).toHaveTextContent('当前终端和对话会保留')
     expect(tooltip).toHaveTextContent('断开依赖')
 
     fireEvent.click(toggle)
     expect(onChange).toHaveBeenCalledWith(false)
   })
 
-  it('prevents duplicate switching while the Agent runtime is restarting', () => {
+  it('prevents duplicate switching while the permission update is pending', () => {
     const onChange = vi.fn()
     render(<AgentMcpCapabilityToggle enabled onChange={onChange} pending />)
 

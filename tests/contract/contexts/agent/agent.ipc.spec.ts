@@ -485,7 +485,24 @@ describe('agent IPC contract', () => {
       error: { code: 'INVALID_IPC_COMMAND', isExpected: true },
       ok: false
     })
-    expect(updateWorkspaceAgentMcpCapability).toHaveBeenCalledOnce()
+    const reconnect = {
+      agentId: 'agent-2',
+      projectId: 'project-1',
+      workspaceId: 'main',
+      cleancodeMcpEnabled: true,
+      intent: 'reconnect'
+    }
+    await ipcMain.invoke('cleancode:update-workspace-agent-mcp-capability', reconnect)
+    expect(updateWorkspaceAgentMcpCapability).toHaveBeenLastCalledWith(reconnect)
+    for (const invalid of [
+      { ...reconnect, intent: 'unknown' },
+      { ...reconnect, cleancodeMcpEnabled: false }
+    ]) {
+      await expect(
+        ipcMain.invoke('cleancode:update-workspace-agent-mcp-capability', invalid)
+      ).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_IPC_COMMAND' } })
+    }
+    expect(updateWorkspaceAgentMcpCapability).toHaveBeenCalledTimes(2)
   })
 
   it('passes Codex terminal input, resize, disposal, and approval commands through channels', async () => {
