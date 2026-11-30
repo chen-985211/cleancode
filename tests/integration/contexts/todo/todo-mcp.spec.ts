@@ -67,6 +67,105 @@ describe('project TODO lists shared by desktop and MCP', () => {
     )
     expect(await readFile(join(unassigned, 'list.json'), 'utf8')).toBe(unassignedList)
   })
+  it('invalidates old edit and merge references after a UUID is deleted and recreated, across restarts', async () => {
+    const { desktop, tools } = open()
+    const a = row('old'),
+      b = row('keep')
+    const { items } = await tools.create('p', { items: [a, b] })
+    await tools.previewMerge('p', { items })
+    await desktop.save('p', { ...a, text: '' })
+    const reopened = open()
+    await reopened.tools.create('p', { items: [{ id: a.id, text: 'new incarnation' }] })
+    await expect(reopened.tools.merge('p', { items })).rejects.toMatchObject({
+      code: 'TODO_CHANGED'
+    })
+    await expect(
+      reopened.tools.update('p', { items: [{ ...items[0]!, note: 'stale' }] })
+    ).rejects.toMatchObject({ code: 'TODO_CHANGED' })
+    expect(await reopened.desktop.list('p')).toHaveLength(2)
+  })
+  it('treats UUID letter case consistently for create, inspection, changes and absorbed IDs', async () => {
+    const { tools } = open()
+    const a = 'aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa',
+      b = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
+    const created = await tools.create('p', {
+      items: [
+        { id: a.toUpperCase(), text: 'A' },
+        { id: b, text: 'B' }
+      ]
+    })
+    expect(
+      await tools.create('p', {
+        items: [
+          { id: a, text: 'A' },
+          { id: b.toUpperCase(), text: 'B' }
+        ]
+      })
+    ).toEqual(created)
+    expect(await tools.inspect('p', { id: a.toUpperCase() })).toMatchObject({ items: [{ id: a }] })
+    await expect(
+      tools.merge('p', {
+        items: [
+          { id: a, revision: 1 },
+          { id: a.toUpperCase(), revision: 1 }
+        ]
+      })
+    ).rejects.toThrow()
+    await tools.update('p', { items: [{ id: b.toUpperCase(), revision: 1, note: 'note' }] })
+    await tools.merge('p', {
+      items: [
+        { id: a.toUpperCase(), revision: 1 },
+        { id: b.toUpperCase(), revision: 2 }
+      ]
+    })
+    expect(await tools.inspect('p', { id: a })).toMatchObject({ items: [{ mergedFrom: [b] }] })
+    await expect(
+      tools.create('p', { items: [{ id: b.toUpperCase(), text: 'retry' }] })
+    ).rejects.toMatchObject({ code: 'TODO_CHANGED' })
+  })
+  it('resolves earlier on-disk UUID spellings without creating a second row', async () => {
+    const { desktop, tools } = open()
+    const legacy = { ...row('Legacy'), id: 'AAAAAAAA-AAAA-4AAA-BAAA-AAAAAAAAAAAA' }
+    await desktop.save('p', legacy)
+    const id = legacy.id.toLowerCase()
+    expect(await tools.create('p', { items: [{ id, text: 'Legacy' }] })).toMatchObject({
+      items: [{ id: legacy.id }]
+    })
+    expect(
+      await tools.update('p', { items: [{ id, revision: 1, note: 'updated' }] })
+    ).toMatchObject({ items: [{ id: legacy.id, revision: 2 }] })
+    expect(await tools.inspect('p', { id })).toMatchObject({ items: [{ note: 'updated' }] })
+    expect(await desktop.list('p')).toHaveLength(1)
+  })
+  it('leaves both legacy rows untouched if different spellings already collide', async () => {
+    const { desktop, tools } = open()
+    const id = 'aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa'
+    await desktop.save('p', [
+      { ...row('A'), id },
+      { ...row('B'), id: id.toUpperCase() }
+    ])
+    for (const spelling of [id, id.toUpperCase()]) {
+      await expect(
+        tools.update('p', { items: [{ id: spelling, revision: 1, text: 'overwrite' }] })
+      ).rejects.toMatchObject({ code: 'TODO_INVALID_EDIT' })
+    }
+    expect((await desktop.list('p')).map((row) => row.text)).toEqual(['A', 'B'])
+  })
+  it('previews note, domain and image references for sources without titles', async () => {
+    const { desktop, tools } = open()
+    const notes = { ...row(''), note: 'Review note\nmore' },
+      link = { ...row(''), links: ['https://example.org/a'] },
+      shot = { ...row(''), images: [image] }
+    await desktop.save('p', [notes, link, shot], [{ id: image, data: png }])
+    const preview = await tools.previewMerge('p', {
+      items: [notes, link, shot].map(({ id }) => ({ id, revision: 1 }))
+    })
+    expect(preview.rows).toMatchObject([
+      { text: '', label: 'Review note' },
+      { text: '', label: 'example.org' },
+      { text: '', imageCount: 1 }
+    ])
+  })
   it('applies only changed desktop fields, protecting concurrent edits and absorbed rows', async () => {
     const { desktop, tools } = open()
     const a = row('A'),

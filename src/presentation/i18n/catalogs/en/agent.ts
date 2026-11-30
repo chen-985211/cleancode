@@ -69,6 +69,8 @@ export const enAgentMessages = {
   'approval.status.awaiting': 'Confirmation required',
   'approval.region': 'Agent tool approval',
   'approval.queue': 'Request 1 of {count}',
+  'approval.todoScreenshots': 'Attached screenshots ({count})',
+  'approval.todoSelection': 'Tasks selected for merging',
   'approval.mergeTodos': 'Merge TODOs',
   'approval.confirmMerge': 'Merge tasks',
   'approval.merging': 'Merging',

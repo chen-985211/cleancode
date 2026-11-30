@@ -99,7 +99,7 @@ describe('to-do autosave', () => {
     await vi.waitFor(() => expect(session.snapshot().saveFailed).toBe(false))
     expect(api.saveTodo).toHaveBeenLastCalledWith({
       projectId: 'skiff',
-      draft: { ...draft, statusOrder: 1 },
+      draft: { ...draft, statusEntryId: session.find(draft.id)!.statusEntryId, statusOrder: 1 },
       images
     })
   })
@@ -154,8 +154,13 @@ describe('to-do autosave', () => {
     await vi.waitFor(() => expect(saveTodo).toHaveBeenCalledTimes(2))
     expect(saveTodo).toHaveBeenLastCalledWith({
       projectId: 'project',
-      draft: { ...draft, text: '20', statusOrder: 1 },
-      bases: [{ ...draft, statusOrder: 1 }],
+      draft: {
+        ...draft,
+        text: '20',
+        statusEntryId: session.find(draft.id)!.statusEntryId,
+        statusOrder: 1
+      },
+      bases: [{ ...draft, statusEntryId: session.find(draft.id)!.statusEntryId, statusOrder: 1 }],
       images: []
     })
   })
@@ -253,8 +258,8 @@ describe('to-do autosave', () => {
     expect(saveTodo).toHaveBeenLastCalledWith({
       projectId: 'project',
       drafts: [
-        { ...parts[0], statusOrder: 1 },
-        { ...renamed, statusOrder: 2 }
+        { ...parts[0], statusEntryId: session.find(parts[0]!.id)!.statusEntryId, statusOrder: 1 },
+        { ...renamed, statusEntryId: session.find(renamed.id)!.statusEntryId, statusOrder: 2 }
       ],
       images: []
     })

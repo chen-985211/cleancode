@@ -1,6 +1,28 @@
+import { findAgentToolJsonSchemaIssue } from '../../../../src/contexts/agent/application/dto/AgentToolJsonSchema'
 import { CleancodeAgentJsonRpcToolBridge } from '../../../../src/contexts/agent/infrastructure/rpc/CleancodeAgentJsonRpcToolBridge'
 import { createAgentMcpConfiguration } from '../../../../src/contexts/agent/application/dto/AgentMcpConfiguration'
 
+it('advertises exactly list, detail and complete describe requests', () => {
+  const schema = createAgentMcpConfiguration().catalog.tools.find(
+    (tool) => tool.name === 'todo_inspect'
+  )!.inputSchema
+  const id = 'aaaaaaaa-aaaa-4aaa-baaa-aaaaaaaaaaaa'
+  for (const input of [
+    {},
+    { status: 'active', limit: 2 },
+    { id },
+    { action: 'describe', operation: 'merge' }
+  ])
+    expect(findAgentToolJsonSchemaIssue(schema, input)).toBeNull()
+  for (const input of [
+    { id, status: 'todo' },
+    { id, offset: 1 },
+    { operation: 'merge' },
+    { action: 'describe' },
+    { action: 'describe', operation: 'merge', id }
+  ])
+    expect(findAgentToolJsonSchemaIssue(schema, input)).not.toBeNull()
+})
 it('discovers two TODO tools, loads exact action schemas on demand and revokes cached calls', async () => {
   const executeMcpTool = vi.fn().mockResolvedValue({
     status: 'completed',

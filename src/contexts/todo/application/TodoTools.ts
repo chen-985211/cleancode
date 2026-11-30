@@ -4,6 +4,7 @@ import {
   hasTodoContent,
   httpLink,
   todoStates,
+  todoRowLabel,
   todosInStatus,
   updateTodoList,
   type TodoDraft,
@@ -47,6 +48,12 @@ interface TodoRowSummary extends TodoReference {
   text: string
   status: TodoState
 }
+export interface TodoMergePreviewRow {
+  id: string
+  text: string
+  label?: string
+  imageCount?: number
+}
 export interface TodoToolResult {
   type: 'todos'
   items: (TodoRowSummary &
@@ -62,12 +69,26 @@ function summary(item: TodoItem): TodoRowSummary {
 function invalid(message: string): never {
   throw new TodoError('TODO_INVALID_EDIT', message)
 }
+/** Keep existing on-disk spellings addressable while treating new UUIDs as case-insensitive. */
+function rowLookup(rows: TodoItem[]) {
+  const folded = new Map<string, TodoItem | null>()
+  for (const row of rows) {
+    const key = row.id.toLowerCase()
+    folded.set(key, folded.has(key) ? null : row)
+  }
+  return (id: string) => {
+    const match = folded.get(id.toLowerCase())
+    if (match === null)
+      invalid('Two existing tasks share this UUID. Resolve the duplicate in the desktop list.')
+    return match
+  }
+}
 function selected(rows: TodoItem[], refs: TodoReference[], min = 1) {
-  if (refs.length < min || new Set(refs.map((ref) => ref.id)).size !== refs.length)
+  if (refs.length < min || new Set(refs.map((ref) => ref.id.toLowerCase())).size !== refs.length)
     invalid('Select distinct TODO rows.')
-  const byId = new Map(rows.map((row) => [row.id, row]))
+  const find = rowLookup(rows)
   return refs.map((ref) => {
-    const row = byId.get(ref.id)
+    const row = find(ref.id)
     if (!row || (row.revision ?? 1) !== ref.revision)
       throw new TodoError(
         'TODO_CHANGED',
@@ -111,10 +132,12 @@ function mergeRows(items: TodoItem[], input: MergeTodosInput) {
   } satisfies TodoDraft
   const removed = new Set(sources.slice(1).map((row) => row.id))
   const mergedFrom = [
-    ...new Set([
-      ...(first.mergedFrom ?? []),
-      ...sources.slice(1).flatMap((row) => [row.id, ...(row.mergedFrom ?? [])])
-    ])
+    ...new Set(
+      [
+        ...(first.mergedFrom ?? []),
+        ...sources.slice(1).flatMap((row) => [row.id, ...(row.mergedFrom ?? [])])
+      ].map((id) => id.toLowerCase())
+    )
   ]
   return updateTodoList(
     items.filter((row) => !removed.has(row.id)),
@@ -135,7 +158,7 @@ export class TodoTools {
     const rows = await this.repository.list(projectId)
     permission?.throwIfAborted()
     if (input.id) {
-      const row = rows.find((item) => item.id === input.id)
+      const row = rowLookup(rows)(input.id)
       if (!row)
         throw new TodoError('TODO_NOT_FOUND', 'TODO row no longer exists.', {
           id: input.id
@@ -173,7 +196,8 @@ export class TodoTools {
     }
   }
   create(projectId: string, input: CreateTodosInput, permission?: AbortSignal) {
-    return this.change(projectId, permission, (rows) => {
+    return this.change(projectId, permission, (rows, initialRevision) => {
+      const find = rowLookup(rows)
       const drafts = input.items.map((fields) =>
         validateContent({
           note: '',
@@ -181,17 +205,20 @@ export class TodoTools {
           images: [],
           status: 'todo',
           ...fields,
-          id: fields.id ?? crypto.randomUUID()
+          id: fields.id ? (find(fields.id)?.id ?? fields.id.toLowerCase()) : crypto.randomUUID()
         })
       )
       const ids = drafts.map((draft) => draft.id)
-      if (new Set(ids).size !== ids.length) invalid('Each new TODO row needs a distinct ID.')
-      const next = updateTodoList(rows, drafts, Date.now())
+      if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length)
+        invalid('Each new TODO row needs a distinct ID.')
+      const next = updateTodoList(rows, drafts, Date.now(), initialRevision)
       const original = new Map(rows.map((row) => [row.id, row]))
-      const absorbed = new Set(rows.flatMap((row) => row.mergedFrom ?? []))
+      const absorbed = new Set(
+        rows.flatMap((row) => row.mergedFrom ?? []).map((id) => id.toLowerCase())
+      )
       const requested = new Set(ids)
       if (
-        ids.some((id) => absorbed.has(id)) ||
+        ids.some((id) => absorbed.has(id.toLowerCase())) ||
         next.some(
           (row) => requested.has(row.id) && original.has(row.id) && original.get(row.id) !== row
         )
@@ -211,7 +238,7 @@ export class TodoTools {
           [patch.text, patch.note, patch.links, patch.status].every((value) => value === undefined)
         )
           invalid('Supply at least one changed field.')
-        return validateContent({ ...originals[i]!, ...patch })
+        return validateContent({ ...originals[i]!, ...patch, id: originals[i]!.id })
       })
       return {
         rows: updateTodoList(rows, drafts, Date.now()),
@@ -232,7 +259,17 @@ export class TodoTools {
   }
   async previewMerge(projectId: string, input: MergeTodosInput) {
     const rows = selected(await this.repository.list(projectId), input.items, 2)
-    return { text: mergedTitle(rows, input.text), rows: rows.map(({ id, text }) => ({ id, text })) }
+    return {
+      text: mergedTitle(rows, input.text),
+      rows: rows.map((row): TodoMergePreviewRow => {
+        const label = todoRowLabel(row)
+        return {
+          id: row.id,
+          text: row.text,
+          ...(!row.text.trim() && (label ? { label } : { imageCount: row.images.length }))
+        }
+      })
+    }
   }
   merge(projectId: string, input: MergeTodosInput, permission?: AbortSignal) {
     return this.change(projectId, permission, (rows) => ({
@@ -243,14 +280,14 @@ export class TodoTools {
   private async change(
     projectId: string,
     permission: AbortSignal | undefined,
-    apply: (rows: TodoItem[]) => { rows: TodoItem[]; ids: string[] }
+    apply: (rows: TodoItem[], initialRevision: number) => { rows: TodoItem[]; ids: string[] }
   ): Promise<TodoToolResult> {
     let items: TodoRowSummary[] = []
-    await this.repository.change(projectId, [], (before) => {
+    await this.repository.change(projectId, [], (before, initialRevision) => {
       permission?.throwIfAborted()
-      const after = apply(before)
-      const byId = new Map(after.rows.map((row) => [row.id, row]))
-      items = after.ids.map((id) => summary(byId.get(id)!))
+      const after = apply(before, initialRevision)
+      const find = rowLookup(after.rows)
+      items = after.ids.map((id) => summary(find(id)!))
       return after.rows
     })
     return { type: 'todos', items }

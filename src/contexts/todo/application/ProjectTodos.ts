@@ -42,7 +42,7 @@ export interface TodoRepository {
   change(
     projectId: string,
     images: TodoImage[],
-    apply: (items: TodoItem[]) => TodoItem[]
+    apply: (items: TodoItem[], initialRevision: number) => TodoItem[]
   ): Promise<void>
 }
 export class ProjectTodos {
@@ -66,13 +66,14 @@ export class ProjectTodos {
     changes: TodoDraft | TodoDraft[],
     images: TodoImage[] = [],
     orders: TodoGroupOrder[] = [],
-    bases?: TodoDraft[]
+    bases?: TodoDraft[],
+    preceding?: TodoDraft[]
   ) {
-    return this.repository.change(projectId, images, (items) => {
+    return this.repository.change(projectId, images, (items, initialRevision) => {
       const drafts = Array.isArray(changes) ? changes : [changes]
       return orders.reduce(
         applyTodoGroupOrder,
-        applyDesktopTodoDrafts(items, drafts, bases ?? [], Date.now())
+        applyDesktopTodoDrafts(items, drafts, bases ?? [], Date.now(), initialRevision, preceding)
       )
     })
   }
@@ -85,6 +86,7 @@ export interface TodoApi {
     command: {
       projectId: string
       bases?: TodoDraft[]
+      preceding?: TodoDraft[]
       images?: TodoImage[]
       orders?: TodoGroupOrder[]
     } & ({ draft: TodoDraft } | { drafts: TodoDraft[] })

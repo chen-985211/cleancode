@@ -10,6 +10,7 @@ import { ContextMenu } from 'radix-ui'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import {
   hasTodoContent,
+  todoRowLabel,
   todoStates,
   type TodoDraft,
   type TodoState
@@ -142,8 +143,7 @@ export function TodoRow({
     onFinish(item.id)
   }
   const gestureHint = t(expanded ? 'todo.editGesture' : 'todo.itemGesture')
-  const caption = item.text.trim() || item.note.trim().split('\n')[0]
-  const name = caption || (item.links[0] && new URL(item.links[0]).host) || t('todo.image')
+  const name = todoRowLabel(item) || t('todo.image')
   const next = todoStates[(todoStates.indexOf(item.status) + 1) % todoStates.length]
   const dot = (
     <span aria-hidden="true" className={'todo-dot todo-dot--' + item.status}>
@@ -289,7 +289,10 @@ export function TodoRow({
                   >
                     <span
                       className="todo-caption"
-                      data-todo-text={(expanded && !editing && !!caption) || undefined}
+                      data-todo-text={
+                        (expanded && !editing && Boolean(item.text.trim() || item.note.trim())) ||
+                        undefined
+                      }
                     >
                       {name}
                     </span>

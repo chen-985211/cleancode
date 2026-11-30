@@ -274,7 +274,11 @@ function TodoRows({
   expandedId: string | null
 }) {
   const { t } = useI18n()
-  const [editor, setEditor] = useState<{ item: TodoDraft; capture: boolean } | null>(null)
+  const [editor, setEditor] = useState<{
+    item: TodoDraft
+    base: TodoDraft
+    capture: boolean
+  } | null>(null)
   const draft = editor?.item
   const scroll = useRef<HTMLDivElement>(null),
     groups = useRef<HTMLDivElement>(null)
@@ -311,12 +315,17 @@ function TodoRows({
     const saved = draft && session.find(draft.id)
     if (newLine) prepareCapture(saved ? [saved.id] : [], continuing)
     session.setExpanded(item?.id ?? saved?.id ?? null)
-    setEditor(item ? { item, capture: !('createdAt' in item) } : null)
+    setEditor(item ? { item, base: item, capture: !('createdAt' in item) } : null)
   }
-  function change(next: TodoDraft, images?: TodoImage[]) {
-    setEditor((current) => (current?.item.id === next.id ? { ...current, item: next } : current))
+  function change(next: TodoDraft, displayed: TodoDraft, images?: TodoImage[]) {
     // A temporarily empty existing editor still owns its saved row. Only the menu removes it.
-    if (newLine || hasTodoContent(next)) session.change(next, images)
+    const save = newLine || hasTodoContent(next)
+    if (save) session.change(next, images, editor?.item.id === next.id ? editor.base : displayed)
+    setEditor((current) =>
+      current?.item.id === next.id
+        ? { ...current, item: next, base: save ? next : current.base }
+        : current
+    )
   }
   function split(lines: string[]) {
     if (!newLine || !draft) return
@@ -331,7 +340,7 @@ function TodoRows({
       false
     )
     focusAfterEdit.current = `[data-todo-edit="${parts[0].id}"]`
-    session.change(parts.reverse())
+    session.change(parts.reverse(), [], editor?.base)
     session.setExpanded(null)
     setEditor(null)
   }
@@ -386,7 +395,7 @@ function TodoRows({
         session={session}
         saved={!captureRow || Boolean(session.find(item.id))}
         capture={captureRow}
-        onChange={change}
+        onChange={(next, images) => change(next, item, images)}
         onSplit={split}
         expanded={expandedId === item.id}
         editing={draft?.id === item.id}
@@ -397,14 +406,19 @@ function TodoRows({
         onStatus={(status) => {
           const willHide = status === 'done' && !showCompleted
           if (captureRow) {
-            change({ ...item, status })
+            change({ ...item, status }, item)
             if (!willHide) return
             edit(null)
           } else {
             capturePositions(item.id)
             if (editor?.item.id === item.id) {
               if (willHide) edit(null)
-              else setEditor({ ...editor, item: { ...editor.item, status } })
+              else
+                setEditor({
+                  ...editor,
+                  item: { ...editor.item, status },
+                  base: { ...editor.base, status }
+                })
             }
             const saved = session.find(item.id)
             if (saved) session.change({ ...saved, status })

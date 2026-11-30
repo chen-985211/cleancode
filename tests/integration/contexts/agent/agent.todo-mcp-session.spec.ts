@@ -121,7 +121,27 @@ it('approves the selected TODO revisions and enforces live permissions on one au
     error: { code: 'TODO_CHANGED' }
   })
   expect(await stale).toMatchObject({ isError: true })
-  const latest = (await desktop.list('p')).map((row) => ({ id: row.id, revision: row.revision! }))
+  const current = await desktop.list('p')
+  const oldRefs = current.map((row) => ({ id: row.id, revision: row.revision! }))
+  const replaced = write('merge', { items: oldRefs })
+  const oldApproval = await pending()
+  await desktop.save('p', { ...a!, text: '', note: '' })
+  expect(
+    await write('create', { items: [{ id: a!.id.toUpperCase(), text: 'Replacement' }] })
+  ).toMatchObject({ isError: false })
+  expect(await service.approveTool({ approvalId: oldApproval.approvalId })).toMatchObject({
+    status: 'failed',
+    error: { code: 'TODO_CHANGED' }
+  })
+  expect(await replaced).toMatchObject({
+    isError: true,
+    structuredContent: { error: { code: 'TODO_CHANGED' } }
+  })
+  const survivors = await desktop.list('p')
+  const latest = oldRefs.map(({ id }) => ({
+    id,
+    revision: survivors.find((row) => row.id === id)!.revision!
+  }))
   const merged = write('merge', { items: latest, text: 'A and B' })
   const approval = await pending()
   expect(await service.approveTool({ approvalId: approval.approvalId })).toEqual({

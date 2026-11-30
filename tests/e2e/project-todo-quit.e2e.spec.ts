@@ -11,9 +11,10 @@ import {
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
 
-it(
-  'persists edits that arrive while the Electron window is closing',
-  async ({ task }) => {
+it.for(['last edit', 'initial'])(
+  'persists the final value %s while the Electron window is closing',
+  { timeout: electronScenarioTimeoutMs },
+  async (finalText, { task }) => {
     const workbench = await createE2eWorkbench('cleancode-todo-quit')
     const resources: E2eScenarioResources = { workbench }
     onTestFinished(() =>
@@ -35,7 +36,7 @@ it(
     await title.fill('initial')
     await waitForJsonFile(workbench.appStateDirectory, 'list.json')
     // Two inputs in the same turn guarantee the last one is still behind an unacknowledged save.
-    await title.evaluate((el: HTMLTextAreaElement) => {
+    await title.evaluate((el: HTMLTextAreaElement, finalValue) => {
       window.addEventListener(
         'beforeunload',
         () => {
@@ -43,14 +44,14 @@ it(
             HTMLTextAreaElement.prototype,
             'value'
           )!.set!
-          for (const text of ['first edit', 'last edit']) {
+          for (const text of ['first edit', finalValue]) {
             setValue.call(el, text)
             el.dispatchEvent(new Event('input', { bubbles: true }))
           }
         },
         { capture: true, once: true }
       )
-    })
+    }, finalText)
     const exited = once(app.process(), 'exit')
     await app.evaluate(({ app }) => {
       setImmediate(() => app.quit())
@@ -60,7 +61,6 @@ it(
     resources.page = undefined
     expect(
       JSON.parse(await readOnlyJsonFile(workbench.appStateDirectory, 'list.json')).items
-    ).toMatchObject([{ text: 'last edit' }])
-  },
-  electronScenarioTimeoutMs
+    ).toMatchObject([{ text: finalText }])
+  }
 )

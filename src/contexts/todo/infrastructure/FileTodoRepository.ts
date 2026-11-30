@@ -9,7 +9,7 @@ import {
   type TodoRepository
 } from '../application/ProjectTodos'
 
-import { missing, readItems, replaceFile } from './todoStoreFiles'
+import { missing, readTodoStore, replaceFile } from './todoStoreFiles'
 
 export class FileTodoRepository implements TodoRepository {
   private readonly pending = new Map<string, Promise<unknown>>()
@@ -24,7 +24,7 @@ export class FileTodoRepository implements TodoRepository {
   }
   list(projectId: string) {
     return this.serial(projectId, async (dir) => {
-      const items = await readItems(dir)
+      const { items } = await readTodoStore(dir)
       await discardUnusedImages(dir, items, this.handedOffImages)
       return items
     })
@@ -40,7 +40,7 @@ export class FileTodoRepository implements TodoRepository {
     selection?: TodoAttachmentSelection
   ) {
     return this.serial(projectId, async (dir) => {
-      const item = (await readItems(dir)).find((row) => row.id === id)
+      const item = (await readTodoStore(dir)).items.find((row) => row.id === id)
       if (!item) throw new Error('To-do is no longer available.')
       if (
         (selection?.kind === 'image' && !item.images.includes(selection.id)) ||
@@ -84,22 +84,37 @@ export class FileTodoRepository implements TodoRepository {
       return content
     })
   }
-  change(projectId: string, images: TodoImage[], apply: (items: TodoItem[]) => TodoItem[]) {
+  change(
+    projectId: string,
+    images: TodoImage[],
+    apply: (items: TodoItem[], initialRevision: number) => TodoItem[]
+  ) {
     return this.serial(projectId, async (dir) => {
-      const before = await readItems(dir)
-      const after = apply(before)
+      const { items: before, retiredRevision } = await readTodoStore(dir)
+      const after = apply(before, retiredRevision + 1)
       if (before.length === after.length && before.every((row, i) => row === after[i])) return
       const known = new Set(before.flatMap((item) => item.images))
       const needed = new Set(after.flatMap((item) => item.images))
       const added = new Map(images.map((image) => [image.id, image.data]))
       for (const id of needed)
         if (!known.has(id) && !added.has(id)) throw new Error('Missing to-do image.')
+      const surviving = new Set(after.map((row) => row.id))
+      const retired = before.reduce(
+        (max, row) => (surviving.has(row.id) ? max : Math.max(max, row.revision ?? 1)),
+        retiredRevision
+      )
+      if (after.some((row) => !Number.isSafeInteger(row.revision ?? 1)))
+        throw new Error('To-do revision exhausted.')
       await mkdir(dir, { recursive: true })
       for (const [id, data] of added) {
         if (!needed.has(id) || known.has(id)) continue
         await replaceFile(dir, id + '.image', data)
       }
-      await replaceFile(dir, 'list.json', JSON.stringify({ version: 1, items: after }))
+      await replaceFile(
+        dir,
+        'list.json',
+        JSON.stringify({ version: 1, items: after, ...(retired && { retiredRevision: retired }) })
+      )
       try {
         this.changed?.(projectId)
       } catch {

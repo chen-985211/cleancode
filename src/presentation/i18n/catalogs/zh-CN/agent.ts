@@ -62,6 +62,8 @@ export const zhCNAgentMessages = {
   'approval.status.awaiting': '需要你的确认',
   'approval.region': 'Agent 工具授权',
   'approval.queue': '当前第 1 个，共 {count} 个审批请求',
+  'approval.todoScreenshots': '{count} 张截图',
+  'approval.todoSelection': '选中合并的待办',
   'approval.mergeTodos': '合并待办',
   'approval.confirmMerge': '确认合并',
   'approval.merging': '正在合并',

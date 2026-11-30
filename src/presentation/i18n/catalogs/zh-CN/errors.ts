@@ -84,5 +84,6 @@ export const zhCNErrorsMessages = {
   'error.TERMINAL_WORKFLOW_CYCLE': '这条依赖会形成环路，无法连接。',
   'error.TERMINAL_WORKFLOW_EMPTY': '没有可运行的终端命令。',
   'error.TERMINAL_WORKFLOW_SCOPE_CONFLICT': '部分终端已属于正在运行的流程，请先停止该流程。',
+  'error.TODO_CHANGED': '所选待办已变更，请重新查看清单后再合并。',
   'error.UNEXPECTED_ERROR': '操作失败，请稍后重试。'
 } as const

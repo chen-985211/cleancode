@@ -12,7 +12,11 @@ import {
 } from 'react'
 
 import type { BlockGraphSnapshot } from '../../../contexts/block-graph/application/dto/BlockGraphSnapshot'
-import { isSerializedAppError } from '../../../shared-kernel/application/errors/AppError'
+import { resolveUserFacingErrorMessage } from '../../shared/errors/appErrorMessages'
+import {
+  getAppErrorCode,
+  isSerializedAppError
+} from '../../../shared-kernel/application/errors/AppError'
 import { resolveAgentApprovalPresentation } from '../projections/agentApprovalPresentation'
 import type {
   AgentToolApprovalController,
@@ -106,11 +110,7 @@ export function useAgentToolApprovals({
         })
 
         if (result?.status === 'failed') {
-          setApprovalFailure(
-            setApprovals,
-            request.approvalId,
-            t('approval.failedWithMessage', { message: result.error.message })
-          )
+          setApprovalFailure(setApprovals, request.approvalId, readApprovalError(result.error, t))
           return
         }
         if (result?.status === 'completed' && result.graph) setCurrentGraph(result.graph)
@@ -200,6 +200,8 @@ function setApprovalFailure(
 }
 
 function readApprovalError(error: unknown, t: Translate): string {
+  if (getAppErrorCode(error) === 'TODO_CHANGED')
+    return resolveUserFacingErrorMessage(error, 'approval.failedFallback', t)
   return (error instanceof Error || isSerializedAppError(error)) && error.message
     ? t('approval.failedWithMessage', { message: error.message })
     : t('approval.failedFallback')

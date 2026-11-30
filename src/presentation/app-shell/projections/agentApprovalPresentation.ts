@@ -28,7 +28,10 @@ export type AgentApprovalPresentation =
   | (AgentApprovalPresentationBase & {
       readonly status: 'resolved'
       readonly targetKind: 'todo'
-      readonly rows: readonly { id: string; text: string }[]
+      readonly rows: Extract<
+        AgentToolApprovalPresentationRequest['target'],
+        { kind: 'todo_merge' }
+      >['rows']
       readonly text?: string
     })
   | (AgentApprovalPresentationBase & {

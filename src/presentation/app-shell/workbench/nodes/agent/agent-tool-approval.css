@@ -121,6 +121,59 @@
     0 1px 2px var(--cc-shadow-color);
 }
 
+.agent-tool-approval-card--todo {
+  display: flex;
+  min-height: 0;
+  max-height: calc(100% - 48px);
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+
+.agent-tool-approval-card--todo .agent-tool-approval-card__body {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.agent-tool-approval-card--todo :is(header, footer) {
+  flex: none;
+}
+
+.agent-tool-approval-card__todo-target {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 5px;
+}
+
+.agent-tool-approval-card__todo-target strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-tool-approval-card__todo-target ul {
+  min-height: 0;
+  max-height: 14rem;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 4px 0 0;
+  list-style: none;
+}
+
+.agent-tool-approval-card__todo-target li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .agent-tool-approval-card__object-icon {
   display: inline-flex;
   width: 36px;

@@ -37,9 +37,10 @@ const listFields = {
   offset: { type: 'integer', minimum: 0 },
   limit: { type: 'integer', minimum: 1, maximum: 100 }
 } as const
+const inspectModes = [objectSchema(listFields), objectSchema({ id }, ['id'])]
 const inspectSchema: AgentToolObjectJsonSchema = {
   type: 'object',
-  oneOf: [objectSchema(listFields), objectSchema({ id }, ['id'])]
+  oneOf: inspectModes
 }
 const schemas = {
   todo_inspect: inspectSchema,
@@ -123,12 +124,16 @@ export const todoMcpDefinitions = [
     description:
       'Read the TODO list for the current project, shared across its workspaces. By default returns unfinished titles and revisions. Use id for detail or action=describe with operation for edit parameters.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    inputSchema: objectSchema({
-      ...listFields,
-      id,
-      action: { const: 'describe' },
-      operation: oneOf(names)
-    })
+    inputSchema: {
+      type: 'object',
+      oneOf: [
+        ...inspectModes,
+        objectSchema({ action: { const: 'describe' }, operation: oneOf(names) }, [
+          'action',
+          'operation'
+        ])
+      ]
+    }
   },
   {
     name: 'todo_edit',

@@ -40,6 +40,7 @@ export function AgentToolApprovalCard({
       className={[
         'agent-tool-approval-card',
         `agent-tool-approval-card--${phase}`,
+        presentation.targetKind === 'todo' ? 'agent-tool-approval-card--todo' : '',
         isMissing ? 'agent-tool-approval-card--missing' : ''
       ]
         .filter(Boolean)
@@ -145,23 +146,29 @@ interface TargetDetailsProps {
 function TargetDetails({ isLocatingDisabled, onLocate, presentation }: TargetDetailsProps) {
   const { locale, t } = useI18n()
   if (presentation.status === 'missing') return null
-  if (presentation.targetKind === 'todo')
+  if (presentation.targetKind === 'todo') {
+    const label = (row: (typeof presentation.rows)[number]) =>
+      row.text.trim() ||
+      row.label ||
+      (row.imageCount
+        ? t('approval.todoScreenshots', { count: row.imageCount })
+        : shortenId(row.id))
+    const result = t('approval.todoResult', {
+      title: presentation.text?.trim() || label(presentation.rows[0]!)
+    })
     return (
-      <div className="agent-tool-approval-card__target">
-        <strong>
-          {t('approval.todoResult', {
-            title: presentation.text || presentation.rows[0]!.text || presentation.targetId
-          })}
-        </strong>
-        <ul>
+      <div className="agent-tool-approval-card__target agent-tool-approval-card__todo-target">
+        <strong title={result}>{result}</strong>
+        <ul className="nowheel nodrag" aria-label={t('approval.todoSelection')} tabIndex={0}>
           {presentation.rows.map((row) => (
             <li key={row.id}>
-              {row.text} <code title={row.id}>{shortenId(row.id)}</code>
+              <span>{label(row)}</span> <code title={row.id}>{shortenId(row.id)}</code>
             </li>
           ))}
         </ul>
       </div>
     )
+  }
 
   if (presentation.targetKind === 'terminal') {
     return (

@@ -4,6 +4,7 @@ import type {
   UpdateTodosInput,
   ReorderTodosInput,
   MergeTodosInput,
+  TodoMergePreviewRow,
   TodoToolResult
 } from '../../../todo/application/TodoTools'
 
@@ -14,6 +15,7 @@ export interface AgentTodoInputs {
   todo_reorder: ReorderTodosInput
   todo_merge: MergeTodosInput
 }
+export type AgentTodoPreviewRows = readonly TodoMergePreviewRow[]
 export type AgentTodoOutput = TodoToolResult
 export interface AgentTodoToolPort {
   inspect(
@@ -44,5 +46,5 @@ export interface AgentTodoToolPort {
   previewMerge(
     projectId: string,
     input: MergeTodosInput
-  ): Promise<{ text: string; rows: { id: string; text: string }[] }>
+  ): Promise<{ text: string; rows: AgentTodoPreviewRows }>
 }

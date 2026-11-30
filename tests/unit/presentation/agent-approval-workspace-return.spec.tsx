@@ -60,6 +60,21 @@ it.each(['before leaving', 'while hidden'] as const)(
   }
 )
 
+it('shows localized feedback when the reviewed TODO changes', async () => {
+  const fixture = createFixture()
+  fixture.api.approveAgentTool.mockResolvedValueOnce({
+    status: 'failed',
+    error: { code: 'TODO_CHANGED', message: 'Inspect the list again.', isExpected: true }
+  })
+  const { result } = renderHook(fixture.useWorkspace, {
+    initialProps: { workspaceId: 'main' },
+    wrapper: fixture.wrapper
+  })
+  act(() => fixture.requestApproval())
+  await act(() => result.current.approvals.approve(fixture.request))
+  expect(result.current.approvals.approvals[0]?.errorMessage).toContain('待办已变更')
+})
+
 function createFixture() {
   const listeners = new Set<(request: AgentToolApprovalRequest) => void>()
   const pending = new Map<string, AgentToolApprovalRequest>()
