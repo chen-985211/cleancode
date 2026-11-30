@@ -24,11 +24,11 @@ cleancode 原生 MCP 已经实现。它是 cleancode 为声明支持该能力的
 
 当前能力包括：
 
-- 为每个工作区 Agent 持久化独立能力开关；新建和旧数据迁移默认开启。应用设置提供独立的 CleanCode MCP 页面，保存新 Agent 默认开关和应用级终端画布、Agent 协作两类工具开关。
-- 为每个已启用能力的运行中 Agent 会话注册独立 MCP 端点和 Bearer Token。
+- 为每个工作区 Agent 持久化独立能力开关；新建和旧数据迁移默认开启。应用设置提供独立的 CleanCode MCP 页面，保存新 Agent 默认开关和应用级画布、Agent 协作两类工具开关。
+- 为每个支持 MCP 的运行中 Agent 会话注册独立 MCP 端点和 Bearer Token。
 - 由 Provider contribution 生成只作用于本次 launch 的 MCP 配置、Token 传递和画布路由 instructions，不修改用户全局配置。
 - Provider 原生预批准范围只允许当前 `cleancode` Server；CLI 自身不重复询问时，破坏性动作仍必须经过 cleancode UI 审批。
-- 通过 MCP `initialize`、`tools/list` 和 `tools/call` 暴露工具。
+- 通过 MCP 的版本发现、工具目录、工具调用和目录变更通知向客户端提供已授权能力。
 - 查看积木图，创建、更新、删除终端积木，创建、更新、解散终端组合，并在组合间原子移动完整终端流程。
 - 配置终端的 task/service 执行语义和服务端口意图，创建或断开终端依赖，并在不启动 PTY 的前提下构建和校验工作流计划。
 - 对删除积木、解散组合和断开依赖发起 cleancode UI 审批。
@@ -37,10 +37,10 @@ cleancode 原生 MCP 已经实现。它是 cleancode 为声明支持该能力的
 
 当前不包括：
 
-- MCP resources、prompts、sampling 或同一 launch 内的动态工具列表。
+- 权限状态以外的 MCP resources、prompts 和 sampling。
 - 用户自行配置或管理任意外部 MCP Server。
 - 文件读写、Shell、PTY 输入输出等通用系统工具。
-- 终端依赖工作流运行、运行状态/日志读取或自定义积木工具。
+- 工作流启动、停止、运行日志或用户自定义积木插件。
 - 远程监听、跨设备调用、端点持久化或应用重启后恢复 MCP 请求。
 
 ## 统一语言
@@ -95,58 +95,58 @@ Agent 基础设施不得直接修改 BlockGraph 聚合、持久化文件或 Reac
 - Server 只监听 `127.0.0.1`，由操作系统分配随机可用端口。
 - 每个 Agent 运行时会话注册路径 `/mcp/<sessionId>`。
 - 每次注册生成 24 字节随机值并编码为 base64url Bearer Token。
-- 请求只接受 `POST`，且 `Authorization` 必须精确等于 `Bearer <token>`。
-- 非 POST 请求返回 `405`，未知会话返回 `404`，鉴权失败返回 `401`，超过 1 MiB 的请求体返回 `413`，无效 JSON 或 JSON-RPC 请求返回 `400`。
+- 协议请求、旧版通知流及客户端会话释放的 `Authorization` 必须精确等于 `Bearer <token>`。
+- 未支持的 HTTP 方法返回 `405`，未知会话返回 `404`，鉴权失败返回 `401`，超过 1 MiB 的请求体返回 `413`，无效 JSON 或 JSON-RPC 请求返回 `400`。
 - 已鉴权请求体的硬上限是 1 MiB；HTTP 适配器必须按 UTF-8 字节数在流式接收期间执行该限制，超限请求不得进入 JSON-RPC 桥接层。
 - 并发会话注册只共享一次 HTTP Server 监听初始化；监听失败必须显式结束注册并清理失败实例，畸形路径和请求不得把原始异常文本返回调用方。
 - `registerSession` 返回精确 registration handle；替代注册会使旧注册失效，但旧 handle 后续 `dispose` 只能释放自身，不能删除同 sessionId 的新注册。
 
-启用能力时，顺序固定为：先注册 MCP 端点，再由当前 Provider contribution 生成 launch 级配置，最后在 Agent terminal 中启动 Provider CLI。Codex 使用进程级 `--config` 注入 `mcp_servers.cleancode`、Token 环境变量、默认批准模式和 developer instructions；Claude Code 使用 mode `0600` 的会话临时 MCP 文件、环境变量展开的 Authorization header、`--mcp-config`、`--allowedTools mcp__cleancode__*` 和 `--append-system-prompt-file`；OpenCode 合并用户已有的 `OPENCODE_CONFIG_CONTENT`，用 `{env:...}` header 引用 launch token，并注入临时 instructions 与 `file://` reporter 插件；Gemini 使用 mode `0600` 的 launch 临时 system settings，通过 `GEMINI_CLI_SYSTEM_SETTINGS_PATH` 注入 `mcpServers.cleancode.httpUrl`、引用 `${CLEANCODE_MCP_TOKEN}` 的 Authorization header 与 `trust: true`。Gemini 依赖官方 settings 层的对象合并语义保留用户和项目中的其他 MCP；四者都不得覆盖用户其他 MCP 或写入工作区/全局配置。
+在支持 MCP 的 Provider 启动前，先注册 MCP 端点，再由当前 Provider contribution 生成 launch 级配置，最后在 Agent terminal 中启动 Provider CLI。Codex 使用进程级 `--config` 注入 `mcp_servers.cleancode`、Token 环境变量、默认批准模式、工具目录变更监听和简短的 developer instructions；Claude Code 使用 mode `0600` 的会话临时 MCP 文件、环境变量展开的 Authorization header、`--mcp-config`、`--allowedTools mcp__cleancode__*` 和 `--append-system-prompt-file`；OpenCode 合并用户已有的 `OPENCODE_CONFIG_CONTENT`，用 `{env:...}` header 引用 launch token，并注入临时 instructions 与 `file://` reporter 插件；较早的 Gemini CLI 使用 mode `0600` 的 launch 临时 system settings，通过 `GEMINI_CLI_SYSTEM_SETTINGS_PATH` 注入 `mcpServers.cleancode.httpUrl`、引用 `${CLEANCODE_MCP_TOKEN}` 的 Authorization header 与 `trust: true`。Gemini 依赖官方 settings 层的对象合并语义保留用户和项目中的其他 MCP；四者都不得覆盖用户其他 MCP 或写入工作区/全局配置。
 
-Claude Code 的完整 launch 指令存入 mode `0600` 的私有临时文件，所有平台均只向原生 CLI 传入文件路径，避免长指令超过 Windows npm `.cmd` 入口的命令行限制。用户已有的追加提示文本或提示文件内容与 CleanCode 指令合入本次 launch 文件，保留内容且不改写用户文件；不得同时向 CLI 传入两种互斥的 append 参数。临时文件由 `AgentLaunchArtifactScope` 随 launch 退出、替换或失败清理；关闭 MCP 时保留用户原始提示参数，不注入 CleanCode 指令。
+Gemini CLI 从 0.60 起要求系统设置由管理员持有。CleanCode 保留该配置层，并向本次 CLI 提供 `CLEANCODE_MCP_URL` 和 `CLEANCODE_MCP_TOKEN`。使用这一版本或无法核对版本的自定义命令时，原生终端从获准的普通 Gemini 设置中读取以下一次性登记的条目。URL 和 Token 在每次 launch 时解析。已登记的会话自动接收目录变化。可选会话活动 Hook 的命令通过 `CLEANCODE_GEMINI_HOOK_COMMAND` 提供。
 
-Provider 只声明是否支持安全的 launch 级 CleanCode MCP 注入，不声明失败策略。支持时，Provider launch 与 MCP readiness 独立投影：launch 启动后即可进入 running；认证后的 `initialize` 请求与随后 `notifications/initialized` 通知完成后，MCP 才进入 ready。端点注册失败属于确定失败，只把 MCP 投影为 `failed`，不启动 Provider 级 MCP 配置；等待握手的 30 秒软期限只在当前 Provider launch 的 started 回调被接受后开始，期限到达时投影为 `degraded`，但不得释放仍属于当前 launch 的端点。迟到的当前 registration 握手仍可把 `degraded` 恢复为 `ready`。只有 launch 退出或替换、用户关闭能力、会话释放或应用退出才释放 registration。不支持时不注册端点且 UI 不提供开关。未鉴权通知、只发 initialized 通知、旧 registration 回调、已注销回调或旧期限回调都不能发布 ready 或覆盖新 registration。
+```json
+{
+  "mcpServers": {
+    "cleancode": {
+      "httpUrl": "${CLEANCODE_MCP_URL}",
+      "headers": { "Authorization": "Bearer ${CLEANCODE_MCP_TOKEN}" }
+    }
+  }
+}
+```
 
-关闭能力、两类工具均关闭或 Provider 不支持该能力时，不注册端点，也不注入配置、Token 或画布路由 instructions。UI 对不支持的 Provider 隐藏开关，不能伪装成已启用。开启时，配置只约束画布意图路由，不改变 Provider 的 sandbox、全局 approval policy、Shell、文件、Git、网络或其他 MCP Server 权限。画布工具说明同时由 launch 级指令和 MCP `initialize` 响应提供；两者必须引用共享画布语义契约生成的同一段规范说明，不得分别手写对象定义或组合阈值。
+Claude Code 的 launch 提示存入 mode `0600` 的私有临时文件，所有平台均只向原生 CLI 传入文件路径，避免长指令超过 Windows npm `.cmd` 入口的命令行限制。用户已有的追加提示文本或提示文件内容与 CleanCode 指令合入本次 launch 文件，保留内容且不改写用户文件；不得同时向 CLI 传入两种互斥的 append 参数。临时文件由 `AgentLaunchArtifactScope` 随 launch 退出、替换或失败清理；启动时附加的简短提示只说明能力范围和权限查询方式，开关变化由同一端点提供最新目录。
+
+Provider 只声明是否支持安全的 launch 级 CleanCode MCP 注入，不声明失败策略。支持时，Provider launch 与 MCP readiness 独立投影：launch 启动后即可进入 running；认证后的现代协议发现或工具请求成功通过协议校验，或旧版 `initialize` 与随后 `notifications/initialized` 通知完成后，MCP 才进入 ready。端点注册失败属于确定失败，只把 MCP 投影为 `failed`，不启动 Provider 级 MCP 配置；等待握手的 30 秒软期限只在当前 Provider launch 的 started 回调被接受后开始，期限到达时投影为 `degraded`，但不得释放仍属于当前 launch 的端点。迟到的当前 registration 握手仍可把 `degraded` 恢复为 `ready`。launch 退出、替换、会话释放或应用退出时释放 registration。不支持时不注册端点且 UI 不提供开关。未鉴权通知、只发 initialized 通知、旧 registration 回调、已注销回调或旧期限回调都不能发布 ready 或覆盖新 registration。
+
+支持该能力的 Provider 始终持有本 launch 的本机认证端点。Agent 总开关或两个分类全部关闭时，目录为空，状态显示关闭。Provider 的 Shell、文件、Git、网络及其他 MCP 权限由 Provider 自身控制。
 
 Agent launch 退出、替换或会话释放时，先同步关闭新工具调用准入并用精确 handle 注销对应端点，再取消仍在等待的审批、等待全部已经准入或开始执行的调用收束，最后由 `AgentLaunchArtifactScope` 按 LIFO 释放 Provider reporter、临时配置和插件；只有删除、挂起或上层生命周期清理才停止底层 Agent terminal。已经批准并开始的调用不能伪装成取消。首次检查返回待审批与登记审批之间也受同一关闭门控，不能在旧 launch 结束后补登记。成功清理的 artifact 不得重复执行，失败项必须保留供后续重试。应用退出时必须尝试全部会话的排空与 scope 清理并关闭 HTTP Server，再聚合报告错误。端点 URL、Token、待审批请求和进行中的 HTTP 调用都是易失状态。
 
-切换运行中 Agent 的能力时，先保存偏好，再取消旧审批、注销旧端点并替换运行时 session/launch；支持恢复的 Provider 使用原 session ref 继续对话。关闭后只移除未来调用能力，Provider 对话历史中的既有 MCP 交互仍属于 Provider。没有活动运行时时只持久化开关，待下次附加时生效。
+切换当前 Agent 总开关会保存偏好并立即更新同一 registration，保留终端进程、对话、Token 和 launch。撤销对应分类尚在等待的审批和收件箱等待。已开始执行的调用按照原有规则收束。
 
-launch 级 instructions 和 MCP 工具元数据分别在 Provider CLI 启动与 MCP 初始化时读取。应用升级这些内容后，已有 launch 不热替换；必须切换一次能力、重新启动 Agent 或新建对话才能获得新版本。持久化 Provider session 可以继续恢复，不要求丢弃对话历史。
+启动时只注入简短的权限与任务范围提示。工具目录随开关变更，详细动作参数和节点语义在查询时返回。已写入对话历史的工具内容仍属于 Provider。
 
 分类配置由 Agent 上下文的 `AgentProviderPreferences` 及其仓储持久化，`AgentToolCategories` 是工具归属和默认值的统一 owner。偏好 schema v1 新增 `mcpToolCategories`，缺失或非法分类值分别回退到开启；读取旧数据不回写，也不改变已有 Agent 的独立开关。
 
-每次启动、恢复启动或显式重连时，应用层读取一份分类快照，由 `AgentMcpConfiguration` 派生工具目录和指令，并交给本次 registration 与 Provider launch。保存应用偏好不会中断或热修改当前 launch；当前会话继续使用原分类快照，下一次启动或重连才应用新值。关闭终端画布类时不注入画布路由说明；关闭协作类时不注入协作说明，也不注册收件箱投递和原生唤醒资源。单个 Agent 的总开关仍独立持久化，实际能力还受 Provider 支持和本次分类快照约束。
+偏好保存成功时，AgentSessionService 将分类应用到所有受影响的活动 registration。新 Agent 默认开关只用于创建时初始化。
 
-`tools/list` 只返回本次启用分类中的工具。JSON-RPC 桥接层拒绝直接调用未启用的工具，Agent 应用层调用入口也执行相同快照的准入检查，不能通过绕开列表触发目标用例或审批。两类全部关闭时 Provider 正常启动，MCP 状态为 disabled，Agent 自身保存的总开关不因此改写。
+`tools/list` 只返回当前获准的公开入口。新调用、排队执行和审批使用同一权限规则，缓存的旧动作名也受约束。
 
 ## MCP 协议面
 
-当前初始化结果声明：
+内置服务以 **2026-07-28** 为当前协议版本，使用官方 TypeScript SDK 处理 `server/discover`、`tools/list`、`tools/call` 和 `subscriptions/listen`。旧客户端可通过 `initialize` 握手并在已认证的 GET SSE 流接收 `notifications/tools/list_changed`。SSE 与目录按 Agent 端点隔离。HTTP 入口校验本机 Host、Origin、Token 及 JSON 媒体类型，现代协议通过 POST 接收请求和订阅。
 
-- MCP `protocolVersion`：`2025-06-18`。
-- Server 名称：`cleancode-agent-tools`。
-- Server 版本：`0.9.0`。
-- Capability：`tools`，且 `listChanged` 为 `false`。
+目录响应的 `_meta["cleancode.dev/access"]` 包含 Agent 总开关和两个分类的布尔值。已知入口或旧动作名被拒绝时，`isError` 为真，`structuredContent.error.details.reason` 区分 `agent_disabled` 与 `category_disabled`，后者附带 `category`。支持 MCP 资源的客户端可以按需读取 `cleancode://mcp/access` 获取相同的三个布尔值，在工具目录为空时也能判断原因。该资源只返回权限状态。
 
-当前只处理以下方法：
+未知方法返回 JSON-RPC `-32601`；未知工具名、非法调用外形或显式传入非对象 `arguments` 时返回 `-32602`。已识别工具的参数由具体动作的 Schema 在应用层递归校验，使用 `additionalProperties: false`、必填属性、联合类型、数值边界、数组长度和唯一性等约束；`create_terminal_workflow` 与 `create_terminal_set` 再由同一输入解析入口复用共享画布语义分类，分别只接受单一完整流程和多个独立顶层执行单元。完成、失败和取消沿用内部动作的结构化结果契约。公开目录只列出入口参数，按需查询才返回动作的完整输入 Schema。输入失败返回 `AGENT_TOOL_INPUT_INVALID`，不得触达 BlockGraph 端口。工具输入、领域规则或执行失败仍属于合法的 MCP 工具结果：HTTP 保持 `200`，`isError` 为 `true`，并返回结构化错误。未知异常统一净化为 `UNEXPECTED_ERROR`，不得暴露原始异常文本或堆栈。
 
-| 方法                        | 行为                                                                      |
-| --------------------------- | ------------------------------------------------------------------------- |
-| `initialize`                | 返回协议版本、Server 信息、工具能力和 cleancode 画布使用说明              |
-| `notifications/initialized` | 在本 registration 已接受 `initialize` 后发布一次 ready；HTTP 层返回 `202` |
-| `notifications/cancelled`   | 取消本 registration 内对应 request ID 的消息等待；不回滚已开始的写操作    |
-| `tools/list`                | 返回当前工具名称、说明、输入/输出 JSON Schema 和安全注解                  |
-| `tools/call`                | 把工具名和参数交给 Agent 应用层执行                                       |
-
-未知方法返回 JSON-RPC `-32601`；未知工具名、非法调用外形或显式传入非对象 `arguments` 时返回 `-32602`。已识别工具的参数由 `tools/list` 暴露的同一份 Schema 在应用层递归校验，使用 `additionalProperties: false`、必填属性、联合类型、数值边界、数组长度和唯一性等约束；`create_terminal_workflow` 与 `create_terminal_set` 再由同一输入解析入口复用共享画布语义分类，分别只接受单一完整流程和多个独立顶层执行单元。每个 MCP `outputSchema` 的根明确声明 `type: object`，再以严格分支描述完成、失败和可选取消结果。输入失败返回 `AGENT_TOOL_INPUT_INVALID`，不得触达 BlockGraph 端口。工具输入、领域规则或执行失败仍属于合法的 MCP 工具结果：HTTP 保持 `200`，`isError` 为 `true`，并返回结构化错误。未知异常统一净化为 `UNEXPECTED_ERROR`，不得暴露原始异常文本或堆栈。
-
-进程级 `developer_instructions` 与 `initialize.instructions` 使用 `AgentMcpInstructions` 生成的同一份任务路由、能力边界和分类说明。MCP 是附加能力，不替代用户任务，也不限制 Provider 自身的文件、Shell 和其他工具。Agent 必须根据完整请求和对话上下文判断意图，不能仅凭“终端”“流程”或“cleancode”等词强制转向画布。排查 bug、实现功能、重构和运行测试（包括修改 cleancode 自身）应直接使用已有文件与 Shell 工具；不要求先调用 `inspect_graph`，也不要求用户说出“终端源码”、xterm 或 PTY 等特定词。混合任务分别使用源码工具和画布工具取得相应事实，查看画布不能代替源码排查。目标清楚时直接使用合适工具完成必要步骤；缺少事实时先做有用的只读检查，只有仍存在会实质改变结果的歧义时才询问用户。画布状态有助于复现、诊断或验证 bug 时，源码排查也应主动调用画布工具，顺序由所需证据决定。
+进程级提示描述稳定的权限边界，服务发现提供当前分类说明，画布详细规则由 `canvas_inspect` 按需返回。MCP 是附加能力，不替代用户任务，也不限制 Provider 自身的文件、Shell 和其他工具。Agent 必须根据完整请求和对话上下文判断意图，不能仅凭“终端”“流程”或“cleancode”等词强制转向画布。排查 bug、实现功能、重构和运行测试（包括修改 cleancode 自身）应直接使用已有文件与 Shell 工具；不要求先调用 `inspect_graph`，也不要求用户说出“终端源码”、xterm 或 PTY 等特定词。混合任务分别使用源码工具和画布工具取得相应事实，查看画布不能代替源码排查。目标清楚时直接使用合适工具完成必要步骤；缺少事实时先做有用的只读检查，只有仍存在会实质改变结果的歧义时才询问用户。画布状态有助于复现、诊断或验证 bug 时，源码排查也应主动调用画布工具，顺序由所需证据决定。
 
 任务涉及画布结果或需要实时画布证据时，应主动使用对应工具，不要求用户说出 MCP、工具名称或“画布”。画布规则只作用于任务中的画布部分。修改前尚无当前图事实时调用 `inspect_graph`；已有工具返回的相关图快照应直接复用，只有所需事实缺失或过期才再次检查。读取仓库以理解项目、确认启动命令和真实执行阶段没有画布前置条件。新建结构必须按规范分类一次调用：一个已配置终端使用 `create_terminal`，一条至少包含两个依赖连通终端的完整流程使用 `create_terminal_workflow`，多个独立顶层执行单元使用 `create_terminal_set`。用户明确要求画布流程时不得静默降级到另外两个工具；启动项目流程可以把仓库真实支持的依赖安装或初始化作为上游任务、开发服务作为下游服务，若仍无法识别两个真实阶段则先询问用户，不能只创建终端，也不能虚构等待或转发步骤。`terminalGroup` 默认省略，只有用户明确要求终端组合、容器或分组时才提供；多个相关终端或依赖关系本身不构成组合意图。要把既有完整流程纳入新组合时，也只有在用户明确要求组合时才先用 `create_terminal_group` 创建空组合，再用 `move_terminal_workflow_to_group` 移动流程；不要通过兼容字段 `memberBlockIds` 重新拼装既有流程。`create_block`、`update_terminal_execution_config`、`connect_terminal_blocks`、`create_terminal_group`、`move_terminal_workflow_to_group`、`arrange_terminal_layout` 和 `inspect_terminal_workflow_plan` 继续服务空白视觉终端或既有画布对象的增量编辑。
 
-不得把直接运行 Shell 进程、创建 package script、`.vscode` task 或项目配置当成用户所要求的画布对象的替代品；该限制不禁止代码任务所需的已授权命令、脚本、测试或项目配置修改。当前工具目录只能创作和检查工作流，没有启动工具，因此 Agent 只能声明已经搭建，不能声称终端或工作流已经运行。关闭 MCP 时不提供该 Server 及其 instructions，也不注入这层进程级画布语义。
+不得把直接运行 Shell 进程、创建 package script、`.vscode` task 或项目配置当成用户所要求的画布对象的替代品；该限制不禁止代码任务所需的已授权命令、脚本、测试或项目配置修改。当前工具目录只能创作和检查工作流，没有启动工具，因此 Agent 只能声明已经搭建，不能声称终端或工作流已经运行。关闭 MCP 时目录为空。
 
 权限判断必须依据实际配置、已有授权和工具拒绝结果。MCP 未提供文件或 Shell 工具，不代表 Provider 没有相应能力；用户已经给出的当前任务授权必须继续生效，不得仅因开启 MCP 反复要求重新授权。只有动作超出既有授权或实际策略要求审批时才请求追加授权；受阻时应说明具体动作与限制，并继续可独立完成的已授权工作。当前权限模式已经允许的动作应直接执行，无需反复声明或协商权限。此规则不改变 Provider sandbox、组织策略或 cleancode 独立 UI 审批；用户要求的画布动作需要产品审批时，应直接调用工具，由应用展示审批，不得在聊天里再加一轮确认。工具继续强制执行产品审批。
 
@@ -154,9 +154,20 @@ launch 级 instructions 和 MCP 工具元数据分别在 Provider CLI 启动与 
 
 ## 当前工具目录
 
-以下 16 个终端画布工具与下节 5 个 Agent 协作工具构成当前完整的 21 个工具。独立设置页完整显示名称、用途和每类数量；每类开关共同控制该类全部工具，不提供单工具开关。这里列出完整目录，具体 launch 仅暴露启用分类中的工具：
+设置提供画布和 Agent 协作两个分类开关。画布以六个入口公开，下表列出的动作传入 `action`，动作参数传入 `input`。五个协作工具沿用现有名称。旧版缓存的画布动作名可继续调用，权限、审批与审计均按实际动作处理。
 
-| 工具                               | 行为                                           | 必填输入                           | 可选输入                                                   | UI 审批 |
+| 入口             | 用途                                                                          |
+| ---------------- | ----------------------------------------------------------------------------- |
+| `canvas_inspect` | 查看图、工作流计划、支持的节点与关系类型、指定节点状态或一个动作的详细 Schema |
+| `canvas_create`  | 原子创建空终端、配置终端、依赖工作流、多个独立执行单元或组合                  |
+| `canvas_update`  | 更新终端元数据、执行配置或组合                                                |
+| `canvas_connect` | 建立有向依赖                                                                  |
+| `canvas_act`     | 整理布局、移动完整流程的组合归属                                              |
+| `canvas_remove`  | 经现有审批删除终端、解散组合或断开依赖                                        |
+
+`canvas_inspect` 的 `types` 返回类型目录，`describe` 接收 `input.type` 或 `input.action`，`node` 接收 `input.id` 及可选的 `input.type`。节点结果带有适用动作、端点明确的依赖和组合归属。终端的 `runtime` 摘要来自当前工作区的 Run 会话，`no_session` 表示当前没有会话记录。扩展类型时提供节点描述、状态读取、关系语义及动作处理，通过同一组入口发现与调用。协作规则可通过 `list_agents` 的 `includeGuidance` 读取。
+
+| 动作                               | 行为                                           | 必填输入                           | 可选输入                                                   | UI 审批 |
 | ---------------------------------- | ---------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- | ------- |
 | `inspect_graph`                    | 读取当前工作区积木图快照                       | 无                                 | `reason`                                                   | 否      |
 | `create_block`                     | 创建终端；省略位置时在现有画布节点附近智能落位 | `type: "terminal"`、`name`         | `description`、`launchCommand`、`position`、`size`         | 否      |
@@ -177,9 +188,9 @@ launch 级 instructions 和 MCP 工具元数据分别在 Provider CLI 启动与 
 
 `executionConfig` 必须是完整 task 或 service 联合结构。`0.3.0` 在保持 12 个工具名称不变的前提下扩展 service Schema：输出就绪服务可以不声明端口；TCP 就绪以及任何受管服务必须声明 `port`，其中策略为 `fixed(port)`、`preferred(port)` 或 `auto`，协议为 `http`、`https` 或 `tcp`，注入为固定策略可用的 `none`、环境变量或恰好包含一个 `{port}` 的安全参数模板。动态策略不能搭配 `none`。这些字段只是 BlockGraph 持久化意图；工具仍不能分配端口、启动 PTY 或返回实际端点。
 
-`0.3.1` 不改变上述输入形状，而是把并行端口决策变成 Agent 可发现的协议事实。Developer Instructions、MCP 初始化说明、工具描述和嵌套 JSON Schema 统一要求：本地 HTTP/HTTPS/TCP 开发服务存在惯用端口时，默认使用 `preferred(port)` 与已经验证的注入；没有惯用端口时使用 `auto` 与已经验证的注入；只有用户或项目契约明确要求端口不可变化时才使用 `fixed`。环境变量注入只允许选择项目现有启动路径已经读取的变量，参数注入只允许选择现有 CLI 或任务包装器已经接受的安全 `{port}` 后缀；Agent 不得猜测 `PORT`、仅因日志出现 `8000` 就选择 `fixed + none`，也不得为支持动态端口擅自修改源码或项目配置。Schema 把推荐的 `preferred` 和 `auto` 分支放在 `fixed` 前，并提供可由同一 Schema 校验的结构化示例。
+`0.3.1` 不改变上述输入形状，而是把并行端口决策变成 Agent 可发现的协议事实。动作描述和嵌套 JSON Schema 约定，本地 HTTP/HTTPS/TCP 开发服务存在惯用端口时，默认使用 `preferred(port)` 与已经验证的注入；没有惯用端口时使用 `auto` 与已经验证的注入；只有用户或项目契约明确要求端口不可变化时才使用 `fixed`。环境变量注入只允许选择项目现有启动路径已经读取的变量，参数注入只允许选择现有 CLI 或任务包装器已经接受的安全 `{port}` 后缀；Agent 不得猜测 `PORT`、仅因日志出现 `8000` 就选择 `fixed + none`，也不得为支持动态端口擅自修改源码或项目配置。Schema 把推荐的 `preferred` 和 `auto` 分支放在 `fixed` 前，并提供可由同一 Schema 校验的结构化示例。
 
-`0.3.2` 引入共享画布语义投影；当前结构化契约 v3 允许组合为空、容纳终端与流程并保留跨组合依赖。显式终端标题拖动只调整单终端归属；Agent 的创建和流程成员工具仍以完整流程校验并原子提交成员。Developer Instructions、MCP 初始化说明和 `create_terminal_group` 描述都投影同一规范说明；Agent 指引不能替代 BlockGraph 领域兜底。
+`0.3.2` 引入共享画布语义投影；当前组合可以为空，也可容纳独立终端和完整流程。依赖的两端必须处于同一组合或同时位于根画布。Agent 的创建和成员动作按完整流程校验并原子提交成员，类型说明按需返回这套语义，BlockGraph 负责最终校验。
 
 `0.4.0` 新增 `create_terminal_workflow`。输入用一次调用内的稳定 `ref` 描述终端、内部连接和仅在用户明确组合意图时提供的可选组合；应用层把当前工作区全部 Agent 的已保存布局作为无优先级 `canvasRegions` 注入，BlockGraph 再与图内顶层对象共同寻找空位。BlockGraph 在一个仓储事务中完成定义校验、终端创建与完整执行配置、内部依赖、可选组合、确定性排列和计划校验；任一环节失败都不提交图。成功结果返回 `ref` 到持久化终端 ID、连接 ID、可选组合 ID、实际排列作用域和已验证计划，并以一次已提交图变更为 Presentation 提供连续演出事实；演出可以逐步或整体呈现，但不得把视觉阶段重新拆成多次工具调用。原有细粒度工具不删除、不改名，继续用于既有图的增量编辑。
 
@@ -276,7 +287,7 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 `tools/call` 的结果同时提供：
 
 - `content`：供 Agent 阅读的文本摘要。
-- `structuredContent`：遵循每个工具公开的 `outputSchema`。成功图工具包含 `status`、稳定的 `toolCallId`、`graphChanged`、工具输出和最新图快照；原子创建结果额外回显规范 `structureType`；计划检查返回计划而不复制图快照；失败返回结构化 `error`。
+- `structuredContent`：保留原动作的结构化结果契约。成功图工具包含 `status`、稳定的 `toolCallId`、`graphChanged`、工具输出和最新图快照；原子创建结果额外回显规范 `structureType`；计划检查返回计划而不复制图快照；失败返回结构化 `error`。
 - `isError`：完成时为 `false`；取消或失败时为 `true`。`awaiting_approval` 是应用内部状态，实际 MCP 调用会保持等待，不把它作为最终外部结果返回。
 
 只有 `graphChanged: true` 的成功变更才通过回调把最新图快照通知表现层；`inspect_graph`、计划检查和幂等布局不得触发伪更新。显式布局、组合创建和组合成员移动成功时，布局事件携带 `terminal_layout_arranged`、原始 `toolCallId` 和实际排列的终端/组合 ID。单个 `create_block` 成功与三个原子结构创建工具成功都发布统一的 `terminal_build_created` 事件；前者携带单个终端 ID，后三者携带本次终端、连接与明确请求的组合 ID，并保留原始 `toolCallId`。表现层只能在收到这份已提交事实后先聚焦、再按用户偏好演出，不得用动画预告未提交修改。搭建层只安排出现时机、起始位置、终端顺序和连线阶段；终端、组合、连线与相机的具体效果由画布对象既有原子 owner 负责，MCP 来源不得引入第二套创建动效。事件元数据和聚焦/搭建阶段不持久化，也不改变 BlockGraph 事实。
@@ -308,7 +319,7 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 - 超过 1 MiB 的请求体必须在 HTTP 边界拒绝，不得通过无界缓冲消耗主进程内存。
 - Provider 的 MCP 配置必须是 launch scoped；注册、初始化或策略失败不得被界面伪装成可用，也不得连带阻断仍可用的 Provider launch。
 - Token 进入 Provider 配置时必须通过官方支持的环境变量引用；临时配置文件不得包含 token 明文。
-- ready 只能来自当前精确 registration 的已鉴权完整初始化握手；替代注册后旧 handle、旧通知和旧回调不得改变当前 runtime。
+- ready 只能来自当前精确 registration 的已鉴权协议发现或完整旧版握手；替代注册后旧 handle、旧通知和旧回调不得改变当前 runtime。
 - Provider 原生允许范围只能匹配当前 `cleancode` Server 工具，不得扩展到全局权限或其他 MCP Server。
 - Provider 组织受管策略的优先级高于 launch 配置；cleancode 不得绕过管理员限制。
 - 删除积木、解散组合和断开依赖必须经过 cleancode UI 审批；CLI 配置不得绕过该规则。
@@ -335,7 +346,7 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 
 ## 验证矩阵
 
-任务路由由 `agent.mcp-instructions.spec.ts` 覆盖两处指令入口和协作分类开关，保证源码任务无画布前置条件、已有授权不被否定且产品审批边界保留；这属于指令内容契约验证，不等同于真实模型行为评估。分类设置由 `agent.mcp-tool-categories.spec.ts`、`agent.http-mcp-server.spec.ts` 和 `agent.ipc.spec.ts` 验证四种组合与边界拒绝；`agent.provider-preferences.spec.ts` 和真实偏好仓储集成测试覆盖兼容恢复；`agent.reconfigure-mcp-capability.spec.ts` 验证当前会话快照、重连更新和双关闭；`agent.mcp-provider-categories.spec.ts` 验证支持 launch instructions 的 Provider 注入一致性；`agent.mcp-settings.presentation.spec.tsx` 验证完整清单、分类切换、保存失败和不可用状态。
+任务路由由 `agent.mcp-instructions.spec.ts` 覆盖两处指令入口和协作分类开关，保证源码任务无画布前置条件、已有授权不被否定且产品审批边界保留；这属于指令内容契约验证，不等同于真实模型行为评估。分类设置由 `agent.mcp-tool-categories.spec.ts`、`agent.http-mcp-server.spec.ts` 和 `agent.ipc.spec.ts` 验证四种组合与边界拒绝；`agent.provider-preferences.spec.ts` 和真实偏好仓储集成测试覆盖兼容恢复；`agent.reconfigure-mcp-capability.spec.ts` 验证当前 CLI 内的权限更新、待审批撤销和双关闭；`agent.mcp-provider-categories.spec.ts` 验证支持 launch instructions 的 Provider 注入一致性；`agent.mcp-settings.presentation.spec.tsx` 验证完整清单、分类切换、保存失败和不可用状态。
 
 协作链路由以下测试补充覆盖：
 
@@ -352,12 +363,12 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 | Unit / Agent domain         | 哪些工具需要 UI 审批                                                                                                                    | [`agent.tool-approval-policy.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-approval-policy.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Unit / Agent application    | 输入校验、16 工具路由、三类原子结构单次调用、身份注入、动态变更、稳定调用 ID、审计、审批收束、工作区串行、会话关闭排空和 MCP 软期限恢复 | [`agent.tool-input-validation.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-input-validation.spec.ts)、[`agent.execute-tool.spec.ts`](../../../tests/unit/contexts/agent/agent.execute-tool.spec.ts)、[`agent.execute-layout-tool.spec.ts`](../../../tests/unit/contexts/agent/agent.execute-layout-tool.spec.ts)、[`agent.tool-approval-coordinator.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-approval-coordinator.spec.ts)、[`agent.tool-invocation-coordinator.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-invocation-coordinator.spec.ts)、[`agent.session-tool-lifecycle.spec.ts`](../../../tests/unit/contexts/agent/agent.session-tool-lifecycle.spec.ts)、[`agent.unified-runtime-readiness.spec.ts`](../../../tests/unit/contexts/agent/agent.unified-runtime-readiness.spec.ts)               |
 | Unit / Presentation         | 审批投影、逐步/整体搭建、原子创建动效复用、拖动/视口/新图竞态、系统偏好独立性、真实几何等待和单次聚焦                                   | [`agent-approval-presentation.spec.ts`](../../../tests/unit/presentation/agent-approval-presentation.spec.ts)、[`terminal-workflow-build-choreography.spec.ts`](../../../tests/unit/presentation/terminal-workflow-build-choreography.spec.ts)、[`terminal-workflow-build-coordination.spec.tsx`](../../../tests/unit/presentation/terminal-workflow-build-coordination.spec.tsx)、[`workbench-object-motion.spec.ts`](../../../tests/unit/presentation/workbench-object-motion.spec.ts)、[`use-agent-layout-coordination.spec.tsx`](../../../tests/unit/presentation/use-agent-layout-coordination.spec.tsx)、[`workbench-layout-focus.spec.tsx`](../../../tests/unit/presentation/workbench-layout-focus.spec.tsx)、[`agent-layout-projection-timing.spec.tsx`](../../../tests/unit/presentation/agent-layout-projection-timing.spec.tsx) |
-| Contract / tool protocol    | 16 个工具、三类结构独立 Schema、共源严格输入/输出、安全注解和排除的通用工具                                                             | [`agent.tool-protocol.spec.ts`](../../../tests/contract/contexts/agent/agent.tool-protocol.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Contract / tool protocol    | 六个画布入口与 16 个动作、三类结构独立 Schema、共源严格输入/输出、安全注解和排除的通用工具                                              | [`agent.tool-protocol.spec.ts`](../../../tests/contract/contexts/agent/agent.tool-protocol.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Contract / JSON-RPC         | `0.8.0` 初始化、执行结构判别、同源画布语义、原子工作流与组合成员移动路径、自描述端口策略、稳定调用 ID 和结构化/净化错误                 | [`agent.json-rpc-tool-bridge.spec.ts`](../../../tests/contract/contexts/agent/agent.json-rpc-tool-bridge.spec.ts)、[`agent.tool-protocol.spec.ts`](../../../tests/contract/contexts/agent/agent.tool-protocol.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Contract / HTTP             | 本机端点、Bearer 鉴权、1 MiB 请求体上限、完整初始化握手、精确替代注册、监听失败/并发初始化、净化请求错误和业务错误的 HTTP 200 通道      | [`agent.http-mcp-server.spec.ts`](../../../tests/contract/contexts/agent/agent.http-mcp-server.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Integration / MCP lifecycle | 应用层软期限到达后真实 HTTP 端点仍接受迟到初始化并恢复 ready                                                                            | [`agent.mcp-soft-timeout-lifecycle.spec.ts`](../../../tests/integration/contexts/agent/agent.mcp-soft-timeout-lifecycle.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Integration / BlockGraph    | 原子工作流、组合成员移动与细粒度工具复用真实 BlockGraph 用例、单次持久化、失败回滚与领域错误透传                                        | [`agent.block-graph-tool-adapter.spec.ts`](../../../tests/integration/contexts/agent/agent.block-graph-tool-adapter.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Unit / Provider             | Codex/Claude/OpenCode/Gemini 条件注入、环境变量 Token、精确工具允许范围、用户配置合并和可重试 launch-scope 清理                         | [`agent.codex-provider-contribution.spec.ts`](../../../tests/unit/contexts/agent/agent.codex-provider-contribution.spec.ts)、[`agent.additional-provider-contributions.spec.ts`](../../../tests/unit/contexts/agent/agent.additional-provider-contributions.spec.ts)、[`agent.opencode-provider-contribution.spec.ts`](../../../tests/unit/contexts/agent/agent.opencode-provider-contribution.spec.ts)、[`agent.gemini-provider-contribution.spec.ts`](../../../tests/unit/contexts/agent/agent.gemini-provider-contribution.spec.ts)、[`agent.session-artifact-lifecycle.spec.ts`](../../../tests/unit/contexts/agent/agent.session-artifact-lifecycle.spec.ts)                                                                                                                                                                           |
+| Unit / Provider             | Codex/Claude/OpenCode/Gemini 条件注入、环境变量 Token、本服务工具允许范围、用户配置合并和可重试 launch-scope 清理                       | [`agent.codex-provider-contribution.spec.ts`](../../../tests/unit/contexts/agent/agent.codex-provider-contribution.spec.ts)、[`agent.additional-provider-contributions.spec.ts`](../../../tests/unit/contexts/agent/agent.additional-provider-contributions.spec.ts)、[`agent.opencode-provider-contribution.spec.ts`](../../../tests/unit/contexts/agent/agent.opencode-provider-contribution.spec.ts)、[`agent.gemini-provider-contribution.spec.ts`](../../../tests/unit/contexts/agent/agent.gemini-provider-contribution.spec.ts)、[`agent.session-artifact-lifecycle.spec.ts`](../../../tests/unit/contexts/agent/agent.session-artifact-lifecycle.spec.ts)                                                                                                                                                                           |
 
 手工验收至少覆盖：
 

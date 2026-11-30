@@ -28,7 +28,7 @@ describe('cleancode HTTP MCP server', () => {
     })
     expect(
       readToolNames(await postMcp(endpoint, { jsonrpc: '2.0', id: 1, method: 'tools/list' }))
-    ).toEqual(configuration.tools.map((tool) => tool.name))
+    ).toEqual(configuration.catalog.tools.map((tool) => tool.name))
     expect(
       await postMcp(endpoint, {
         jsonrpc: '2.0',
@@ -36,7 +36,14 @@ describe('cleancode HTTP MCP server', () => {
         method: 'tools/call',
         params: { name: 'delete_block', arguments: { blockId: 'terminal-1' } }
       })
-    ).toMatchObject({ error: { code: -32602 } })
+    ).toMatchObject({
+      result: {
+        isError: true,
+        structuredContent: {
+          error: { details: { reason: 'category_disabled', category: 'canvas' } }
+        }
+      }
+    })
     expect(executeTool).not.toHaveBeenCalled()
   })
 
@@ -57,6 +64,32 @@ describe('cleancode HTTP MCP server', () => {
     expect(response.status).toBe(401)
   })
 
+  it('validates HTTP origin and JSON content type on both protocol paths and restricts modern requests to POST', async () => {
+    const endpoint = await server.registerSession({
+      executeTool: vi.fn(),
+      projectDirectory: '/repo/app',
+      sessionId: 'http',
+      workspaceId: 'main'
+    })
+    const headers = { Authorization: `Bearer ${endpoint.bearerToken}` }
+    for (const [extra, status] of [
+      [{ Origin: 'https://example.org', 'Content-Type': 'application/json' }, 403],
+      [{ 'Content-Type': 'text/plain' }, 415]
+    ] as const) {
+      const result = await fetch(endpoint.url, {
+        method: 'POST',
+        headers: { ...headers, ...extra },
+        body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/list' })
+      })
+      expect(result.status).toBe(status)
+    }
+    const stream = await fetch(endpoint.url, {
+      headers: { ...headers, Accept: 'text/event-stream', 'MCP-Protocol-Version': '2026-07-28' }
+    })
+    await stream.body?.cancel()
+    expect(stream.status).toBe(405)
+  })
+
   it('serves MCP initialize, tools/list, and tools/call over authenticated HTTP JSON-RPC', async () => {
     const executeTool = vi.fn(async () => completedToolResult('tool-call-1'))
     const endpoint = await server.registerSession({
@@ -71,12 +104,26 @@ describe('cleancode HTTP MCP server', () => {
     ).resolves.toEqual(
       expect.objectContaining({
         result: expect.objectContaining({
-          capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'cleancode-agent-tools', version: '0.9.0' }
+          capabilities: { resources: {}, tools: { listChanged: true } },
+          serverInfo: { name: 'cleancode-agent-tools', version: '1.0.0' }
         })
       })
     )
 
+    await expect(
+      postMcp(endpoint, {
+        id: 15,
+        jsonrpc: '2.0',
+        method: 'resources/read',
+        params: { uri: 'cleancode://mcp/access' }
+      })
+    ).resolves.toMatchObject({
+      result: {
+        contents: [
+          { mimeType: 'application/json', text: expect.stringContaining('"enabled":true') }
+        ]
+      }
+    })
     const toolsList = await postMcp(endpoint, { id: 2, jsonrpc: '2.0', method: 'tools/list' })
     expect(readToolNames(toolsList)).toEqual([
       'list_agents',
@@ -84,22 +131,12 @@ describe('cleancode HTTP MCP server', () => {
       'create_agent',
       'send_agent_message',
       'wait_agent_message',
-      'inspect_graph',
-      'create_block',
-      'create_terminal',
-      'create_terminal_workflow',
-      'create_terminal_set',
-      'update_block',
-      'delete_block',
-      'create_terminal_group',
-      'move_terminal_workflow_to_group',
-      'update_terminal_group',
-      'delete_terminal_group',
-      'update_terminal_execution_config',
-      'connect_terminal_blocks',
-      'disconnect_terminal_blocks',
-      'inspect_terminal_workflow_plan',
-      'arrange_terminal_layout'
+      'canvas_inspect',
+      'canvas_create',
+      'canvas_update',
+      'canvas_connect',
+      'canvas_act',
+      'canvas_remove'
     ])
 
     await expect(

@@ -1,7 +1,7 @@
 import { createAgentError } from '../../../application/errors/AgentErrors'
 import { randomUUID } from 'node:crypto'
 
-import { createAgentMcpConfiguration } from '../../../application/dto/AgentMcpConfiguration'
+import { agentMcpLaunchInstructions } from '../../../application/dto/AgentMcpInstructions'
 import type {
   AgentCapabilityInjector,
   AgentLaunchPlanner,
@@ -140,7 +140,7 @@ class ClaudeCodeCapabilityInjector implements AgentCapabilityInjector {
     const instructions = await createTemporaryProviderConfig(
       'cleancode-claude-instructions-',
       'instructions.txt',
-      createAgentMcpConfiguration(command.toolCategories).developerInstructions
+      agentMcpLaunchInstructions
     )
     command.artifacts.track('claude-mcp-instructions', instructions)
     return {

@@ -68,6 +68,13 @@ export function useAgentToolApprovals({
         return
       }
 
+      if (request.withdrawn) {
+        setApprovals((current) =>
+          current.filter((approval) => approval.request.approvalId !== request.approvalId)
+        )
+        return
+      }
+
       setApprovals((current) =>
         current.some((approval) => approval.request.approvalId === request.approvalId)
           ? current

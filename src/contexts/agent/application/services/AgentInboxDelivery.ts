@@ -71,6 +71,14 @@ export class AgentInboxDelivery implements AgentMessageDeliveryLease {
   }
 
   refresh(): void {
+    if (!this.state().mcpReady) {
+      this.notification?.cancellation.abort()
+      this.notification = undefined
+      this.reading = false
+      clearTimeout(this.retry)
+      this.retry = undefined
+      return
+    }
     if (
       this.cancellation.signal.aborted ||
       this.pending ||

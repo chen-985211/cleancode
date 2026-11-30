@@ -49,6 +49,10 @@ export class AgentToolInvocationCoordinator implements AgentToolExecutionOperati
 
   beginSessionClosing(sessionId: string): void {
     this.closingSessionIds.add(sessionId)
+    this.cancelWaits(sessionId)
+  }
+
+  cancelWaits(sessionId: string): void {
     for (const controller of this.waitingCalls.get(sessionId) ?? []) controller.abort()
   }
 

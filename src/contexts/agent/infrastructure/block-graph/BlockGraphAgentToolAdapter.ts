@@ -12,7 +12,10 @@ import type {
   CreateTerminalWorkflowCommand,
   CreateTerminalWorkflowResult
 } from '../../../block-graph/application/use-cases/CreateTerminalWorkflowUseCase'
-import type { AgentBlockGraphSnapshot } from '../../application/dto/AgentBlockGraphProtocol'
+import type {
+  AgentBlockGraphSnapshot,
+  AgentTerminalRuntimeState
+} from '../../application/dto/AgentBlockGraphProtocol'
 import type {
   AgentArrangeTerminalLayoutInput,
   AgentArrangeTerminalLayoutResult,
@@ -42,6 +45,9 @@ import type {
 } from '../../application/dto/AgentToolProtocol'
 
 export interface BlockGraphAgentToolAdapterInput {
+  readonly readCanvasBlockStates?: (
+    scope: AgentToolContext & { projectId: string }
+  ) => ReadonlyMap<string, AgentTerminalRuntimeState>
   readonly arrangeTerminalLayout: (
     command: AgentToolContext & AgentArrangeTerminalLayoutInput
   ) => Promise<{
@@ -157,7 +163,16 @@ export class BlockGraphAgentToolAdapter implements AgentBlockGraphToolPort {
   }
 
   async inspectGraph(context: AgentToolContext): Promise<AgentBlockGraphSnapshot> {
-    return toAgentBlockGraphSnapshot(await this.tools.getDefaultGraph(context))
+    const graph = toAgentBlockGraphSnapshot(await this.tools.getDefaultGraph(context))
+    const states = this.tools.readCanvasBlockStates?.({ ...context, projectId: graph.projectId })
+    if (!states) return graph
+    return {
+      ...graph,
+      blocks: graph.blocks.map((block) => ({
+        ...block,
+        runtime: states.get(block.id) ?? { status: 'no_session', exitCode: null }
+      }))
+    }
   }
 
   async createTerminalBlock(

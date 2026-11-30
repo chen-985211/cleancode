@@ -435,6 +435,7 @@ class RecordingCodexAgentProcessPort implements AgentTerminalRuntimePort {
 class NoopAgentMcpServerPort implements AgentMcpServerPort {
   registerSession(session: RegisteredAgentMcpSession): Promise<AgentMcpRegistration> {
     return Promise.resolve({
+      updateConfiguration: vi.fn(),
       bearerToken: `token-${session.sessionId}`,
       dispose: () => undefined,
       url: `http://127.0.0.1/${session.sessionId}`

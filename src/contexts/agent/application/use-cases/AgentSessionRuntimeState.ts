@@ -82,6 +82,7 @@ export interface ManagedAgentSession {
   isTerminalRunning: boolean
   isStopping: boolean
   launchArtifacts: AgentLaunchArtifactScope | null
+  mcpGrants?: Partial<Record<keyof AgentMcpConfiguration['toolCategories'], AbortController>>
   mcpConfiguration?: AgentMcpConfiguration
   mcpRegistration?: ManagedAgentMcpRegistration
   readonly mcpSupported: boolean
@@ -438,18 +439,16 @@ export async function registerAgentMcpEndpoint(
   executeTool: (command: AgentMcpToolCallCommand) => Promise<AgentToolExecutionResult>
 ): Promise<void> {
   unregisterAgentMcpEndpoint(session)
-  if (
-    !session.cleancodeMcpEnabled ||
-    !session.mcpSupported ||
-    session.mcpConfiguration?.tools.length === 0
-  ) {
+  if (!session.mcpSupported) {
     transitionAgentRuntime(session, {
       mcp: session.cleancodeMcpEnabled && !session.mcpSupported ? 'unsupported' : 'disabled'
     })
     return
   }
 
-  transitionAgentRuntime(session, { mcp: 'initializing' })
+  const disabled = () =>
+    !session.cleancodeMcpEnabled || session.mcpConfiguration?.catalog.tools.length === 0
+  transitionAgentRuntime(session, { mcp: disabled() ? 'disabled' : 'initializing' })
   let registration: ManagedAgentMcpRegistration | null = null
   let initializationTimeout: ReturnType<typeof setTimeout> | null = null
   let initialized = false
@@ -462,12 +461,13 @@ export async function registerAgentMcpEndpoint(
     if (!registration || session.mcpRegistration !== registration) return
     clearInitializationTimeout()
     transitionAgentRuntime(session, {
-      mcp: 'ready'
+      mcp: disabled() ? 'disabled' : 'ready'
     })
   }
+  const initialConfiguration = session.mcpConfiguration
   const providerRegistration = await mcpServerPort.registerSession({
     executeTool,
-    configuration: session.mcpConfiguration,
+    configuration: initialConfiguration,
     onInitialized: () => {
       initialized = true
       publishInitialized()
@@ -477,8 +477,17 @@ export async function registerAgentMcpEndpoint(
     workspaceId: session.workspaceId
   })
   registration = {
+    updateConfiguration(configuration) {
+      providerRegistration.updateConfiguration(configuration)
+      clearInitializationTimeout()
+      transitionAgentRuntime(session, {
+        mcp: disabled() ? 'disabled' : initialized ? 'ready' : 'initializing'
+      })
+      if (session.runtime.launch.status === 'running') registration?.beginInitializationTimeout()
+    },
     beginInitializationTimeout() {
       if (
+        disabled() ||
         initialized ||
         initializationTimeout !== null ||
         session.mcpRegistration !== registration
@@ -499,6 +508,8 @@ export async function registerAgentMcpEndpoint(
     url: providerRegistration.url
   }
   session.mcpRegistration = registration
+  if (session.mcpConfiguration && initialConfiguration !== session.mcpConfiguration)
+    registration.updateConfiguration(session.mcpConfiguration)
   if (initialized) {
     publishInitialized()
   }
@@ -612,7 +623,7 @@ export function createAgentRuntimeSessionId(): string {
 }
 
 function inactiveAgentMcpStatus(session: ManagedAgentSession): AgentMcpRuntimeStatus {
-  if (!session.cleancodeMcpEnabled || session.mcpConfiguration?.tools.length === 0)
+  if (!session.cleancodeMcpEnabled || session.mcpConfiguration?.catalog.tools.length === 0)
     return 'disabled'
   return session.mcpSupported ? 'inactive' : 'unsupported'
 }

@@ -46,14 +46,9 @@ export class NodeAgentProviderCliDetector implements AgentProviderDetector {
       const version = `${result.stdout}\n${result.stderr}`.trim()
       if (!version) return this.unavailable('invalid_output')
       if (this.options.minimumVersion) {
-        const parsedVersion = readSemanticVersion(version)
-        const minimumVersion = readSemanticVersion(this.options.minimumVersion)
-        // A successful custom build may not publish semver. Let its launch-time
-        // capability handshake decide; an unknown version is not an old version.
         if (
-          parsedVersion &&
-          minimumVersion &&
-          compareSemanticVersions(parsedVersion, minimumVersion) < 0
+          this.options.minimumVersion &&
+          matchesMinimumProviderVersion(version, this.options.minimumVersion) === false
         ) {
           return {
             installCommand: this.options.installCommand,
@@ -112,6 +107,16 @@ export function resolveAgentProviderInspectionTimeout(
 }
 
 type SemanticVersion = readonly [major: number, minor: number, patch: number]
+
+export function matchesMinimumProviderVersion(
+  version: string | undefined,
+  minimum: string
+): boolean | undefined {
+  const current = version && readSemanticVersion(version)
+  const threshold = readSemanticVersion(minimum)
+  if (!current || !threshold) return undefined
+  return compareSemanticVersions(current, threshold) >= 0
+}
 
 function readSemanticVersion(value: string): SemanticVersion | null {
   const match = /(?:^|\D)(\d+)\.(\d+)\.(\d+)(?:\D|$)/.exec(value)

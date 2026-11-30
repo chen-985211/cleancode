@@ -16,6 +16,7 @@ describe('Gemini Agent Provider launch integration', () => {
     try {
       const plan = await contribution.launcher.createLaunchPlan({
         artifacts,
+        providerVersion: '0.59.0',
         cleancodeMcp: {
           bearerToken: 'integration-secret',
           serverUrl: 'http://127.0.0.1:49123/mcp/gemini-integration'
@@ -75,6 +76,7 @@ it('preserves system policy and hooks while bootstrapping an interactive collabo
   try {
     const plan = await new GeminiAgentProviderContribution().launcher.createLaunchPlan({
       artifacts,
+      providerVersion: '0.59.0',
       workspaceDirectory: process.cwd(),
       initialPrompt: 'Read the collaboration inbox.',
       cleancodeMcp: { bearerToken: 'secret', serverUrl: 'http://127.0.0.1:4321/mcp' },

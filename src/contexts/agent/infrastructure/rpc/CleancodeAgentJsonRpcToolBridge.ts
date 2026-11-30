@@ -1,6 +1,17 @@
+import { agentCollaborationInstructions } from '../../application/dto/AgentCollaborationProtocol'
+import {
+  describeCanvasAction,
+  describeCanvasTypes,
+  inspectCanvasNode
+} from '../../application/dto/AgentCanvasMcpCatalog'
+import { canvasOperations, isCanvasMcpName } from '../../application/dto/AgentMcpToolCatalog'
+import { agentToolCategoryByName } from '../../domain/value-objects/AgentToolCategories'
 import { isAgentToolName } from '../../application/dto/AgentToolProtocol'
 import {
+  agentMcpAccessResource,
+  agentMcpDenial,
   createAgentMcpConfiguration,
+  readAgentMcpAccessResource,
   type AgentMcpConfiguration
 } from '../../application/dto/AgentMcpConfiguration'
 import { createAgentToolFailedResult } from '../../application/dto/AgentToolFailure'
@@ -41,10 +52,16 @@ export class CleancodeAgentJsonRpcToolBridge {
   private initializeAccepted = false
   private initializedPublished = false
 
-  private readonly configuration: AgentMcpConfiguration
+  configuration: AgentMcpConfiguration
 
   constructor(private readonly input: CleancodeAgentJsonRpcToolBridgeInput) {
     this.configuration = input.configuration ?? createAgentMcpConfiguration()
+  }
+
+  markInitialized(): void {
+    if (this.initializedPublished) return
+    this.initializedPublished = true
+    this.input.onInitialized?.()
   }
 
   async handle(request: JsonRpcRequest, signal?: AbortSignal): Promise<JsonRpcResponse | null> {
@@ -56,34 +73,34 @@ export class CleancodeAgentJsonRpcToolBridge {
       return null
     }
     if (request.method === 'notifications/initialized') {
-      if (this.initializeAccepted && !this.initializedPublished) {
-        this.initializedPublished = true
-        this.input.onInitialized?.()
-      }
+      if (this.initializeAccepted) this.markInitialized()
       return null
     }
 
     if (request.method === 'initialize') {
       this.initializeAccepted = true
       return createResult(request.id, {
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { resources: {}, tools: { listChanged: true } },
         instructions: this.configuration.instructions,
-        protocolVersion: '2025-06-18',
-        serverInfo: { name: 'cleancode-agent-tools', version: '0.9.0' }
+        protocolVersion:
+          isRecord(request.params) && request.params.protocolVersion === '2025-11-25'
+            ? '2025-11-25'
+            : '2025-06-18',
+        serverInfo: { name: 'cleancode-agent-tools', version: '1.0.0' }
       })
     }
 
     if (request.method === 'tools/list') {
-      return createResult(request.id, {
-        tools: this.configuration.tools.map((tool) => ({
-          annotations: tool.annotations,
-          description: tool.description,
-          inputSchema: tool.inputSchema,
-          name: tool.name,
-          outputSchema: tool.outputSchema
-        }))
-      })
+      return createResult(request.id, this.configuration.catalog)
     }
+    if (request.method === 'resources/list')
+      return createResult(request.id, { resources: [agentMcpAccessResource] })
+    if (request.method === 'resources/templates/list')
+      return createResult(request.id, { resourceTemplates: [] })
+    if (request.method === 'resources/read')
+      return isRecord(request.params) && request.params.uri === agentMcpAccessResource.uri
+        ? createResult(request.id, readAgentMcpAccessResource(this.configuration))
+        : createError(request.id, -32002, 'Resource not found.')
 
     if (request.method === 'tools/call') return this.callTool(request, signal)
     return createError(request.id, -32601, `Unknown method: ${request.method}`)
@@ -91,17 +108,46 @@ export class CleancodeAgentJsonRpcToolBridge {
 
   private async callTool(request: JsonRpcRequest, signal?: AbortSignal): Promise<JsonRpcResponse> {
     const params = readToolCallParams(request.params)
-    if (
-      !params ||
-      !isAgentToolName(params.name) ||
-      !this.configuration.tools.some((tool) => tool.name === params.name)
-    ) {
+    if (!params || (!isCanvasMcpName(params.name) && !isAgentToolName(params.name))) {
       return createError(request.id, -32602, 'Invalid tool call.')
     }
-
     const toolCallId = createAgentToolCallId()
+    const family = isCanvasMcpName(params.name) ? params.name : undefined
+    const category = isAgentToolName(params.name) ? agentToolCategoryByName[params.name] : 'canvas'
+    const denied = agentMcpDenial(this.configuration, category)
+    if (denied) {
+      const failure = createAgentToolFailedResult(toolCallId, denied)
+      return createResult(request.id, {
+        content: [{ type: 'text', text: denied.message }],
+        isError: true,
+        structuredContent: failure
+      })
+    }
+    const action = family ? params.arguments.action : params.name
+    const args = family ? (params.arguments.input ?? {}) : params.arguments
+    if (
+      !isRecord(args) ||
+      typeof action !== 'string' ||
+      (family && Object.keys(params.arguments).some((key) => key !== 'action' && key !== 'input'))
+    ) {
+      return createError(request.id, -32602, 'Expected an action and its input object.')
+    }
+    const inspect = family === 'canvas_inspect'
+    if (inspect && (action === 'types' || action === 'describe')) {
+      const detail = action === 'types' ? describeCanvasTypes() : describeCanvasAction(args)
+      return detail
+        ? inspectionResult(request.id, detail)
+        : createError(request.id, -32602, 'Unknown canvas type or action.')
+    }
+    const inspectNode = inspect && action === 'node'
+    if (inspectNode && typeof args.id !== 'string')
+      return createError(request.id, -32602, 'Expected input.id.')
+    const toolName = inspectNode ? 'inspect_graph' : action
+    if (!isAgentToolName(toolName) || (family && !canvasOperations(family).includes(toolName))) {
+      return createError(request.id, -32602, 'Unknown action for this tool.')
+    }
     let result: AgentToolExecutionResult
-    const controller = params.name === 'wait_agent_message' ? new AbortController() : undefined
+    const controller = toolName === 'wait_agent_message' ? new AbortController() : undefined
     const abort = () => controller?.abort()
     if (controller && request.id !== undefined) {
       if (this.waitingRequests.has(request.id))
@@ -114,10 +160,10 @@ export class CleancodeAgentJsonRpcToolBridge {
     try {
       result = await this.input.executeMcpTool({
         ...(controller ? { signal: controller.signal } : {}),
-        input: params.arguments,
+        input: inspectNode ? {} : args,
         sessionId: this.input.sessionId,
         toolCallId,
-        toolName: params.name
+        toolName
       })
     } catch (error) {
       result = createAgentToolFailedResult(toolCallId, error)
@@ -126,8 +172,25 @@ export class CleancodeAgentJsonRpcToolBridge {
       if (controller && request.id !== undefined) this.waitingRequests.delete(request.id)
     }
 
+    if (inspectNode && result.status === 'completed' && 'graph' in result) {
+      const detail = inspectCanvasNode(result.graph, String(args.id), args.type)
+      return detail
+        ? inspectionResult(request.id, detail)
+        : createError(request.id, -32602, 'Canvas node was not found in this workspace.')
+    }
     return createResult(request.id, {
-      content: [{ text: createToolResultText(params.name, result), type: 'text' }],
+      content: [
+        {
+          text:
+            createToolResultText(toolName, result) +
+            (toolName === 'list_agents' &&
+            args.includeGuidance === true &&
+            result.status === 'completed'
+              ? '\n' + agentCollaborationInstructions
+              : ''),
+          type: 'text'
+        }
+      ],
       isError:
         result.status === 'awaiting_approval' ||
         result.status === 'canceled' ||
@@ -135,6 +198,13 @@ export class CleancodeAgentJsonRpcToolBridge {
       structuredContent: result
     })
   }
+}
+
+function inspectionResult(id: JsonRpcRequest['id'], detail: object): JsonRpcResponse {
+  return createResult(id, {
+    content: [{ type: 'text', text: JSON.stringify(detail) }],
+    structuredContent: detail
+  })
 }
 
 function createToolResultText(toolName: AgentToolName, result: AgentToolExecutionResult): string {
@@ -148,16 +218,28 @@ function createToolResultText(toolName: AgentToolName, result: AgentToolExecutio
     return `cleancode tool ${toolName} failed [${result.error.code}]: ${result.error.message}`
   }
   if (result.output.type === 'terminal_workflow_plan') {
-    return `cleancode tool ${toolName} completed: ${JSON.stringify({
-      graphId: result.output.plan.graphId,
-      nodeCount: result.output.plan.nodes.length,
-      toolCallId: result.toolCallId,
-      workspaceId: result.output.plan.workspaceId
-    })}`
+    return JSON.stringify(result.output.plan)
   }
 
   if (!('graph' in result)) {
     return `cleancode tool ${toolName} completed: ${JSON.stringify(result.output)}`
+  }
+
+  if (toolName === 'inspect_graph') {
+    const graph = result.graph
+    return JSON.stringify({
+      id: graph.id,
+      workspaceId: graph.workspaceId,
+      viewport: graph.viewport,
+      blocks: graph.blocks.map(({ id, type, name, runtime }) => ({ id, type, name, runtime })),
+      terminalGroups: graph.terminalGroups.map(({ id, type, name, memberBlockIds }) => ({
+        id,
+        type,
+        name,
+        memberBlockIds
+      })),
+      connections: graph.connections ?? []
+    })
   }
 
   return `cleancode tool ${toolName} completed: ${JSON.stringify({

@@ -256,7 +256,8 @@ const getAgentProviderPreferencesUseCase = new GetAgentProviderPreferencesUseCas
 )
 const updateAgentProviderPreferencesUseCase = new UpdateAgentProviderPreferencesUseCase(
   agentProviderPreferencesRepository,
-  agentProviderRegistry
+  agentProviderRegistry,
+  (categories) => agentSessionService.updateMcpCategories(categories)
 )
 const agentProviderAvailability = new AgentProviderAvailabilityService(
   agentProviderRegistry,
@@ -296,6 +297,7 @@ const {
   agentSessionRepository
 )
 const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
+  readCanvasBlockStates: (scope) => terminalSessionService.readCanvasBlockStates(scope),
   arrangeTerminalLayout: (command) => arrangeTerminalLayoutUseCase.execute(command),
   buildTerminalWorkflowPlan: (query) => buildTerminalWorkflowPlanUseCase.execute(query),
   connectTerminalBlocks: (command) => connectTerminalBlocksUseCase.execute(command),
@@ -594,9 +596,8 @@ async function getDefaultGraphForAgent(command: {
   })
 
   return getDefaultGraphUseCase.execute({
-    projectDirectory: command.projectDirectory,
-    projectId: project?.id ?? command.projectDirectory,
-    workspaceId: command.workspaceId
+    ...command,
+    projectId: project?.id ?? command.projectDirectory
   })
 }
 

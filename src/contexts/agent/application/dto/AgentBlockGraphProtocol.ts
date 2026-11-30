@@ -16,7 +16,13 @@ interface AgentCanvasViewportSnapshot {
   readonly zoom: number
 }
 
+export interface AgentTerminalRuntimeState {
+  readonly status: 'no_session' | 'idle' | 'running' | 'stopping' | 'exited' | 'failed'
+  readonly exitCode: number | null
+}
+
 interface AgentTerminalBlockSnapshot {
+  readonly runtime?: AgentTerminalRuntimeState
   readonly id: string
   readonly type: 'terminal'
   readonly name: string

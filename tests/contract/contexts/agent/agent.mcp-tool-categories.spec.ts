@@ -1,3 +1,7 @@
+import {
+  canvasMcpNames,
+  canvasOperations
+} from '../../../../src/contexts/agent/application/dto/AgentMcpToolCatalog'
 import { agentToolDefinitions } from '../../../../src/contexts/agent/application/dto/AgentToolProtocol'
 import { createAgentMcpConfiguration } from '../../../../src/contexts/agent/application/dto/AgentMcpConfiguration'
 import { CleancodeAgentJsonRpcToolBridge } from '../../../../src/contexts/agent/infrastructure/rpc/CleancodeAgentJsonRpcToolBridge'
@@ -11,6 +15,104 @@ const collaborationNames = [
 ]
 
 describe('CleanCode MCP category configuration', () => {
+  it('routes every existing canvas action through exactly one public tool and preserves the original action and approval target', async () => {
+    const executeMcpTool = vi.fn().mockRejectedValue(new Error('reached dispatcher'))
+    const bridge = new CleancodeAgentJsonRpcToolBridge({
+      executeMcpTool,
+      projectDirectory: '/project',
+      workspaceId: 'workspace',
+      sessionId: 'session'
+    })
+    const routed = canvasMcpNames.flatMap((name) => [...canvasOperations(name)])
+    expect([...routed].sort()).toEqual(
+      agentToolDefinitions
+        .filter((tool) => !collaborationNames.includes(tool.name))
+        .map((tool) => tool.name)
+        .sort()
+    )
+    for (const name of canvasMcpNames) {
+      for (const action of canvasOperations(name)) {
+        const input = { target: 'test' }
+        await bridge.handle({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name, arguments: { action, input } }
+        })
+        expect(executeMcpTool).toHaveBeenLastCalledWith(
+          expect.objectContaining({ toolName: action, input })
+        )
+      }
+    }
+    await expect(
+      bridge.handle({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'canvas_inspect', arguments: { action: 'delete_block' } }
+      })
+    ).resolves.toMatchObject({ error: { code: -32602 } })
+    expect(executeMcpTool).toHaveBeenCalledTimes(16)
+  })
+
+  it('projects one node with its live state, incident relations and applicable actions', async () => {
+    const graph = {
+      blocks: [
+        { id: 't', type: 'terminal', runtime: { status: 'running', exitCode: null } },
+        { id: 'unrelated', name: 'private details' }
+      ],
+      terminalGroups: [{ id: 'g', type: 'terminal-group', memberBlockIds: ['t'] }],
+      connections: [{ id: 'edge', sourceBlockId: 't', targetBlockId: 'other' }]
+    }
+    const executeMcpTool = vi
+      .fn()
+      .mockResolvedValue({ status: 'completed', graph, output: { type: 'block_graph' } })
+    const bridge = new CleancodeAgentJsonRpcToolBridge({
+      executeMcpTool,
+      projectDirectory: '/project',
+      workspaceId: 'workspace',
+      sessionId: 's'
+    })
+    const read = (type: string, id: string) =>
+      bridge.handle({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'canvas_inspect', arguments: { action: 'node', input: { type, id } } }
+      })
+    const node = await read('terminal', 't')
+    const overview = await bridge.handle({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'canvas_inspect', arguments: { action: 'inspect_graph' } }
+    })
+    expect(overview).toMatchObject({
+      result: { content: [{ text: expect.stringContaining('"sourceBlockId":"t"') }] }
+    })
+    expect(node).toMatchObject({
+      result: {
+        structuredContent: {
+          node: { id: 't', runtime: { status: 'running' } },
+          actions: expect.arrayContaining(['disconnect_terminal_blocks']),
+          relations: expect.arrayContaining([
+            { id: 'edge', sourceId: 't', targetId: 'other', type: 'terminal-dependency' },
+            { sourceId: 'g', targetId: 't', type: 'group-membership' }
+          ])
+        }
+      }
+    })
+    expect(JSON.stringify(node)).not.toContain('private details')
+    expect(await read('terminal-group', 'g')).toMatchObject({
+      result: {
+        structuredContent: {
+          node: { id: 'g' },
+          actions: expect.arrayContaining(['update_terminal_group'])
+        }
+      }
+    })
+  })
+
   it.each([
     { canvas: true, collaboration: true },
     { canvas: false, collaboration: true },
@@ -20,10 +122,6 @@ describe('CleanCode MCP category configuration', () => {
     'uses the same category snapshot for discovery, instructions and invocation: %j',
     async (toolCategories) => {
       const configuration = createAgentMcpConfiguration(toolCategories)
-      expect(configuration.developerInstructions).toBe(configuration.instructions)
-      expect(configuration.instructions.includes('MCP tools are additional capabilities')).toBe(
-        toolCategories.canvas || toolCategories.collaboration
-      )
       const executeMcpTool = vi.fn()
       const bridge = new CleancodeAgentJsonRpcToolBridge({
         executeMcpTool,
@@ -37,21 +135,19 @@ describe('CleanCode MCP category configuration', () => {
           ? toolCategories.collaboration
           : toolCategories.canvas
       )
-      expect(configuration.tools.map((tool) => tool.name)).toEqual(
-        expected.map((tool) => tool.name)
-      )
       expect(await bridge.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).toMatchObject({
-        result: { tools: expected.map((tool) => expect.objectContaining({ name: tool.name })) }
+        result: {
+          tools: configuration.catalog.tools.map((tool) =>
+            expect.objectContaining({ name: tool.name })
+          )
+        }
       })
       const initialized = await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'initialize' })
       expect(initialized).toMatchObject({ result: { instructions: configuration.instructions } })
-      for (const instructions of [
-        configuration.instructions,
-        configuration.developerInstructions
-      ]) {
-        expect(instructions.includes('inspect_graph')).toBe(toolCategories.canvas)
-        expect(instructions.includes('wait_agent_message')).toBe(toolCategories.collaboration)
-      }
+      expect(configuration.instructions.includes('canvas_inspect')).toBe(toolCategories.canvas)
+      expect(configuration.instructions.includes('wait_agent_message')).toBe(
+        toolCategories.collaboration
+      )
       for (const tool of agentToolDefinitions.filter((tool) => !expected.includes(tool))) {
         expect(
           await bridge.handle({
@@ -60,7 +156,12 @@ describe('CleanCode MCP category configuration', () => {
             method: 'tools/call',
             params: { name: tool.name }
           })
-        ).toMatchObject({ error: { code: -32602 } })
+        ).toMatchObject({
+          result: {
+            isError: true,
+            structuredContent: { error: { details: { reason: 'category_disabled' } } }
+          }
+        })
       }
       expect(executeMcpTool).not.toHaveBeenCalled()
       executeMcpTool.mockRejectedValue(new Error('execution boundary reached'))

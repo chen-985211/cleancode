@@ -176,7 +176,8 @@ describe('Codex Agent Provider contribution', () => {
       expect(plan.args.join('\n')).toContain('mcp_servers.cleancode=')
       expect(plan.args.join('\n')).not.toContain('required=true')
       expect(plan.args.join('\n')).toContain('developer_instructions=')
-      expect(plan.args.join('\n')).toContain(canvasExecutionSemanticInstructions)
+      expect(plan.args.join('\n')).not.toContain(canvasExecutionSemanticInstructions)
+      expect(plan.args).toContain('features.mcp_tool_list_changed=true')
       expect(plan.args.join('\n')).toContain('notify=')
       expect(plan.args).toEqual(
         expect.arrayContaining([
@@ -292,7 +293,7 @@ describe('Codex Agent Provider contribution', () => {
             /^notify=\['C:\\Program Files\\CleanCode\\node\.exe','[^']+relay\.mjs'\]$/
           ),
           expect.stringContaining("mcp_servers.cleancode={url='http://127.0.0.1:43123/mcp'"),
-          expect.stringMatching(/^developer_instructions='''/)
+          expect.stringMatching(/^developer_instructions='CleanCode MCP/)
         ])
       )
       expect(hookConfiguration).toMatch(/^hooks\.SessionEnd=\[\{hooks=\[\{type='command'/)

@@ -6,6 +6,32 @@ import { AgentProviderRegistry } from '../../../../src/contexts/agent/applicatio
 import { createBuiltinAgentProviderContributions } from '../../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog'
 
 describe('Gemini Agent Provider contribution', () => {
+  it.each(['0.71.1', undefined])(
+    'supplies credentials for a regular MCP entry and preserves administrator settings with version %s',
+    async (providerVersion) => {
+      const provider = requireGeminiContribution()
+      const artifacts = new AgentLaunchArtifactScope()
+      const serverUrl = 'http://127.0.0.1:43123/mcp/example'
+      try {
+        const plan = await provider.launcher.createLaunchPlan({
+          artifacts,
+          providerVersion,
+          cleancodeMcp: { serverUrl, bearerToken: 'test-token' },
+          onProviderSessionIdentified: vi.fn(),
+          workspaceDirectory: process.cwd()
+        })
+        expect(plan.env).toMatchObject({
+          CLEANCODE_MCP_URL: serverUrl,
+          CLEANCODE_MCP_TOKEN: 'test-token'
+        })
+        expect(plan.env).not.toHaveProperty('GEMINI_CLI_SYSTEM_SETTINGS_PATH')
+      } finally {
+        artifacts.seal()
+        await artifacts.dispose()
+      }
+    }
+  )
+
   it('creates a client-assigned session and injects launch-scoped CleanCode MCP settings', async () => {
     const contribution = requireGeminiContribution()
     const artifacts = new AgentLaunchArtifactScope()
@@ -13,6 +39,7 @@ describe('Gemini Agent Provider contribution', () => {
     const onProviderSessionIdentified = vi.fn()
     const plan = (await contribution.launcher.createLaunchPlan({
       artifacts,
+      providerVersion: '0.59.0',
       cleancodeMcp: {
         bearerToken: 'gemini-secret',
         serverUrl: 'http://127.0.0.1:43121/mcp/gemini'
@@ -129,6 +156,7 @@ describe('Gemini Agent Provider contribution', () => {
     const artifacts = new AgentLaunchArtifactScope()
     const plan = (await contribution.launcher.createLaunchPlan({
       artifacts,
+      providerVersion: '0.59.0',
       onProviderSessionIdentified: vi.fn(),
       providerSessionRef: {
         formatVersion: 1,

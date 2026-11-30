@@ -218,6 +218,7 @@ function createMcpServer(): AgentMcpServerPort {
   return {
     dispose: () => undefined,
     registerSession: async (session) => ({
+      updateConfiguration: vi.fn(),
       bearerToken: `token-${session.sessionId}`,
       dispose: () => undefined,
       url: `http://127.0.0.1/mcp/${session.sessionId}`

@@ -71,6 +71,8 @@
     "@animate-ui/react": "2.4.3",
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
     "@phosphor-icons/react": "2.1.10",
     "@radix-ui/react-dismissable-layer": "1.2.1",
     "@radix-ui/react-tooltip": "1.2.12",
@@ -94,6 +96,7 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.4",
+    "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/sdk": "1.30.0",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "16.3.2",

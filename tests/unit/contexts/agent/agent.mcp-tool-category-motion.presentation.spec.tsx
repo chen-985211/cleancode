@@ -56,8 +56,8 @@ describe('MCP tool category disclosure motion', () => {
   }
 
   it.each([
-    ['终端画布工具', false],
-    ['终端画布工具', true],
+    ['画布工具', false],
+    ['画布工具', true],
     ['Agent 协作工具', false],
     ['Agent 协作工具', true]
   ] as const)(
@@ -115,7 +115,7 @@ describe('MCP tool category disclosure motion', () => {
 
   it('keeps its current progress when the list reflows during expansion', () => {
     const { unmount } = render(<AgentMcpSettingsPane onPreferencesChange={vi.fn()} />)
-    const trigger = screen.getByRole('button', { name: /终端画布工具/ })
+    const trigger = screen.getByRole('button', { name: /画布工具/ })
     const root = trigger.closest('section') as HTMLElement
     fireEvent.click(trigger)
     advance(80)
@@ -132,7 +132,7 @@ describe('MCP tool category disclosure motion', () => {
   it('settles immediately when reduced motion changes during an animation', () => {
     const pane = <AgentMcpSettingsPane onPreferencesChange={vi.fn()} />
     const { rerender, unmount } = render(pane)
-    const trigger = screen.getByRole('button', { name: /终端画布工具/ })
+    const trigger = screen.getByRole('button', { name: /画布工具/ })
     const root = trigger.closest('section') as HTMLElement
     fireEvent.click(trigger)
     advance(80)

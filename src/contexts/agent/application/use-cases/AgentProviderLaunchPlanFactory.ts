@@ -30,14 +30,15 @@ export async function createManagedAgentLaunchPlan(command: {
   } = command
   const artifacts = new AgentLaunchArtifactScope()
   session.launchArtifacts = artifacts
-  const delivery =
-    session.mcpRegistration && session.mcpConfiguration?.toolCategories.collaboration !== false
-      ? command.mailbox?.registerDelivery(session, () => ({
-          running: !session.isStopping && session.runtime.launch.status === 'running',
-          mcpReady: session.runtime.mcp.status === 'ready',
-          activity: session.runtime.activity.status
-        }))
-      : undefined
+  const delivery = session.mcpRegistration
+    ? command.mailbox?.registerDelivery(session, () => ({
+        running: !session.isStopping && session.runtime.launch.status === 'running',
+        mcpReady:
+          session.runtime.mcp.status === 'ready' &&
+          session.mcpConfiguration?.toolCategories.collaboration === true,
+        activity: session.runtime.activity.status
+      }))
+    : undefined
   session.messageDelivery = delivery
   if (!provider.descriptor.capabilities.nativeMessages) delivery?.setWakeup(null)
   try {

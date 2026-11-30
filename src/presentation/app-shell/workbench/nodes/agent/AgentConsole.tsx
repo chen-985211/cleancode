@@ -185,7 +185,7 @@ export function AgentConsole({
     try {
       const result = await onMcpCapabilityChange(agent, enabled)
       if (!result) return
-      approvalController?.clearForAgent(activeAgent.agentId)
+      if (!enabled) approvalController?.clearForAgent(activeAgent.agentId)
       if (
         !isMountedRef.current ||
         !requestWorkspaceKey ||

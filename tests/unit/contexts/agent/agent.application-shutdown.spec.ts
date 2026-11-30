@@ -401,6 +401,7 @@ class RecordingMcpServer implements AgentMcpServerPort {
 
   registerSession(session: RegisteredAgentMcpSession): Promise<AgentMcpRegistration> {
     return Promise.resolve({
+      updateConfiguration: vi.fn(),
       bearerToken: `token-${session.sessionId}`,
       dispose: () => this.disposedSessionIds.push(session.sessionId),
       url: `http://127.0.0.1/${session.sessionId}`

@@ -35,8 +35,7 @@ import type { AgentToolDefinition, AgentToolAnnotations } from './AgentToolDefin
 export type { AgentToolDefinition } from './AgentToolDefinition'
 
 export {
-  createCleancodeMcpInstructions,
-  cleancodeMcpDeveloperInstructions,
+  agentMcpLaunchInstructions as cleancodeMcpDeveloperInstructions,
   cleancodeMcpInstructions
 } from './AgentMcpInstructions'
 

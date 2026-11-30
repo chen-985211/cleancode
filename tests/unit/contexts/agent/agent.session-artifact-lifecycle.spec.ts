@@ -31,9 +31,8 @@ describe('Agent session launch artifact lifecycle', () => {
     expect(cleanup).toHaveBeenCalledTimes(2)
   })
 
-  it('does not restore a dead terminal to running when reconfigure cleanup fails', async () => {
-    const cleanupFailure = new Error('reconfigure artifact cleanup failed')
-    const cleanup = vi.fn().mockRejectedValueOnce(cleanupFailure).mockResolvedValueOnce(undefined)
+  it('retains launch resources on MCP toggles and releases them only on disposal', async () => {
+    const cleanup = vi.fn().mockResolvedValue(undefined)
     const harness = createHarness([cleanup])
     const terminalStatuses: string[] = []
     await harness.service.attach(
@@ -47,13 +46,14 @@ describe('Agent session launch artifact lifecycle', () => {
         projectId: 'project-1',
         workspaceId: 'main'
       })
-    ).rejects.toMatchObject({ failures: [{ error: cleanupFailure, label: 'launch-1' }] })
+    ).resolves.toMatchObject({ runtime: { mcp: { status: 'disabled' } } })
+    expect(cleanup).not.toHaveBeenCalled()
 
-    expect(terminalStatuses.at(-1)).toBe('exited')
+    expect(terminalStatuses.at(-1)).toBe('running')
     const lease = await harness.service.disposeAgent(disposeCommand('agent-1'))
     lease.release()
     expect(harness.terminal.stopOperation).toHaveBeenCalledOnce()
-    expect(cleanup).toHaveBeenCalledTimes(2)
+    expect(cleanup).toHaveBeenCalledOnce()
   })
 
   it('retains a failed scope so disposeManagedSession can retry without stopping twice', async () => {
