@@ -15,6 +15,8 @@ it.each([
   ['en', 'dark']
 ] as const)(
   'keeps the last row and decision buttons reachable in %s %s',
+  // The first navigation also builds the isolated Vite cache for the Electron fixture.
+  { timeout: 30_000 },
   async (locale, colorScheme) => {
     const page = host.page
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })

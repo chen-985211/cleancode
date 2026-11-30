@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { once } from 'node:events'
 import type { ElectronApplication, Page } from 'playwright'
 
 import {
@@ -53,11 +54,11 @@ describe('application quit confirmation e2e', () => {
   })
 
   it(
-    'routes the quit shortcut through a minimal native modal and keeps running on cancel',
+    'keeps the app usable after canceling the native quit dialog and exits on confirmation',
     { tags: 'smoke', timeout: electronScenarioTimeoutMs },
     async () => {
       await expectDesktopRuntime(page)
-      await installNativeQuitDialogProbe(electronApp)
+      await installNativeQuitDialogProbe(electronApp, 0)
 
       await pressApplicationQuitShortcut(electronApp)
 
@@ -76,12 +77,24 @@ describe('application quit confirmation e2e', () => {
 
       await page.getByRole('button', { name: '设置', exact: true }).click()
       await page.locator('.application-settings-surface').waitFor()
+
+      await installNativeQuitDialogProbe(electronApp, 1)
+      const [exit] = await Promise.all([
+        once(electronApp.process(), 'exit'),
+        pressApplicationQuitShortcut(electronApp)
+      ])
+      resources.electronApp = undefined
+      resources.page = undefined
+      expect(exit).toEqual([0, null])
     }
   )
 })
 
-async function installNativeQuitDialogProbe(electronApp: ElectronApplication): Promise<void> {
-  await electronApp.evaluate(({ BrowserWindow, dialog }) => {
+async function installNativeQuitDialogProbe(
+  electronApp: ElectronApplication,
+  response: 0 | 1
+): Promise<void> {
+  await electronApp.evaluate(({ BrowserWindow, dialog }, response) => {
     const runtime = globalThis as typeof globalThis & {
       __cleancodeNativeQuitDialogObservation?: NativeQuitDialogObservation
     }
@@ -95,12 +108,12 @@ async function installNativeQuitDialogProbe(electronApp: ElectronApplication): P
           options,
           parentWindowId: parentWindow?.id ?? null
         }
-        return { checkboxChecked: false, response: 0 }
+        return { checkboxChecked: false, response }
       }
     })
 
     if (!BrowserWindow.getAllWindows()[0]) throw new Error('Expected the main application window.')
-  })
+  }, response)
 }
 
 async function waitForNativeQuitDialogObservation(
@@ -127,10 +140,12 @@ async function pressApplicationQuitShortcut(electronApp: ElectronApplication): P
     const target = BrowserWindow.getAllWindows()[0]
     if (!target) throw new Error('Expected the main application window.')
 
-    target.webContents.sendInputEvent({
-      keyCode: 'Q',
-      modifiers: [platform === 'darwin' ? 'meta' : 'control'],
-      type: 'keyDown'
-    })
+    for (const type of ['keyDown', 'keyUp'] as const) {
+      target.webContents.sendInputEvent({
+        keyCode: 'Q',
+        modifiers: [platform === 'darwin' ? 'meta' : 'control'],
+        type
+      })
+    }
   }, process.platform)
 }
