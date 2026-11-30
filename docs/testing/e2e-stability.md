@@ -161,6 +161,8 @@ pnpm test:e2e:visible tests/e2e/example.e2e.spec.ts -t "target behavior"
 5. 用 `locator.screenshot` 保存组件截图，必要时用 `page.screenshot` 保留宿主上下文。读取真实元素矩形和计算样式验证布局不变量，并打开截图检查信息层级、留白、字体和颜色；只读取 CSS 值不足以证明视觉效果。
 6. 将截图和报告保存到 `test-results/<任务名>/`，记录 Electron 版本、场景、断言结果及残余限制。失败时先保留截图与 renderer 错误，再在 `finally` 中关闭 Electron、等待进程退出、停止临时服务并清理本次 profile。
 
+使用共享组件报告的原生集成测试，把失败截图和含 renderer 错误的 JSON 报告写入 `test-results/integration-failures/<场景目录>/`。CI 的集成任务失败时按平台和分片上传该目录。
+
 现有 `_electron.launch` 与隔离 profile 的用法可参考 [终端 raster 集成测试](../../tests/integration/contexts/run/run.terminal-webgl-raster.spec.ts)；完整应用的后台窗口启动与诊断可参考 [E2E 启动支撑](../../tests/support/e2eWorkbench.ts)。这些入口提供启动模式参考，目标组件的挂载入口按本次验证范围准备。需要保留为长期测试时，遵循测试规范的目录、层级和回归规则。
 
 ## 让清理必然发生

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { relative, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import semver from 'semver'
 
 const usage = 'pnpm verify:quick tests/<layer>/<target>.spec.ts [more spec files]'
 const runners = {
@@ -64,28 +65,53 @@ function selectTests(files, requested) {
   return selected
 }
 
-function isVersionOnlyChange() {
+function checkPackageVersionChange() {
   if (!isFile('package.json')) return false
   const { version: before, ...previous } = JSON.parse(git('show', 'HEAD:package.json'))
   const { version, ...current } = JSON.parse(readFileSync('package.json', 'utf8'))
-  return typeof version === 'string' && before !== version && isDeepStrictEqual(previous, current)
+  if (before === version) return false
+  const parsed = semver.parse(version)
+  if (
+    !parsed ||
+    version !== parsed.version + (parsed.build.length ? '+' + parsed.build.join('.') : '')
+  ) {
+    throw new Error('Invalid package.json SemVer: ' + JSON.stringify(version))
+  }
+  return isDeepStrictEqual(previous, current)
 }
 
 function verify(requested) {
-  const tracked = git('diff', '--no-renames', '--name-only', '-z', 'HEAD', '--')
-  const untracked = git('ls-files', '--others', '--exclude-standard', '-z')
-  const changes = [...new Set((tracked + untracked).split('\0').filter(Boolean))]
+  const status = git(
+    '--no-optional-locks',
+    'status',
+    '--porcelain=v1',
+    '--no-renames',
+    '--untracked-files=all',
+    '-z'
+  )
+  // Without rename detection, each entry is exactly "XY path" for the index and worktree.
+  const changes = [
+    ...new Set(
+      status
+        .split('\0')
+        .filter(Boolean)
+        .map((entry) => entry.slice(3))
+    )
+  ]
   const files = changes.filter(isFile)
   const selected = selectTests(files, requested)
   execFileSync('git', ['diff', '--check', 'HEAD', '--'], { stdio: 'inherit' })
 
+  if (!changes.length && !selected.size) {
+    console.log('No local changes to verify.')
+    return
+  }
+  const versionOnly = changes.includes('package.json') && checkPackageVersionChange()
   const format = ['exec', 'prettier', '--check', '--ignore-unknown', '--']
   if (!selected.size) {
-    const metadataOnly =
-      changes.length > 0 &&
-      changes.every(
-        (file) => file.endsWith('.md') || (file === 'package.json' && isVersionOnlyChange())
-      )
+    const metadataOnly = changes.every(
+      (file) => file.endsWith('.md') || (file === 'package.json' && versionOnly)
+    )
     if (!metadataOnly) {
       throw new Error(
         'No targeted tests selected. Pass the existing specs that cover this change: ' + usage
@@ -109,12 +135,11 @@ function verify(requested) {
     changes.some((file) => /(^|\/)(\.prettier|prettier\.config\.|\.editorconfig$)/.test(file))
   ) {
     pnpm('format:check')
-  } else {
-    runFiles(
-      format,
-      files.filter((file) => /\.(?:[cm]?[jt]sx?|css|html|json|md)$/i.test(file))
-    )
   }
+  runFiles(
+    format,
+    files.filter((file) => /\.(?:[cm]?[jt]sx?|css|html|json|md)$/i.test(file))
+  )
   if (
     toolingChanged ||
     changes.some((file) => /(^|\/)(eslint\.config\.|tsconfig.*\.json$)/.test(file))

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -11,6 +11,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/presentation/terminalMetadataLayout'
 import { pollUntilState } from '../../../support/e2ePolling'
 import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
+import { writeElectronComponentReport } from '../../../support/electronComponentWindow'
 
 let application: ElectronApplication | undefined
 let server: ViteDevServer | undefined
@@ -57,32 +58,19 @@ beforeAll(async () => {
   expect(windowState).toEqual({ visible: true, focused: false, outside: true })
 }, 30_000)
 
-beforeEach(() => {
+beforeEach(({ onTestFinished }) => {
   rendererErrors.length = 0
-})
-
-afterEach(async ({ task }) => {
-  const name = task.name.replace(/[^a-z0-9-]/gi, '-')
-  try {
-    if (task.result?.state === 'fail' && page) {
-      await page.screenshot({ path: join(output, `${name}-failure.png`), timeout: 5_000 })
-    }
-  } finally {
-    await writeFile(
-      join(output, `${name}.json`),
-      JSON.stringify(
-        {
-          electronVersion,
-          scenario: task.name,
-          result: task.result?.state,
-          rendererErrors,
-          scope: 'Isolated production TerminalNode, React Flow and canvas context menu.'
-        },
-        null,
-        2
-      )
-    )
-  }
+  onTestFinished(({ task }) =>
+    writeElectronComponentReport({
+      directory: output,
+      page,
+      electronVersion,
+      scenario: task.name,
+      result: task.result?.state,
+      rendererErrors,
+      scope: 'Isolated production TerminalNode, React Flow and canvas context menu.'
+    })
+  )
 })
 
 afterAll(async () => {
@@ -327,6 +315,14 @@ it('keeps the pointer anchor through menu opening, closing and reversal', async 
     return { x: bounds.left + 120, y: bounds.top + 120 }
   })
   const menu = page.locator('[role="menu"][aria-label="画布操作"]')
+  async function expectSettledMenu() {
+    await page.clock.runFor(1_000)
+    const presentation = await menu.evaluate(readMenuPresentation)
+    expectPointsWithinAxisTolerance(presentation.anchor, point)
+    expect(presentation).toMatchObject({ scale: 1, opacity: 1, interactive: true, inert: false })
+    await menu.getByRole('menuitem').first().click({ trial: true })
+    return presentation
+  }
 
   await page.mouse.click(point.x, point.y, { button: 'right' })
   await page.locator('[role="menu"][aria-label="画布操作"][data-interactive="true"]').waitFor({
@@ -336,17 +332,10 @@ it('keeps the pointer anchor through menu opening, closing and reversal', async 
   const intermediateTimeMs = 96
   await page.clock.runFor(intermediateTimeMs)
   const openingPresentation = await menu.evaluate(readMenuPresentation)
-  await page.clock.runFor(1_000)
-  const openPresentation = await menu.evaluate(readMenuPresentation)
-  const firstAction = menu.getByRole('menuitem').first()
+  const openPresentation = await expectSettledMenu()
 
   expectCompactPresentation(openingPresentation, openPresentation)
   expectPointsWithinAxisTolerance(openingPresentation.anchor, point)
-  expectPointsWithinAxisTolerance(openPresentation.anchor, point)
-  expect(openPresentation.scale).toBe(1)
-  expect(openPresentation.opacity).toBe(1)
-  expect(await firstAction.isEnabled()).toBe(true)
-  await firstAction.click({ trial: true })
   const dismissLayerPresentation = await page
     .getByTestId('canvas-menu-dismiss-layer')
     .evaluate((element) => {
@@ -378,6 +367,8 @@ it('keeps the pointer anchor through menu opening, closing and reversal', async 
   expect(await menu.evaluate((element, retained) => element === retained, liveMenu)).toBe(true)
   expect(await page.locator('[role="menu"][data-interactive="true"]').count()).toBe(1)
   await liveMenu?.dispose()
+  const reopened = await expectSettledMenu()
+  expect(reopened.rect).toEqual(openPresentation.rect)
   await page.keyboard.press('Escape')
   await page.clock.resume()
   await menu.waitFor({ state: 'detached' })

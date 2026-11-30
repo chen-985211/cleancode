@@ -1,21 +1,33 @@
-import { mkdir } from 'node:fs/promises'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import type {} from '../../../fixtures/presentation/projectIssues'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
+import { setElectronContentSize } from '../../../support/e2eWindow'
 
 describe('project issues panel in Electron', () => {
-  const host = useElectronComponentWindow({ CLEANCODE_RASTER_WINDOW_MODE: undefined })
   const output = 'test-results/project-issues-layout'
-  beforeAll(async () => {
-    await mkdir(output, { recursive: true })
-    await assertElectronRunsInBackground(host.application)
-  })
+  const host = useElectronComponentWindow(
+    { CLEANCODE_RASTER_WINDOW_MODE: undefined },
+    {
+      directory: output,
+      scope: 'Production issues panel with a fixture repository and local issues.'
+    }
+  )
+  beforeAll(() => assertElectronRunsInBackground(host.application))
 
-  async function resizeWindow(width: number) {
-    await host.application.evaluate(({ BrowserWindow }, contentWidth) => {
-      BrowserWindow.getAllWindows()[0]!.setContentSize(contentWidth, 681)
-    }, width)
-    await host.page.waitForFunction((expected) => innerWidth === expected, width)
+  async function resizeWindow(width: number, visibleColumns: number) {
+    await setElectronContentSize(host.application, { width, height: 681 })
+    await host.page.waitForFunction(
+      ({ width, visibleColumns }) => {
+        const columns = document.querySelector('.project-issues__columns')
+        return (
+          innerWidth >= width &&
+          columns &&
+          [...columns.children].filter((column) => getComputedStyle(column).display !== 'none')
+            .length === visibleColumns
+        )
+      },
+      { width, visibleColumns }
+    )
   }
 
   async function openIssues(disabled: boolean) {
@@ -30,24 +42,15 @@ describe('project issues panel in Electron', () => {
     return page.getByRole('complementary', { name: '任务', exact: true })
   }
 
-  beforeEach(({ onTestFailed }) => {
-    const errors: string[] = []
-    const onError = (error: Error) => errors.push(error.message)
-    host.page.on('pageerror', onError)
-    onTestFailed(async ({ task }) => {
-      console.error(task.name, errors)
-      await host.page.screenshot({ path: output + '/failure-' + task.id + '.png' })
-    })
-    return () => {
-      host.page.off('pageerror', onError)
-    }
-  })
-
   it('keeps the repository editor in the header and the list still at all three content widths', async () => {
     const panel = await openIssues(true)
     await panel.getByRole('alert').waitFor()
-    for (const width of [1280, 1008, 720]) {
-      await resizeWindow(width)
+    for (const [width, columns] of [
+      [1280, 3],
+      [1008, 2],
+      [720, 1]
+    ]) {
+      await resizeWindow(width, columns)
       const list = panel.locator('.project-issues__list')
       const before = await list.boundingBox()
       expect(before).not.toBeNull()
@@ -87,8 +90,8 @@ describe('project issues panel in Electron', () => {
 
   it('anchors the label menu to its selector and the hover highlight to the actual row', async () => {
     const page = host.page
-    await resizeWindow(1008)
     const panel = await openIssues(false)
+    await resizeWindow(1008, 2)
     await panel.getByRole('button', { name: 'Fix terminal resizing', exact: true }).waitFor()
     const selectorSurfaces = await page.locator('.project-issues__select').evaluateAll((elements) =>
       elements.map((element) => {

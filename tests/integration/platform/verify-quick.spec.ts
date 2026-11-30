@@ -4,7 +4,7 @@ import { devNull, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const quick = fileURLToPath(new URL('../../../scripts/verify-quick.mjs', import.meta.url))
 const unit = 'tests/unit/support/changed unit.spec.ts'
@@ -24,18 +24,30 @@ function write(path: string, contents: string) {
   writeFileSync(target, contents)
 }
 
+function fixtureEnvironment(): NodeJS.ProcessEnv {
+  return {
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_'))
+    ),
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_NOSYSTEM: '1'
+  }
+}
+
 function git(...args: string[]) {
-  execFileSync('git', args, {
-    cwd: repo,
-    env: { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' }
-  })
+  execFileSync('git', args, { cwd: repo, env: fixtureEnvironment() })
 }
 
 function verify(targets: string[] = [], failCommand = '') {
   writeFileSync(log, '')
   const result = spawnSync(process.execPath, [quick, ...targets], {
     cwd: repo,
-    env: { ...process.env, npm_execpath: pnpm, COMMAND_LOG: log, FAIL_COMMAND: failCommand },
+    env: {
+      ...fixtureEnvironment(),
+      npm_execpath: pnpm,
+      COMMAND_LOG: log,
+      FAIL_COMMAND: failCommand
+    },
     encoding: 'utf8'
   })
   const commands = readFileSync(log, 'utf8')
@@ -68,6 +80,56 @@ describe('local quick verification', () => {
   })
 
   afterEach(() => rmSync(temporary, { recursive: true, force: true }))
+
+  it('leaves the caller index intact and runs the gate against the fixture repository', () => {
+    const callerIndex = join(temporary, 'caller.index')
+    const original = readFileSync(join(repo, '.git', 'index'))
+    writeFileSync(callerIndex, original)
+    vi.stubEnv('GIT_INDEX_FILE', callerIndex)
+    try {
+      write(unit, '// new test\n')
+      git('add', unit)
+      expect(readFileSync(callerIndex).equals(original)).toBe(true)
+
+      vi.stubEnv('GIT_DIR', join(temporary, 'outside.git'))
+      const result = verify()
+      expect(result.status, result.output).toBe(0)
+      expect(result.commands.find((args) => args.includes('vitest'))).toContain(unit)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('finishes a clean worktree without running tools and still honors explicit specs', () => {
+    const clean = verify()
+    expect(clean.status, clean.output).toBe(0)
+    expect(clean.output).toContain('No local changes')
+    expect(clean.commands).toEqual([])
+    const explicit = verify([integration])
+    expect(explicit.status, explicit.output).toBe(0)
+    expect(explicit.commands.find((args) => args.includes('vitest'))).toContain(integration)
+  })
+
+  it('keeps the test requirement when staged changes cancel out in the worktree', () => {
+    write('src/feature.ts', 'export const feature = true\n')
+    git('add', 'src/feature.ts')
+    rmSync(join(repo, 'src/feature.ts'))
+    const result = verify()
+    expect(result.status, result.output).not.toBe(0)
+    expect(result.output).toContain('No targeted tests selected')
+  })
+
+  it('still checks changed scripts and fixtures when project-wide formatting is requested', () => {
+    const script = 'scripts/example.mjs'
+    const fixture = 'tests/fixtures/example.html'
+    write('package.json', '{"name":"fixture","version":"1.0.0","scripts":{}}\n')
+    write(script, 'const   a=1\n')
+    write(fixture, '<p>example</p>\n')
+    const result = verify([integration], script)
+    expect(result.status).toBe(7)
+    expect(result.commands).toContainEqual(['format:check'])
+    expect(result.commands.at(-1)).toEqual(expect.arrayContaining(['prettier', script, fixture]))
+  })
 
   it('runs staged, unstaged, untracked and explicitly requested specs once in their own runners', () => {
     write(contract, '// staged\n')
@@ -122,7 +184,7 @@ describe('local quick verification', () => {
 
   it('accepts documentation and version-only edits while requiring a target for a script change', () => {
     write('README.md', '# Fixture\n')
-    write('package.json', '{"name":"fixture","version":"1.0.1"}\n')
+    write('package.json', '{"name":"fixture","version":"1.0.1-rc.1+ci.2"}\n')
     const metadata = verify()
     expect(metadata.status, metadata.output).toBe(0)
     expect(metadata.commands.flat()).toContain('check:docs')
@@ -131,4 +193,16 @@ describe('local quick verification', () => {
     write('package.json', '{"name":"fixture","version":"1.0.1","scripts":{}}\n')
     expect(verify().status).not.toBe(0)
   })
+
+  it.each(['not-a-version', '1.02.3', '1.0.0-01', 'v1.2.3'])(
+    'rejects invalid release version %s even when a targeted test is provided',
+    (version) => {
+      write('package.json', JSON.stringify({ name: 'fixture', version }) + '\n')
+      for (const targets of [[], [integration]]) {
+        const result = verify(targets)
+        expect(result.status).not.toBe(0)
+        expect(result.output).toContain('Invalid package.json SemVer')
+      }
+    }
+  )
 })

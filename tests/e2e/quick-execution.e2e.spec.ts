@@ -240,9 +240,25 @@ describe('quick execution e2e', () => {
       )
 
       await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const waitForCardAnimation = (name: string) =>
+        page.waitForFunction((expected) => {
+          const card = document.querySelector(
+            '[data-quick-execution-drag-proxy] .quick-execution__drag-proxy-card'
+          )
+          return card && getComputedStyle(card).animationName === expected
+        }, name)
+      await page.mouse.move(
+        trashBox.x - quickSlotBox.width / 2 - 24,
+        trashBox.y + trashBox.height / 2,
+        {
+          steps: 8
+        }
+      )
+      await waitForCardAnimation('quick-execution-card-tremble')
       await page.mouse.move(quickSlotBox.x + quickSlotBox.width / 2, quickSlotBox.y - 180, {
         steps: 8
       })
+      await waitForCardAnimation('none')
       await page.mouse.up()
       const returningProxy = page.locator('[data-quick-execution-return-animation]')
       await returningProxy.waitFor({ state: 'visible' })

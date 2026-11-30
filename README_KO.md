@@ -159,8 +159,10 @@ pnpm dev
 
 ### 자주 사용하는 검사
 
+변경을 마친 뒤에는 `pnpm verify:quick`을 실행하세요. 저장소를 막 복제한 경우에도 테스트 파일을 지정해 검증할 수 있습니다.
+
 ```bash
-pnpm verify:quick
+pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ```
 
 ### 로컬 빌드

@@ -159,8 +159,10 @@ pnpm dev
 
 ### 常用檢查
 
+日常開發完成後執行 `pnpm verify:quick`。剛複製專案時，可以指定測試檔案執行一次驗證。
+
 ```bash
-pnpm verify:quick
+pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ```
 
 ### 本機建置

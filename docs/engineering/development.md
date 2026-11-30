@@ -410,9 +410,9 @@ TDD 的 Red、Green、Refactor 阶段直接运行能证明本次行为的专项�
 
 每个 PR 和 `main` 由 CI 在 macOS、Linux 和 Windows 执行全量质量、测试和构建。发布前或复现整套回归时可在本机运行 `pnpm verify:full`。`pnpm pre-commit` 是 `verify:quick` 的兼容入口，命令以根目录 `package.json` 为准。
 
-本地验收结果绑定到运行时的工作区内容和已验证的行为。相关内容未变时，暂存、提交和后续协作回合复用已有结果。相关内容变化后重新运行快速验证。若已有同一内容的全量验证结果，可直接复用。
+本地验收结果绑定到运行时的工作区内容和已验证的行为。相关内容未变时，暂存、提交和后续协作回合复用已有结果。干净工作区无参数运行快速验证时只提示没有本地改动，显式给出专项文件则运行验证。相关内容变化后重新运行快速验证。若已有同一内容的全量验证结果，可直接复用。
 
-纯 Markdown 修改执行文档门禁、改动文档的 Prettier 格式检查和 `git diff --check HEAD`。仅修改根目录 `package.json` 顶层 `version` 时，确认 JSON 可解析、版本符合目标并检查 Git 差异。`pnpm verify:quick` 能识别这两种情况，也支持同时修改 Markdown 和版本号。同一工作区还包含其他待验证改动时，执行上述三类检查。
+纯 Markdown 修改执行文档门禁、改动文档的 Prettier 格式检查和 `git diff --check HEAD`。变更根目录 `package.json` 顶层 `version` 时，快速验证检查新值是合法的 SemVer。仅调整版本时还须确认其符合发布目标并检查 Git 差异。`pnpm verify:quick` 能识别这两种情况，也支持同时修改 Markdown 和版本号。同一工作区还包含其他待验证改动时，执行上述三类检查。
 
 主题静态门禁由 `pnpm check:theme` 执行；检查范围、允许项和可执行规则以 `scripts/check-theme.mjs` 为准。
 

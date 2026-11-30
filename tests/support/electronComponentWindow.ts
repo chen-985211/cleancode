@@ -1,10 +1,45 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 
 import { createElectronTestEnvironment } from './electronTestEnvironment'
+
+export async function writeElectronComponentReport({
+  directory,
+  page,
+  electronVersion,
+  scenario,
+  result,
+  rendererErrors,
+  scope
+}: {
+  directory: string
+  page: Page | undefined
+  electronVersion: string
+  scenario: string
+  result: string | undefined
+  rendererErrors: readonly string[]
+  scope: string
+}) {
+  const output =
+    result === 'fail'
+      ? join('test-results', 'integration-failures', basename(directory))
+      : directory
+  const name = scenario.replace(/[^a-z0-9-]+/gi, '-')
+  await mkdir(output, { recursive: true })
+  try {
+    if (result === 'fail' && page) {
+      await page.screenshot({ path: join(output, name + '-failure.png'), timeout: 5_000 })
+    }
+  } finally {
+    await writeFile(
+      join(output, name + '.json'),
+      JSON.stringify({ electronVersion, scenario, result, rendererErrors, scope }, null, 2)
+    )
+  }
+}
 
 export function useElectronComponentWindow(
   environment?: NodeJS.ProcessEnv,
@@ -42,32 +77,18 @@ export function useElectronComponentWindow(
   }, 30_000)
 
   if (review) {
-    beforeEach(() => {
+    beforeEach(({ onTestFinished }) => {
       rendererErrors.length = 0
-    })
-    afterEach(async ({ task }) => {
-      const { directory, scope } = review
-      const name = task.name.replace(/[^a-z0-9-]+/gi, '-')
-      try {
-        if (task.result?.state === 'fail' && page) {
-          await page.screenshot({ path: join(directory, name + '-failure.png'), timeout: 5_000 })
-        }
-      } finally {
-        await writeFile(
-          join(directory, name + '.json'),
-          JSON.stringify(
-            {
-              electronVersion,
-              scenario: task.name,
-              result: task.result?.state,
-              rendererErrors,
-              scope
-            },
-            null,
-            2
-          )
-        )
-      }
+      onTestFinished(({ task }) =>
+        writeElectronComponentReport({
+          ...review,
+          page,
+          electronVersion,
+          scenario: task.name,
+          result: task.result?.state,
+          rendererErrors
+        })
+      )
     })
   }
 

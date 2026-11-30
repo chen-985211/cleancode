@@ -197,6 +197,14 @@ jobs:
           path: test-results/timings
           retention-days: 14
           if-no-files-found: ignore
+      - name: Upload Electron integration failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-failures-${{ matrix.id }}-${{ matrix.shard }}
+          path: test-results/integration-failures
+          retention-days: 14
+          if-no-files-found: ignore
 
   quality-complete:
     name: Full cross-platform quality
