@@ -1,11 +1,11 @@
 import { canvasExecutionSemanticInstructions } from '../../../../shared-kernel/domain/policies/CanvasExecutionSemantics'
 
 export const agentMcpLaunchInstructions =
-  'CleanCode MCP provides optional canvas and collaboration tools. Use Provider files and shell for code work under existing permissions. If tools disappear, read the cleancode://mcp/access resource or tools/list metadata cleancode.dev/access for the current Agent switch and category settings.'
+  'CleanCode MCP provides optional canvas, TODO and collaboration tools. Use Provider files and shell for code work under existing permissions. If tools disappear, read the cleancode://mcp/access resource or tools/list metadata cleancode.dev/access for the current Agent switch and category settings.'
 
 // Clients can retain discovery instructions for the lifetime of a conversation.
 export const cleancodeMcpInstructions =
-  'Read cleancode://mcp/access or tools/list metadata cleancode.dev/access for current permissions. Discover available tools with tools/list and load action details on demand. Destructive canvas actions require CleanCode UI approval.'
+  'Read cleancode://mcp/access or tools/list metadata cleancode.dev/access for current permissions. Discover available tools with tools/list and load action details on demand. Destructive actions require CleanCode UI approval.'
 
 export const canvasAuthoringInstructions = [
   canvasExecutionSemanticInstructions,

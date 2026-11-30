@@ -38,7 +38,7 @@ describe('cleancode agent JSON-RPC tool bridge', () => {
 
     const response = await bridge.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const { tools } = readToolsListResult(response)
-    expect(tools).toHaveLength(11)
+    expect(tools).toHaveLength(13)
     expect(tools.find((tool) => tool.name === 'canvas_inspect')?.annotations?.readOnlyHint).toBe(
       true
     )

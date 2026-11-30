@@ -55,6 +55,7 @@ type CollaborationName = {
 
 export const agentMcpToolCatalog = [
   { id: 'canvas', tools: canvasMcpNames },
+  { id: 'todo', tools: ['todo_inspect', 'todo_edit'] },
   {
     id: 'collaboration',
     tools: (Object.keys(agentToolCategoryByName) as AgentToolName[]).filter(

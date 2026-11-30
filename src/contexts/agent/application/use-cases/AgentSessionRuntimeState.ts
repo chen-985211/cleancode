@@ -458,9 +458,7 @@ export async function registerAgentMcpEndpoint(
     const configuration = session.mcpConfiguration
     if (
       !session.cleancodeMcpEnabled ||
-      (configuration &&
-        !configuration.toolCategories.canvas &&
-        !configuration.toolCategories.collaboration)
+      (configuration && !Object.values(configuration.toolCategories).some(Boolean))
     )
       return 'disabled'
     if (configuration?.available === false) return 'failed'

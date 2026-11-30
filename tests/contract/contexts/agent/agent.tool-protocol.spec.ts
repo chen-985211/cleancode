@@ -18,6 +18,11 @@ describe('agent tool protocol', () => {
       'create_agent',
       'send_agent_message',
       'wait_agent_message',
+      'todo_inspect',
+      'todo_create',
+      'todo_update',
+      'todo_reorder',
+      'todo_merge',
       'inspect_graph',
       'create_block',
       'create_terminal',
@@ -37,7 +42,7 @@ describe('agent tool protocol', () => {
     ])
     expect(
       agentToolDefinitions.filter((tool) => tool.requiresApproval).map((tool) => tool.name)
-    ).toEqual(['delete_block', 'delete_terminal_group', 'disconnect_terminal_blocks'])
+    ).toEqual(['todo_merge', 'delete_block', 'delete_terminal_group', 'disconnect_terminal_blocks'])
     expect(agentToolDefinitions.map((tool) => tool.name)).not.toEqual(
       expect.arrayContaining([
         'list_project_files',
@@ -366,6 +371,11 @@ describe('agent tool protocol', () => {
     expect(
       Object.fromEntries(agentToolDefinitions.map((tool) => [tool.name, tool.annotations] as const))
     ).toEqual({
+      todo_inspect: { destructiveHint: false, openWorldHint: false, readOnlyHint: true },
+      todo_create: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
+      todo_update: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
+      todo_reorder: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
+      todo_merge: { destructiveHint: true, openWorldHint: false, readOnlyHint: false },
       list_agents: { destructiveHint: false, openWorldHint: false, readOnlyHint: true },
       list_agent_providers: { destructiveHint: false, openWorldHint: false, readOnlyHint: true },
       create_agent: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },

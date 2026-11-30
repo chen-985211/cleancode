@@ -286,7 +286,7 @@ export class AgentToolApprovalCoordinator {
 
 function toApprovalDecision(result: AgentToolExecutionResult): AgentToolApprovalDecisionResult {
   if (result.status === 'failed') return { error: result.error, status: 'failed' }
-  return result.status === 'completed' && 'graph' in result
-    ? { graph: result.graph, status: 'completed' }
+  return result.status === 'completed'
+    ? { ...('graph' in result && { graph: result.graph }), status: 'completed' }
     : { status: 'canceled' }
 }

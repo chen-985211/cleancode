@@ -304,7 +304,7 @@ export function failedToolResultSchema(): AgentToolJsonSchema {
   )
 }
 
-function canceledToolResultSchema(): AgentToolJsonSchema {
+export function canceledToolResultSchema(): AgentToolJsonSchema {
   return objectSchema(
     {
       output: objectSchema(

@@ -1,3 +1,4 @@
+import type { AgentTodoPreviewRows } from '../ports/AgentTodoToolPort'
 import type { AgentBlockGraphSnapshot } from './AgentBlockGraphProtocol'
 import type { AgentToolErrorSnapshot } from './AgentToolProtocol'
 import type { AgentToolName } from '../../domain/value-objects/AgentToolName'
@@ -95,6 +96,11 @@ export type AgentGraphChange =
 
 export type AgentToolApprovalTarget =
   | {
+      readonly kind: 'todo_merge'
+      readonly rows: AgentTodoPreviewRows
+      readonly text?: string
+    }
+  | {
       readonly blockId: string
       readonly kind: 'terminal_block'
     }
@@ -109,7 +115,7 @@ export type AgentToolApprovalTarget =
 
 export type AgentToolApprovalDecisionResult =
   | {
-      readonly graph: AgentBlockGraphSnapshot
+      readonly graph?: AgentBlockGraphSnapshot
       readonly status: 'completed'
     }
   | {

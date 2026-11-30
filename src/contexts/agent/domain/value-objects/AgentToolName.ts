@@ -1,4 +1,9 @@
 export type AgentToolName =
+  | 'todo_inspect'
+  | 'todo_create'
+  | 'todo_update'
+  | 'todo_reorder'
+  | 'todo_merge'
   | 'list_agents'
   | 'list_agent_providers'
   | 'create_agent'

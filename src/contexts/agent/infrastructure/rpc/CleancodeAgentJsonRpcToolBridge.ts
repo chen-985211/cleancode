@@ -1,3 +1,4 @@
+import { describeTodoEdit, todoEditOperation } from '../../application/dto/AgentTodoMcpCatalog'
 import { agentCollaborationInstructions } from '../../application/dto/AgentCollaborationProtocol'
 import {
   describeCanvasAction,
@@ -108,12 +109,22 @@ export class CleancodeAgentJsonRpcToolBridge {
 
   private async callTool(request: JsonRpcRequest, signal?: AbortSignal): Promise<JsonRpcResponse> {
     const params = readToolCallParams(request.params)
-    if (!params || (!isCanvasMcpName(params.name) && !isAgentToolName(params.name))) {
+    if (
+      !params ||
+      (params.name !== 'todo_edit' &&
+        !isCanvasMcpName(params.name) &&
+        !isAgentToolName(params.name))
+    ) {
       return createError(request.id, -32602, 'Invalid tool call.')
     }
     const toolCallId = createAgentToolCallId()
     const family = isCanvasMcpName(params.name) ? params.name : undefined
-    const category = isAgentToolName(params.name) ? agentToolCategoryByName[params.name] : 'canvas'
+    const todoEdit = params.name === 'todo_edit'
+    const category = todoEdit
+      ? 'todo'
+      : isAgentToolName(params.name)
+        ? agentToolCategoryByName[params.name]
+        : 'canvas'
     const denied = agentMcpDenial(this.configuration, category)
     if (denied) {
       const failure = createAgentToolFailedResult(toolCallId, denied)
@@ -123,12 +134,30 @@ export class CleancodeAgentJsonRpcToolBridge {
         structuredContent: failure
       })
     }
-    const action = family ? params.arguments.action : params.name
-    const args = family ? (params.arguments.input ?? {}) : params.arguments
+    if (params.name === 'todo_inspect' && params.arguments.action === 'describe') {
+      const operation = todoEditOperation(params.arguments.operation)
+      if (
+        !operation ||
+        Object.keys(params.arguments).some((key) => key !== 'action' && key !== 'operation')
+      )
+        return createError(request.id, -32602, 'Expected a TODO edit operation.')
+      return inspectionResult(request.id, describeTodoEdit(operation))
+    }
+    if (category === 'todo' && !todoEdit && params.name !== 'todo_inspect')
+      return createError(request.id, -32602, 'Use todo_edit for TODO changes.')
+    const operation = todoEditOperation(params.arguments.action)
+    if (todoEdit && !operation) return createError(request.id, -32602, 'Unknown TODO action.')
+    const action = todoEdit ? `todo_${operation}` : family ? params.arguments.action : params.name
+    const args = todoEdit
+      ? params.arguments.input
+      : family
+        ? (params.arguments.input ?? {})
+        : params.arguments
     if (
       !isRecord(args) ||
       typeof action !== 'string' ||
-      (family && Object.keys(params.arguments).some((key) => key !== 'action' && key !== 'input'))
+      ((family || todoEdit) &&
+        Object.keys(params.arguments).some((key) => key !== 'action' && key !== 'input'))
     ) {
       return createError(request.id, -32602, 'Expected an action and its input object.')
     }

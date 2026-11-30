@@ -4,6 +4,7 @@ import {
   type AgentToolCategory
 } from '../../domain/value-objects/AgentToolCategories'
 import { agentCollaborationToolDefinitions } from './AgentCollaborationProtocol'
+import { todoMcpDefinitions } from './AgentTodoMcpCatalog'
 import { canvasMcpDefinitions } from './AgentCanvasMcpCatalog'
 import { cleancodeMcpInstructions, agentMcpLaunchInstructions } from './AgentMcpInstructions'
 import { createAgentError } from '../errors/AgentErrors'
@@ -16,7 +17,7 @@ export const agentMcpAccessResource = {
 }
 
 export function createAgentMcpConfiguration(
-  categories?: AgentToolCategories,
+  categories?: Partial<AgentToolCategories>,
   enabled = true,
   available = true
 ) {
@@ -32,7 +33,8 @@ export function createAgentMcpConfiguration(
           })
         )
       : []),
-    ...(available && enabled && toolCategories.canvas ? canvasMcpDefinitions : [])
+    ...(available && enabled && toolCategories.canvas ? canvasMcpDefinitions : []),
+    ...(available && enabled && toolCategories.todo ? todoMcpDefinitions : [])
   ]
   const catalog = {
     tools,

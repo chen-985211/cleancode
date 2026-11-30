@@ -19,10 +19,10 @@ const caller = {
 const input = { agentId: 'reviewer', providerId: 'codex', initialTask: 'Review this change.' }
 const recipient = { ...caller, agentId: input.agentId, sessionId: 'new-launch' }
 const categoryCases = [
-  { canvas: true, collaboration: true },
-  { canvas: false, collaboration: true },
-  { canvas: true, collaboration: false },
-  { canvas: false, collaboration: false }
+  { canvas: true, collaboration: true, todo: true },
+  { canvas: false, collaboration: true, todo: false },
+  { canvas: true, collaboration: false, todo: false },
+  { canvas: false, collaboration: false, todo: false }
 ]
 
 describe('collaborating Agent creation admission', () => {
@@ -63,7 +63,7 @@ describe('collaborating Agent creation admission', () => {
   it('rejects peer creation from an old launch after collaboration is disabled, then permits retry when re-enabled', async () => {
     const fixture = createFixture()
     fixture.setPreferences({
-      mcpToolCategories: { canvas: true, collaboration: false }
+      mcpToolCategories: { canvas: true, collaboration: false, todo: false }
     })
 
     await expect(
@@ -76,7 +76,7 @@ describe('collaborating Agent creation admission', () => {
     await expect(fixture.mailbox.wait(recipient, {})).resolves.toEqual({ status: 'empty' })
 
     fixture.setPreferences({
-      mcpToolCategories: { canvas: false, collaboration: true }
+      mcpToolCategories: { canvas: false, collaboration: true, todo: false }
     })
     await expect(fixture.tools.execute(fixture.createCommand())).resolves.toMatchObject({
       type: 'agent_created',

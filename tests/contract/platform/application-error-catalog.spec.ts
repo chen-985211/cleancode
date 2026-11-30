@@ -40,6 +40,7 @@ import {
 } from '../../../src/platform/ipc/applicationErrorCatalog'
 import { registerIpcHandler, type IpcMainLike } from '../../../src/platform/ipc/registerIpcHandler'
 import { legacyApplicationErrorCodes } from '../../fixtures/applicationErrorCodes'
+import { todoErrorCodes } from '../../../src/contexts/todo/application/errors/TodoErrors'
 import { ipcErrorCodes } from '../../../src/platform/ipc/IpcError'
 import type * as ProjectErrorModule from '../../../src/contexts/project/application/errors/ProjectErrors'
 
@@ -77,6 +78,7 @@ describe('application error catalog composition', () => {
       ...canvasArrangementErrorCodes,
       ...runErrorCodes,
       ...agentErrorCodes,
+      ...todoErrorCodes,
       ...ipcErrorCodes
     ]
     expect(new Set(registeredApplicationErrorCodes)).toEqual(new Set(declarations))
@@ -92,6 +94,7 @@ describe('application error catalog composition', () => {
       ...blockGraphErrorCodes,
       ...canvasArrangementErrorCodes,
       ...agentErrorCodes,
+      ...todoErrorCodes,
       ...runErrorCodes,
       ...ipcErrorCodes
     ]

@@ -1,6 +1,41 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ProjectTodoDrawer } from '../../../../src/contexts/todo/presentation/ProjectTodoDrawer'
 import { blankTodo } from '../../../../src/contexts/todo/presentation/TodoSession'
+
+import { applyDesktopTodoDrafts } from '../../../../src/contexts/todo/domain/rebaseTodoDraft'
+import type { TodoApi } from '../../../../src/contexts/todo/application/ProjectTodos'
+import type { TodoItem } from '../../../../src/contexts/todo/domain/ProjectTodoList'
+
+it('saves only the fields edited in a card still displaying an older snapshot', async () => {
+  let row: TodoItem = { ...blankTodo(), text: 'draft', createdAt: 1, completedAt: null }
+  let changed!: (projectId: string) => void
+  const listTodos = vi.fn(async () => [row])
+  const api: TodoApi = {
+    listTodos,
+    readTodoImage: vi.fn(),
+    onTodosChanged(listener) {
+      changed = listener
+      return () => undefined
+    },
+    saveTodo: async (cmd) => {
+      row = applyDesktopTodoDrafts(
+        [row],
+        'draft' in cmd ? [cmd.draft] : cmd.drafts,
+        cmd.bases ?? [],
+        2
+      )[0]!
+    }
+  }
+  render(<ProjectTodoDrawer projectId="p" api={api} />)
+  fireEvent.click(screen.getByRole('button', { name: '打开待办清单' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'draft' }))
+  const editor = screen.getByRole('textbox', { name: '待办内容' })
+  row = { ...row, note: 'Agent note' }
+  await act(async () => changed('p'))
+  fireEvent.change(editor, { target: { value: 'new title' } })
+  await waitFor(() => expect(row.text).toBe('new title'))
+  expect(row.note).toBe('Agent note')
+})
 
 const url = 'https://example.org/original?q=1'
 async function openCard() {

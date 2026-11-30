@@ -577,16 +577,21 @@ function readAgentProviderPreferencesPatch(value: unknown): UpdateAgentProviderP
     const categories = value.mcpToolCategories
     if (
       !isRecord(categories) ||
-      Object.keys(categories).some((key) => key !== 'canvas' && key !== 'collaboration') ||
+      Object.keys(categories).some(
+        (key) => key !== 'canvas' && key !== 'collaboration' && key !== 'todo'
+      ) ||
       typeof categories.canvas !== 'boolean' ||
-      typeof categories.collaboration !== 'boolean'
+      typeof categories.collaboration !== 'boolean' ||
+      ('todo' in categories && typeof categories.todo !== 'boolean')
     ) {
-      throw invalidPreferencesPatch(
-        'mcpToolCategories must contain canvas and collaboration booleans.'
-      )
+      throw invalidPreferencesPatch('mcpToolCategories must contain boolean category switches.')
     }
     Object.assign(patch, {
-      mcpToolCategories: { canvas: categories.canvas, collaboration: categories.collaboration }
+      mcpToolCategories: {
+        canvas: categories.canvas,
+        collaboration: categories.collaboration,
+        ...(typeof categories.todo === 'boolean' && { todo: categories.todo })
+      }
     })
   }
   if ('defaultProviderId' in value) {

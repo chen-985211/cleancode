@@ -9,15 +9,15 @@ describe('Agent Provider preferences', () => {
       }).toSnapshot()
     ).toMatchObject({
       defaultCleancodeMcpEnabled: false,
-      mcpToolCategories: { canvas: true, collaboration: true }
+      mcpToolCategories: { canvas: true, collaboration: true, todo: true }
     })
   })
 
   it.each([
-    { canvas: false, collaboration: true },
-    { canvas: true, collaboration: false },
-    { canvas: false, collaboration: false },
-    { canvas: true, collaboration: true }
+    { canvas: false, collaboration: true, todo: false },
+    { canvas: true, collaboration: false, todo: false },
+    { canvas: false, collaboration: false, todo: false },
+    { canvas: true, collaboration: true, todo: true }
   ])(
     'preserves the category selection %j independently of the Agent default',
     (mcpToolCategories) => {
@@ -36,20 +36,27 @@ describe('Agent Provider preferences', () => {
     }
   )
 
+  it('enables TODO by default for existing two-category preferences', () => {
+    const prefs = AgentProviderPreferences.restore({
+      version: 1,
+      mcpToolCategories: { canvas: true, collaboration: true }
+    })
+    expect(prefs.toSnapshot().mcpToolCategories.todo).toBe(true)
+  })
   it('normalizes malformed category values individually', () => {
     expect(
       AgentProviderPreferences.restore({
         version: 1,
         mcpToolCategories: { canvas: false, collaboration: 'false' }
       }).toSnapshot()
-    ).toMatchObject({ mcpToolCategories: { canvas: false, collaboration: true } })
+    ).toMatchObject({ mcpToolCategories: { canvas: false, collaboration: true, todo: true } })
   })
 
   it('defaults new and migrated profiles to Yolo with CleanCode MCP enabled', () => {
     expect(AgentProviderPreferences.create().toSnapshot()).toEqual({
       defaultCleancodeMcpEnabled: true,
       defaultProviderId: null,
-      mcpToolCategories: { canvas: true, collaboration: true },
+      mcpToolCategories: { canvas: true, collaboration: true, todo: true },
       disabledProviderIds: [],
       permissionMode: 'yolo',
       providerOverrides: {},
@@ -65,7 +72,7 @@ describe('Agent Provider preferences', () => {
 
     expect(preferences.toSnapshot()).toMatchObject({
       defaultProviderId: null,
-      mcpToolCategories: { canvas: true, collaboration: true },
+      mcpToolCategories: { canvas: true, collaboration: true, todo: true },
       disabledProviderIds: ['codex']
     })
   })
@@ -74,7 +81,7 @@ describe('Agent Provider preferences', () => {
     const preferences = AgentProviderPreferences.restore({
       defaultCleancodeMcpEnabled: false,
       defaultProviderId: 'codex',
-      mcpToolCategories: { canvas: true, collaboration: true },
+      mcpToolCategories: { canvas: true, collaboration: true, todo: true },
       disabledProviderIds: [' opencode ', 'opencode', '', 'missing'],
       permissionMode: 'manual',
       providerOverrides: {
@@ -91,7 +98,7 @@ describe('Agent Provider preferences', () => {
     expect(snapshot).toEqual({
       defaultCleancodeMcpEnabled: false,
       defaultProviderId: 'codex',
-      mcpToolCategories: { canvas: true, collaboration: true },
+      mcpToolCategories: { canvas: true, collaboration: true, todo: true },
       disabledProviderIds: ['opencode', 'missing'],
       permissionMode: 'manual',
       providerOverrides: {

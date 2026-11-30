@@ -136,7 +136,9 @@ describe('cleancode HTTP MCP server', () => {
       'canvas_update',
       'canvas_connect',
       'canvas_act',
-      'canvas_remove'
+      'canvas_remove',
+      'todo_inspect',
+      'todo_edit'
     ])
 
     await expect(

@@ -8,6 +8,7 @@ describe('project to-do IPC', () => {
     const handlers = new Map<string, (event: unknown, command?: unknown) => Promise<unknown>>()
     const directory = await mkdtemp(join(tmpdir(), 'cc-todo-ipc-'))
     onTestFinished(() => rm(directory, { recursive: true, force: true }))
+    const changed = vi.fn()
     registerProjectTodos(
       directory,
       {
@@ -31,7 +32,8 @@ describe('project to-do IPC', () => {
           handlers.set(key, fn)
         }
       },
-      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+      { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      changed
     )
     const call = (key: string, value: unknown) => handlers.get(key)!(null, value)
     const invalid = { ok: false, error: { code: 'INVALID_IPC_COMMAND' } }
@@ -61,6 +63,18 @@ describe('project to-do IPC', () => {
       invalid
     )
     const valid = { ...draft, links: [] }
+    for (const projectId of [undefined, '', ' ']) {
+      await expect(call(todoChannels.list, projectId)).resolves.toMatchObject(invalid)
+      await expect(call(todoChannels.save, { projectId, draft: valid })).resolves.toMatchObject(
+        invalid
+      )
+      await expect(call(todoChannels.image, { projectId, id: valid.id })).resolves.toMatchObject(
+        invalid
+      )
+      await expect(
+        call(todoChannels.prepareForAgent, { projectId, id: valid.id })
+      ).resolves.toMatchObject(invalid)
+    }
     for (const selection of [
       { kind: 'link', url: 'file:///outside' },
       { kind: 'image', id: '../outside' },
@@ -85,6 +99,10 @@ describe('project to-do IPC', () => {
       { drafts: [valid, draft] },
       { drafts: [valid, valid] },
       { draft: valid, drafts: [valid] },
+      { draft: valid, preceding: [{ ...valid, id: crypto.randomUUID() }] },
+      { draft: valid, preceding: [valid, valid] },
+      { draft: valid, bases: [draft] },
+      { draft: { ...valid, statusEntryId: 'unknown' } },
       { draft: { ...valid, statusOrder: -1 } },
       { draft: { ...valid, statusOrder: 1.5 } },
       { draft: { ...valid, completedAt: 'yesterday' } },
@@ -100,6 +118,8 @@ describe('project to-do IPC', () => {
         drafts: [valid, { ...valid, id: crypto.randomUUID() }]
       })
     ).resolves.toMatchObject({ ok: true })
+    expect(changed.mock.calls).toEqual([['project']])
+    await expect(call(todoChannels.list, 'other-project')).resolves.toEqual({ ok: true, value: [] })
     await expect(call(todoChannels.drain, undefined)).resolves.toEqual({ ok: true, value: true })
   })
 })

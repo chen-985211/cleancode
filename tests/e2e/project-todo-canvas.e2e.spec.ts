@@ -1,10 +1,78 @@
 // @vitest-environment node
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { pollUntilState } from '../support/e2ePolling'
 import { electronScenarioTimeoutMs, selectBlankCanvasAction } from '../support/e2eWorkbench'
 import { setElectronContentSize } from '../support/e2eWindow'
 import { startProjectTodoScenario } from '../support/projectTodoE2e'
 import { waitForCreatedWorkbenchNodeResult } from '../support/workbenchNodeCreationE2e'
+
+it(
+  'opens the current project list, follows project switches and refreshes the owning drawer',
+  async () => {
+    const { app, page } = await startProjectTodoScenario({ openProject: false })
+    const add = page.getByRole('button', { name: '添加项目', exact: true })
+    const open = page.getByRole('button', { name: '打开待办清单', exact: true })
+    const drawer = page.getByRole('complementary', { name: '待办清单' })
+    const close = drawer.getByRole('button', { name: '收起待办清单' })
+    expect(await open.count()).toBe(0)
+    await add.click()
+    await open.click()
+    const first = await page.evaluate(
+      async () => (await window.cleancode!.listWorkbenches())[0]!.project
+    )
+    const id = crypto.randomUUID()
+    async function saveRow(projectId: string, text: string) {
+      await page.evaluate(
+        async ({ projectId, id, text }) => {
+          await window.cleancode!.saveTodo({
+            projectId,
+            draft: { id, text, note: '', links: [], images: [], status: 'todo' }
+          })
+        },
+        { projectId, id, text }
+      )
+    }
+    await saveRow(first.id, '项目一的待办')
+    await drawer.getByRole('button', { name: '项目一的待办', exact: true }).waitFor()
+    await close.click()
+    const secondDirectory = join(first.directory, 'second-project')
+    await mkdir(secondDirectory)
+    await app.evaluate((_electron, directory) => {
+      process.env.CLEANCODE_TEST_PROJECT_DIRECTORY = directory
+    }, secondDirectory)
+    await add.click()
+    await page.getByRole('button', { name: 'second-project', exact: true }).waitFor()
+    const secondId = await page.evaluate(
+      async () =>
+        (await window.cleancode!.listWorkbenches()).find((entry) => entry.isCurrentProject)!.project
+          .id
+    )
+    expect(secondId).not.toBe(first.id)
+    await open.click()
+    await saveRow(secondId, '项目二的待办')
+    await drawer.getByRole('button', { name: '项目二的待办', exact: true }).waitFor()
+    expect(await drawer.getByRole('button', { name: '项目一的待办', exact: true }).count()).toBe(0)
+    await saveRow(first.id, '项目一已更新')
+    expect(
+      await drawer.getByRole('button', { name: '项目二的待办', exact: true }).isVisible()
+    ).toBe(true)
+    await close.click()
+    const firstCard = page.locator(`[data-project-card-id="${first.id}"]`)
+    const toggle = firstCard.getByRole('button', { name: first.name, exact: true })
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
+    const workspace = firstCard
+      .locator('.workspace-row__select, .default-branch-selector__select')
+      .first()
+    await workspace.click()
+    await firstCard.locator('button[aria-current="page"]').waitFor()
+    await open.click()
+    await drawer.getByRole('button', { name: '项目一已更新', exact: true }).waitFor()
+    expect(await drawer.getByRole('button', { name: '项目二的待办', exact: true }).count()).toBe(0)
+  },
+  electronScenarioTimeoutMs
+)
 
 it(
   'keeps the canvas in place and restores covered controls when the drawer closes',

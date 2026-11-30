@@ -1,6 +1,6 @@
+import { applyDesktopTodoDrafts } from '../domain/rebaseTodoDraft'
 import {
   applyTodoGroupOrder,
-  updateTodoList,
   type TodoDraft,
   type TodoGroupOrder,
   type TodoItem
@@ -42,7 +42,7 @@ export interface TodoRepository {
   change(
     projectId: string,
     images: TodoImage[],
-    apply: (items: TodoItem[]) => TodoItem[]
+    apply: (items: TodoItem[], initialRevision: number) => TodoItem[]
   ): Promise<void>
 }
 export class ProjectTodos {
@@ -65,20 +65,31 @@ export class ProjectTodos {
     projectId: string,
     changes: TodoDraft | TodoDraft[],
     images: TodoImage[] = [],
-    orders: TodoGroupOrder[] = []
+    orders: TodoGroupOrder[] = [],
+    bases?: TodoDraft[],
+    preceding?: TodoDraft[]
   ) {
-    return this.repository.change(projectId, images, (items) =>
-      orders.reduce(applyTodoGroupOrder, updateTodoList(items, changes, Date.now()))
-    )
+    return this.repository.change(projectId, images, (items, initialRevision) => {
+      const drafts = Array.isArray(changes) ? changes : [changes]
+      return orders.reduce(
+        applyTodoGroupOrder,
+        applyDesktopTodoDrafts(items, drafts, bases ?? [], Date.now(), initialRevision, preceding)
+      )
+    })
   }
 }
 export interface TodoApi {
+  onTodosChanged?(listener: (projectId: string) => void): () => void
   onTodoPageHide?(flush: () => void): () => void
   listTodos(projectId: string): Promise<TodoItem[]>
   saveTodo(
-    command: { projectId: string; images?: TodoImage[]; orders?: TodoGroupOrder[] } & (
-      { draft: TodoDraft } | { drafts: TodoDraft[] }
-    )
+    command: {
+      projectId: string
+      bases?: TodoDraft[]
+      preceding?: TodoDraft[]
+      images?: TodoImage[]
+      orders?: TodoGroupOrder[]
+    } & ({ draft: TodoDraft } | { drafts: TodoDraft[] })
   ): Promise<void>
   readTodoImage(command: { projectId: string; id: string }): Promise<string>
 }

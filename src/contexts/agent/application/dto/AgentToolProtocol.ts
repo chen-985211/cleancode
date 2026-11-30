@@ -8,6 +8,8 @@ import type {
   AgentBlockPositionSnapshot,
   AgentTerminalBlockSizeSnapshot
 } from './AgentBlockGraphProtocol'
+import { agentTodoToolDefinitions } from './AgentTodoMcpCatalog'
+import type { AgentTodoInputs, AgentTodoOutput } from '../ports/AgentTodoToolPort'
 import type { AgentToolName } from '../../domain/value-objects/AgentToolName'
 import type {
   AgentTerminalExecutionConfigSnapshot,
@@ -61,6 +63,7 @@ const unchangedGraphOutputSchema = blockGraphOutputSchema()
 
 export const agentToolDefinitions: readonly AgentToolDefinition[] = [
   ...agentCollaborationToolDefinitions,
+  ...agentTodoToolDefinitions,
   graphTool({
     annotations: readOnlyToolAnnotations,
     description:
@@ -439,7 +442,7 @@ export interface ArrangeTerminalLayoutAgentToolInput {
   readonly blockIds: readonly string[]
 }
 
-export interface AgentToolInputByName extends AgentCollaborationInputByName {
+export interface AgentToolInputByName extends AgentCollaborationInputByName, AgentTodoInputs {
   readonly arrange_terminal_layout: ArrangeTerminalLayoutAgentToolInput
   readonly connect_terminal_blocks: ConnectTerminalBlocksAgentToolInput
   readonly create_block: CreateBlockAgentToolInput
@@ -460,6 +463,7 @@ export interface AgentToolInputByName extends AgentCollaborationInputByName {
 
 export type AgentToolOutput =
   | AgentCollaborationOutput
+  | AgentTodoOutput
   | {
       readonly connectionId?: string
       readonly createdBlockId?: string
@@ -508,7 +512,7 @@ export type AgentToolStructuredContent =
       readonly graphChanged: false
       readonly output: Extract<
         AgentToolCompletedOutput,
-        { readonly type: 'terminal_workflow_plan' } | AgentCollaborationOutput
+        { readonly type: 'terminal_workflow_plan' } | AgentCollaborationOutput | AgentTodoOutput
       >
       readonly status: 'completed'
       readonly toolCallId: string

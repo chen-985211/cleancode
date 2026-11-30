@@ -8,7 +8,7 @@ import {
   type E2eScenarioResources
 } from './e2eWorkbench'
 
-export async function startProjectTodoScenario() {
+export async function startProjectTodoScenario({ openProject = true } = {}) {
   const workbench = await createE2eWorkbench('cleancode-project-todo')
   const resources: E2eScenarioResources = { workbench }
   onTestFinished(({ task }) =>
@@ -29,8 +29,12 @@ export async function startProjectTodoScenario() {
   }
 
   const desktop = await launch()
-  await desktop.page.getByRole('button', { name: '添加项目', exact: true }).click()
-  await desktop.page.getByRole('button', { name: '打开待办清单', exact: true }).waitFor()
+  if (openProject) {
+    await desktop.page.getByRole('button', { name: '添加项目', exact: true }).click()
+    await desktop.page.getByRole('button', { name: '打开待办清单', exact: true }).waitFor()
+  } else {
+    await desktop.page.getByRole('button', { name: '打开项目', exact: true }).waitFor()
+  }
   return {
     ...desktop,
     async restart() {

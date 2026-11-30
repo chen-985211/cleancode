@@ -55,7 +55,7 @@ export async function createManagedAgentLaunchPlan(command: {
             toolCategories:
               session.cleancodeMcpEnabled && session.mcpConfiguration?.available !== false
                 ? session.mcpConfiguration?.toolCategories
-                : { canvas: false, collaboration: false },
+                : { canvas: false, collaboration: false, todo: false },
             serverUrl: session.mcpRegistration.url
           }
         : undefined,

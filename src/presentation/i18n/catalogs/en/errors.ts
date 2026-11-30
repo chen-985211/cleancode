@@ -118,5 +118,6 @@ export const enErrorsMessages = {
   'error.TERMINAL_WORKFLOW_EMPTY': 'There are no terminal commands to run.',
   'error.TERMINAL_WORKFLOW_SCOPE_CONFLICT':
     'Some terminals already belong to a running workflow. Stop that run first.',
+  'error.TODO_CHANGED': 'A selected task changed. Review the list before merging again.',
   'error.UNEXPECTED_ERROR': 'The action failed. Try again later.'
 } as const satisfies { readonly [Key in keyof typeof zhCNErrorsMessages]: string }

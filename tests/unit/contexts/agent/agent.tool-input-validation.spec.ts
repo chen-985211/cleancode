@@ -7,6 +7,22 @@ import type { AgentToolName } from '../../../../src/contexts/agent/domain/value-
 describe('agent tool input validation', () => {
   it('accepts inputs described by every CleanCode tool schema', () => {
     const validInputs: { readonly [Name in AgentToolName]: AgentToolInputByName[Name] } = {
+      todo_inspect: {},
+      todo_create: { items: [{ text: 'hello' }] },
+      todo_update: { items: [{ id: crypto.randomUUID(), revision: 1, note: 'updated' }] },
+      todo_reorder: {
+        status: 'todo',
+        items: [
+          { id: crypto.randomUUID(), revision: 1 },
+          { id: crypto.randomUUID(), revision: 2 }
+        ]
+      },
+      todo_merge: {
+        items: [
+          { id: crypto.randomUUID(), revision: 1 },
+          { id: crypto.randomUUID(), revision: 1 }
+        ]
+      },
       list_agents: {},
       list_agent_providers: {},
       create_agent: { agentId: 'reviewer', providerId: 'codex', initialTask: 'Review' },

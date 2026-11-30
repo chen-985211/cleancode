@@ -21,10 +21,19 @@ interface AgentApprovalPresentationBase {
   readonly agentNodeId: string
   readonly approval: AgentToolApprovalViewState
   readonly targetId: string
-  readonly targetKind: 'connection' | 'group' | 'terminal'
+  readonly targetKind: 'connection' | 'group' | 'terminal' | 'todo'
 }
 
 export type AgentApprovalPresentation =
+  | (AgentApprovalPresentationBase & {
+      readonly status: 'resolved'
+      readonly targetKind: 'todo'
+      readonly rows: Extract<
+        AgentToolApprovalPresentationRequest['target'],
+        { kind: 'todo_merge' }
+      >['rows']
+      readonly text?: string
+    })
   | (AgentApprovalPresentationBase & {
       readonly status: 'missing'
     })
@@ -70,6 +79,16 @@ export function resolveAgentApprovalPresentation(
   const request = viewState.request
   const agentNodeId = toAgentFlowNodeId(request.agentId)
 
+  if (request.target.kind === 'todo_merge')
+    return {
+      agentNodeId,
+      approval: viewState,
+      status: 'resolved',
+      targetKind: 'todo',
+      targetId: request.target.rows[0]!.id,
+      rows: request.target.rows,
+      text: request.target.text
+    }
   if (request.target.kind === 'terminal_block') {
     const targetId = request.target.blockId
     const block = graph?.blocks.find((candidate) => candidate.id === targetId)
@@ -139,7 +158,7 @@ export function createAgentApprovalIntentEdges(
   return approvals.flatMap((approval) => {
     const presentation = resolveAgentApprovalPresentation(approval, graph)
 
-    if (presentation.status === 'missing') return []
+    if (presentation.status === 'missing' || presentation.targetKind === 'todo') return []
 
     return [
       {
@@ -178,7 +197,7 @@ export function createAgentApprovalNodeIntents(
   for (const approval of approvals) {
     const presentation = resolveAgentApprovalPresentation(approval, graph)
 
-    if (presentation.status === 'missing') continue
+    if (presentation.status === 'missing' || presentation.targetKind === 'todo') continue
     if (presentation.targetKind === 'connection') {
       if (presentation.sourceIsGroupProxy) {
         intents.set(presentation.visibleSourceNodeId, 'contains-disconnect')

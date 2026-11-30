@@ -7,6 +7,36 @@ import { resolveAgentApprovalPresentation } from '../../../src/presentation/app-
 import type { AgentToolApprovalPresentationRequest } from '../../../src/presentation/app-shell/workbench/nodes/agent/agentToolApprovalTypes'
 
 describe('Agent tool approval card', () => {
+  it('names every TODO row and offers a merge decision independently of the canvas', () => {
+    const approval = {
+      ...createApproval({
+        kind: 'todo_merge',
+        rows: [
+          { id: 'first', text: 'Design' },
+          { id: 'second', text: 'Test' }
+        ],
+        text: 'Design and test'
+      }),
+      toolName: 'todo_merge' as const
+    }
+    const onApprove = vi.fn()
+    render(
+      <AgentToolApprovalCard
+        presentation={resolveAgentApprovalPresentation(approval, null)}
+        queueCount={0}
+        onApprove={onApprove}
+        onDismiss={vi.fn()}
+        onLocate={vi.fn()}
+        onReject={vi.fn()}
+      />
+    )
+    expect(screen.getByRole('heading', { name: '合并待办' })).toBeVisible()
+    expect(screen.getByText('合并后的条目「Design and test」')).toBeVisible()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByTitle('first')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '确认合并' }))
+    expect(onApprove).toHaveBeenCalledOnce()
+  })
   it('names the terminal, its group, and the real deletion impact', () => {
     const onApprove = vi.fn()
     const onLocate = vi.fn()

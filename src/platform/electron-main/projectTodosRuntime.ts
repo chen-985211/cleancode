@@ -8,8 +8,10 @@ import {
   httpLink,
   isTodoDraft,
   isTodoGroupOrder,
-  isTodoId
+  isTodoId,
+  type TodoDraft
 } from '../../contexts/todo/domain/ProjectTodoList'
+import { TodoTools } from '../../contexts/todo/application/TodoTools'
 import { FileTodoRepository } from '../../contexts/todo/infrastructure/FileTodoRepository'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
@@ -24,6 +26,17 @@ function project(value: unknown): string {
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || !value || Array.isArray(value)) return invalid()
   return value as Record<string, unknown>
+}
+function draftHistory(value: unknown, ids: Set<string>): TodoDraft[] | undefined {
+  if (value === undefined) return
+  if (
+    !Array.isArray(value) ||
+    !value.every(isTodoDraft) ||
+    value.some((row) => !ids.has(row.id)) ||
+    new Set(value.map((row) => row.id)).size !== value.length
+  )
+    return invalid()
+  return value
 }
 function isImage(value: unknown): value is TodoImage {
   const image = record(value)
@@ -43,8 +56,13 @@ interface TodoIpcMain extends IpcMainLike {
   ): unknown
 }
 
-export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, logger: Logger) {
-  const repository = new FileTodoRepository(directory)
+export function registerProjectTodos(
+  directory: string,
+  ipcMain: TodoIpcMain,
+  logger: Logger,
+  changed?: (projectId: string) => void
+) {
+  const repository = new FileTodoRepository(directory, changed)
   const todos = new ProjectTodos(repository)
   const base = { ipcMain, logger, scope: 'todo' }
   registerIpcHandler({
@@ -120,7 +138,8 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
         !drafts.every(isTodoDraft)
       )
         return invalid()
-      if (new Set(drafts.map((draft) => draft.id)).size !== drafts.length) return invalid()
+      const ids = new Set(drafts.map((draft) => draft.id))
+      if (ids.size !== drafts.length) return invalid()
       const referenced = new Set(drafts.flatMap((draft) => draft.images))
       if (
         !Array.isArray(images) ||
@@ -128,8 +147,15 @@ export function registerProjectTodos(directory: string, ipcMain: TodoIpcMain, lo
         !images.every((image) => referenced.has(image.id))
       )
         return invalid()
-      return todos.save(project(projectId), drafts, images, orders)
+      return todos.save(
+        project(projectId),
+        drafts,
+        images,
+        orders,
+        draftHistory(command.bases, ids),
+        draftHistory(command.preceding, ids)
+      )
     }
   })
-  return repository
+  return { tools: new TodoTools(repository), drain: () => repository.drain() }
 }
