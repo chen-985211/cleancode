@@ -216,30 +216,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > release-notes.md <<'EOF'
-          > [!TIP]
-          > **下载安装包：请展开本页底部的 Assets，并选择与你的系统对应的文件。**
-          >
-          > macOS 下载 `.dmg`，Windows 下载 `.exe`，Linux 下载 `.AppImage` 或 `.deb`。
-
-          ## 安装提示
-
-          未配置发布证书的平台仍使用测试签名或未签名安装包。
-
-          - macOS：未配置 Developer ID 证书时使用 ad-hoc 签名，不支持应用内自动更新；未完成 Apple notarization 的应用可能被 Gatekeeper 阻止首次打开。仅对已确认来源和校验值的测试包，把 `CleanCode.app` 拖入 `/Applications` 后在终端运行：
-
-            ```bash
-            xattr -dr com.apple.quarantine /Applications/CleanCode.app
-            open /Applications/CleanCode.app
-            ```
-
-            命令只应作用于 `CleanCode.app`；请勿把目标路径替换为 `/Applications`、下载目录或用户目录。
-          - Windows：安装程序未签名，SmartScreen 会显示“未知发布者”警告。
-          - Linux：请使用 `SHA256SUMS.txt` 校验下载文件。
-
-          请从本仓库的 GitHub Releases 下载安装包，并在安装前核对校验值。
-          EOF
-
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" release-artifacts/* --clobber
           else
@@ -250,7 +226,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" release-artifacts/* \
               --generate-notes \
               "${release_flags[@]}" \
-              --notes-file release-notes.md \
+              --notes-file .github/release-notes.md \
               --title "CleanCode $GITHUB_REF_NAME" \
               --verify-tag
           fi

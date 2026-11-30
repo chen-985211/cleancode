@@ -62,7 +62,7 @@ probe，且不得跨系统复用。其原生模块、helper 和 Windows 辅助�
 文件运行最小终端 E2E，再生成发行格式。与 `package.json` 版本一致的 `v*` tag 会汇总产物和
 SHA-256 校验文件。推送正式版本标签（如 `v0.1.26`）时，工作流创建公开 GitHub Release 并标记为 **Latest**；
 带预发布标识的版本（如 `v0.2.0-beta.1`）发布为 Pre-release。手工触发仅生成 Actions artifacts。
-未配置正式签名时，macOS 应用使用 ad-hoc 签名且不公证，Windows 安装程序未签名。发布说明必须保留对应平台的安装提示。
+未配置正式签名时，macOS 应用使用 ad-hoc 签名且不公证，Windows 安装程序未签名。发布说明通过 [GitHub 发布模板](../../.github/release-notes.md) 提供中英文下载、校验和安装提示，两种语言都包含 macOS 首次打开受阻时的终端命令。
 
 应用内更新使用精确版本的 `electron-updater`，从本仓库 GitHub Releases 检查较新的版本，
 后台下载并校验后等待用户确认重启，不允许降级、退出时静默安装或 renderer 指定更新地址。
