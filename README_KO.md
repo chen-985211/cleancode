@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/chen-985211/cleancode/releases"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?include_prereleases&amp;sort=semver&amp;display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
+  <a href="https://github.com/chen-985211/cleancode/releases/latest"><img src="https://img.shields.io/github/v/release/chen-985211/cleancode?display_name=tag&amp;style=flat&amp;label=download&amp;labelColor=555555&amp;color=CB3837&amp;logo=github&amp;logoColor=white" alt="Download latest release" /></a>
   <a href="./docs/contexts/agent/cleancode-mcp.md"><img src="https://img.shields.io/badge/MCP-native%20tools-6366D8.svg?style=flat&amp;labelColor=555555" alt="Native CleanCode MCP tools" /></a>
   <a href="#core-features"><img src="https://img.shields.io/badge/workflow-automation-238636.svg?style=flat&amp;labelColor=555555" alt="Workflow automation" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-F4C430.svg?style=flat&amp;labelColor=555555" alt="MIT License" /></a>
@@ -25,7 +25,7 @@
   하나의 캔버스에서 Agent와 함께 작업하며 진행 상황을 확인하고 필요할 때 직접 조정하세요.
 </p>
 
-<h3 align="center"><a href="https://github.com/chen-985211/cleancode/releases"><ins>CleanCode Preview 다운로드 (macOS / Windows / Linux)</ins></a></h3>
+<h3 align="center"><a href="https://github.com/chen-985211/cleancode/releases/latest"><ins>CleanCode 다운로드 (macOS / Windows / Linux)</ins></a></h3>
 
 <p align="center"><img src="./docs/assets/cleancode-workflow-demo.png" alt="CleanCode 캔버스의 여러 Agent, 터미널 워크플로와 Git 브랜치 작업 공간" width="960" /></p>
 <p align="center"><sub>하나의 브랜치 작업 공간에서 여러 Agent와 연결된 터미널 작업을 함께 사용합니다.</sub></p>
@@ -120,16 +120,16 @@ CleanCode는 터미널을 기반으로 **33종의 Coding Agent** 실행 설정�
 
 CleanCode를 실행하기 위해 모든 개념을 먼저 이해할 필요는 없습니다. 다음 단계를 따라 시작하세요.
 
-### Preview 다운로드
+### 최신 버전 다운로드
 
-[GitHub Releases](https://github.com/chen-985211/cleancode/releases)에서 플랫폼에 맞는 설치 파일을 다운로드하세요.
+[GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest)에서 플랫폼에 맞는 설치 파일을 다운로드하세요.
 
 - macOS: Apple Silicon과 Intel을 모두 지원하는 Universal DMG/ZIP.
 - Windows: x64 NSIS 설치 프로그램.
 - Linux: x64 AppImage/DEB.
 
 > [!WARNING]
-> 현재 Preview는 공식 개발자 인증서로 서명되지 않았습니다. 이 저장소의 GitHub Releases에서만 다운로드하고, 같은 릴리스의 `SHA256SUMS.txt`로 패키지를 검증하세요.
+> 현재 배포 버전은 공식 개발자 인증서로 서명되지 않았습니다. 이 저장소의 GitHub Releases에서만 다운로드하고, 같은 릴리스의 `SHA256SUMS.txt`로 패키지를 검증하세요.
 
 앱의 Developer ID 서명과 Apple notarization이 아직 완료되지 않아 macOS가 최초 실행을 차단합니다. `CleanCode.app`을 `/Applications`로 옮기고 출처와 SHA-256 체크섬을 확인한 뒤, 이 앱에 한해서 다운로드 격리 속성을 제거하고 실행할 수 있습니다.
 
@@ -142,7 +142,7 @@ open /Applications/CleanCode.app
 
 ### 소스 개발 환경 요구 사항
 
-다음 요구 사항은 소스에서 실행하거나 개발에 참여할 때만 적용됩니다. Preview를 다운로드하기 위해 개발 의존성을 설치할 필요는 없습니다.
+다음 요구 사항은 소스에서 실행하거나 개발에 참여할 때만 적용됩니다. 설치 파일을 다운로드하기 위해 개발 의존성을 설치할 필요는 없습니다.
 
 - Node.js `>= 24`
 - pnpm `>= 10`

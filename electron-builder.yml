@@ -15,7 +15,7 @@ publish:
   provider: github
   owner: chen-985211
   repo: cleancode
-  releaseType: prerelease
+  releaseType: release
 asarUnpack:
   - node_modules/node-pty/**/*
   - out/main/windows-snap-layout.node

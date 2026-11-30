@@ -1,4 +1,4 @@
-name: CleanCode Preview
+name: CleanCode Release
 
 on:
   push:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Preview / ${{ matrix.id }}
+    name: Build Release / ${{ matrix.id }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     strategy:
@@ -176,8 +176,8 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Publish Preview
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: Publish Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -212,42 +212,21 @@ jobs:
             | xargs -0 sha256sum \
             | sed 's#  \./#  #' > SHA256SUMS.txt
 
-      - name: Publish GitHub pre-release
+      - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cat > preview-release-notes.md <<'EOF'
-          > [!TIP]
-          > **下载安装包：请展开本页底部的 Assets，并选择与你的系统对应的文件。**
-          >
-          > macOS 下载 `.dmg`，Windows 下载 `.exe`，Linux 下载 `.AppImage` 或 `.deb`。
-
-          ## Preview 安全提示
-
-          这是公开测试用的 **Preview / Pre-release**。未配置发布证书的平台仍使用测试签名或未签名安装包。
-
-          - macOS：未配置 Developer ID 证书时使用 ad-hoc 签名，不支持应用内自动更新；未完成 Apple notarization 的应用可能被 Gatekeeper 阻止首次打开。仅对已确认来源和校验值的测试包，把 `CleanCode.app` 拖入 `/Applications` 后在终端运行：
-
-            ```bash
-            xattr -dr com.apple.quarantine /Applications/CleanCode.app
-            open /Applications/CleanCode.app
-            ```
-
-            命令只应作用于 `CleanCode.app`；请勿把目标路径替换为 `/Applications`、下载目录或用户目录。
-          - Windows：安装程序未签名，SmartScreen 会显示“未知发布者”警告。
-          - Linux：请使用 `SHA256SUMS.txt` 校验下载文件。
-
-          请只从本仓库的 GitHub Releases 下载，并在安装前核对校验值。
-          EOF
-
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" release-artifacts/* --clobber
           else
+            release_flags=(--latest)
+            if [[ "${GITHUB_REF_NAME%%+*}" == *-* ]]; then
+              release_flags=(--prerelease --latest=false)
+            fi
             gh release create "$GITHUB_REF_NAME" release-artifacts/* \
               --generate-notes \
-              --latest=false \
-              --notes-file preview-release-notes.md \
-              --prerelease \
-              --title "CleanCode $GITHUB_REF_NAME Preview" \
+              "${release_flags[@]}" \
+              --notes-file .github/release-notes.md \
+              --title "CleanCode $GITHUB_REF_NAME" \
               --verify-tag
           fi
