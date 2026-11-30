@@ -135,14 +135,14 @@ jobs:
       - name: Build distributables and update metadata
         shell: bash
         env:
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
+          MAC_CERTIFICATE_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
+          MAC_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
           MAC_CODESIGN_IDENTITY: ${{ secrets.MAC_CODESIGN_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$CSC_LINK" ]; then
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$MAC_CERTIFICATE_LINK" ]; then
             if [ -z "$MAC_CODESIGN_IDENTITY" ]; then
               echo "MAC_CODESIGN_IDENTITY is required with CSC_LINK." >&2
               exit 1
@@ -151,7 +151,8 @@ jobs:
             if [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
               notarize=true
             fi
-            pnpm ${{ matrix.dist_script }} \
+            CSC_LINK="$MAC_CERTIFICATE_LINK" CSC_KEY_PASSWORD="$MAC_CERTIFICATE_PASSWORD" \
+              pnpm ${{ matrix.dist_script }} \
               --config.mac.identity="$MAC_CODESIGN_IDENTITY" \
               --config.mac.hardenedRuntime=true \
               --config.mac.notarize="$notarize"
