@@ -1,3 +1,4 @@
+import { quickExecutionSlotNumbers } from '../../../../shared-kernel/domain/value-objects/QuickExecutionSlotNumber'
 import type {
   BlockGraphSnapshot,
   QuickExecutionSlotNumber,
@@ -24,8 +25,8 @@ export function readQuickExecutionSlots(graph: BlockGraphSnapshot): readonly {
 }[] {
   return (
     graph.quickExecutionSlots ??
-    [1, 2, 3, 4, 5].map((number) => ({
-      number: number as QuickExecutionSlotNumber,
+    quickExecutionSlotNumbers.map((number) => ({
+      number,
       target: null
     }))
   )

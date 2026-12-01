@@ -96,7 +96,8 @@ export function createWorkspaceInitializationRuntime(input: WorkspaceInitializat
             workspaceId: scope.workspaceId,
             templateId: template.id,
             origin: item.position!,
-            operationId: item.id
+            operationId: item.id,
+            addToQuickExecution: item.addToQuickExecution === true
           },
           template
         )

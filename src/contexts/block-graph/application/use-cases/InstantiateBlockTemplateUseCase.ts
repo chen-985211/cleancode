@@ -13,6 +13,7 @@ import { executeDefaultGraphTransaction } from './executeDefaultGraphTransaction
 
 export interface InstantiateBlockTemplateCommand {
   readonly operationId?: string
+  readonly addToQuickExecution?: boolean
   readonly projectDirectory: string
   readonly workspaceId: string
   readonly templateId: string
@@ -58,7 +59,12 @@ export class InstantiateBlockTemplateUseCase {
             'Template operation conflicts with its recorded content.'
           )
         }
-        return graph.instantiateBlockTemplate(template, command.origin, command.operationId)
+        return graph.instantiateBlockTemplate(
+          template,
+          command.origin,
+          command.operationId,
+          command.addToQuickExecution
+        )
       }
     )
 

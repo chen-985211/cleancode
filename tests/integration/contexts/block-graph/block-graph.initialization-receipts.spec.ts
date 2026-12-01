@@ -38,18 +38,24 @@ describe('atomic template initialization receipts', () => {
       BlockGraph.createDefault({ projectId: 'project', workspaceId: 'target' })
     )
     await repository.transactDefaultGraph(projectDirectory, 'target', (graph) =>
-      graph.instantiateBlockTemplate(template, { x: 100, y: 100 }, 'operation')
+      graph.instantiateBlockTemplate(template, { x: 100, y: 100 }, 'operation', true)
     )
     const first = (await repository.findDefaultGraphSnapshot(projectDirectory, 'target'))!
+    expect(first.quickExecutionSlots?.[0].target).toEqual({
+      type: 'terminal',
+      terminalBlockId: first.blocks[0].id
+    })
     expect(first.templateApplications?.[0].blockIds).toEqual(first.blocks.map((block) => block.id))
     await repository.transactDefaultGraph(projectDirectory, 'target', (graph) => {
+      graph.clearQuickExecutionSlot(1)
       for (const block of graph.blocks) graph.deleteBlock(block.id)
     })
     const reopened = new FileSystemBlockGraphRepository(directory)
     await reopened.transactDefaultGraph(projectDirectory, 'target', (graph) =>
-      graph.instantiateBlockTemplate(template, { x: 900, y: 900 }, 'operation')
+      graph.instantiateBlockTemplate(template, { x: 900, y: 900 }, 'operation', true)
     )
     const final = (await reopened.findDefaultGraphSnapshot(projectDirectory, 'target'))!
+    expect(final.quickExecutionSlots?.every((slot) => !slot.target)).toBe(true)
     expect(final.blocks).toEqual([])
     expect(final.templateApplications).toEqual(first.templateApplications)
   })

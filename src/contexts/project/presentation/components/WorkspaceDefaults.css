@@ -173,7 +173,11 @@
   appearance: none;
   margin: 0;
 }
-.workspace-defaults-run {
+.workspace-defaults-template-options {
+  display: flex;
+  gap: 12px;
+}
+.workspace-defaults-template-options label {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -445,6 +449,15 @@
   line-height: 1.5;
   color: var(--cc-muted-strong);
 }
+@media (max-width: 900px) {
+  .workspace-defaults-template-options {
+    display: grid;
+    gap: 6px;
+  }
+  .workspace-defaults-template-options label {
+    justify-content: space-between;
+  }
+}
 @media (max-width: 700px) {
   .workspace-defaults-row {
     gap: 8px;
@@ -452,9 +465,6 @@
   .workspace-defaults-sections header {
     flex-wrap: wrap;
     gap: 10px;
-  }
-  .workspace-defaults-run > span {
-    display: none;
   }
 }
 .workspace-initialization-item {

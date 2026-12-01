@@ -16,7 +16,7 @@ describe('workspace initialization IPC', () => {
   it('passes explicit defaults and a complete workspace identity through the boundary', async () => {
     const { invoke, saveDefaults, apply } = setup()
     const defaults = {
-      templates: [{ templateId: 'startup', runAfterPlacement: false }],
+      templates: [{ templateId: 'startup', runAfterPlacement: false, addToQuickExecution: true }],
       agents: [
         { providerId: 'provider', count: 2 },
         { providerId: 'another', count: 1 }
@@ -34,6 +34,25 @@ describe('workspace initialization IPC', () => {
     }
     await invoke('cleancode:apply-workspace-initialization', command)
     expect(apply).toHaveBeenCalledWith(command)
+  })
+  it.each(
+    [
+      Array.from({ length: 6 }, (_, i) => ({
+        templateId: String(i),
+        runAfterPlacement: false,
+        addToQuickExecution: true
+      })),
+      [{ templateId: 'invalid', runAfterPlacement: false, addToQuickExecution: 'yes' }]
+    ].map((templates) => ({ templates }))
+  )('rejects invalid quick execution preferences before saving', async ({ templates }) => {
+    const { invoke, saveDefaults } = setup()
+    expect(
+      await invoke('cleancode:save-workspace-defaults', {
+        projectDirectory: '/project',
+        defaults: { templates, agents: [] }
+      })
+    ).toMatchObject({ ok: false, error: { code: 'WORKSPACE_DEFAULTS_INVALID' } })
+    expect(saveDefaults).not.toHaveBeenCalled()
   })
   it.each([0, 1.5, 101])('rejects invalid quantities before saving (%s)', async (count) => {
     const { invoke, saveDefaults } = setup()
