@@ -18,6 +18,27 @@ async function pixels(canvas: Locator) {
   })
 }
 
+async function expectInsetRemoveButton(picture: Locator, remove: Locator) {
+  const image = (await picture.boundingBox())!
+  const button = (await remove.boundingBox())!
+  expect(button.x).toBeGreaterThan(image.x + image.width / 2)
+  expect(button.x + button.width).toBeLessThan(image.x + image.width)
+  expect(button.y).toBeGreaterThan(image.y)
+  expect(button.y + button.height).toBeLessThan(image.y + image.height)
+  expect(button.height).toBeCloseTo(button.width, 0)
+  const { radius, alpha } = await remove.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.fillStyle = style.backgroundColor
+    ctx.fillRect(0, 0, 1, 1)
+    return { radius: style.borderRadius, alpha: ctx.getImageData(0, 0, 1, 1).data[3]! / 255 }
+  })
+  expect(radius).toBe('50%')
+  expect(alpha).toBeGreaterThan(0)
+  expect(alpha).toBeLessThan(0.9)
+  return button.width
+}
+
 async function pastePicture(page: Page) {
   const point = await findVisibleBlankCanvasPoint(page)
   await page.mouse.click(point.x, point.y)
@@ -51,6 +72,17 @@ it(
     await picture.waitFor({ timeout: 5000 })
     const image = picture.locator('canvas')
     expect((await pixels(image)).width).toBe(160)
+    const remove = page.getByRole('button', { name: '删除画布图片' })
+    await picture.click()
+    expect(await picture.getAttribute('aria-pressed')).toBe('true')
+    expect.soft(await picture.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+    expect(await expectInsetRemoveButton(picture, remove)).toBeCloseTo(24, 0)
+    await remove.press('Shift+Tab')
+    expect(
+      await picture.evaluate(
+        (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'
+      )
+    ).toBe(true)
     expect(
       await picture.evaluate((el) => {
         const bounds = el.getBoundingClientRect()
@@ -88,16 +120,8 @@ it(
     expect(await pixels(image)).toEqual(saved)
     await picture.click()
     await page.locator('.react-flow__node-image.selected').waitFor({ timeout: 2500 })
-    const remove = page.getByRole('button', { name: '删除画布图片' })
-    await remove.waitFor()
-    const control = (await remove.boundingBox())!
-    expect(control.width).toBeGreaterThanOrEqual(23)
-    expect(control.height).toBeCloseTo(control.width, 0)
-    expect(await remove.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('50%')
-    expect(await picture.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid')
+    await expectInsetRemoveButton(picture, remove)
     const first = (await picture.boundingBox())!
-    expect(control.x + control.width / 2).toBeGreaterThan(first.x + first.width / 2)
-    expect(control.y + control.height / 2).toBeLessThan(first.y + first.height / 2)
     await page.mouse.move(first.x + 6, first.y + 6)
     await page.mouse.down()
     await page.mouse.move(first.x + 56, first.y + 46, { steps: 8 })
@@ -131,8 +155,10 @@ it(
     await restarted.page.screenshot({ path: 'test-results/canvas-image/restored.png' })
     await restarted.page.emulateMedia({ colorScheme: 'dark' })
     await restarted.page.locator('html[data-theme="dark"]').waitFor()
+    const restoredRemove = restarted.page.getByRole('button', { name: '删除画布图片' })
+    await expectInsetRemoveButton(restored, restoredRemove)
     await restarted.page.screenshot({ path: 'test-results/canvas-image/selected-dark.png' })
-    await restarted.page.getByRole('button', { name: '删除画布图片' }).click()
+    await restoredRemove.click()
     await restored.waitFor({ state: 'detached' })
     expect(
       await restarted.page.evaluate(() => document.activeElement?.matches('.canvas-surface'))

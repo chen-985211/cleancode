@@ -62,7 +62,7 @@ export function CanvasImageObject({ image, selected, controlScale, read, edit, r
       <button
         type="button"
         className="canvas-image-remove nodrag nopan"
-        style={{ scale: controlScale }}
+        style={{ maxWidth: 24 * controlScale }}
         aria-label={t('canvas.image.remove')}
         title={t('canvas.image.remove')}
         onClick={(event) => {
@@ -70,7 +70,7 @@ export function CanvasImageObject({ image, selected, controlScale, read, edit, r
           void remove()
         }}
       >
-        <XIcon aria-hidden="true" size={14} weight="bold" />
+        <XIcon aria-hidden="true" size="60%" weight="bold" />
       </button>
       {editor && bitmap && (
         <CanvasImageEditor
