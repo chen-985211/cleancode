@@ -66,6 +66,7 @@ const cleancodeApi = {
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
     read: (target) => invokeCleancode(canvasImageChannels.read, target),
+    remove: (target) => invokeCleancode(canvasImageChannels.remove, target),
     create: (command) => invokeCleancode(canvasImageChannels.create, command),
     move: (command) => invokeCleancode(canvasImageChannels.move, command),
     edit: (command) => invokeCleancode(canvasImageChannels.edit, command)

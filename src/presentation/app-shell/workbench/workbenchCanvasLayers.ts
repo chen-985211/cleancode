@@ -158,14 +158,16 @@ function createCanvasLayers(
   for (const node of nodes) {
     const ids = node.type === 'terminal' ? (unitByTerminalId.get(node.id) ?? [node.id]) : [node.id]
     const unitKey =
-      node.type === 'agentConsole'
-        ? canvasArrangementItemKey({
-            kind: 'agent',
-            agentId: readAgentIdFromFlowNodeId(node.id) ?? node.id
-          })
-        : ids.length > 1
-          ? canvasArrangementItemKey({ kind: 'workflow', terminalIds: ids })
-          : canvasArrangementItemKey({ kind: 'terminal', terminalId: node.id })
+      node.type === 'image'
+        ? node.id
+        : node.type === 'agentConsole'
+          ? canvasArrangementItemKey({
+              kind: 'agent',
+              agentId: readAgentIdFromFlowNodeId(node.id) ?? node.id
+            })
+          : ids.length > 1
+            ? canvasArrangementItemKey({ kind: 'workflow', terminalIds: ids })
+            : canvasArrangementItemKey({ kind: 'terminal', terminalId: node.id })
     const shellId = node.type === 'terminalGroup' ? node.id : groupByTerminalId.get(node.id)
     const key = shellId
       ? canvasArrangementItemKey({ kind: 'combination', terminalGroupId: shellId })

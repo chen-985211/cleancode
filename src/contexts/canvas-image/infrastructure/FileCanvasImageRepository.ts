@@ -7,6 +7,13 @@ import { isCanvasImage, isImageId, type CanvasImage } from '../domain/CanvasImag
 
 const pngPrefix = 'data:image/png;base64,'
 const maxCanvasImageBytes = 64 * 1024 * 1024
+const removedPrefix = '.removed-'
+
+// Renaming the directory commits the deletion. A later workspace load retries
+// cleanup if the app quits or the OS still holds a handle on the PNG.
+async function discardRemovedImage(path: string): Promise<void> {
+  await rm(path, { recursive: true, force: true, maxRetries: 2 }).catch(() => undefined)
+}
 function decodePng(data: string, width: number, height: number) {
   if (
     !data.startsWith(pngPrefix) ||
@@ -35,7 +42,7 @@ async function metadata(dir: string, id: string): Promise<CanvasImage> {
 const serialize = (image: CanvasImage) => JSON.stringify({ version: 1, image })
 
 export class FileCanvasImageRepository implements CanvasImageRepository {
-  private readonly writes = new Map<string, Promise<unknown>>()
+  private readonly operations = new Map<string, Promise<unknown>>()
   constructor(private readonly root: string) {}
   private directory(scope: ImageScope) {
     return join(
@@ -46,30 +53,34 @@ export class FileCanvasImageRepository implements CanvasImageRepository {
         .digest('hex')
     )
   }
-  private write<T>(scope: ImageScope, task: (dir: string) => Promise<T>) {
+  private inWorkspace<T>(scope: ImageScope, task: (dir: string) => Promise<T>) {
     const dir = this.directory(scope)
-    const run = (this.writes.get(dir) ?? Promise.resolve())
+    const run = (this.operations.get(dir) ?? Promise.resolve())
       .catch(() => undefined)
       .then(() => task(dir))
-    this.writes.set(dir, run)
+    this.operations.set(dir, run)
     return run.finally(() => {
-      if (this.writes.get(dir) === run) this.writes.delete(dir)
+      if (this.operations.get(dir) === run) this.operations.delete(dir)
     })
   }
   async drain() {
-    while (this.writes.size) await Promise.allSettled(this.writes.values())
+    while (this.operations.size) await Promise.allSettled(this.operations.values())
   }
-  async list(scope: ImageScope) {
-    const dir = this.directory(scope)
-    await this.writes.get(dir)?.catch(() => undefined)
-    let names: string[]
-    try {
-      names = await readdir(dir)
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-      throw error
-    }
-    return Promise.all(names.filter(isImageId).map((id) => metadata(dir, id)))
+  list(scope: ImageScope) {
+    return this.inWorkspace(scope, async (dir) => {
+      let names: string[]
+      try {
+        names = await readdir(dir)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+        throw error
+      }
+      const removed = names.filter(
+        (name) => name.startsWith(removedPrefix) && isImageId(name.slice(removedPrefix.length))
+      )
+      await Promise.all(removed.map((name) => discardRemovedImage(join(dir, name))))
+      return Promise.all(names.filter(isImageId).map((id) => metadata(dir, id)))
+    })
   }
   async read(target: ImageTarget) {
     if (!isImageId(target.id))
@@ -79,8 +90,22 @@ export class FileCanvasImageRepository implements CanvasImageRepository {
       (await readFile(join(this.directory(target), target.id, 'original.png'), 'base64'))
     )
   }
+  remove(target: ImageTarget) {
+    if (!isImageId(target.id))
+      throw new CanvasImageError('CANVAS_IMAGE_INVALID', 'Invalid canvas image identifier.')
+    return this.inWorkspace(target, async (dir) => {
+      const removed = join(dir, removedPrefix + randomUUID())
+      try {
+        await rename(join(dir, target.id), removed)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+        throw error
+      }
+      await discardRemovedImage(removed)
+    })
+  }
   create(scope: ImageScope, image: CanvasImage, png: string) {
-    return this.write(scope, async (dir) => {
+    return this.inWorkspace(scope, async (dir) => {
       const bytes = decodePng(png, image.width, image.height)
       await mkdir(dir, { recursive: true })
       const tmp = await mkdtemp(join(dir, '.creating-'))
@@ -95,7 +120,7 @@ export class FileCanvasImageRepository implements CanvasImageRepository {
     })
   }
   update(target: ImageTarget, change: (image: CanvasImage) => CanvasImage) {
-    return this.write(target, async (dir) => {
+    return this.inWorkspace(target, async (dir) => {
       if (!isImageId(target.id))
         throw new CanvasImageError('CANVAS_IMAGE_INVALID', 'Invalid canvas image identifier.')
       const next = change(await metadata(dir, target.id))

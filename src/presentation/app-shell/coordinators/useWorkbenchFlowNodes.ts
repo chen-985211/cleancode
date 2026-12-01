@@ -190,7 +190,14 @@ export function useWorkbenchFlowNodes({
   useEffect(() => {
     const currentAgentToolApprovals = agentToolApprovalsRef.current
 
-    setNodes((currentNodes) => {
+    setNodes((allNodes) => {
+      const currentNodes = allNodes.filter((node) => node.type !== 'image')
+      const images = allNodes.filter(
+        (node) =>
+          node.type === 'image' &&
+          node.data.identity.projectId === currentWorkbench?.project.id &&
+          node.data.identity.workspaceId === graph?.workspaceId
+      )
       const terminalNodeTemplates = createTerminalFlowNodes({
         approvalNodeIntents: createAgentApprovalNodeIntents(
           currentAgentToolApprovals.approvals,
@@ -357,7 +364,7 @@ export function useWorkbenchFlowNodes({
       const projectedNodes = shouldPreserveTransientLayout
         ? preserveWorkbenchNodeTransientLayout(nodesWithExits, currentNodes, protectedLayoutNodeIds)
         : nodesWithExits
-      return reconcileWorkbenchNodeProjection(projectedNodes, currentNodes)
+      return reconcileWorkbenchNodeProjection([...projectedNodes, ...images], allNodes)
     })
   }, [
     setNodeTemplates,

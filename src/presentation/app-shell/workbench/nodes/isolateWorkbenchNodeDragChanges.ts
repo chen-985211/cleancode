@@ -20,7 +20,7 @@ export function isolateWorkbenchNodeDragChanges(
       activeDraggedNode.type === 'terminal' &&
       activeDraggedNode.data.isIndependentCanvasTerminal !== false
     )
-      return !readAgentIdFromFlowNodeId(change.id)
+      return !readAgentIdFromFlowNodeId(change.id) && !change.id.startsWith('image:')
     return change.id === activeDraggedNode.id
   })
 }

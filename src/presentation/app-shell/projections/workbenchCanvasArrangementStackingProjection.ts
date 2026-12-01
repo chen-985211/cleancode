@@ -6,6 +6,7 @@ export function toCanvasArrangementProjectionNodes(
   nodes: readonly WorkbenchFlowNode[]
 ): CanvasArrangementProjectionNode[] {
   return nodes.flatMap((node): CanvasArrangementProjectionNode[] => {
+    if (node.type === 'image') return []
     if (node.type === 'terminalGroup') {
       return [
         {

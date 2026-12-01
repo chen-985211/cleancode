@@ -1,4 +1,4 @@
-import type { ImageCrop, ImagePoint } from '../application/CanvasImages'
+import type { CanvasImage, ImageCrop, ImagePoint } from '../application/CanvasImages'
 import { validImageSize } from '../domain/CanvasImage'
 
 export function imagePasteFiles(
@@ -25,24 +25,24 @@ export function imageCropFromDrag(start: ImagePoint, end: ImagePoint): ImageCrop
   return width && height ? { x, y, width, height } : null
 }
 
-export function imagePlacement(
+export function pastedImageScale(
   size: { width: number; height: number },
   safe: ImageCrop,
-  view: ImagePoint & { zoom: number }
+  zoom: number
 ) {
-  const scale = Math.min(
+  return Math.min(
     1,
     480 / size.width,
     360 / size.height,
-    safe.width / (view.zoom * size.width),
-    safe.height / (view.zoom * size.height)
+    safe.width / (zoom * size.width),
+    safe.height / (zoom * size.height)
   )
+}
+
+export function canvasImageDisplaySize(image: CanvasImage) {
   return {
-    scale,
-    position: {
-      x: (safe.x + safe.width / 2 - view.x) / view.zoom - (size.width * scale) / 2,
-      y: (safe.y + safe.height / 2 - view.y) / view.zoom - (size.height * scale) / 2
-    }
+    width: image.edit.crop.width * image.scale,
+    height: image.edit.crop.height * image.scale
   }
 }
 

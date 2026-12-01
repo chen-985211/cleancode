@@ -1,163 +1,217 @@
-import { createCanvasObjectIdentityKey } from '../../../shared-kernel/domain/value-objects/CanvasObjectIdentity'
-import { ViewportPortal, useReactFlow, useStore, type ReactFlowState } from '@xyflow/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type {
   CanvasImage,
   CanvasImageApi,
   ImageScope
 } from '../../../contexts/canvas-image/application/CanvasImages'
-import { CanvasImageObject } from '../../../contexts/canvas-image/presentation/CanvasImageObject'
 import {
+  canvasImageDisplaySize,
   imagePasteFiles,
-  imagePlacement,
+  pastedImageScale,
   readPastedImage
 } from '../../../contexts/canvas-image/presentation/canvasImageInteraction'
 import '../../../contexts/canvas-image/presentation/canvas-images.css'
 import { useI18n } from '../../i18n/useI18n'
 import type { AppNotificationController } from '../../shared/notifications/appNotifications'
-import { readWorkbenchCanvasCreationGeometry } from './viewport/workbenchCanvasSafeViewport'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
+import { createWorkbenchNodeOccupancy } from '../projections/workbenchNodeOccupancy'
+import type { WorkbenchNodeStore } from './nodes/workbenchNodeStore'
+import {
+  applyWorkbenchImageChange,
+  imageFlowNodeId,
+  publishWorkbenchImage,
+  subscribeWorkbenchImages
+} from './nodes/image/workbenchImageNodes'
+import { readWorkbenchCanvasCreationGeometry } from './viewport/workbenchCanvasSafeViewport'
+import { createWorkbenchNodeCreationCoordinator } from './creation/workbenchNodeCreationCoordinator'
+import type { WorkbenchCanvasProps } from './workbenchCanvasProps'
+import { resolveWorkbenchNodeRevealViewport } from './viewport/workbenchNodeRevealViewport'
+import { transitionWorkbenchViewport } from './viewport/workbenchViewportMotion'
 
-// A paste or save may finish after its originating view has been unmounted and reopened.
-type ImageListener = (scope: ImageScope, image: CanvasImage) => void
-const imageListeners = new Set<ImageListener>()
-function publishImage(scope: ImageScope, image: CanvasImage) {
-  for (const listener of imageListeners) listener(scope, image)
+interface Props {
+  notifications: AppNotificationController
+  nodeStore: WorkbenchNodeStore
+  instanceRef: WorkbenchCanvasProps['reactFlowInstanceRef']
 }
-
 export function WorkbenchCanvasImages({
   workbench,
-  notifications
-}: {
-  workbench: WorkbenchSnapshot | null
-  notifications: AppNotificationController
-}) {
+  ...props
+}: Props & { workbench: WorkbenchSnapshot | null }) {
   const api = window.cleancode?.canvasImages
   if (!workbench || !api) return null
   const scope = { projectId: workbench.project.id, workspaceId: workbench.graph.workspaceId }
-  return (
-    <WorkspaceImages
-      key={JSON.stringify(scope)}
-      scope={scope}
-      api={api}
-      notifications={notifications}
-    />
-  )
+  return <WorkspaceImages key={JSON.stringify(scope)} {...props} {...scope} api={api} />
 }
-// Keep reference images reachable when the visible canvas is occupied by execution nodes.
-function imageLayerOrder(state: ReactFlowState) {
-  return state.nodes.reduce((highest, node) => Math.max(highest, node.zIndex ?? 0), 0) + 1
-}
+
 function WorkspaceImages({
   api,
-  scope,
+  projectId,
+  workspaceId,
+  nodeStore,
+  instanceRef,
   notifications
-}: {
-  api: CanvasImageApi
-  scope: ImageScope
-  notifications: AppNotificationController
-}) {
+}: Props & ImageScope & { api: CanvasImageApi }) {
   const { t } = useI18n()
-  const { getViewport, screenToFlowPosition } = useReactFlow()
-  const [images, setImages] = useState<CanvasImage[]>([])
-  const layerOrder = useStore(imageLayerOrder)
   const marker = useRef<HTMLSpanElement>(null)
-  const { projectId, workspaceId } = scope
-  const live = useRef(true)
-  useEffect(() => {
-    live.current = true
-    let active = true
-    const receive: ImageListener = (owner, image) => {
-      if (owner.projectId !== projectId || owner.workspaceId !== workspaceId) return
-      setImages((current) =>
-        current.some((item) => item.id === image.id)
-          ? current.map((item) => (item.id === image.id ? image : item))
-          : [...current, image]
+  useLayoutEffect(
+    () => () => {
+      nodeStore.setNodes((nodes) =>
+        nodes.filter(
+          (node) =>
+            node.type !== 'image' ||
+            node.data.identity.projectId !== projectId ||
+            node.data.identity.workspaceId !== workspaceId
+        )
       )
-    }
-    imageListeners.add(receive)
+    },
+    [nodeStore, projectId, workspaceId]
+  )
+  useEffect(() => {
+    const scope = { projectId, workspaceId }
+    const surface = marker.current?.closest<HTMLElement>('.canvas-surface')
+    let active = true
+    const removedDuringLoad = new Set<string>()
+    let loading = true
+    const removeFailed = () =>
+      notifications.notify({ kind: 'error', title: t('canvas.image.removeFailed') })
+    const unsubscribe = subscribeWorkbenchImages((owner, change) => {
+      if (owner.projectId !== projectId || owner.workspaceId !== workspaceId) return
+      if (change.kind === 'remove') {
+        if (loading) removedDuringLoad.add(change.id)
+        const focused = document.activeElement?.closest('.react-flow__node-image')
+        if (
+          focused?.getAttribute('data-id') === imageFlowNodeId(change.id) &&
+          surface?.contains(focused)
+        )
+          surface.focus({ preventScroll: true })
+      }
+      nodeStore.setNodes((nodes) =>
+        applyWorkbenchImageChange(nodes, scope, change, api, removeFailed)
+      )
+    })
     void api
-      .list({ projectId, workspaceId })
+      .list(scope)
       .then((saved) => {
         if (active)
-          setImages((current) => [
-            ...saved.filter((i) => !current.some((item) => item.id === i.id)),
-            ...current
-          ])
+          nodeStore.setNodes((nodes) =>
+            saved.reduce(
+              (list, image) =>
+                removedDuringLoad.has(image.id)
+                  ? list
+                  : applyWorkbenchImageChange(
+                      list,
+                      scope,
+                      { kind: 'create', image },
+                      api,
+                      removeFailed
+                    ),
+              nodes
+            )
+          )
       })
       .catch(() => {
         if (active) notifications.notify({ kind: 'error', title: t('canvas.image.loadFailed') })
       })
-    return () => {
-      imageListeners.delete(receive)
-      live.current = false
-      active = false
-    }
-  }, [api, projectId, workspaceId, notifications, t])
-  useEffect(() => {
-    const surface = marker.current?.closest<HTMLElement>('.canvas-surface')
-    if (!surface) return
-    function focusPane(e: MouseEvent) {
-      if (e.target instanceof Element && e.target.matches('.react-flow__pane'))
+      .finally(() => {
+        loading = false
+        removedDuringLoad.clear()
+      })
+    function focusPane(event: MouseEvent) {
+      if (event.target instanceof Element && event.target.matches('.react-flow__pane'))
         surface?.focus({ preventScroll: true })
     }
-    function paste(e: ClipboardEvent) {
-      if (e.defaultPrevented || !surface || !e.clipboardData) return
-      const files = imagePasteFiles(e.target, surface, e.clipboardData.files)
+    function onDelete(event: KeyboardEvent) {
+      if (
+        !surface ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        (event.key !== 'Delete' && event.key !== 'Backspace') ||
+        !(event.target instanceof Element)
+      )
+        return
+      const owner = event.target.closest('.react-flow__node-image')
+      if (event.target !== surface && !owner) return
+      const selected = nodeStore.getNodes().find((node) => node.type === 'image' && node.selected)
+      if (selected?.type !== 'image' || (owner && owner.getAttribute('data-id') !== selected.id))
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      void selected.data.remove()
+    }
+    function paste(event: ClipboardEvent) {
+      const instance = instanceRef.current
+      if (!surface || !instance || event.defaultPrevented || !event.clipboardData) return
+      const files = imagePasteFiles(event.target, surface, event.clipboardData.files)
       if (!files.length) return
-      e.preventDefault()
-      const view = getViewport()
+      event.preventDefault()
+      const view = instance.getViewport()
+      const geometry = readWorkbenchCanvasCreationGeometry()
+      const occupied = nodeStore.getNodes()
+      const detachedCreation = createWorkbenchNodeCreationCoordinator()
       async function insert() {
-        const { safeViewport } = readWorkbenchCanvasCreationGeometry()
+        let lastImage: CanvasImage | undefined
         for (const file of files) {
           const original = await readPastedImage(file)
-          const image = await api.create({
-            projectId,
-            workspaceId,
-            id: crypto.randomUUID(),
-            ...original,
-            ...imagePlacement(original, safeViewport, view)
+          const nodes = active ? nodeStore.getNodes() : occupied
+          const creation = active ? nodeStore.creation : detachedCreation
+          const scale = pastedImageScale(original, geometry.safeViewport, view.zoom)
+          const reservation = creation.reserve({
+            ...geometry,
+            currentViewport: view,
+            occupiedRects: createWorkbenchNodeOccupancy(nodes),
+            projectedNodeIds: nodes.map((node) => node.id),
+            nodeSize: { width: original.width * scale, height: original.height * scale },
+            scopeKey: projectId + '\0' + workspaceId
           })
-          publishImage({ projectId, workspaceId }, image)
+          try {
+            const image = await api.create({
+              ...scope,
+              ...original,
+              id: crypto.randomUUID(),
+              scale,
+              position: reservation.position
+            })
+            creation.commit(reservation.reservationId, imageFlowNodeId(image.id))
+            publishWorkbenchImage(scope, { kind: 'create', image })
+            lastImage = image
+          } catch (error) {
+            creation.release(reservation.reservationId)
+            throw error
+          }
         }
+        if (!active || !lastImage || !instance || instanceRef.current !== instance) return
+        const current = instance.getViewport()
+        if (current.x !== view.x || current.y !== view.y || current.zoom !== view.zoom) return
+        const viewport = resolveWorkbenchNodeRevealViewport({
+          ...geometry,
+          currentViewport: current,
+          targetZoom: current.zoom,
+          bounds: { ...lastImage.position, ...canvasImageDisplaySize(lastImage) }
+        })
+        if (viewport.x !== current.x || viewport.y !== current.y)
+          void transitionWorkbenchViewport(instance, {
+            type: 'set-viewport',
+            viewport,
+            intent: { type: 'quick' }
+          })
       }
       void insert().catch(() => {
-        if (live.current)
-          notifications.notify({ kind: 'error', title: t('canvas.image.pasteFailed') })
+        if (active) notifications.notify({ kind: 'error', title: t('canvas.image.pasteFailed') })
       })
     }
-    surface.addEventListener('click', focusPane)
-    surface.addEventListener('paste', paste)
+    surface?.addEventListener('click', focusPane)
+    surface?.addEventListener('paste', paste)
+    surface?.addEventListener('keydown', onDelete)
     return () => {
-      surface.removeEventListener('click', focusPane)
-      surface.removeEventListener('paste', paste)
+      active = false
+      unsubscribe()
+      surface?.removeEventListener('paste', paste)
+      surface?.removeEventListener('keydown', onDelete)
+      surface?.removeEventListener('click', focusPane)
     }
-  }, [api, projectId, workspaceId, getViewport, t, notifications])
-  return (
-    <>
-      <span hidden ref={marker} />
-      <ViewportPortal>
-        <div className="canvas-image-layer" style={{ zIndex: layerOrder }}>
-          {images.map((image) => (
-            <CanvasImageObject
-              key={createCanvasObjectIdentityKey({
-                ...scope,
-                objectKind: 'image',
-                objectId: image.id
-              })}
-              api={api}
-              scope={scope}
-              image={image}
-              projectPoint={screenToFlowPosition}
-              changed={(next) => publishImage(scope, next)}
-              moveFailed={() => {
-                if (live.current)
-                  notifications.notify({ kind: 'error', title: t('canvas.image.moveFailed') })
-              }}
-            />
-          ))}
-        </div>
-      </ViewportPortal>
-    </>
-  )
+  }, [api, projectId, workspaceId, nodeStore, notifications, instanceRef, t])
+  return <span hidden ref={marker} />
 }

@@ -25,13 +25,15 @@ export function projectCanvasLayerReferences(
 ): CanvasLayerItemReference[] {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const groupIds = new Set(graph?.terminalGroups.map((group) => group.id))
-  return nodeOrder.map((id) => {
-    if (byId.get(id)?.type === 'agentConsole') {
-      return { kind: 'agent', agentId: readAgentIdFromFlowNodeId(id)! }
-    }
-    if (byId.get(id)?.type === 'terminalGroup' || groupIds.has(id)) {
-      return { kind: 'combination', terminalGroupId: id }
-    }
-    return { kind: 'terminal', terminalId: id }
-  })
+  return nodeOrder
+    .filter((id) => byId.get(id)?.type !== 'image')
+    .map((id) => {
+      if (byId.get(id)?.type === 'agentConsole') {
+        return { kind: 'agent', agentId: readAgentIdFromFlowNodeId(id)! }
+      }
+      if (byId.get(id)?.type === 'terminalGroup' || groupIds.has(id)) {
+        return { kind: 'combination', terminalGroupId: id }
+      }
+      return { kind: 'terminal', terminalId: id }
+    })
 }

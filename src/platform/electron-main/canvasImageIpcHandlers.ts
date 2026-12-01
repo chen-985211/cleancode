@@ -52,6 +52,7 @@ export function registerCanvasImages(ipcMain: IpcMainLike, logger: Logger, api: 
   }
   handle('list', (value) => api.list(scope(value)))
   handle('read', (value) => api.read(target(value)))
+  handle('remove', (value) => api.remove(target(value)))
   handle('create', (value) => {
     const { width, height, scale, position, png } = value
     if (

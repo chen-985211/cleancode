@@ -10,6 +10,7 @@ it('passes scoped image requests and rejects invalid targets before accessing st
     read: vi.fn(),
     create: vi.fn(),
     move: vi.fn(),
+    remove: vi.fn(),
     edit: vi.fn()
   }
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }
@@ -28,8 +29,12 @@ it('passes scoped image requests and rejects invalid targets before accessing st
     value: []
   })
   expect(api.list).toHaveBeenCalledWith(scope)
+  const target = { ...scope, id: crypto.randomUUID() }
+  expect(await handlers.get(canvasImageChannels.remove)!({}, target)).toMatchObject({ ok: true })
+  expect(api.remove).toHaveBeenCalledExactlyOnceWith(target)
   for (const [channel, command] of [
     [canvasImageChannels.read, { ...scope, id: '../image' }],
+    [canvasImageChannels.remove, { ...scope, id: '../image' }],
     [
       canvasImageChannels.move,
       { ...scope, id: crypto.randomUUID(), position: { x: Infinity, y: 0 } }
@@ -44,4 +49,5 @@ it('passes scoped image requests and rejects invalid targets before accessing st
   }
   for (const operation of [api.read, api.move, api.create, api.edit])
     expect(operation).not.toHaveBeenCalled()
+  expect(api.remove).toHaveBeenCalledTimes(1)
 })

@@ -1,7 +1,7 @@
 import {
   imagePasteFiles,
   imageCropFromDrag,
-  imagePlacement
+  pastedImageScale
 } from '../../../../src/contexts/canvas-image/presentation/canvasImageInteraction'
 
 it.each([
@@ -36,14 +36,11 @@ it('normalizes reversed crop gestures in original pixels and ignores zero area',
   })
   expect(imageCropFromDrag({ x: 5, y: 3 }, { x: 5, y: 6 })).toBeNull()
 })
-it.each([0.25, 1, 2])('places the entire image inside the visible canvas at zoom %s', (zoom) => {
+it.each([0.25, 1, 2])('fits the pasted image within the visible canvas at zoom %s', (zoom) => {
   const rect = { x: 100, y: 50, width: 230, height: 150 }
   const size = { width: 2000, height: 500 }
-  const { position, scale } = imagePlacement(size, rect, { x: 17, y: -83, zoom })
-  const left = position.x * zoom + 17,
-    top = position.y * zoom - 83
-  expect(left).toBeGreaterThanOrEqual(rect.x)
-  expect(top).toBeGreaterThanOrEqual(rect.y)
-  expect(left + size.width * scale * zoom).toBeLessThanOrEqual(rect.x + rect.width)
-  expect(top + size.height * scale * zoom).toBeLessThanOrEqual(rect.y + rect.height)
+  const scale = pastedImageScale(size, rect, zoom)
+  expect(scale).toBeGreaterThan(0)
+  expect(size.width * scale * zoom).toBeLessThanOrEqual(rect.width)
+  expect(size.height * scale * zoom).toBeLessThanOrEqual(rect.height)
 })

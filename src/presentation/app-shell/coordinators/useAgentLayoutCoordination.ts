@@ -129,6 +129,10 @@ export function useAgentLayoutCoordination({
     ): Promise<boolean> => {
       const protection = dragProtectionByNodeIdRef.current.get(node.id)
       try {
+        if (node.type === 'image') {
+          await node.data.move(node.position)
+          return true
+        }
         if (node.type !== 'agentConsole') {
           return (await moveWorkbenchNode(event, node)) !== false
         }

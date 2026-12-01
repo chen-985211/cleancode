@@ -99,6 +99,7 @@ export function CanvasImageEditor({ image, bitmap, save, close, restoreFocus }: 
       <Dialog.Portal>
         <Dialog.Overlay className="canvas-image-backdrop" />
         <Dialog.Content
+          aria-modal="true"
           className="canvas-image-editor"
           onCloseAutoFocus={(e) => {
             e.preventDefault()

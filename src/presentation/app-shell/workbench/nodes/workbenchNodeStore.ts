@@ -1,8 +1,13 @@
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
+import {
+  createWorkbenchNodeCreationCoordinator,
+  type WorkbenchNodeCreationCoordinator
+} from '../creation/workbenchNodeCreationCoordinator'
 
 export interface WorkbenchNodeStore {
+  readonly creation: WorkbenchNodeCreationCoordinator
   readonly getNodeTemplate: (id: string) => WorkbenchFlowNode | undefined
   readonly setNodeTemplates: (nodes: readonly WorkbenchFlowNode[]) => void
   readonly getNodes: () => WorkbenchFlowNode[]
@@ -18,6 +23,7 @@ export function createWorkbenchNodeStore(
   const listeners = new Set<() => void>()
 
   return {
+    creation: createWorkbenchNodeCreationCoordinator(),
     getNodeTemplate: (id) => templates.get(id),
     setNodeTemplates: (next) => {
       templates = new Map(next.map((node) => [node.id, node]))

@@ -39,6 +39,7 @@ function areWorkbenchNodeProjectionsEqual(
   currentNode: WorkbenchFlowNode,
   nextNode: WorkbenchFlowNode
 ): boolean {
+  if (currentNode === nextNode) return true
   if (currentNode.type !== nextNode.type || !areNodeShellsEqual(currentNode, nextNode)) return false
 
   if (currentNode.type === 'terminal' && nextNode.type === 'terminal') {

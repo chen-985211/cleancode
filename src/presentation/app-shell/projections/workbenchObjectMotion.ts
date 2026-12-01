@@ -1,4 +1,5 @@
 import { defaultReduceCanvasVisualNoise } from '../app-features/settings/canvasVisualNoisePreference'
+import { canvasImageDisplaySize } from '../../../contexts/canvas-image/presentation/canvasImageInteraction'
 import type { Edge } from '@xyflow/react'
 
 import { resolveNodeSize } from '../workbench/nodes/resolveNodeSize'
@@ -571,7 +572,9 @@ function resolveNodeRect(node: WorkbenchFlowNode): {
       ? node.data.block.size
       : node.type === 'terminalGroup'
         ? node.data.group.size
-        : node.data.agent.layout.size
+        : node.type === 'agentConsole'
+          ? node.data.agent.layout.size
+          : canvasImageDisplaySize(node.data.image)
   const width = resolveNodeSize(node.style?.width, node.measured?.width ?? fallbackSize.width)
   const height = resolveNodeSize(node.style?.height, node.measured?.height ?? fallbackSize.height)
 

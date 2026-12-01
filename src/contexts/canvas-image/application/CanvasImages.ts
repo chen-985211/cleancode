@@ -1,6 +1,7 @@
 import { CanvasImageError } from './errors/CanvasImageError'
 import {
   isCanvasImage,
+  isImageId,
   isImagePoint,
   validImageEdit,
   type CanvasImage,
@@ -30,6 +31,7 @@ export interface CreateCanvasImage extends ImageTarget {
   readonly position: ImagePoint
 }
 export interface CanvasImageApi {
+  remove(target: ImageTarget): Promise<void>
   list(scope: ImageScope): Promise<CanvasImage[]>
   read(target: ImageTarget): Promise<string>
   create(command: CreateCanvasImage): Promise<CanvasImage>
@@ -37,6 +39,7 @@ export interface CanvasImageApi {
   edit(command: ImageTarget & { revision: number; edit: ImageEdit }): Promise<CanvasImage>
 }
 export interface CanvasImageRepository {
+  remove(target: ImageTarget): Promise<void>
   list(scope: ImageScope): Promise<CanvasImage[]>
   read(target: ImageTarget): Promise<string>
   create(scope: ImageScope, image: CanvasImage, png: string): Promise<CanvasImage>
@@ -49,6 +52,11 @@ export class CanvasImages implements CanvasImageApi {
   }
   read(target: ImageTarget) {
     return this.repository.read(target)
+  }
+  remove(target: ImageTarget) {
+    if (!isImageId(target.id))
+      throw new CanvasImageError('CANVAS_IMAGE_INVALID', 'Invalid canvas image identifier.')
+    return this.repository.remove(target)
   }
   async create(command: CreateCanvasImage) {
     const { id, width, height, scale, position, png } = command

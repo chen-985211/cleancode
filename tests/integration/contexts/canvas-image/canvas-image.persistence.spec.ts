@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -36,4 +36,20 @@ it('restores committed pixels, edits and movement under the original physical wo
     expect(await reopened.list(other)).toEqual([])
     await expect(reopened.read({ ...other, id })).rejects.toThrow()
   }
+  await reopened.remove({ ...scope, workspaceId: 'b', id })
+  expect(await reopened.read({ ...scope, id })).toBe(png)
+  const target = { ...scope, id }
+  await Promise.all([reopened.move({ ...target, position }), reopened.remove(target)])
+  await reopened.remove(target)
+  await expect(reopened.move({ ...target, position })).rejects.toThrow()
+  const afterRemoval = new CanvasImages(new FileCanvasImageRepository(dir))
+  expect(await afterRemoval.list(scope)).toEqual([])
+  await expect(afterRemoval.read(target)).rejects.toThrow()
+  // Simulate quitting after the atomic removal and before the PNG is unlinked.
+  await afterRemoval.create({ ...target, width: 1, height: 1, scale: 1, position, png })
+  const [scopeDirectory] = await readdir(join(dir, 'canvas-images'))
+  const root = join(dir, 'canvas-images', scopeDirectory!)
+  await rename(join(root, id), join(root, '.removed-' + id))
+  expect(await afterRemoval.list(scope)).toEqual([])
+  expect(await readdir(root)).toEqual([])
 })

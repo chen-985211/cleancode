@@ -41,7 +41,7 @@ export function resolveQuickExecutionNodeTarget(
   graph: WorkbenchSnapshot['graph'] | null,
   node: WorkbenchFlowNode
 ): QuickExecutionTargetSnapshot | null {
-  if (!graph || node.type === 'agentConsole') return null
+  if (!graph || (node.type !== 'terminal' && node.type !== 'terminalGroup')) return null
 
   const contextTarget = resolveCanvasObjectContextTarget(graph, {
     nodeId: node.id,

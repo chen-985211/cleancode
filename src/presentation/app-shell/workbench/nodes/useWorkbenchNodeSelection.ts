@@ -6,6 +6,7 @@ import {
   toAgentFlowNodeId
 } from '../../projections/agentConsoleFlowNode'
 import { applyWorkbenchNodeChanges } from './applyWorkbenchNodeChanges'
+import { selectWorkbenchImage } from './image/workbenchImageNodes'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 
 export function useWorkbenchNodeSelection({
@@ -50,33 +51,52 @@ export function useWorkbenchNodeSelection({
       }
 
       setNodes((currentNodes) =>
-        applyWorkbenchNodeChanges(changes, currentNodes, {
-          shouldResizeExpandedTerminalGroups: !isTerminalGroupSelectionMode
-        })
+        applyWorkbenchNodeChanges(
+          changes.filter((change) => change.type !== 'select' || !change.id.startsWith('image:')),
+          currentNodes,
+          {
+            shouldResizeExpandedTerminalGroups: !isTerminalGroupSelectionMode
+          }
+        )
       )
     },
     [isTerminalGroupSelectionMode, setNodes, setSelectedAgentId]
   )
 
+  const selectImage = useCallback(
+    (id: string | null) => {
+      setNodes((nodes) => selectWorkbenchImage(nodes, id))
+      if (id !== null) {
+        setSelectedAgentId(null)
+        setSelectedTerminalBlockIds([])
+        setSelectedTerminalGroupId(null)
+      }
+    },
+    [setNodes, setSelectedAgentId, setSelectedTerminalBlockIds, setSelectedTerminalGroupId]
+  )
+
   const selectWorkbenchNode = useCallback(
     (event: MouseEvent, node: WorkbenchFlowNode) => {
+      selectImage(node.type === 'image' ? node.id : null)
       if (node.type !== 'terminalGroup' || !isWorkbenchNodeTitleClick(event)) return
 
       setSelectedAgentId(null)
       selectTerminalGroup(node.id)
       focusSelectedWorkbenchNode(node.id)
     },
-    [focusSelectedWorkbenchNode, selectTerminalGroup, setSelectedAgentId]
+    [focusSelectedWorkbenchNode, selectTerminalGroup, setSelectedAgentId, selectImage]
   )
 
   const selectAgent = useCallback(
     (agentId: string, shouldFocus: boolean) => {
+      selectImage(null)
       setSelectedAgentId(agentId)
       setSelectedTerminalBlockIds([])
       setSelectedTerminalGroupId(null)
       if (shouldFocus) focusSelectedWorkbenchNode(toAgentFlowNodeId(agentId))
     },
     [
+      selectImage,
       focusSelectedWorkbenchNode,
       setSelectedAgentId,
       setSelectedTerminalBlockIds,
@@ -90,6 +110,7 @@ export function useWorkbenchNodeSelection({
 
   const selectTerminal = useCallback(
     (blockId: string, shouldFocus: boolean) => {
+      selectImage(null)
       setSelectedAgentId(null)
       setSelectedTerminalGroupId(null)
       selectTerminalBlock(blockId, false)
@@ -101,6 +122,7 @@ export function useWorkbenchNodeSelection({
       focusSelectedWorkbenchNode,
       isTerminalGroupSelectionMode,
       selectTerminalBlock,
+      selectImage,
       setSelectedAgentId,
       setSelectedTerminalGroupId
     ]
@@ -112,12 +134,17 @@ export function useWorkbenchNodeSelection({
 
   const selectWorkbenchNodeFromShortcut = useCallback(
     (node: WorkbenchFlowNode) => {
+      if (node.type === 'image') {
+        selectImage(node.id)
+        return
+      }
       if (node.type === 'terminal') {
         selectTerminal(node.id, false)
         return
       }
 
       if (node.type === 'terminalGroup') {
+        selectImage(null)
         setSelectedAgentId(null)
         selectTerminalGroup(node.id)
         return
@@ -128,11 +155,12 @@ export function useWorkbenchNodeSelection({
         selectAgent(agentId, false)
       }
     },
-    [selectAgent, selectTerminal, selectTerminalGroup, setSelectedAgentId]
+    [selectAgent, selectImage, selectTerminal, selectTerminalGroup, setSelectedAgentId]
   )
 
   const clearWorkbenchSelection = useCallback(
     (mode?: 'preserve-viewport') => {
+      selectImage(null)
       const anchorNodeId = resolveWorkbenchSelectionAnchorNodeId({
         isTerminalGroupSelectionMode,
         selectedAgentId,
@@ -147,6 +175,7 @@ export function useWorkbenchNodeSelection({
     [
       isTerminalGroupSelectionMode,
       returnToGlobalCanvasView,
+      selectImage,
       selectedAgentId,
       selectedTerminalBlockIds,
       selectedTerminalGroupId,
