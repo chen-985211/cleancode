@@ -641,8 +641,7 @@ export function AppShell({
           reduceVisualNoise={reduceVisualNoise}
           terminalWorkflow={terminalWorkflow}
           terminalWorkflowBuildPresentation={terminalWorkflowBuildPresentation}
-          shortcutTooltips={shortcutTooltips}
-          shortcutPlatform={shortcutPlatform}
+          {...{ shortcutPlatform, shortcutTooltips }}
           shortcutBindings={bindings}
           placementTemplate={blockTemplates.placementTemplate}
           onCancelBlockTemplatePlacement={blockTemplates.cancelPlacement}
@@ -666,6 +665,7 @@ export function AppShell({
           onZoomCanvasOut={zoomCanvasOut}
           onFitCanvas={fitCanvas}
           onOpenProject={addProject}
+          onCreateBranchWorkspace={workspaceInitialization.createBranchWorkspace}
           onRetryInitialWorkbenchLoad={initialWorkbenchLoad.retry}
           onCreateTerminalBlock={createTerminalBlock}
           onCreateWorkspaceAgent={createWorkspaceAgent}

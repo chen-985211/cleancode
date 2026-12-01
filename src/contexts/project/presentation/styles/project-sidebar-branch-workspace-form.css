@@ -109,3 +109,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.branch-workspace-surface[data-anchored] {
+  position: fixed;
+  top: auto;
+  right: max(8px, anchor(right));
+  bottom: calc(anchor(top) + 6px);
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  z-index: 1500;
+}

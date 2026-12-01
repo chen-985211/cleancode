@@ -32,6 +32,33 @@ describe('project TODO lists shared by desktop and MCP', () => {
       completedAt: null
     }
   }
+  it('shares editable branch metadata with desktop while keeping task delivery content-only', async () => {
+    const { desktop, tools } = open()
+    const id = randomUUID()
+    const readBranch = () => open().tools.inspect('p', { id, includeBranchName: true })
+    await tools.create('p', { items: [{ id, text: 'Fix timeout', branchName: 'fix/timeout' }] })
+    const [displayed] = await desktop.list('p')
+    expect(displayed.branchName).toBe('fix/timeout')
+    await tools.update('p', { items: [{ id, revision: 1, branchName: 'fix/session' }] })
+    await desktop.save('p', { ...displayed, note: 'Check logs' }, [], [], [displayed])
+    expect((await readBranch()).items[0]).toMatchObject({ branchName: 'fix/session', revision: 3 })
+    for (const query of [{}, { id }]) {
+      expect((await tools.inspect('p', query)).items[0]).not.toHaveProperty('branchName')
+    }
+    expect(await desktop.prepareForAgent('p', id)).toEqual({
+      title: 'Fix timeout',
+      note: 'Check logs',
+      links: [],
+      imagePaths: []
+    })
+    await expect(
+      tools.update('p', { items: [{ id, revision: 1, branchName: '' }] })
+    ).rejects.toMatchObject({ code: 'TODO_CHANGED' })
+    await desktop.save('p', { ...row('Fix timeout'), id, note: 'Check logs' })
+    expect((await readBranch()).items[0]).toMatchObject({ branchName: 'fix/session', revision: 3 })
+    await tools.update('p', { items: [{ id, revision: 3, branchName: '' }] })
+    expect((await readBranch()).items[0]).toMatchObject({ branchName: '', revision: 4 })
+  })
   it('opens each existing project in place even when row and image IDs coincide', async () => {
     const a = { ...row('A'), images: [image] }
     const b = { ...a, text: 'B' }
@@ -168,8 +195,8 @@ describe('project TODO lists shared by desktop and MCP', () => {
   })
   it('applies only changed desktop fields, protecting concurrent edits and absorbed rows', async () => {
     const { desktop, tools } = open()
-    const a = row('A'),
-      b = row('B')
+    const a = { ...row('A'), branchName: 'feat/a' },
+      b = { ...row('B'), branchName: 'feat/b' }
     await desktop.save('p', [a, b])
     const before = await desktop.list('p')
     await tools.update('p', {
@@ -184,9 +211,9 @@ describe('project TODO lists shared by desktop and MCP', () => {
         { id: b.id, revision: 1 }
       ]
     })
-    await desktop.save('p', { ...b, note: 'late autosave' }, [], [], [b])
+    await desktop.save('p', { ...b, note: 'late autosave', branchName: 'feat/late' }, [], [], [b])
     expect(await desktop.list('p')).toMatchObject([
-      { id: a.id, note: expect.stringContaining('late autosave') }
+      { id: a.id, note: expect.stringContaining('late autosave'), branchName: 'feat/a' }
     ])
   })
   it('creates and reorders batches, paginates summaries and rejects an all-empty update', async () => {

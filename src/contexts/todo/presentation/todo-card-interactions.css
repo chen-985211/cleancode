@@ -90,3 +90,46 @@
   color: var(--todo-quiet);
   font-size: 12px;
 }
+
+.todo-branch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  color: var(--todo-quiet);
+}
+.todo-fields .todo-branch :is(input, .todo-branch-value) {
+  min-width: 0;
+  padding: 3px;
+  border-radius: 4px;
+  color: var(--todo-ink);
+  text-align: start;
+  font-size: 12px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+.todo-fields .todo-branch[data-empty] .todo-branch-value,
+.todo-branch input::placeholder {
+  color: var(--todo-quiet);
+}
+.todo-branch :is(input, button):focus-visible {
+  outline: 1px solid var(--cc-ring);
+  outline-offset: -1px;
+}
+.project-todo-drawer .todo-create-workspace {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  background: color-mix(in srgb, var(--todo-ink) 13%, var(--cc-todo-row-selected));
+  color: var(--todo-ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+.project-todo-drawer .todo-create-workspace:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--todo-ink) 20%, var(--cc-todo-row-selected));
+}

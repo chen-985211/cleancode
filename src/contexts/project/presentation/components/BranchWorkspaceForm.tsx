@@ -1,48 +1,38 @@
 import { FoldersIcon } from '@phosphor-icons/react/dist/csr/Folders'
-import { useLayoutEffect, type FormEvent, type RefObject } from 'react'
+import { useLayoutEffect } from 'react'
+import { createPortal } from 'react-dom'
+import type { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
 import { ChoiceSelect } from '../../../../presentation/shared/components/ChoiceSelect'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { useBranchWorkspaceFormSpring } from '../motion/useBranchWorkspaceFormSpring'
 
-interface ProjectSidebarBranchWorkspaceFormProps {
-  readonly isSubmitting?: boolean
-  readonly base: {
-    readonly branches: readonly string[]
-    readonly value: string
-    readonly loading: boolean
-    readonly failed: boolean
-    readonly select: (ref: string) => void
-    readonly retry: () => void
+export function BranchWorkspaceForm({
+  id,
+  anchorName,
+  form: {
+    base,
+    branchName,
+    completeClose,
+    dismiss,
+    formRef,
+    isOpen,
+    isSubmitting,
+    setBranchName,
+    submit,
+    surfaceRef
   }
-  readonly branchName: string
-  readonly formRef: RefObject<HTMLFormElement | null>
-  readonly open: boolean
-  readonly projectId: string
-  readonly surfaceRef: RefObject<HTMLDivElement | null>
-  readonly onBranchNameChange: (branchName: string) => void
-  readonly onExitComplete: () => void
-  readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void
-}
-
-export function ProjectSidebarBranchWorkspaceForm({
-  base,
-  branchName,
-  isSubmitting = false,
-  formRef,
-  open,
-  projectId,
-  surfaceRef,
-  onBranchNameChange,
-  onExitComplete,
-  onSubmit
-}: ProjectSidebarBranchWorkspaceFormProps) {
+}: {
+  id: string
+  anchorName?: string
+  form: ReturnType<typeof useBranchWorkspaceForm>
+}) {
   const { t } = useI18n()
-  const presence = useBranchWorkspaceFormSpring(open, surfaceRef, onExitComplete)
+  const presence = useBranchWorkspaceFormSpring(isOpen, surfaceRef, completeClose)
   useLayoutEffect(() => {
     const surface = surfaceRef.current
     const header = surface?.offsetParent
     const list = surface?.closest('.project-list')
-    if (!open || !surface || !header || !list) return
+    if (!isOpen || !surface || !header || !list) return
 
     const placeForm = () => {
       const anchor = header.getBoundingClientRect()
@@ -60,7 +50,7 @@ export function ProjectSidebarBranchWorkspaceForm({
       observer.disconnect()
       list.removeEventListener('scroll', placeForm)
     }
-  }, [open, surfaceRef])
+  }, [isOpen, surfaceRef])
   if (!presence.isPresent) return null
 
   const refs = new Set(base.branches)
@@ -69,21 +59,38 @@ export function ProjectSidebarBranchWorkspaceForm({
     const ambiguous = refs.has(`refs/heads/${name}`) && refs.has(`refs/remotes/${name}`)
     return { value: ref, label: ambiguous ? ref : name }
   })
-  return (
+  const dialog = (
     <div
-      id={`${projectId}-branch-workspace-form`}
+      id={id}
+      data-anchored={anchorName ? true : undefined}
+      data-side={anchorName ? 'top' : undefined}
+      data-shortcut-capture={anchorName ? '' : undefined}
+      style={anchorName ? { positionAnchor: anchorName } : undefined}
+      onKeyDown={(event) => {
+        // Keyboard events from a portaled form still bubble through its trigger's React tree.
+        if (!anchorName) return
+        event.stopPropagation()
+        if (
+          event.key === 'Escape' &&
+          !event.nativeEvent.isComposing &&
+          event.nativeEvent.keyCode !== 229
+        ) {
+          event.preventDefault()
+          dismiss()
+        }
+      }}
       className="branch-workspace-surface"
       ref={surfaceRef}
       role="dialog"
       aria-label={t('sidebar.newBranchWorkspace')}
       {...presence.surfaceProps}
     >
-      <form className="branch-workspace-form" ref={formRef} onSubmit={onSubmit}>
+      <form className="branch-workspace-form" ref={formRef} onSubmit={submit}>
         <input
           aria-label={t('branchWorkspace.branchName')}
           value={branchName}
           disabled={isSubmitting}
-          onChange={(event) => onBranchNameChange(event.target.value)}
+          onChange={(event) => setBranchName(event.target.value)}
           placeholder={t('branchWorkspace.newBranchPlaceholder')}
         />
         <label className="branch-workspace-base">
@@ -94,7 +101,7 @@ export function ProjectSidebarBranchWorkspaceForm({
             </button>
           ) : (
             <ChoiceSelect
-              active={open && !isSubmitting && options.length > 0}
+              active={isOpen && !isSubmitting && options.length > 0}
               label={t('branchWorkspace.baseBranch')}
               value={
                 base.value ||
@@ -113,4 +120,5 @@ export function ProjectSidebarBranchWorkspaceForm({
       </form>
     </div>
   )
+  return anchorName ? createPortal(dialog, document.body) : dialog
 }

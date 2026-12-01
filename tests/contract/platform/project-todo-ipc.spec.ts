@@ -95,6 +95,7 @@ describe('project to-do IPC', () => {
       ).resolves.toMatchObject(invalid)
     }
     for (const payload of [
+      { draft: { ...valid, branchName: 123 } },
       { drafts: [] },
       { drafts: [valid, draft] },
       { drafts: [valid, valid] },

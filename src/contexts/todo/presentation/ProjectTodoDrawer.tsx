@@ -3,6 +3,7 @@ import {
   type DragEvent,
   useImperativeHandle,
   type Ref,
+  type ReactNode,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -50,12 +51,14 @@ export function ProjectTodoDrawer({
   canvasWidth = window.innerWidth,
   reservedCanvasWidth = 0,
   onCoverCanvas,
+  renderWorkspaceAction,
   ref
 }: {
   projectId: string
   api: TodoApi
   canvasWidth?: number
   reservedCanvasWidth?: number
+  renderWorkspaceAction?: (branchName: string) => ReactNode
   onCoverCanvas?: (dock: HTMLElement) => () => void
   ref?: Ref<ProjectTodoDrawerHandle>
 }) {
@@ -212,6 +215,7 @@ export function ProjectTodoDrawer({
           {listReady && (
             <TodoRows
               session={session}
+              renderWorkspaceAction={renderWorkspaceAction}
               key={projectId}
               header={header}
               items={state.items}
@@ -284,12 +288,14 @@ function ResizeHandle({
 
 function TodoRows({
   session,
+  renderWorkspaceAction,
   header,
   items,
   showCompleted,
   expandedId
 }: {
   session: TodoSession
+  renderWorkspaceAction?: (branchName: string) => ReactNode
   header: HTMLDivElement | null
   items: TodoItem[]
   showCompleted: boolean
@@ -356,7 +362,9 @@ function TodoRows({
       return { ...blankTodo(), text, links }
     })
     // The captured draft already occupies the oldest insertion slot in this batch.
-    parts[parts.length - 1].id = draft.id
+    const retained = parts[parts.length - 1]
+    retained.id = draft.id
+    retained.branchName = draft.branchName
     prepareCapture(
       parts.map((part) => part.id),
       false
@@ -411,11 +419,27 @@ function TodoRows({
   }
   function row(source: TodoDraft, captureRow = false) {
     const item = draft?.id === source.id ? draft : source
+    const stored = captureRow ? session.find(item.id) : source
     return (
       <TodoRow
         item={item}
+        branchName={(stored ?? item).branchName ?? ''}
+        onBranchChange={(branchName) => {
+          // Branch edits are independent of any unfinished title or note in the editor.
+          if (stored) session.change({ ...stored, branchName }, [], stored)
+          setEditor((current) =>
+            current?.item.id === item.id
+              ? {
+                  ...current,
+                  item: { ...current.item, branchName },
+                  base: { ...current.base, branchName }
+                }
+              : current
+          )
+        }}
+        renderWorkspaceAction={renderWorkspaceAction}
         session={session}
-        saved={!captureRow || Boolean(session.find(item.id))}
+        saved={Boolean(stored)}
         capture={captureRow}
         onChange={(next, images) => change(next, item, images)}
         onSplit={split}

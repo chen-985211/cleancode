@@ -21,6 +21,7 @@ const id = {
 const revision = { type: 'integer', minimum: 1 } as const
 const string = { type: 'string' } as const
 const fields = {
+  branchName: string,
   text: string,
   note: string,
   status,
@@ -38,7 +39,10 @@ const listFields = {
   offset: { type: 'integer', minimum: 0 },
   limit: { type: 'integer', minimum: 1, maximum: 100 }
 } as const
-const inspectModes = [objectSchema(listFields), objectSchema({ id }, ['id'])]
+const inspectModes = [
+  objectSchema(listFields),
+  objectSchema({ id, includeBranchName: { type: 'boolean' } }, ['id'])
+]
 const inspectSchema: AgentToolObjectJsonSchema = {
   type: 'object',
   oneOf: inspectModes
@@ -52,11 +56,11 @@ const schemas = {
 } satisfies Record<keyof AgentTodoInputs, AgentToolObjectJsonSchema>
 const descriptions = {
   todo_inspect:
-    'List unfinished TODO rows in display order. Filter by status, paginate, or supply id for notes, links and image IDs.',
+    'List unfinished TODO rows in display order. Filter by status, paginate, or supply id for notes, links and image IDs. Set includeBranchName on a detail request to read its workspace branch name.',
   todo_create:
-    'Add one or more TODO rows atomically. Each item has a title (text) and optional note, links and status. Supply stable UUIDs to retry a creation safely.',
+    'Add one or more TODO rows atomically. Each item has a title (text) and optional note, links, status and workspace branchName. Supply stable UUIDs to retry a creation safely.',
   todo_update:
-    'Edit just the supplied fields of existing rows in one transaction. Read each current revision first.',
+    'Edit just the supplied fields of existing rows in one transaction. Read each current revision first. Set branchName to an empty string to clear it.',
   todo_reorder:
     'Place selected rows of one status in the supplied order, preserving other rows in their slots.',
   todo_merge:
@@ -69,6 +73,7 @@ const summaryRow = objectSchema(
     status,
     text: string,
     note: string,
+    branchName: string,
     links: rows(string, 0),
     images: rows(id, 0),
     mergedFrom: rows(id, 0),
@@ -123,7 +128,7 @@ export const todoMcpDefinitions = [
   {
     name: 'todo_inspect',
     description:
-      'Read the TODO list for the current project, shared across its workspaces. By default returns unfinished titles and revisions. Use id for detail or action=describe with operation for edit parameters.',
+      'Read the TODO list for the current project, shared across its workspaces. By default returns unfinished titles and revisions. Use id for detail and optionally includeBranchName=true for its workspace branch name. Use action=describe with operation for edit parameters.',
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     inputSchema: {
       type: 'object',

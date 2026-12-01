@@ -17,6 +17,8 @@ export const zhCNTodosMessages = {
   'todo.hideCompleted': '隐藏已完成',
   'todo.quick': '记一条',
   'todo.content': '待办内容',
+  'todo.branchName': '工作区分支名',
+  'todo.createWorkspace': '创建工作区',
   'todo.note': '备注',
   'todo.pasteHint': '填写备注，或粘贴链接、图片',
   'todo.remove': '删除此条',

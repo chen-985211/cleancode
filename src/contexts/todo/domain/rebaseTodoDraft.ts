@@ -6,6 +6,8 @@ export function rebaseTodoDraft(draft: TodoDraft, base: TodoDraft, current: Todo
   return {
     ...current,
     text: draft.text === base.text ? current.text : draft.text,
+    branchName:
+      (draft.branchName ?? '') === (base.branchName ?? '') ? current.branchName : draft.branchName,
     note: rebaseNote(base.note, draft.note, current.note),
     links: rebaseReferences(base.links, draft.links, current.links),
     images: rebaseReferences(base.images, draft.images, current.images),
@@ -66,6 +68,7 @@ function rebaseReferences(base: string[], edited: string[], current: string[]) {
 function handoffBase(original: TodoDraft | undefined, pending: TodoDraft, final: TodoDraft) {
   const base = original ?? {
     ...pending,
+    branchName: undefined,
     text: '',
     note: '',
     links: [],
@@ -76,6 +79,10 @@ function handoffBase(original: TodoDraft | undefined, pending: TodoDraft, final:
   return {
     ...base,
     text: final.text !== pending.text ? pending.text : base.text,
+    branchName:
+      (final.branchName ?? '') !== (pending.branchName ?? '')
+        ? pending.branchName
+        : base.branchName,
     note: final.note !== pending.note ? pending.note : base.note,
     links: sameReferences(final.links, pending.links) ? base.links : pending.links,
     images: sameReferences(final.images, pending.images) ? base.images : pending.images,

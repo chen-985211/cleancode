@@ -100,6 +100,62 @@ describe('git branch workspaces e2e', () => {
   }, electronScenarioTimeoutMs)
 
   it(
+    'creates a real worktree from the branch at the bottom of a TODO card',
+    async () => {
+      const branch = 'fix/todo-timeout'
+      await page.getByRole('button', { name: '添加项目' }).click()
+      await page.getByRole('button', { name: '打开待办清单' }).click()
+      await page.getByRole('button', { name: '记一条' }).click()
+      const title = page.getByRole('textbox', { name: '待办内容' })
+      await title.fill('修复超时')
+      await page.getByRole('textbox', { name: '备注' }).fill('检查会话')
+      const field = page.getByRole('textbox', { name: '工作区分支名' })
+      await field.fill(branch)
+      await title.press('Enter')
+      await page.getByRole('textbox', { name: '待办内容' }).press('Escape')
+      await page.getByRole('button', { name: '修复超时', exact: true }).click()
+      await field.press('Escape')
+      const row = page.locator('.todo-expanded')
+      const note = (await row.locator('.todo-note').boundingBox())!
+      const branchValue = row.getByRole('button', { name: branch, exact: true })
+      expect((await branchValue.boundingBox())!.y).toBeGreaterThanOrEqual(note.y + note.height)
+      await branchValue.click()
+      expect(await field.evaluate((el) => el === document.activeElement)).toBe(true)
+      await field.press('Escape')
+      await row.screenshot({ path: 'test-results/todo-drawer/branch-workspace.png' })
+      const trigger = row.getByRole('button', { name: '创建工作区' })
+      await trigger.click()
+      const form = page.getByRole('dialog', { name: '新建分支工作区' })
+      expect(await form.getByLabel('分支名称').inputValue()).toBe(branch)
+      const create = form.getByRole('button', { name: '创建 Worktree', exact: true })
+      expect(await create.count()).toBe(1)
+      const drawer = (await page.locator('#project-todo-drawer').boundingBox())!
+      expect((await form.boundingBox())!.x).toBeGreaterThanOrEqual(drawer.x)
+      await form.getByRole('button', { name: '基准分支' }).click()
+      await page.getByRole('menuitemradio', { name: 'main', exact: true }).click()
+      await trigger.click()
+      await trigger.and(page.locator(':focus')).waitFor()
+      await trigger.click()
+      await form.getByLabel('分支名称').press('Escape')
+      await trigger.and(page.locator(':focus')).waitFor()
+      await trigger.click()
+      expect(await form.getByLabel('分支名称').inputValue()).toBe(branch)
+      expect((await execGit(workbench.projectDirectory, ['branch', '--list', branch])).stdout).toBe(
+        ''
+      )
+      await create.click()
+      await waitForCurrentWorkspace(
+        page.getByRole('button', { name: /fix\/todo-timeout.*独立工作区/ })
+      )
+      await expectCurrentGitBranch(
+        branchWorktreeDirectory(workbench.projectDirectory, branch),
+        branch
+      )
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
     'creates from the chosen local base after a remote refresh fails',
     { timeout: electronScenarioTimeoutMs },
     async () => {

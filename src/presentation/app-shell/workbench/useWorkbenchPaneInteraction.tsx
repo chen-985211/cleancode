@@ -3,6 +3,7 @@ import {
   ProjectTodoDrawer,
   type ProjectTodoDrawerHandle
 } from '../../../contexts/todo/presentation/ProjectTodoDrawer'
+import { TodoWorkspaceAction } from './TodoWorkspaceAction'
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import type { WorkbenchCanvasProps } from './workbenchCanvasProps'
 import type { useBlockTemplateCanvasInteraction } from './creation/useBlockTemplateCanvasInteraction'
@@ -16,7 +17,8 @@ import { isWorkbenchViewportMotionActive } from './viewport/workbenchViewportMot
 import { isolateCoveredWorkbenchControls } from './isolateCoveredWorkbenchControls'
 
 export function useWorkbenchPaneInteraction({
-  projectId,
+  currentWorkbench,
+  onCreateBranchWorkspace,
   canvasWidth,
   editingTerminalGroupId,
   reactFlowInstanceRef,
@@ -29,7 +31,8 @@ export function useWorkbenchPaneInteraction({
   onPaneClick,
   canvasBusy
 }: {
-  projectId?: string
+  currentWorkbench: WorkbenchCanvasProps['currentWorkbench']
+  onCreateBranchWorkspace?: WorkbenchCanvasProps['onCreateBranchWorkspace']
   canvasWidth: number
   editingTerminalGroupId: string | null
   reactFlowInstanceRef: WorkbenchCanvasProps['reactFlowInstanceRef']
@@ -109,9 +112,19 @@ export function useWorkbenchPaneInteraction({
     capturePress,
     click,
     drawer:
-      projectId && window.cleancode?.listTodos ? (
+      currentWorkbench && window.cleancode?.listTodos ? (
         <ProjectTodoDrawer
-          projectId={projectId}
+          projectId={currentWorkbench.project.id}
+          renderWorkspaceAction={
+            onCreateBranchWorkspace &&
+            ((branchName) => (
+              <TodoWorkspaceAction
+                branchName={branchName}
+                projectDirectory={currentWorkbench.project.directory}
+                onCreate={(name, base) => onCreateBranchWorkspace(currentWorkbench, name, base)}
+              />
+            ))
+          }
           canvasWidth={canvasWidth}
           reservedCanvasWidth={minimumWorkbenchCreationCanvasWidth}
           api={window.cleancode}
