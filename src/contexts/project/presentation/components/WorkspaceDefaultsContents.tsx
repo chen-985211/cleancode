@@ -1,24 +1,35 @@
 import { useState, type ReactNode, type MouseEvent } from 'react'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe'
-import { TerminalCommandIcon } from '../../../../presentation/shared/components/TerminalCommandIcon'
 import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
+import type { BlockTemplateSnapshot } from '../../../block-graph/application/dto/BlockTemplateSnapshot'
 import {
   MAX_WORKSPACE_DEFAULT_AGENTS,
   type WorkspaceDefaults
 } from '../../application/dto/WorkspaceInitializationDetails'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { ApplicationSettingsSwitch } from '../../../../presentation/shared/components/ApplicationSettingsSwitch'
+import {
+  WorkbenchIcon,
+  type WorkbenchIconRole
+} from '../../../../presentation/shared/components/WorkbenchIcons'
 import { WorkspaceDefaultsPicker } from './WorkspaceDefaultsPicker'
 import { WorkspaceDefaultsButton, WorkspaceDefaultsRows } from './WorkspaceDefaultsMotion'
+
+const templateIconRoles = {
+  terminal: 'terminal',
+  workflow: 'workflow',
+  combination: 'terminal-group'
+} satisfies Record<BlockTemplateSnapshot['type'], WorkbenchIconRole>
 
 export interface WorkspaceDefaultsCatalog {
   readonly templates: readonly {
     readonly id: string
     readonly name: string
+    readonly type: BlockTemplateSnapshot['type']
     readonly source: 'project' | 'global'
   }[]
   readonly providers: readonly {
@@ -149,7 +160,7 @@ export function WorkspaceDefaultsContents({
                 .filter((item) => item.source === source)
                 .map((template) => ({
                   ...template,
-                  icon: <TerminalCommandIcon size={18} aria-hidden="true" />,
+                  icon: <WorkbenchIcon role={templateIconRoles[template.type]} size={18} />,
                   selected: value.templates.some((item) => item.templateId === template.id)
                 }))
             }))}
@@ -175,7 +186,10 @@ export function WorkspaceDefaultsContents({
                     content: (
                       <div className="workspace-defaults-row">
                         <span className="workspace-defaults-glyph">
-                          <TerminalCommandIcon size={20} aria-hidden="true" />
+                          <WorkbenchIcon
+                            role={template ? templateIconRoles[template.type] : 'warning'}
+                            size={20}
+                          />
                         </span>
                         <div className="workspace-defaults-name">
                           <span>{name}</span>

@@ -56,7 +56,7 @@ describe('workspace defaults editor', () => {
       return (
         <WorkspaceDefaultsEditor
           defaults={defaults}
-          templates={[{ id: 'dev', name: 'Dev server', source: 'project' }]}
+          templates={[{ id: 'dev', name: 'Dev server', type: 'terminal', source: 'project' }]}
           providers={[
             { id: 'test-agent', name: 'Test Agent', icon: <svg data-testid="provider-icon" /> }
           ]}
@@ -92,6 +92,40 @@ describe('workspace defaults editor', () => {
     })
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['terminal', 'terminal'],
+    ['workflow', 'workflow'],
+    ['combination', 'terminal-group']
+  ] as const)('shows the %s icon in both the template picker and selected rows', (type, role) => {
+    const templates = (['project', 'global'] as const).map((source) => ({
+      id: source,
+      name: `${source} template`,
+      source,
+      type
+    }))
+    render(
+      <WorkspaceDefaultsEditor
+        defaults={{
+          templates: templates.map(({ id }) => ({ templateId: id, runAfterPlacement: false })),
+          agents: []
+        }}
+        templates={templates}
+        providers={[]}
+        autosave={{ status: 'idle', error: null, onChange: vi.fn(), onRetry: vi.fn() }}
+      />
+    )
+    const section = screen.getByRole('region', { name: '模板' })
+    fireEvent.click(within(section).getByRole('button', { name: '添加模板' }))
+    for (const { name } of templates) {
+      const choice = screen.getByRole('menuitem', { name })
+      const row = within(section).getByText(name).closest('.workspace-defaults-row')
+      for (const entry of [choice, row]) {
+        expect.soft(entry?.querySelector('svg')).toHaveAttribute('data-icon-role', role)
+      }
+    }
+  })
+
   it('keeps missing selections removable and autosaves each edit without a save button', () => {
     const change = vi.fn()
     render(
@@ -105,7 +139,8 @@ describe('workspace defaults editor', () => {
         autosave={{ status: 'saving', error: null, onChange: change, onRetry: vi.fn() }}
       />
     )
-    expect(screen.getByText('missing（不可用）')).toBeInTheDocument()
+    const missingTemplate = screen.getByText('missing（不可用）').closest('.workspace-defaults-row')
+    expect(missingTemplate?.querySelector('svg')).toHaveAttribute('data-icon-role', 'warning')
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
     expect(change).toHaveBeenLastCalledWith(
