@@ -1,7 +1,7 @@
 import { stubImmediateMotion } from '../../support/applicationMotion'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type * as ReactFlowModule from '@xyflow/react'
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 import type * as WorkbenchCanvasSafeViewportModule from '../../../src/presentation/app-shell/workbench/viewport/workbenchCanvasSafeViewport'
 
 import { AppShell } from '../../../src/presentation/app-shell/shell/AppShell'
@@ -40,7 +40,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
     NodeResizeControl: () => null,
     Panel: ({ children }: { readonly children?: ReactNode }) =>
       React.createElement('div', null, children),
-    ReactFlow: ({ children, onInit }: MockReactFlowProps) => {
+    ReactFlow: ({ children, onInit, onPaneContextMenu }: MockReactFlowProps) => {
       const hasInitializedRef = React.useRef(false)
 
       React.useEffect(() => {
@@ -49,7 +49,11 @@ vi.mock('@xyflow/react', async (importOriginal) => {
         onInit?.(createMockReactFlowInstance())
       }, [onInit])
 
-      return React.createElement('div', { 'data-testid': 'mock-react-flow' }, children)
+      return React.createElement(
+        'div',
+        { 'data-testid': 'mock-react-flow', onContextMenu: onPaneContextMenu },
+        children
+      )
     }
   }
 })
@@ -177,6 +181,74 @@ describe('app shell create Agent focus', () => {
     expect(window.confirm).not.toHaveBeenCalled()
   })
 
+  it('puts the default Provider first in the pane menu and creates the first workspace Agent', async () => {
+    const workbench = createWorkbenchSnapshot('/tmp/alpha-project', 'alpha-project')
+    const provider = createCreatableProvider('codex', 'Codex', true)
+    provider.descriptor.icon.paths = [{ d: 'M4 4h16v16H4z' }]
+    const runtimeApi = createRuntimeApi({
+      listWorkbenches: vi.fn(async () => [workbench]),
+      discoverCreatableAgentProviders: vi.fn(async () => [
+        createCreatableProvider('claude-code', 'Claude Code', false),
+        provider
+      ])
+    })
+    runtimeApi.createWorkspaceAgent.mockImplementation(async (command) =>
+      createAgent(
+        command.agentId,
+        workbench.project.id,
+        { position: command.initialPosition, size: { width: 720, height: 460 } },
+        command.providerId
+      )
+    )
+    Object.defineProperty(window, 'cleancode', { configurable: true, value: runtimeApi })
+    render(<AppShell />)
+    const toolbarButton = await screen.findByRole('button', { name: '新建 Agent' })
+    await waitFor(() => expect(toolbarButton).toBeEnabled())
+
+    const menu = openCanvasMenu()
+    const create = within(menu).getByRole('menuitem', { name: '新建 Codex' })
+    expect(within(menu).getAllByRole('menuitem')[0]).toBe(create)
+    expect(create.querySelector('svg path')).toHaveAttribute(
+      'd',
+      provider.descriptor.icon.paths[0]!.d
+    )
+    expect(within(create).getByText(/^(⌘⇧A|Ctrl\+Shift\+A)$/)).toBeVisible()
+    await waitFor(() => expect(create).toHaveFocus())
+    fireEvent.click(create)
+
+    await waitFor(() => expect(runtimeApi.createWorkspaceAgent).toHaveBeenCalledOnce())
+    expect(runtimeApi.createWorkspaceAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ providerId: provider.descriptor.id, workspaceId: 'main' })
+    )
+    expect(screen.queryByRole('menu', { name: '画布操作' })).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(reactFlowSpies.setViewport).toHaveBeenCalledWith(
+        expect.objectContaining({ zoom: 1 }),
+        expect.anything()
+      )
+    )
+  })
+
+  it.each([
+    ['no installed Provider', []],
+    ['an unavailable default', [createCreatableProvider('claude-code', 'Claude Code', false)]]
+  ] as const)('omits Agent creation from the pane menu with %s', async (_scenario, providers) => {
+    const workbench = createWorkbenchSnapshot('/tmp/alpha-project', 'alpha-project')
+    const runtimeApi = createRuntimeApi({
+      discoverCreatableAgentProviders: vi.fn(async () => providers),
+      listWorkbenches: vi.fn(async () => [workbench])
+    })
+    Object.defineProperty(window, 'cleancode', { configurable: true, value: runtimeApi })
+    render(<AppShell />)
+    const toolbarButton = await screen.findByRole('button', { name: '新建 Agent' })
+    await waitFor(() => expect(toolbarButton).toBeEnabled())
+    const menu = openCanvasMenu()
+    expect(
+      within(menu).queryByRole('menuitem', { name: /新建 (Codex|Claude Code)/ })
+    ).not.toBeInTheDocument()
+    expect(within(menu).getAllByRole('menuitem')[0]).toHaveAccessibleName('新建终端')
+  })
+
   it('creates with the Provider selected from the arrow menu without a second click', async () => {
     const workbench = createWorkbenchSnapshot('/tmp/alpha-project', 'alpha-project')
     const runtimeApi = createRuntimeApi({
@@ -219,6 +291,9 @@ describe('app shell create Agent focus', () => {
       )
     )
     expect(runtimeApi.createWorkspaceAgent).toHaveBeenCalledOnce()
+    expect(screen.getByRole('button', { name: '新建 Agent' })).toHaveTextContent(/^新建 Agent$/)
+    const paneMenu = openCanvasMenu()
+    expect(within(paneMenu).getAllByRole('menuitem')[0]).toHaveAccessibleName('新建 Claude Code')
   })
 
   it('keeps both split-button segments disabled until creatable Provider discovery completes', async () => {
@@ -477,6 +552,12 @@ describe('app shell create Agent focus', () => {
 interface MockReactFlowProps {
   readonly children?: ReactNode
   readonly onInit?: (instance: MockReactFlowInstance) => void
+  readonly onPaneContextMenu?: MouseEventHandler
+}
+
+function openCanvasMenu() {
+  fireEvent.contextMenu(screen.getByTestId('mock-react-flow'), { clientX: 320, clientY: 240 })
+  return screen.getByRole('menu', { name: '画布操作' })
 }
 
 interface MockReactFlowInstance {

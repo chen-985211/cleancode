@@ -3,7 +3,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode
 } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -14,8 +15,15 @@ import { CanvasNodeMenu } from './CanvasNodeMenu'
 import { CanvasMenuItem } from '../../../shared/components/CanvasMenuItem'
 import { useI18n } from '../../../i18n/useI18n'
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcons'
+import { AgentProviderIcon } from '../../../../contexts/agent/presentation/components/AgentProviderIcon'
+import type { AgentProviderDescriptor } from '../../../../contexts/agent/application/ports/AgentProviderContribution'
 
-interface CanvasPaneContextMenuProps {
+export interface CanvasPaneContextMenuProps {
+  readonly agentCreation?: {
+    readonly provider: AgentProviderDescriptor
+    readonly disabled: boolean
+    readonly onCreate: (providerId: string) => void
+  }
   readonly canCreateTerminal: boolean
   readonly canGroupTerminals: boolean
   readonly canOrganizeCanvas?: boolean
@@ -25,7 +33,7 @@ interface CanvasPaneContextMenuProps {
     ApplicationShortcutTooltipLabels,
     'createTerminal' | 'groupTerminals'
   > &
-    Partial<Pick<ApplicationShortcutTooltipLabels, 'organizeCanvas'>>
+    Partial<Pick<ApplicationShortcutTooltipLabels, 'createAgent' | 'organizeCanvas'>>
   readonly onClose: () => void
   readonly onCreateTerminal: () => void
   readonly onGroupTerminals: () => void
@@ -33,6 +41,7 @@ interface CanvasPaneContextMenuProps {
 }
 
 export function CanvasPaneContextMenu({
+  agentCreation,
   canCreateTerminal,
   canGroupTerminals,
   canOrganizeCanvas = false,
@@ -48,6 +57,7 @@ export function CanvasPaneContextMenu({
   const menuRef = useRef<HTMLDivElement | null>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const wasOpenRef = useRef(false)
+  const hasAgentCreation = Boolean(agentCreation)
   const [isMenuPresent, setIsMenuPresent] = useState(open)
   const [resolvedPosition, setResolvedPosition] = useState<{
     readonly left: number
@@ -112,7 +122,7 @@ export function CanvasPaneContextMenu({
     updatePosition()
     window.addEventListener('resize', updatePosition)
     return () => window.removeEventListener('resize', updatePosition)
-  }, [isMenuPresent, position.x, position.y])
+  }, [hasAgentCreation, isMenuPresent, position.x, position.y])
 
   const createTerminalLabel = t('toolbar.newTerminal')
   const groupTerminalsLabel = t('toolbar.groupTerminals')
@@ -137,9 +147,26 @@ export function CanvasPaneContextMenu({
         top: motionReady ? (resolvedPosition?.top ?? 0) : 0
       }}
     >
+      {agentCreation && (
+        <CanvasPaneContextMenuItem
+          disabled={agentCreation.disabled}
+          icon={<AgentProviderIcon icon={agentCreation.provider.icon} />}
+          label={t('canvas.contextMenu.createAgent', {
+            provider: agentCreation.provider.displayName
+          })}
+          shortcut={readShortcutHint(
+            shortcutTooltips.createAgent ?? '',
+            t('settings.shortcuts.command.createAgent')
+          )}
+          onSelect={() => {
+            onClose()
+            agentCreation.onCreate(agentCreation.provider.id)
+          }}
+        />
+      )}
       <CanvasPaneContextMenuItem
         disabled={!canCreateTerminal}
-        iconRole="terminal"
+        icon={<WorkbenchIcon role="terminal" size={16} />}
         label={createTerminalLabel}
         shortcut={readShortcutHint(shortcutTooltips.createTerminal, createTerminalLabel)}
         onSelect={() => {
@@ -149,7 +176,7 @@ export function CanvasPaneContextMenu({
       />
       <CanvasPaneContextMenuItem
         disabled={!canGroupTerminals}
-        iconRole="terminal-group"
+        icon={<WorkbenchIcon role="terminal-group" size={16} />}
         label={groupTerminalsLabel}
         shortcut={readShortcutHint(shortcutTooltips.groupTerminals, groupTerminalsLabel)}
         onSelect={() => {
@@ -159,7 +186,7 @@ export function CanvasPaneContextMenu({
       />
       <CanvasPaneContextMenuItem
         disabled={!canOrganizeCanvas}
-        iconRole="arrangement-grid"
+        icon={<WorkbenchIcon role="arrangement-grid" size={16} />}
         label={t('canvas.arrangement.organize')}
         shortcut={readShortcutHint(
           shortcutTooltips.organizeCanvas ?? '',
@@ -177,13 +204,13 @@ export function CanvasPaneContextMenu({
 
 function CanvasPaneContextMenuItem({
   disabled,
-  iconRole,
+  icon,
   label,
   shortcut,
   onSelect
 }: {
   readonly disabled: boolean
-  readonly iconRole: 'terminal' | 'terminal-group' | 'arrangement-grid'
+  readonly icon: ReactNode
   readonly label: string
   readonly shortcut: string | null
   readonly onSelect: () => void
@@ -196,7 +223,7 @@ function CanvasPaneContextMenuItem({
       disabled={disabled}
       onClick={onSelect}
     >
-      <WorkbenchIcon role={iconRole} size={16} />
+      {icon}
       <span className="canvas-pane-context-menu__label">{label}</span>
       {shortcut ? (
         <span className="canvas-pane-context-menu__shortcut" aria-hidden="true">

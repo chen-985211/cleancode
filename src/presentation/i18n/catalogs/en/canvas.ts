@@ -17,6 +17,7 @@ export const enCanvasMessages = {
   'toolbar.agentSettings': 'Agent settings…',
   'canvas.label': 'Block canvas',
   'canvas.contextMenu.canvasActions': 'Canvas actions',
+  'canvas.contextMenu.createAgent': 'New {provider}',
   'canvas.contextMenu.connectionActions': 'Connection actions',
   'canvas.contextMenu.disconnect': 'Disconnect',
   'canvas.contextMenu.terminalActions': 'Terminal actions',

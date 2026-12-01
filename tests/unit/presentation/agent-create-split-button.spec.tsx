@@ -15,7 +15,7 @@ const providers = [
 ] as const
 
 describe('Agent create split button', () => {
-  it('creates immediately from the main segment and the selected Provider menu item', () => {
+  it('keeps the New Agent label and shortcut while creating with the selected Provider', async () => {
     const onCreate = vi.fn()
     const onSelectDefault = vi.fn()
 
@@ -32,7 +32,12 @@ describe('Agent create split button', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '新建 Agent' }))
+    const main = screen.getByRole('button', { name: '新建 Agent' })
+    expect(main).toHaveTextContent(/^新建 Agent$/)
+    fireEvent.pointerMove(main, { pointerType: 'mouse' })
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('新建 Agent (⌘⇧A)')
+    fireEvent.pointerLeave(main, { pointerType: 'mouse' })
+    fireEvent.click(main)
     expect(onCreate).toHaveBeenCalledOnce()
     expect(onSelectDefault).not.toHaveBeenCalled()
 
@@ -141,7 +146,9 @@ describe('Agent create split button', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: '新建 Agent' }))
+    const main = screen.getByRole('button', { name: '新建 Agent' })
+    expect(main).toHaveTextContent(/^新建 Agent$/)
+    fireEvent.click(main)
     expect(onOpenAgentSettings).toHaveBeenCalledOnce()
 
     fireEvent.click(screen.getByRole('button', { name: '选择默认 Agent' }))

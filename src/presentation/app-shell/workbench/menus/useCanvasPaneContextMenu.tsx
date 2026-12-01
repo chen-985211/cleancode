@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 
-import type { ApplicationShortcutTooltipLabels } from '../../app-features/shortcuts/applicationShortcutTooltips'
-import { CanvasPaneContextMenu } from './CanvasPaneContextMenu'
+import { CanvasPaneContextMenu, type CanvasPaneContextMenuProps } from './CanvasPaneContextMenu'
 
 interface CanvasPaneContextMenuEvent {
   readonly clientX: number
@@ -9,17 +8,16 @@ interface CanvasPaneContextMenuEvent {
   preventDefault: () => void
 }
 
-interface UseCanvasPaneContextMenuOptions {
-  readonly canCreateTerminal: boolean
-  readonly canGroupTerminals: boolean
-  readonly canOrganizeCanvas?: boolean
+interface UseCanvasPaneContextMenuOptions extends Pick<
+  CanvasPaneContextMenuProps,
+  | 'agentCreation'
+  | 'canCreateTerminal'
+  | 'canGroupTerminals'
+  | 'canOrganizeCanvas'
+  | 'shortcutTooltips'
+> {
   readonly graphId: string | null
   readonly isBlocked: boolean
-  readonly shortcutTooltips: Pick<
-    ApplicationShortcutTooltipLabels,
-    'createTerminal' | 'groupTerminals'
-  > &
-    Partial<Pick<ApplicationShortcutTooltipLabels, 'organizeCanvas'>>
   readonly onBeforeOpen: () => void
   readonly onBeginTerminalGroupSelection?: () => void
   readonly onCreateTerminal: (position: { readonly x: number; readonly y: number }) => void
@@ -36,6 +34,7 @@ interface CanvasPaneContextMenuState {
 }
 
 export function useCanvasPaneContextMenu({
+  agentCreation,
   canCreateTerminal,
   canGroupTerminals,
   canOrganizeCanvas = false,
@@ -79,6 +78,7 @@ export function useCanvasPaneContextMenu({
     menu:
       position?.graphId === graphId ? (
         <CanvasPaneContextMenu
+          agentCreation={agentCreation}
           canCreateTerminal={canCreateTerminal}
           canGroupTerminals={canGroupTerminals}
           canOrganizeCanvas={canOrganizeCanvas}
