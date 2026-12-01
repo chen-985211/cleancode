@@ -143,6 +143,7 @@ export function WorkbenchCanvas({
   getMiniMapNodeClassName
 }: WorkbenchCanvasProps) {
   const { t } = useI18n()
+  const graph = currentWorkbench?.graph ?? null
   const nodes = useWorkbenchNodes(nodeStore)
   useTerminalObjectMotionWorkload(nodes, terminalZoomRasterCoordinator)
   const [navigationLayer, setNavigationLayer] = useState<HTMLDivElement | null>(null)
@@ -180,7 +181,7 @@ export function WorkbenchCanvas({
   })
   const objectContextMenu = useCanvasObjectContextMenu({
     edges: layers.edges,
-    graph: currentWorkbench?.graph ?? null,
+    graph,
     nodes: layers.nodes,
     onRequestSaveBlockTemplate,
     onRequestDeleteTerminalScope: onDeleteTerminalScope,
@@ -209,14 +210,23 @@ export function WorkbenchCanvas({
       }),
     reactFlowInstanceRef
   })
+  const canCreateOnCanvas = isDesktopRuntime && Boolean(currentWorkbench)
+  const defaultProvider = agentProviders.find(
+    ({ descriptor }) => descriptor.id === defaultAgentProviderId
+  )
   const paneContextMenu = useCanvasPaneContextMenu({
-    canCreateTerminal: isDesktopRuntime && Boolean(currentWorkbench),
-    canGroupTerminals: isDesktopRuntime && Boolean(currentWorkbench) && !editingTerminalGroupId,
+    agentCreation: defaultProvider && {
+      provider: defaultProvider.descriptor,
+      disabled: !canCreateOnCanvas || isCreatingAgent || isAgentProviderDiscoveryPending,
+      onCreate: onCreateWorkspaceAgent
+    },
+    canCreateTerminal: canCreateOnCanvas,
+    canGroupTerminals: canCreateOnCanvas && !editingTerminalGroupId,
     canOrganizeCanvas: canvasOrganization.canOrganizeCanvas,
     onOrganizeCanvas: () => {
       void canvasOrganization.organize()
     },
-    graphId: currentWorkbench?.graph.id ?? null,
+    graphId: graph?.id ?? null,
     isBlocked: Boolean(placementTemplate),
     shortcutTooltips,
     onBeforeOpen: objectContextMenu.close,
@@ -224,11 +234,7 @@ export function WorkbenchCanvas({
       const position = toWorkbenchFlowPosition(reactFlowInstanceRef.current, screenPosition)
       onCreateTerminalBlock({
         position,
-        terminalGroupId: resolveTerminalCreationGroupId(
-          currentWorkbench?.graph ?? null,
-          editingTerminalGroupId,
-          position
-        )
+        terminalGroupId: resolveTerminalCreationGroupId(graph, editingTerminalGroupId, position)
       })
     },
     onCreateTerminalGroup: (screenPosition) => {
@@ -237,7 +243,7 @@ export function WorkbenchCanvas({
   })
   const connectionInteraction = useCanvasConnectionInteraction({
     edges: objectContextMenu.edges,
-    graph: currentWorkbench?.graph ?? null,
+    graph,
     editingTerminalGroupId,
     isBlocked: Boolean(placementTemplate) || isTerminalGroupSelectionMode,
     onBeforeOpen: () => {
@@ -248,7 +254,7 @@ export function WorkbenchCanvas({
     onNodeClick
   })
   const [viewportStore] = useState(() =>
-    createWorkbenchCanvasViewportStore(currentWorkbench?.graph.viewport ?? defaultCanvasViewport)
+    createWorkbenchCanvasViewportStore(graph?.viewport ?? defaultCanvasViewport)
   )
   const canvasDetailLevel = useWorkbenchCanvasDetailLevel(viewportStore, reduceVisualNoise)
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
@@ -288,7 +294,7 @@ export function WorkbenchCanvas({
   const unsubscribeViewportMotionRef = useRef<(() => void) | null>(null)
   const templateInteraction = useBlockTemplateCanvasInteraction({
     arrangement: canvasArrangement.arrangement,
-    graph: currentWorkbench?.graph ?? null,
+    graph,
     nodes,
     onCancelPlacement: onCancelBlockTemplatePlacement,
     onPlace: onPlaceBlockTemplate,
@@ -427,7 +433,7 @@ export function WorkbenchCanvas({
       aria-label={t('canvas.label')}
       style={{ '--cc-canvas-sidebar-inset': `${canvasLeftInset}px` } as CSSProperties}
     >
-      <CanvasMenuMotionProvider resetKey={currentWorkbench?.graph.id ?? null}>
+      <CanvasMenuMotionProvider resetKey={graph?.id ?? null}>
         <div
           ref={canvasSurfaceRef}
           tabIndex={-1}
@@ -484,7 +490,7 @@ export function WorkbenchCanvas({
               edgeTypes={workbenchEdgeTypes}
               isValidConnection={(connection: Connection | Edge) =>
                 isTerminalConnectionAllowedInCanvasScope(
-                  currentWorkbench?.graph ?? null,
+                  graph,
                   connection.source,
                   connection.target,
                   editingTerminalGroupId
@@ -555,10 +561,7 @@ export function WorkbenchCanvas({
               onNodeDrag={(event, node) => {
                 if (cancelledDragIdRef.current === node.id) return
                 if (canvasArrangement.dragging.preview(nodeDragSession.projectNode(node))) return
-                const target = resolveQuickExecutionNodeTarget(
-                  currentWorkbench?.graph ?? null,
-                  node
-                )
+                const target = resolveQuickExecutionNodeTarget(graph, node)
                 const isDropTarget = Boolean(
                   target && resolveQuickExecutionDropTarget(quickExecutionContainer, event)
                 )
@@ -577,10 +580,7 @@ export function WorkbenchCanvas({
                     setIsQuickExecutionDropTarget(false)
                     return
                   }
-                  const target = resolveQuickExecutionNodeTarget(
-                    currentWorkbench?.graph ?? null,
-                    node
-                  )
+                  const target = resolveQuickExecutionNodeTarget(graph, node)
                   const isDropTarget = Boolean(
                     target && resolveQuickExecutionDropTarget(quickExecutionContainer, event)
                   )
@@ -603,7 +603,7 @@ export function WorkbenchCanvas({
                 }
               }}
               {...moveHandlers}
-              defaultViewport={currentWorkbench?.graph.viewport ?? defaultCanvasViewport}
+              defaultViewport={graph?.viewport ?? defaultCanvasViewport}
               multiSelectionKeyCode={null}
               selectionKeyCode={null}
               minZoom={minimumCanvasZoom}
