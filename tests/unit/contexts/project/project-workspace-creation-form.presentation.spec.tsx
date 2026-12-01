@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useProjectSidebarBranchWorkspaceForm } from '../../../../src/contexts/project/presentation/view-models/useProjectSidebarBranchWorkspaceForm'
+import { useBranchWorkspaceForm } from '../../../../src/contexts/project/presentation/view-models/useBranchWorkspaceForm'
 
 describe('workspace creation submission', () => {
   it('retains the branch on failure, prevents duplicate submission, and closes after success', async () => {
@@ -17,10 +17,10 @@ describe('workspace creation submission', () => {
       }))
     })
     function Form() {
-      const form = useProjectSidebarBranchWorkspaceForm('/project', submit)
+      const form = useBranchWorkspaceForm('/project', submit)
       return (
         <>
-          <button onClick={form.open}>Open</button>
+          <button onClick={() => form.open()}>Open</button>
           {form.isOpen ? (
             <form onSubmit={form.submit}>
               <input

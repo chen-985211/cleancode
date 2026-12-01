@@ -4,6 +4,7 @@ export interface TodoDraft {
   id: string
   text: string
   note: string
+  branchName?: string
   links: string[]
   images: string[]
   status: TodoState
@@ -56,6 +57,7 @@ export function isTodoDraft(value: unknown): value is TodoDraft {
     isTodoId(d.id) &&
     typeof d.text === 'string' &&
     typeof d.note === 'string' &&
+    (d.branchName === undefined || typeof d.branchName === 'string') &&
     todoStates.includes(d.status!) &&
     (d.statusOrder === undefined || (Number.isSafeInteger(d.statusOrder) && d.statusOrder > 0)) &&
     (d.statusEntryId === undefined || isTodoId(d.statusEntryId)) &&
@@ -213,10 +215,12 @@ export function updateTodoList(
       lastOrder = Math.max(lastOrder + 1, draft.statusOrder ?? 0)
       statusOrder = lastOrder
     }
+    const branchName = draft.branchName ?? old?.branchName
     const item: TodoItem = {
       id: draft.id,
       text: draft.text,
       note: draft.note,
+      ...(branchName && { branchName }),
       status: draft.status,
       links: [...new Set(draft.links.map((link) => httpLink(link)!))],
       images: [...new Set(draft.images)],
@@ -232,6 +236,7 @@ export function updateTodoList(
       !old ||
       old.text !== item.text ||
       old.note !== item.note ||
+      old.branchName !== item.branchName ||
       old.status !== item.status ||
       old.statusOrder !== item.statusOrder ||
       old.completedAt !== item.completedAt ||

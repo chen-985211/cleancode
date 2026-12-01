@@ -115,6 +115,7 @@ export function WorkbenchCanvas({
   onZoomCanvasIn,
   onZoomCanvasOut,
   onFitCanvas,
+  onCreateBranchWorkspace,
   onOpenProject,
   onRetryInitialWorkbenchLoad,
   onCreateTerminalBlock,
@@ -296,7 +297,8 @@ export function WorkbenchCanvas({
     shortcutPlatform
   })
   const paneInteraction = useWorkbenchPaneInteraction({
-    projectId: currentWorkbench?.project.id,
+    onCreateBranchWorkspace,
+    currentWorkbench,
     canvasWidth: canvasSize.width,
     objectContextMenu,
     paneContextMenu,

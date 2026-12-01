@@ -11,12 +11,14 @@ it('advertises exactly list, detail and complete describe requests', () => {
     {},
     { status: 'active', limit: 2 },
     { id },
+    { id, includeBranchName: true },
     { action: 'describe', operation: 'merge' }
   ])
     expect(findAgentToolJsonSchemaIssue(schema, input)).toBeNull()
   for (const input of [
     { id, status: 'todo' },
     { id, offset: 1 },
+    { includeBranchName: true },
     { operation: 'merge' },
     { action: 'describe' },
     { action: 'describe', operation: 'merge', id }
@@ -58,9 +60,10 @@ it('discovers two TODO tools, loads exact action schemas on demand and revokes c
     result: { structuredContent: { inputSchema: { properties: { items: expect.anything() } } } }
   })
   expect(executeMcpTool).not.toHaveBeenCalled()
-  await call('todo_edit', { action: 'create', input: { items: [{ text: 'A' }] } })
+  const fields = { text: 'A', branchName: 'feat/a' }
+  await call('todo_edit', { action: 'create', input: { items: [fields] } })
   expect(executeMcpTool).toHaveBeenCalledWith(
-    expect.objectContaining({ toolName: 'todo_create', input: { items: [{ text: 'A' }] } })
+    expect.objectContaining({ toolName: 'todo_create', input: { items: [fields] } })
   )
   bridge.configuration = createAgentMcpConfiguration({ ...categories, todo: false })
   for (const name of ['todo_inspect', 'todo_edit', 'todo_merge'])

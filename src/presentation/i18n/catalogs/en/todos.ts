@@ -22,6 +22,8 @@ export const enTodosMessages = {
   'todo.hideCompleted': 'Hide completed',
   'todo.quick': 'Add a to-do',
   'todo.content': 'To-do text',
+  'todo.branchName': 'Workspace branch name',
+  'todo.createWorkspace': 'Create workspace',
   'todo.note': 'Note',
   'todo.pasteHint': 'Add a note, or paste a link or image',
   'todo.remove': 'Delete item',

@@ -15,7 +15,7 @@ import {
 
 import { BranchSelectorPopover } from './ProjectSidebarBranchSelector'
 import { ArchiveWorkspaceDialog } from './ArchiveWorkspaceDialog'
-import { ProjectSidebarBranchWorkspaceForm } from './ProjectSidebarBranchWorkspaceForm'
+import { BranchWorkspaceForm } from './BranchWorkspaceForm'
 import { ProjectSidebarProjectRemovalPopover } from './ProjectSidebarProjectRemovalPopover'
 import { ProjectCurrentMarker } from './ProjectCurrentMarker'
 import { WorkspaceRowMenu } from './WorkspaceRowMenu'
@@ -25,7 +25,7 @@ import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip
 import { useOutsidePointerDismiss } from '../../../../presentation/shared/hooks/useOutsidePointerDismiss'
 import { useSelectionIndicatorMotion } from '../../../../presentation/shared/hooks/useSelectionMotion'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
-import { useProjectSidebarBranchWorkspaceForm } from '../view-models/useProjectSidebarBranchWorkspaceForm'
+import { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
 import { useProjectSidebarReorder } from '../view-models/useProjectSidebarReorder'
 import { useWorkspaceArchivePresentation } from '../view-models/useWorkspaceArchivePresentation'
 import { useProjectDisclosureMotion } from '../motion/useProjectDisclosureMotion'
@@ -266,24 +266,18 @@ function ProjectCard<TWorkbench extends ProjectWorkbenchViewModel>({
   const branchSelectorPopoverRef = useRef<HTMLDivElement>(null)
   const branchSelectorRootRef = useRef<HTMLDivElement>(null)
   const removeProjectButtonRef = useRef<HTMLButtonElement>(null)
-  const {
-    branchName,
-    base,
-    close: closeBranchWorkspaceForm,
-    completeClose: completeBranchWorkspaceFormClose,
-    formRef,
-    isOpen: isBranchWorkspaceFormOpen,
-    isSubmitting,
-    open: openBranchWorkspaceForm,
-    setBranchName,
-    submit: submitBranchWorkspace,
-    surfaceRef: branchWorkspaceFormSurfaceRef,
-    toggle: toggleBranchWorkspaceForm,
-    triggerRef
-  } = useProjectSidebarBranchWorkspaceForm(
+  const workspaceForm = useBranchWorkspaceForm(
     workbench.project.directory,
     (newBranchName, baseBranch) => onCreateBranchWorkspace(workbench, newBranchName, baseBranch)
   )
+  const {
+    triggerRef,
+    isSubmitting,
+    isOpen: isBranchWorkspaceFormOpen,
+    open: openBranchWorkspaceForm,
+    close: closeBranchWorkspaceForm,
+    toggle: toggleBranchWorkspaceForm
+  } = workspaceForm
   if (branchSelector && branchSelector.openedFromProjectId !== currentProjectId) {
     setBranchSelector(null)
     setBranchSearchQuery('')
@@ -421,17 +415,9 @@ function ProjectCard<TWorkbench extends ProjectWorkbenchViewModel>({
             <TrashIcon size={14} weight="bold" aria-hidden="true" />
           </button>
         </TooltipLabel>
-        <ProjectSidebarBranchWorkspaceForm
-          base={base}
-          branchName={branchName}
-          isSubmitting={isSubmitting}
-          formRef={formRef}
-          open={isBranchWorkspaceFormOpen}
-          projectId={workbench.project.id}
-          surfaceRef={branchWorkspaceFormSurfaceRef}
-          onBranchNameChange={setBranchName}
-          onExitComplete={completeBranchWorkspaceFormClose}
-          onSubmit={submitBranchWorkspace}
+        <BranchWorkspaceForm
+          id={`${workbench.project.id}-branch-workspace-form`}
+          form={workspaceForm}
         />
       </div>
       <div

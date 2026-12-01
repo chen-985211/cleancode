@@ -104,6 +104,11 @@ export interface WorkbenchCanvasProps {
   readonly onZoomCanvasIn: () => void
   readonly onZoomCanvasOut: () => void
   readonly onFitCanvas: () => void
+  readonly onCreateBranchWorkspace?: (
+    workbench: WorkbenchSnapshot,
+    branchName: string,
+    baseBranch: string
+  ) => Promise<boolean>
   readonly onOpenProject?: () => void
   readonly onRetryInitialWorkbenchLoad?: () => void
   readonly onCreateTerminalBlock: (options?: {

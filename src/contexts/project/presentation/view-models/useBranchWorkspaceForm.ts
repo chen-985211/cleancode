@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import type { WorkspaceBaseBranches } from '../../application/dto/WorkspaceBaseBranches'
 import { useOutsidePointerDismiss } from '../../../../presentation/shared/hooks/useOutsidePointerDismiss'
 
-export function useProjectSidebarBranchWorkspaceForm(
+export function useBranchWorkspaceForm(
   projectDirectory: string,
   onSubmit: (branchName: string, baseBranch: string) => void | Promise<boolean>
 ) {
@@ -65,9 +65,9 @@ export function useProjectSidebarBranchWorkspaceForm(
   const close = (): void => {
     setIsOpen(false)
   }
-  const open = useCallback((): void => {
+  const open = useCallback((initialBranchName = ''): void => {
     if (submittingRef.current) return
-    setBranchName('')
+    setBranchName(initialBranchName)
     setIsOpen(true)
   }, [])
   const toggle = (): void => {
@@ -78,7 +78,8 @@ export function useProjectSidebarBranchWorkspaceForm(
     setIsOpen(!isOpen)
   }
   const completeClose = useCallback((): void => setBranchName(''), [])
-  const dismissFromOutside = useCallback((): void => {
+  const dismiss = useCallback((): void => {
+    if (submittingRef.current) return
     setIsOpen(false)
     triggerRef.current?.focus({ preventScroll: true })
   }, [])
@@ -95,7 +96,7 @@ export function useProjectSidebarBranchWorkspaceForm(
         (menuId && document.getElementById(menuId)?.contains(target))
       )
     },
-    onDismiss: dismissFromOutside,
+    onDismiss: dismiss,
     pointerPolicy: 'consume'
   })
 
@@ -107,10 +108,15 @@ export function useProjectSidebarBranchWorkspaceForm(
     formRef.current?.querySelector<HTMLInputElement>('input')?.focus()
 
     const cancelOnEscape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || submittingRef.current) return
+      if (
+        event.key !== 'Escape' ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        submittingRef.current
+      )
+        return
       event.preventDefault()
-      setIsOpen(false)
-      triggerRef.current?.focus()
+      dismiss()
     }
 
     document.addEventListener('keydown', cancelOnEscape)
@@ -118,7 +124,7 @@ export function useProjectSidebarBranchWorkspaceForm(
     return () => {
       document.removeEventListener('keydown', cancelOnEscape)
     }
-  }, [isOpen])
+  }, [isOpen, dismiss])
 
   return {
     branchName,
@@ -132,6 +138,7 @@ export function useProjectSidebarBranchWorkspaceForm(
     },
     close,
     completeClose,
+    dismiss,
     formRef,
     isOpen,
     isSubmitting,

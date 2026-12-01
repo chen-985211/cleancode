@@ -107,6 +107,7 @@ describe('Codex Agent session e2e', () => {
       await title.click()
       const note = page.getByRole('textbox', { name: '备注' })
       await note.fill('保留完整备注')
+      await page.getByRole('textbox', { name: '工作区分支名' }).fill('feature/filter-layout')
       const gif = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
       await note.evaluate((el, data) => {
         const transfer = new DataTransfer()
@@ -149,6 +150,7 @@ describe('Codex Agent session e2e', () => {
       await node.locator('.xterm-helper-textarea:focus').waitFor()
       await page.keyboard.type('after-fill')
       const draft = await waitForTypedMarker('after-fill')
+      expect(draft).not.toContain('feature/filter-layout')
       const begin = '\x1b[200~',
         end = '\x1b[201~'
       const body = '\r调整筛选栏\r保留完整备注\rhttps://example.org/filter'
@@ -197,6 +199,7 @@ describe('Codex Agent session e2e', () => {
       await node.locator('.xterm-helper-textarea:focus').waitFor()
       await page.keyboard.type('after-send')
       const sent = await waitForTypedMarker('after-send')
+      expect(sent).not.toContain('feature/filter-layout')
       expect(sent).toContain(begin + body + end + '\rafter-send')
       expect(sent.split(begin + body + end)).toHaveLength(3)
       const reports = await readFakeCodexCliReports(fakeCodex.reportPath)

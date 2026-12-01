@@ -3,8 +3,10 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type ReactNode,
   type MouseEvent as ReactMouseEvent
 } from 'react'
+import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
 import { TooltipLabel } from '../../../presentation/shared/components/Tooltip'
 import { ContextMenu } from 'radix-ui'
 import { useI18n } from '../../../presentation/i18n/useI18n'
@@ -34,6 +36,9 @@ export function TodoRow({
   onSplit,
   onFinish,
   onCollapse,
+  branchName,
+  onBranchChange,
+  renderWorkspaceAction,
   onNext
 }: {
   editing: boolean
@@ -48,6 +53,9 @@ export function TodoRow({
   onSplit: (lines: string[]) => void
   onFinish: (itemId: string) => void
   onCollapse: (itemId: string) => void
+  branchName: string
+  onBranchChange: (branchName: string) => void
+  renderWorkspaceAction?: (branchName: string) => ReactNode
   onNext: () => void
 }) {
   const { t } = useI18n()
@@ -56,7 +64,8 @@ export function TodoRow({
   const endDrag = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => endDrag.current?.(), [item.id, session])
   const note = useRef<HTMLTextAreaElement>(null)
-  const editFocus = useRef<{ field: 'text' | 'note'; offset: number } | null>(null)
+  const branch = useRef<HTMLInputElement>(null)
+  const editFocus = useRef<{ field: 'text' | 'note' | 'branchName'; offset: number } | null>(null)
   const [pasteError, setPasteError] = useState<string | null>(null)
   const [offer, setOffer] = useState<{ id: string; lines: string[] } | null>(null)
   const liveEditor = useRef<TodoDraft | null>(null)
@@ -74,7 +83,8 @@ export function TodoRow({
     if (!editing) return
     const initial = editFocus.current
     editFocus.current = null
-    const field = initial?.field === 'note' ? note.current : title.current
+    const fields = { text: title, note, branchName: branch }
+    const field = fields[initial?.field ?? 'text'].current
     if (!field) return
     field.focus({ preventScroll: true })
     const offset = initial?.offset ?? field.value.length
@@ -345,6 +355,39 @@ export function TodoRow({
                 )}
                 {editing && pasteError === item.id && (
                   <span role="alert">{t('todo.pasteFailed')}</span>
+                )}
+                {expanded && (
+                  <div
+                    className="todo-branch"
+                    data-empty={!branchName || undefined}
+                    onDragStart={(event) => event.preventDefault()}
+                  >
+                    <GitBranchIcon size={15} aria-hidden="true" />
+                    {editing ? (
+                      <input
+                        ref={branch}
+                        aria-label={t('todo.branchName')}
+                        placeholder={t('todo.branchName')}
+                        title={branchName || t('todo.branchName')}
+                        spellCheck={false}
+                        value={branchName}
+                        onChange={(event) => onBranchChange(event.target.value)}
+                      />
+                    ) : (
+                      <button
+                        className="todo-branch-value"
+                        type="button"
+                        title={branchName || t('todo.branchName')}
+                        onClick={() => {
+                          editFocus.current = { field: 'branchName', offset: branchName.length }
+                          onEdit()
+                        }}
+                      >
+                        {branchName || t('todo.branchName')}
+                      </button>
+                    )}
+                    {saved && branchName.trim() && renderWorkspaceAction?.(branchName)}
+                  </div>
                 )}
               </div>
             </div>

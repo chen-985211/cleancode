@@ -26,15 +26,35 @@ it('saves only the fields edited in a card still displaying an older snapshot', 
       )[0]!
     }
   }
-  render(<ProjectTodoDrawer projectId="p" api={api} />)
+  const createWorkspace = vi.fn()
+  render(
+    <ProjectTodoDrawer
+      projectId="p"
+      api={api}
+      renderWorkspaceAction={(name) => (
+        <button onClick={() => createWorkspace(name)}>创建工作区</button>
+      )}
+    />
+  )
   fireEvent.click(screen.getByRole('button', { name: '打开待办清单' }))
   fireEvent.click(await screen.findByRole('button', { name: 'draft' }))
   const editor = screen.getByRole('textbox', { name: '待办内容' })
-  row = { ...row, note: 'Agent note' }
+  row = { ...row, note: 'Agent note', branchName: 'fix/agent' }
   await act(async () => changed('p'))
   fireEvent.change(editor, { target: { value: 'new title' } })
   await waitFor(() => expect(row.text).toBe('new title'))
   expect(row.note).toBe('Agent note')
+  const branch = screen.getByRole('textbox', { name: '工作区分支名' })
+  expect(branch).toHaveValue('fix/agent')
+  fireEvent.click(screen.getByRole('button', { name: '创建工作区' }))
+  expect(createWorkspace).toHaveBeenCalledWith('fix/agent')
+  fireEvent.change(screen.getByRole('textbox', { name: '备注' }), { target: { value: '' } })
+  fireEvent.change(editor, { target: { value: '' } })
+  fireEvent.change(branch, { target: { value: 'fix/desktop' } })
+  await waitFor(() => expect(row.branchName).toBe('fix/desktop'))
+  fireEvent.change(branch, { target: { value: '' } })
+  await waitFor(() => expect(row.branchName).toBeUndefined())
+  expect(screen.queryByRole('button', { name: '创建工作区' })).toBeNull()
 })
 
 const url = 'https://example.org/original?q=1'

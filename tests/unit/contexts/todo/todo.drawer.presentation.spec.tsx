@@ -612,6 +612,9 @@ describe('project to-do drawer', () => {
       fireEvent.click(opener)
       fireEvent.click(await screen.findByRole('button', { name: '记一条' }))
       const title = screen.getByRole('textbox', { name: '待办内容' })
+      const branch = () => screen.getByRole('textbox', { name: '工作区分支名' })
+      fireEvent.change(branch(), { target: { value: 'feat/filter' } })
+      expect(opener).toHaveTextContent('00/00')
       const text = '1. 调整搜索框\n2. https://example.org/filter\n3. 优化空状态'
       fireEvent.paste(title, {
         clipboardData: {
@@ -628,6 +631,8 @@ describe('project to-do drawer', () => {
             .map((el) => el.textContent)
         ).toEqual(['调整搜索框', 'example.org', '优化空状态'])
         expect(opener).toHaveTextContent('00/03')
+        fireEvent.click(screen.getByRole('button', { name: '优化空状态' }))
+        expect(branch()).toHaveValue('feat/filter')
         fireEvent.click(screen.getByRole('button', { name: 'example.org' }))
         expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.org/filter')
       } else {

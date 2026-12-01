@@ -18,12 +18,14 @@ interface TodoReference {
   revision: number
 }
 interface TodoFields {
+  branchName?: string
   text?: string
   note?: string
   links?: string[]
   status?: TodoState
 }
 export interface InspectTodosInput {
+  includeBranchName?: boolean
   id?: string
   status?: TodoState | 'unfinished' | 'all'
   offset?: number
@@ -58,7 +60,10 @@ export interface TodoToolResult {
   type: 'todos'
   items: (TodoRowSummary &
     Partial<
-      Pick<TodoItem, 'createdAt' | 'completedAt' | 'note' | 'links' | 'images' | 'mergedFrom'>
+      Pick<
+        TodoItem,
+        'createdAt' | 'completedAt' | 'note' | 'links' | 'images' | 'mergedFrom' | 'branchName'
+      >
     >)[]
   total?: number
   nextOffset?: number
@@ -169,6 +174,7 @@ export class TodoTools {
         items: [
           {
             ...summary(row),
+            ...(input.includeBranchName && { branchName: row.branchName ?? '' }),
             note,
             links,
             images,
@@ -235,7 +241,9 @@ export class TodoTools {
       const originals = selected(rows, input.items)
       const drafts = input.items.map((patch, i) => {
         if (
-          [patch.text, patch.note, patch.links, patch.status].every((value) => value === undefined)
+          [patch.text, patch.note, patch.links, patch.status, patch.branchName].every(
+            (value) => value === undefined
+          )
         )
           invalid('Supply at least one changed field.')
         return validateContent({ ...originals[i]!, ...patch, id: originals[i]!.id })
