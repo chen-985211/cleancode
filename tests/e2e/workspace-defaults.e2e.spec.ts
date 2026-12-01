@@ -142,7 +142,8 @@ describe('workspace default contents e2e', () => {
           defaults.agents.length === 2 &&
           defaults.agents[0].count === 2 &&
           defaults.templates.length === 2 &&
-          defaults.templates[0].runAfterPlacement
+          defaults.templates[0].runAfterPlacement &&
+          defaults.templates[1].addToQuickExecution === true
       })
       await pollUntilState({
         timeoutMs: 5_000,
@@ -224,6 +225,15 @@ describe('workspace default contents e2e', () => {
       await page.screenshot({ path: 'test-results/workspace-defaults/canvas.png' })
       const first = await readCurrentWorkspace()
       expect(first?.initialization?.stage).toBe('complete')
+      await page.getByRole('button', { name: /^快捷位 1：Notes，/ }).waitFor()
+      const notes = first!.graph.blocks.find((block) => block.name === 'Notes')!
+      expect(first!.graph.quickExecutionSlots?.map((slot) => slot.target)).toEqual([
+        { type: 'terminal', terminalBlockId: notes.id },
+        null,
+        null,
+        null,
+        null
+      ])
       expect(first?.agents).toHaveLength(3)
       expect(new Set(first?.agents?.map((agent) => agent.agentId)).size).toBe(3)
       expect(first?.agents?.map((agent) => agent.providerId).sort()).toEqual([
@@ -243,6 +253,7 @@ describe('workspace default contents e2e', () => {
         accept: (count) => count === 5
       })
       const restored = await readCurrentWorkspace()
+      expect(restored?.graph.quickExecutionSlots).toEqual(first?.graph.quickExecutionSlots)
       const blockIds = first!.graph.blocks.map((block) => block.id)
       const agentIds = first!.agents!.map((agent) => agent.agentId).sort()
       expect(restored?.graph.blocks.map((block) => block.id)).toEqual(blockIds)
@@ -421,7 +432,8 @@ describe('workspace default contents e2e', () => {
       await openWorkspaceSettings()
       await editor.getByRole('switch', { name: '自动运行 Startup', exact: true }).waitFor()
       expect(await editor.getByText(/不可用/).count()).toBe(0)
-      expect(await editor.getByRole('switch').count()).toBe(1)
+      await editor.getByRole('switch', { name: '将 Startup 加入快捷执行栏', exact: true }).waitFor()
+      expect(await editor.getByRole('switch').count()).toBe(2)
       await page.getByRole('button', { name: '返回工作区', exact: true }).click()
       await page.reload()
       await pollUntilState({
@@ -474,6 +486,7 @@ describe('workspace default contents e2e', () => {
         .click()
     }
     await editor.getByRole('switch', { name: '自动运行 Startup', exact: true }).click()
+    await editor.getByRole('switch', { name: '将 Notes 加入快捷执行栏', exact: true }).click()
   }
 
   async function createWorktree(branch: string) {

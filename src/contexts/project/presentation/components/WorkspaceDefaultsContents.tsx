@@ -8,6 +8,7 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type { BlockTemplateSnapshot } from '../../../block-graph/application/dto/BlockTemplateSnapshot'
 import {
   MAX_WORKSPACE_DEFAULT_AGENTS,
+  MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES,
   type WorkspaceDefaults
 } from '../../application/dto/WorkspaceInitializationDetails'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
@@ -48,6 +49,20 @@ export function WorkspaceDefaultsContents({
   readonly onChange: (value: WorkspaceDefaults) => void
 }) {
   const { t } = useI18n()
+  const quickExecutionLimitReached =
+    value.templates.filter((item) => item.addToQuickExecution).length >=
+    MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
+  function toggleTemplateOption(
+    templateId: string,
+    option: 'runAfterPlacement' | 'addToQuickExecution'
+  ) {
+    onChange({
+      ...value,
+      templates: value.templates.map((item) =>
+        item.templateId === templateId ? { ...item, [option]: !item[option] } : item
+      )
+    })
+  }
   const total = value.agents.reduce((sum, agent) => sum + agent.count, 0)
   return (
     <div className="workspace-defaults-sections">
@@ -145,7 +160,11 @@ export function WorkspaceDefaultsContents({
         <header>
           <div>
             <h3>{t('workspaceDefaults.templates')}</h3>
-            <p>{t('workspaceDefaults.templateHint')}</p>
+            <p>
+              {t('workspaceDefaults.templateHint', {
+                count: MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
+              })}
+            </p>
           </div>
           <WorkspaceDefaultsPicker
             label={t('workspaceDefaults.addTemplate')}
@@ -208,23 +227,29 @@ export function WorkspaceDefaultsContents({
                             </small>
                           ) : null}
                         </div>
-                        <label className="workspace-defaults-run">
-                          <span>{t('workspaceDefaults.runHint')}</span>
-                          <ApplicationSettingsSwitch
-                            checked={selected.runAfterPlacement}
-                            label={t('workspaceDefaults.run', { name })}
-                            onClick={() =>
-                              onChange({
-                                ...value,
-                                templates: value.templates.map((item) =>
-                                  item.templateId === selected.templateId
-                                    ? { ...item, runAfterPlacement: !item.runAfterPlacement }
-                                    : item
-                                )
-                              })
-                            }
-                          />
-                        </label>
+                        <div className="workspace-defaults-template-options">
+                          <label>
+                            <span>{t('workspaceDefaults.runHint')}</span>
+                            <ApplicationSettingsSwitch
+                              checked={selected.runAfterPlacement}
+                              label={t('workspaceDefaults.run', { name })}
+                              onClick={() =>
+                                toggleTemplateOption(selected.templateId, 'runAfterPlacement')
+                              }
+                            />
+                          </label>
+                          <label>
+                            <span>{t('quickExecution.label')}</span>
+                            <ApplicationSettingsSwitch
+                              checked={selected.addToQuickExecution === true}
+                              disabled={quickExecutionLimitReached && !selected.addToQuickExecution}
+                              label={t('workspaceDefaults.addToQuickExecution', { name })}
+                              onClick={() =>
+                                toggleTemplateOption(selected.templateId, 'addToQuickExecution')
+                              }
+                            />
+                          </label>
+                        </div>
                         <WorkspaceDefaultsButton
                           className="workspace-defaults-remove"
                           aria-label={t('workspaceDefaults.remove', { name })}

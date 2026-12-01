@@ -1,11 +1,15 @@
 import { createProjectDomainError } from '../errors/ProjectDomainError'
 
+import { quickExecutionSlotNumbers } from '../../../../shared-kernel/domain/value-objects/QuickExecutionSlotNumber'
+
+export const MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES = quickExecutionSlotNumbers.length
 export const MAX_WORKSPACE_DEFAULT_AGENTS = 100
 
 export interface WorkspaceDefaults {
   readonly templates: readonly {
     readonly templateId: string
     readonly runAfterPlacement: boolean
+    readonly addToQuickExecution?: boolean
   }[]
   readonly agents: readonly { readonly providerId: string; readonly count: number }[]
 }
@@ -29,11 +33,23 @@ export function normalizeWorkspaceDefaults(value: unknown): WorkspaceDefaults {
       typeof item.templateId !== 'string' ||
       !item.templateId.trim() ||
       !('runAfterPlacement' in item) ||
-      typeof item.runAfterPlacement !== 'boolean'
+      typeof item.runAfterPlacement !== 'boolean' ||
+      ('addToQuickExecution' in item && typeof item.addToQuickExecution !== 'boolean')
     )
       invalid()
-    return { templateId: item.templateId, runAfterPlacement: item.runAfterPlacement }
+    return {
+      templateId: item.templateId,
+      runAfterPlacement: item.runAfterPlacement,
+      ...('addToQuickExecution' in item && item.addToQuickExecution
+        ? { addToQuickExecution: true }
+        : {})
+    }
   })
+  if (
+    templates.filter((item) => item.addToQuickExecution).length >
+    MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
+  )
+    invalid()
   if (new Set(templates.map((item) => item.templateId)).size !== templates.length) invalid()
   const agents = value.agents.map((item: unknown) => {
     if (

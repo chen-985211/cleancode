@@ -23,4 +23,7 @@ export interface WorkspaceInitializationResult {
   readonly agents: readonly WorkspaceAgentSnapshot[]
 }
 
-export { MAX_WORKSPACE_DEFAULT_AGENTS } from '../../domain/value-objects/WorkspaceDefaults'
+export {
+  MAX_WORKSPACE_DEFAULT_AGENTS,
+  MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
+} from '../../domain/value-objects/WorkspaceDefaults'

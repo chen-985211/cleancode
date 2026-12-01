@@ -93,6 +93,40 @@ describe('workspace defaults editor', () => {
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
   })
 
+  it('limits quick execution selections independently of auto-run and frees a slot on deselection', () => {
+    const templates = Array.from({ length: 6 }, (_, index) => ({
+      id: String(index),
+      name: String(index),
+      source: 'project' as const,
+      type: 'terminal' as const
+    }))
+    function Editor() {
+      const [defaults, setDefaults] = useState<WorkspaceDefaults>({
+        templates: templates.map(({ id }) => ({ templateId: id, runAfterPlacement: id === '5' })),
+        agents: []
+      })
+      return (
+        <WorkspaceDefaultsEditor
+          defaults={defaults}
+          templates={templates}
+          providers={[]}
+          autosave={{ status: 'saved', error: null, onRetry: vi.fn(), onChange: setDefaults }}
+        />
+      )
+    }
+    render(<Editor />)
+    const toggle = (id: string) => screen.getByRole('switch', { name: `将 ${id} 加入快捷执行栏` })
+    expect(toggle('0')).not.toBeChecked()
+    for (const { id } of templates.slice(0, 5)) fireEvent.click(toggle(id))
+    expect(toggle('5')).toBeDisabled()
+    fireEvent.click(toggle('0'))
+    expect(toggle('5')).toBeEnabled()
+    fireEvent.click(toggle('5'))
+    expect(toggle('5')).toBeChecked()
+    expect(screen.getByRole('switch', { name: '自动运行 5' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: '自动运行 1' })).not.toBeChecked()
+  })
+
   it.each([
     ['terminal', 'terminal'],
     ['workflow', 'workflow'],

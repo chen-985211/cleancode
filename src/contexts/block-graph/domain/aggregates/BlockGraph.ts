@@ -71,7 +71,10 @@ import {
   createTerminalGroupId
 } from '../services/BlockGraphIdentifiers'
 import type { BlockTemplateSnapshot, InstantiatedBlockTemplateSnapshot } from './BlockTemplateTypes'
-import { instantiateBlockTemplate } from '../services/BlockTemplateInstantiation'
+import {
+  instantiateBlockTemplate,
+  quickExecutionTargetForInstance
+} from '../services/BlockTemplateInstantiation'
 import {
   createEmptyQuickExecutionSlots,
   normalizeQuickExecutionTarget,
@@ -195,11 +198,15 @@ export class BlockGraph {
   }
 
   addQuickExecutionTarget(target: QuickExecutionTargetSnapshot): void {
+    this.bindQuickExecutionSlot(this.firstEmptyQuickExecutionSlot(), target)
+  }
+
+  private firstEmptyQuickExecutionSlot() {
     const emptySlot = this.quickExecutionSlotSnapshots.find((slot) => !slot.target)
     if (!emptySlot) {
       throw createBlockGraphDomainError('QUICK_EXECUTION_BAR_FULL', 'Quick execution bar is full.')
     }
-    this.bindQuickExecutionSlot(emptySlot.number, target)
+    return emptySlot.number
   }
 
   clearQuickExecutionSlot(number: number): void {
@@ -261,13 +268,19 @@ export class BlockGraph {
   instantiateBlockTemplate(
     sourceTemplate: BlockTemplateSnapshot,
     origin: BlockPositionSnapshot,
-    operationId?: string
+    operationId?: string,
+    addToQuickExecution = false
   ): InstantiatedBlockTemplateSnapshot {
-    if (operationId)
-      return this.templateApplications.apply(operationId, sourceTemplate, () =>
-        this.instantiateBlockTemplate(sourceTemplate, origin)
-      )
-    return instantiateBlockTemplate(this, sourceTemplate, origin)
+    const create = () => {
+      const slot = addToQuickExecution ? this.firstEmptyQuickExecutionSlot() : null
+      const instance = instantiateBlockTemplate(this, sourceTemplate, origin)
+      if (slot !== null)
+        this.bindQuickExecutionSlot(slot, quickExecutionTargetForInstance(instance))
+      return instance
+    }
+    return operationId
+      ? this.templateApplications.apply(operationId, sourceTemplate, create)
+      : create()
   }
 
   moveBlock(blockId: string, position: BlockPositionSnapshot): void {

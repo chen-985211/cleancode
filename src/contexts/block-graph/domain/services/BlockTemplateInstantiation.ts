@@ -1,5 +1,6 @@
 import type {
   BlockPositionSnapshot,
+  QuickExecutionTargetSnapshot,
   CreateTerminalBlockInput,
   CreateTerminalGroupInput,
   ConnectTerminalBlocksInput,
@@ -73,4 +74,14 @@ export function instantiateBlockTemplate(
         })
       : Object.freeze({ blockIds: Object.freeze([...blockIds]), type: 'block-set' as const })
   })
+}
+
+export function quickExecutionTargetForInstance(
+  instance: InstantiatedBlockTemplateSnapshot
+): QuickExecutionTargetSnapshot {
+  if (instance.terminalGroupId)
+    return { type: 'combination', terminalGroupId: instance.terminalGroupId }
+  if (instance.blockIds.length === 1)
+    return { type: 'terminal', terminalBlockId: instance.blockIds[0] }
+  return { type: 'workflow', terminalBlockIds: instance.blockIds }
 }

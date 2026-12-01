@@ -134,6 +134,49 @@ describe('block template instantiation', () => {
     }
   )
 
+  it('binds the fresh workflow and combination to successive free slots and keeps reordered bindings on replay', () => {
+    const graph = BlockGraph.createDefault({ projectId: 'project-1', workspaceId: 'main' })
+    const workflow = createWorkflowTemplate()
+    const origin = { x: 400, y: 300 }
+    const first = graph.instantiateBlockTemplate(workflow, origin, 'workflow', true)
+    graph.instantiateBlockTemplate(workflow, origin, 'unselected')
+    const group = graph.instantiateBlockTemplate(
+      { ...workflow, type: 'combination', connections: [] },
+      origin,
+      'group',
+      true
+    )
+    expect(graph.quickExecutionSlots.map((slot) => slot.target)).toEqual([
+      { type: 'workflow', terminalBlockIds: expect.arrayContaining([...first.blockIds]) },
+      { type: 'combination', terminalGroupId: group.terminalGroupId },
+      null,
+      null,
+      null
+    ])
+    graph.reorderQuickExecutionSlots(1, 4)
+    const before = graph.toSnapshot()
+    graph.instantiateBlockTemplate(workflow, origin, 'workflow', true)
+    expect(graph.toSnapshot()).toEqual(before)
+  })
+
+  it('leaves the graph intact when all slots are occupied and binds on retry after a slot opens', () => {
+    const graph = BlockGraph.createDefault({ projectId: 'project-1', workspaceId: 'main' })
+    const template = createWorkflowTemplate()
+    const origin = { x: 400, y: 300 }
+    for (let i = 0; i < 5; i++) graph.instantiateBlockTemplate(template, origin, String(i), true)
+    const before = graph.toSnapshot()
+    expect(() => graph.instantiateBlockTemplate(template, origin, 'retry', true)).toThrow(
+      expect.objectContaining({ code: 'QUICK_EXECUTION_BAR_FULL' })
+    )
+    expect(graph.toSnapshot()).toEqual(before)
+    graph.clearQuickExecutionSlot(3)
+    const result = graph.instantiateBlockTemplate(template, origin, 'retry', true)
+    expect(graph.quickExecutionSlots[2].target).toEqual({
+      type: 'workflow',
+      terminalBlockIds: expect.arrayContaining([...result.blockIds])
+    })
+  })
+
   it('leaves existing template instances unchanged when another workflow is created or removed', () => {
     const graph = BlockGraph.createDefault({ projectId: 'project-1', workspaceId: 'main' })
     const template: BlockTemplateSnapshot = {

@@ -1,3 +1,4 @@
+import { quickExecutionSlotNumbers } from '../../../../shared-kernel/domain/value-objects/QuickExecutionSlotNumber'
 import { createBlockGraphDomainError } from '../errors/BlockGraphDomainError'
 
 import { analyzeCanvasExecutionSelection } from '../../../../shared-kernel/domain/policies/CanvasExecutionSemantics'
@@ -9,8 +10,6 @@ import type {
   TerminalConnectionSnapshot,
   TerminalGroupSnapshot
 } from '../aggregates/BlockGraphTypes'
-
-const quickExecutionSlotNumbers = Object.freeze([1, 2, 3, 4, 5] as const)
 
 export function createEmptyQuickExecutionSlots(): QuickExecutionSlotSnapshot[] {
   return quickExecutionSlotNumbers.map((number) => ({ number, target: null }))

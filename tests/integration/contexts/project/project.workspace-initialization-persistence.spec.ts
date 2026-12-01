@@ -49,6 +49,36 @@ describe('workspace initialization persistence', () => {
     })
   })
 
+  it('freezes selected templates in the request independently of later project defaults', async () => {
+    const path = join(directory, 'initialization.json')
+    const repository = new FileSystemWorkspaceInitializationRepository(path)
+    const defaults = {
+      agents: [],
+      templates: [
+        { templateId: 'legacy', runAfterPlacement: true },
+        { templateId: 'selected', runAfterPlacement: false, addToQuickExecution: true }
+      ]
+    }
+    await repository.saveDefaults('project', defaults)
+    const reopened = new FileSystemWorkspaceInitializationRepository(path)
+    expect(await reopened.getDefaults('project')).toEqual(defaults)
+    const request = WorkspaceInitialization.create({
+      id: 'request',
+      projectId: 'project',
+      projectDirectory: directory,
+      workspaceId: 'workspace',
+      workspaceDirectory: directory,
+      branchName: null,
+      mode: 'empty-canvas',
+      defaults: await reopened.getDefaults('project')
+    })
+    await reopened.save(request.toSnapshot())
+    await reopened.saveDefaults('project', { agents: [], templates: [] })
+    const items = (await repository.find('request'))!.items
+    expect(items.map((item) => Boolean(item.addToQuickExecution))).toEqual([false, true])
+    expect(items.map((item) => item.runStatus)).toEqual(['pending', 'disabled'])
+  })
+
   it('persists a verified rebind before content is created and forbids later identity changes', async () => {
     const repository = new FileSystemWorkspaceInitializationRepository(
       join(directory, 'initialization.json')

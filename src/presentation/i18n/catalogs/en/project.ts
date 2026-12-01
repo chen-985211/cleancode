@@ -62,7 +62,9 @@ export const enProjectMessages = {
   'workspaceDefaults.decrease': 'Decrease {name} quantity',
   'workspaceDefaults.agentLimit': 'Automatically create up to {count} Agents per worktree.',
   'workspaceDefaults.saveFailed': 'Could not save. Your changes have been kept.',
-  'workspaceDefaults.templateHint': 'Add templates from this project or your global library.',
+  'workspaceDefaults.templateHint':
+    'Add project or global templates. Choose up to {count} for the quick execution bar.',
+  'workspaceDefaults.addToQuickExecution': 'Add {name} to the quick execution bar',
   'workspaceInitialization.recovery': 'Unfinished worktree creation',
   'workspaceDefaults.project': 'Project',
   'workspaceDefaults.switchProject': 'Switch project: {name}',

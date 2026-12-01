@@ -20,6 +20,7 @@ export interface WorkspaceInitializationItem {
   readonly templateId: string | null
   readonly providerId: string | null
   readonly name: string
+  readonly addToQuickExecution?: boolean
   readonly prepared: boolean
   readonly position: { readonly x: number; readonly y: number } | null
   readonly status: 'pending' | 'created' | 'failed' | 'skipped'
@@ -77,6 +78,7 @@ export class WorkspaceInitialization {
       templateId: item.templateId,
       providerId: null,
       name: item.templateId,
+      ...(item.addToQuickExecution ? { addToQuickExecution: true } : {}),
       runStatus: item.runAfterPlacement ? 'pending' : 'disabled'
     }))
     defaults.agents.forEach((agent, groupIndex) => {
@@ -121,6 +123,8 @@ export class WorkspaceInitialization {
         !item ||
         !validText(item.id) ||
         typeof item.name !== 'string' ||
+        (item.addToQuickExecution !== undefined &&
+          (item.kind !== 'template' || typeof item.addToQuickExecution !== 'boolean')) ||
         typeof item.prepared !== 'boolean' ||
         !['pending', 'created', 'failed', 'skipped'].includes(item.status) ||
         !['disabled', 'pending', 'requested', 'started', 'failed', 'uncertain'].includes(

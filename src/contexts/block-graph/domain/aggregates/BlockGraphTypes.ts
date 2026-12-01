@@ -1,3 +1,5 @@
+import type { QuickExecutionSlotNumber } from '../../../../shared-kernel/domain/value-objects/QuickExecutionSlotNumber'
+
 export interface BlockTemplateApplicationSnapshot {
   readonly operationId: string
   readonly templateId: string
@@ -98,7 +100,7 @@ export interface TerminalGroupSnapshot {
   readonly memberBlockIds: readonly string[]
 }
 
-export type QuickExecutionSlotNumber = 1 | 2 | 3 | 4 | 5
+export type { QuickExecutionSlotNumber }
 
 export type QuickExecutionTargetSnapshot =
   | {
