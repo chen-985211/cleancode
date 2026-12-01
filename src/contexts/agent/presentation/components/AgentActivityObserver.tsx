@@ -232,6 +232,7 @@ function createNotificationInput(
       .filter(Boolean)
       .join(' — '),
     activation: {
+      dismissOnClick: true,
       label: t('agentActivity.focusSource', { agentName, source: source.label }),
       onClick: () =>
         onNavigate({

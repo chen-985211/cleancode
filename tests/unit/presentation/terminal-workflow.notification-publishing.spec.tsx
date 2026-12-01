@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 
 import type { WorkflowRunSnapshot } from '../../../src/contexts/run/application/dto/WorkflowRunSnapshot'
 import type { TerminalWorkflowEvent } from '../../../src/contexts/run/application/ports/TerminalWorkflowEventPublisherPort'
@@ -8,6 +8,9 @@ import type {
   AppNotificationInput
 } from '../../../src/presentation/shared/notifications/appNotifications'
 import { useTerminalWorkflow } from '../../../src/presentation/app-shell/coordinators/useTerminalWorkflow'
+import { NotificationProvider } from '../../../src/presentation/app-shell/app-features/notifications/NotificationProvider'
+import { useNotifications } from '../../../src/presentation/app-shell/app-features/notifications/useNotifications'
+import { useTerminalWorkflowNotifications } from '../../../src/presentation/app-shell/context-adapters/run/useTerminalWorkflowNotifications'
 import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
 
 describe('terminal workflow notification publishing', () => {
@@ -15,7 +18,45 @@ describe('terminal workflow notification publishing', () => {
 
   afterEach(() => {
     window.cleancode = originalRuntime
+    vi.useRealTimers()
   })
+
+  it.each(['running', 'ready'] as const)(
+    'keeps a %s workflow after navigation and expires its stopped notice after four seconds',
+    (status) => {
+      vi.useFakeTimers()
+      const onNavigateToTarget = vi.fn()
+      const onStop = vi.fn()
+      const { rerender } = renderHook(
+        (run: WorkflowRunSnapshot) =>
+          useTerminalWorkflowNotifications({
+            notifications: useNotifications(),
+            onNavigateToTarget,
+            onStop,
+            projectId: run.projectId,
+            workspaceId: run.workspaceId,
+            runs: [run],
+            stoppingRunIds: []
+          }),
+        { initialProps: workflowRun('run-1', status), wrapper: NotificationProvider }
+      )
+      const card = screen.getByRole('status')
+      const navigation = screen.getByRole('button', { name: '定位到流程节点“开发环境”' })
+      act(() => vi.advanceTimersByTime(10_000))
+      fireEvent.click(navigation)
+      expect(onNavigateToTarget).toHaveBeenCalledOnce()
+      expect(onStop).not.toHaveBeenCalled()
+      expect(screen.getByRole('status')).toBe(card)
+
+      rerender(workflowRun('run-1', 'stopped'))
+      expect(card).toHaveTextContent('流程已停止')
+      act(() => vi.advanceTimersByTime(3_999))
+      fireEvent.click(navigation)
+      expect(screen.getByRole('status')).toBe(card)
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.queryByRole('status')).toBeNull()
+    }
+  )
 
   it('creates one activity notification and updates it through the run lifecycle', async () => {
     let publishEvent: ((event: TerminalWorkflowEvent) => void) | undefined

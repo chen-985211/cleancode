@@ -266,6 +266,7 @@ describe('Agent activity notifications', () => {
     )
 
     fireEvent.click(await screen.findByRole('button', { name: '定位到 Agent 6（project · main）' }))
+    expect(screen.queryByRole('status')).toBeNull()
     expect(onNavigate).toHaveBeenLastCalledWith({
       target: {
         objectId: 'agent-6',
@@ -285,6 +286,7 @@ describe('Agent activity notifications', () => {
       )
     )
     fireEvent.click(await screen.findByRole('button', { name: '定位到 Agent（project · main）' }))
+    expect(screen.queryByRole('status')).toBeNull()
     expect(onNavigate).toHaveBeenLastCalledWith({
       target: {
         objectId: 'terminal-1',
@@ -322,7 +324,7 @@ describe('Agent activity notifications', () => {
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: '关闭“Renamed Agent 等待输入 — Codex — project · main”通知'
+        name: '定位到 Renamed Agent（project · main）'
       })
     )
     expect(screen.queryByRole('status')).toBeNull()

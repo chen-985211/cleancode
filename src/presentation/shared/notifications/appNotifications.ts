@@ -18,6 +18,7 @@ interface AppNotificationAction {
 }
 
 interface AppNotificationActivation {
+  readonly dismissOnClick?: boolean
   readonly label: string
   readonly onClick: () => Promise<void> | void
 }
@@ -36,6 +37,7 @@ export interface AppNotificationInput {
   readonly accessibleLabel?: string
   readonly action?: AppNotificationAction
   readonly activation?: AppNotificationActivation
+  readonly autoDismissClock?: 'display' | 'elapsed'
   readonly autoDismissMs?: number
   readonly identity?: AppNotificationIdentity
   readonly isActivity?: boolean

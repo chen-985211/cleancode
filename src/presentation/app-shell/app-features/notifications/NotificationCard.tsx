@@ -40,6 +40,7 @@ export function NotificationCard({
 }) {
   const { t } = useI18n()
   const { notification } = presentation
+  const { activation } = notification
   const prefersReducedMotion = usePrefersReducedMotion()
   const reducedMotion = prefersReducedMotion || concealed
   const statusInput = { notification, reducedMotion }
@@ -96,12 +97,16 @@ export function NotificationCard({
       role={notification.kind === 'error' ? 'alert' : 'status'}
       {...presence.surfaceProps}
     >
-      {notification.activation ? (
+      {activation ? (
         <button
-          aria-label={notification.activation.label}
+          aria-label={activation.label}
           className="notification-card__body notification-card__body--interactive"
-          onClick={() => void notification.activation?.onClick()}
-          title={notification.activation.label}
+          onClick={() => {
+            // Navigation can publish a new occurrence in the same notification slot.
+            if (activation.dismissOnClick) onDismiss(notification.id)
+            void activation.onClick()
+          }}
+          title={activation.label}
           type="button"
         >
           {content}
