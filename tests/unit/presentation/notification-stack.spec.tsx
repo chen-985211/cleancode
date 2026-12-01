@@ -66,6 +66,24 @@ function notifications() {
   return screen.getByRole('region', { name: '通知' })
 }
 
+function activateNavigationNotification(onClick: () => void | Promise<void>) {
+  setup([
+    { kind: 'info', title: '第一条消息' },
+    { kind: 'info', title: '第二条消息' },
+    {
+      kind: 'info',
+      title: 'Agent 1',
+      activation: { dismissOnClick: true, label: '定位 Agent 1', onClick }
+    }
+  ])
+  publish(1)
+  publish(2)
+  publish(3)
+  const activate = screen.getByRole('button', { name: '定位 Agent 1' })
+  act(() => activate.focus())
+  fireEvent.click(activate)
+}
+
 function advance(milliseconds: number) {
   act(() => vi.advanceTimersByTime(milliseconds))
 }
@@ -299,23 +317,27 @@ describe('compact notification stack', () => {
     expect(screen.getByTestId('canvas-actions')).toHaveTextContent('1')
   })
 
-  it('keeps the stack open when notification navigation programmatically focuses canvas content', () => {
+  it('keeps a new occurrence published by the activated notification', () => {
     setup([
-      { kind: 'info', title: '普通消息' },
       {
         kind: 'info',
-        title: 'Agent 1',
-        activation: {
-          label: '定位 Agent 1',
-          onClick: () => {
-            screen.getByRole('textbox', { name: '画布终端输入' }).focus()
-          }
-        }
-      }
+        title: '第一条消息',
+        identity: { key: 'activity', occurrenceId: 'first' },
+        activation: { dismissOnClick: true, label: '定位来源', onClick: () => publish(2) }
+      },
+      { kind: 'info', title: '下一条消息', identity: { key: 'activity', occurrenceId: 'next' } }
     ])
     publish(1)
-    publish(2)
-    fireEvent.click(screen.getByRole('button', { name: '定位 Agent 1' }))
+    fireEvent.click(screen.getByRole('button', { name: '定位来源' }))
+    expect(screen.getByRole('status')).toHaveTextContent('下一条消息')
+    publish(1)
+    expect(screen.getByRole('status')).toHaveTextContent('下一条消息')
+  })
+
+  it('keeps the stack open when notification navigation programmatically focuses canvas content', () => {
+    activateNavigationNotification(() => {
+      screen.getByRole('textbox', { name: '画布终端输入' }).focus()
+    })
     fireEvent.pointerLeave(notifications())
     const canvasInput = screen.getByRole('textbox', { name: '画布终端输入' })
     expect(canvasInput).toHaveFocus()
@@ -346,36 +368,23 @@ describe('compact notification stack', () => {
       const navigation = new Promise<void>((resolve) => {
         finishNavigation = resolve
       })
-      setup([
-        { kind: 'info', title: '普通消息' },
-        {
-          kind: 'info',
-          title: 'Agent 1',
-          activation: {
-            label: '定位 Agent 1',
-            onClick: () => {
-              const pending = navigation.then(() => {
-                screen.getByRole('textbox', { name: '画布终端输入' }).focus()
-              })
-              return returnsPromise ? pending : undefined
-            }
-          }
-        }
-      ])
-      publish(1)
-      publish(2)
-      const activate = screen.getByRole('button', { name: '定位 Agent 1' })
-      act(() => activate.focus())
-      fireEvent.click(activate)
+      activateNavigationNotification(() => {
+        const pending = navigation.then(() => {
+          screen.getByRole('textbox', { name: '画布终端输入' }).focus()
+        })
+        return returnsPromise ? pending : undefined
+      })
+      const toggle = screen.getByRole('button', { name: '展开全部 2 条通知' })
+      expect(toggle).toHaveFocus()
       const sidebar = screen.getByRole('button', { name: '侧栏操作' })
       if (input === 'notification Tab released') {
-        fireEvent.keyDown(activate, { key: 'Tab' })
-        fireEvent.keyUp(activate, { key: 'Tab' })
+        fireEvent.keyDown(toggle, { key: 'Tab' })
+        fireEvent.keyUp(toggle, { key: 'Tab' })
       } else if (input === 'notification Tab' || input === 'sidebar keyboard') {
-        fireEvent.keyDown(activate, { key: 'Tab' })
+        fireEvent.keyDown(toggle, { key: 'Tab' })
         const next =
           input === 'notification Tab'
-            ? screen.getByRole('button', { name: '展开全部 2 条通知' })
+            ? screen.getByRole('button', { name: '关闭“第二条消息”通知' })
             : sidebar
         act(() => next.focus())
         fireEvent.keyUp(next, { key: 'Tab' })
@@ -385,7 +394,7 @@ describe('compact notification stack', () => {
         act(() => sidebar.focus())
         fireEvent.click(sidebar)
       } else if (input === 'sidebar wheel') fireEvent.wheel(sidebar, { deltaY: 20 })
-      else fireEvent.keyDown(activate, { key: input })
+      else fireEvent.keyDown(toggle, { key: input })
       fireEvent.pointerLeave(notifications())
       expect(notifications()).toHaveAttribute('data-expanded', 'true')
 
@@ -411,33 +420,18 @@ describe('compact notification stack', () => {
       const navigation = new Promise<void>((resolve) => {
         finishNavigation = resolve
       })
-      setup([
-        { kind: 'info', title: '普通消息' },
-        {
-          kind: 'info',
-          title: 'Agent 1',
-          activation: {
-            label: '定位 Agent 1',
-            onClick: () => {
-              void navigation.then(() => {
-                screen.getByRole('textbox', { name: '画布终端输入' }).focus()
-              })
-            }
-          }
-        }
-      ])
-      publish(1)
-      publish(2)
-      const activate = screen.getByRole('button', { name: '定位 Agent 1' })
-      act(() => activate.focus())
-      fireEvent.click(activate)
+      activateNavigationNotification(() => {
+        void navigation.then(() => {
+          screen.getByRole('textbox', { name: '画布终端输入' }).focus()
+        })
+      })
       const canvas = screen.getByTestId('canvas-surface')
       const canvasInput = screen.getByRole('textbox', { name: '画布终端输入' })
       if (input === 'pointer') fireEvent.pointerDown(canvas)
       else if (input === 'touch') fireEvent.touchStart(canvas)
       else if (input === 'wheel') fireEvent.wheel(canvas, { deltaY: 20 })
       else if (input === 'keyboard focus') {
-        fireEvent.keyDown(activate, { key: 'Tab' })
+        fireEvent.keyDown(screen.getByRole('button', { name: '展开全部 2 条通知' }), { key: 'Tab' })
         act(() => canvasInput.focus())
         fireEvent.keyUp(canvasInput, { key: 'Tab' })
       } else {

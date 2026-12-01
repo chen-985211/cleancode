@@ -23,6 +23,7 @@ export function useNotificationAutoDismiss({
   const budgetRef = useRef<NotificationDisplayBudget | null>(null)
   const occurrence = notificationOccurrenceKey(notification)
   const duration = notification.autoDismissMs
+  const timerPaused = paused && notification.autoDismissClock !== 'elapsed'
 
   useLayoutEffect(() => {
     if (!open || !duration || duration <= 0) {
@@ -33,7 +34,7 @@ export function useNotificationAutoDismiss({
       budgetRef.current = { occurrence, duration, remaining: duration }
     }
     const budget = budgetRef.current
-    if (paused) return
+    if (timerPaused) return
     const startedAt = performance.now()
     const timeout = window.setTimeout(() => {
       if (budgetRef.current !== budget) return
@@ -44,5 +45,5 @@ export function useNotificationAutoDismiss({
       window.clearTimeout(timeout)
       budget.remaining = Math.max(0, budget.remaining - (performance.now() - startedAt))
     }
-  }, [duration, notification.id, occurrence, onDismiss, open, paused])
+  }, [duration, notification.id, occurrence, onDismiss, open, timerPaused])
 }

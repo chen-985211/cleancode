@@ -45,6 +45,7 @@ function NotificationHarness({
         onClick={() =>
           notify({
             activation: {
+              dismissOnClick: true,
               label: '定位到 Agent 3',
               onClick: onActivate
             },
@@ -303,7 +304,10 @@ describe('app notifications', () => {
     expect(screen.queryByText('项目已同步')).not.toBeInTheDocument()
   })
 
-  it('keeps notification navigation separate from trailing controls', () => {
+  it.each([
+    { label: '定位到 Agent 3', activations: 1 },
+    { label: '关闭“Agent 3”通知', activations: 0 }
+  ])('dismisses the notification through $label', ({ label, activations }) => {
     const onActivate = vi.fn()
     render(
       <NotificationProvider>
@@ -325,11 +329,11 @@ describe('app notifications', () => {
     expect(navigationButton).toHaveAttribute('title', '定位到 Agent 3')
     expect(navigationButton).not.toContainElement(dismissButton)
 
-    fireEvent.click(navigationButton)
-    expect(onActivate).toHaveBeenCalledOnce()
-
-    fireEvent.click(dismissButton)
-    expect(onActivate).toHaveBeenCalledOnce()
+    fireEvent.click(within(notification).getByRole('button', { name: label }))
+    expect(onActivate).toHaveBeenCalledTimes(activations)
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.transitionEnd(notification, { propertyName: 'transform' })
+    expect(notification).not.toBeInTheDocument()
   })
 
   it('updates an existing notification in place and does not restore it after dismissal', async () => {

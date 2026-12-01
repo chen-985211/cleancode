@@ -63,6 +63,7 @@ export function createWorkflowRunNotification(
     }
   } else if (run.status === 'stopped') {
     notification = {
+      autoDismissClock: 'elapsed',
       autoDismissMs: 4_000,
       kind: 'warning',
       source: { label: createWorkflowRunScopeMessage(run, t) },
