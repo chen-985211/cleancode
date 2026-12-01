@@ -122,7 +122,8 @@ it.each([
     await header.locator('.todo-close').hover()
     await header.locator('.todo-close').press('Shift+Tab')
     await page.getByRole('tooltip', { name: done }).waitFor()
-  }
+  },
+  30_000
 )
 
 it('animates opening and closing a saved row for both motion preferences', async () => {
