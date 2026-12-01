@@ -5,6 +5,7 @@ export interface ApplicationUpdateView {
   readonly snapshot: ApplicationUpdateSnapshot
   readonly actionFailed: boolean
   readonly check: () => void
+  readonly download: (version: string) => void
   readonly showRestart: () => void
 }
 
@@ -19,6 +20,7 @@ export const ApplicationUpdateContext = createContext<ApplicationUpdateView>({
   snapshot: unavailableUpdate,
   actionFailed: false,
   check: () => undefined,
+  download: () => undefined,
   showRestart: () => undefined
 })
 export function useApplicationUpdate(): ApplicationUpdateView {

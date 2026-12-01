@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { AboutSettingsPane } from '../../../src/presentation/app-shell/app-features/settings/AboutSettingsPane'
 import { ApplicationUpdateProvider } from '../../../src/presentation/app-shell/app-features/updates/ApplicationUpdateProvider'
 import { ApplicationUpdateControl } from '../../../src/presentation/app-shell/app-features/updates/ApplicationUpdateControl'
 import type { ApplicationUpdateSnapshot } from '../../../src/platform/ipc/applicationUpdateChannels'
@@ -11,6 +12,7 @@ function harness(initial: ApplicationUpdateSnapshot) {
   const install = vi.fn(async () => initial)
   const get = vi.fn(async () => current)
   const check = vi.fn(async () => initial)
+  const download = vi.fn(async () => current)
   const claimPrompt = vi.fn(async ({ version }: { version: string }) => {
     if (current.status !== 'ready' || current.version !== version || prompted.has(version))
       return false
@@ -20,6 +22,7 @@ function harness(initial: ApplicationUpdateSnapshot) {
   window.cleancode = {
     getApplicationUpdate: get,
     checkApplicationUpdate: check,
+    downloadApplicationUpdate: download,
     installApplicationUpdate: install,
     claimApplicationUpdatePrompt: claimPrompt,
     onApplicationUpdateChanged: (listener: typeof publish) => {
@@ -35,6 +38,7 @@ function harness(initial: ApplicationUpdateSnapshot) {
       }),
     install,
     check,
+    download,
     claimPrompt,
     get,
     unsubscribe
@@ -56,39 +60,38 @@ describe('application update UI', () => {
     delete window.cleancode
     vi.unstubAllGlobals()
   })
-  it('keeps the bottom slot while hiding an unavailable update entry', async () => {
-    const api = harness({ revision: 1, status: 'idle', version: null, percent: null })
+  it.each([
+    { status: 'idle' },
+    { status: 'checking' },
+    { status: 'error', error: 'check' },
+    { status: 'unavailable', unavailableReason: 'unsigned' }
+  ] as const)('keeps an empty sidebar slot when $status has no detected release', async (state) => {
+    const api = harness({ revision: 1, status: 'available', version: '0.2.0', percent: null })
     const { container } = render(
       <ApplicationUpdateProvider>
         <ApplicationUpdateControl />
       </ApplicationUpdateProvider>
     )
-    await waitFor(() =>
-      expect(container.querySelector('.application-update-footer')).not.toBeNull()
-    )
-    api.publish({
-      revision: 2,
-      status: 'unavailable',
-      version: null,
-      percent: null,
-      unavailableReason: 'unsigned'
-    })
-    expect(container.querySelector('.application-update-footer')).not.toBeNull()
-    expect(container.querySelector('[data-application-update-trigger]')).toBeNull()
+    await screen.findByRole('button')
+    api.publish({ revision: 2, version: null, percent: null, ...state })
+    expect(container.querySelector('.application-update-footer')).toBeEmptyDOMElement()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('replaces the download icon with a capsule containing only actual progress and percentage', async () => {
-    const api = harness({ revision: 1, status: 'idle', version: null, percent: null })
+    const api = harness({ revision: 1, status: 'available', version: '0.2.0', percent: null })
     const view = render(
       <ApplicationUpdateProvider>
         <ApplicationUpdateControl />
       </ApplicationUpdateProvider>
     )
     const entry = await screen.findByRole('button')
+    expect(entry).toHaveAccessibleName('下载更新')
     expect(entry.querySelector('svg')).not.toBeNull()
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
     fireEvent.click(entry)
-    expect(api.check).toHaveBeenCalledOnce()
+    expect(api.download).toHaveBeenCalledExactlyOnceWith({ version: '0.2.0' })
+    expect(api.check).not.toHaveBeenCalled()
     api.publish({ revision: 2, status: 'downloading', version: '0.2.0', percent: 42.7 })
     const progress = screen.getByRole('progressbar')
     expect(progress).toHaveAttribute('aria-valuenow', '42.7')
@@ -99,6 +102,101 @@ describe('application update UI', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     view.unmount()
     expect(api.unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('retries the known download in place and keeps keyboard focus during the transfer', async () => {
+    const api = harness({
+      revision: 1,
+      status: 'error',
+      error: 'download',
+      version: '0.2.0',
+      percent: null
+    })
+    render(
+      <ApplicationUpdateProvider>
+        <ApplicationUpdateControl />
+      </ApplicationUpdateProvider>
+    )
+    const retry = await screen.findByRole('button', { name: '更新失败，点击重试' })
+    act(() => retry.focus())
+    fireEvent.click(retry)
+    expect(api.download).toHaveBeenCalledExactlyOnceWith({ version: '0.2.0' })
+    expect(api.check).not.toHaveBeenCalled()
+    api.publish({ revision: 2, status: 'downloading', version: '0.2.0', percent: 0 })
+    expect(screen.getByRole('button')).toHaveFocus()
+    fireEvent.click(retry)
+    expect(api.download).toHaveBeenCalledOnce()
+  })
+
+  it('checks from the icon beside the About version and explains it on hover', async () => {
+    const api = harness({ revision: 1, status: 'idle', version: null, percent: null })
+    render(
+      <ApplicationUpdateProvider>
+        <AboutSettingsPane />
+      </ApplicationUpdateProvider>
+    )
+    const check = screen.getByRole('button', { name: '检查更新' })
+    await waitFor(() => expect(check).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(check).toHaveTextContent(/^$/)
+    expect(check.querySelector('svg')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    fireEvent.pointerMove(check, { pointerType: 'mouse' })
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('检查更新')
+    fireEvent.click(check)
+    expect(api.check).toHaveBeenCalledOnce()
+
+    api.publish({ revision: 2, status: 'checking', version: null, percent: null })
+    expect(check).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(check)
+    expect(api.check).toHaveBeenCalledOnce()
+    api.publish({ revision: 3, status: 'idle', version: null, percent: null })
+    fireEvent.click(check)
+    expect(api.check).toHaveBeenCalledTimes(2)
+  })
+
+  it('explains an unsupported build on focus without a permanent About message', async () => {
+    const api = harness({
+      revision: 1,
+      status: 'unavailable',
+      unavailableReason: 'unsigned',
+      version: null,
+      percent: null
+    })
+    render(
+      <ApplicationUpdateProvider>
+        <AboutSettingsPane />
+      </ApplicationUpdateProvider>
+    )
+    const check = screen.getByRole('button', { name: '检查更新' })
+    expect(screen.queryByText('此版本暂不支持应用内更新。')).not.toBeInTheDocument()
+    expect(check).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.keyDown(document, { key: 'Tab' })
+    act(() => check.focus())
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('此版本暂不支持应用内更新。')
+    fireEvent.click(check)
+    expect(api.check).not.toHaveBeenCalled()
+  })
+
+  it('recovers a deferred ready release from an About retry when the initial query fails', async () => {
+    const api = harness({ revision: 7, status: 'ready', version: '0.2.0', percent: 100 })
+    api.get.mockRejectedValueOnce(new Error('offline'))
+    api.claimPrompt.mockResolvedValue(false)
+    const { container } = render(
+      <ApplicationUpdateProvider>
+        <AboutSettingsPane />
+        <ApplicationUpdateControl />
+      </ApplicationUpdateProvider>
+    )
+    const check = screen.getByRole('button', { name: '检查更新' })
+    await waitFor(() => expect(check).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(container.querySelector('.application-update-footer')).toBeEmptyDOMElement()
+    fireEvent.click(check)
+    expect(api.check).toHaveBeenCalledOnce()
+    const restart = await screen.findByRole('button', { name: '重启并更新' })
+    expect(api.claimPrompt).toHaveBeenCalledExactlyOnceWith({ version: '0.2.0' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    fireEvent.click(restart)
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
   })
 
   it('prompts once per verified version, defers without installing, and reopens from the sidebar', async () => {
@@ -126,26 +224,35 @@ describe('application update UI', () => {
     await waitFor(() => expect(api.install).toHaveBeenCalledExactlyOnceWith({ version: '0.2.0' }))
   })
 
-  it('keeps the newer live snapshot when the initial query arrives late', async () => {
-    const api = harness({ revision: 1, status: 'idle', version: null, percent: null })
-    let finish: (value: ApplicationUpdateSnapshot) => void = () => undefined
-    api.get.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finish = resolve
-        })
-    )
-    render(
-      <ApplicationUpdateProvider>
-        <ApplicationUpdateControl />
-      </ApplicationUpdateProvider>
-    )
-    api.publish({ revision: 4, status: 'downloading', version: '0.2.0', percent: 75 })
-    await act(async () => {
-      finish({ revision: 1, status: 'idle', version: null, percent: null })
-    })
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
-  })
+  it.each(['get', 'check'] as const)(
+    'keeps the newer live snapshot when %s returns late',
+    async (command) => {
+      const api = harness({ revision: 1, status: 'idle', version: null, percent: null })
+      let finish: (value: ApplicationUpdateSnapshot) => void = () => undefined
+      api[command].mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      render(
+        <ApplicationUpdateProvider>
+          <AboutSettingsPane />
+          <ApplicationUpdateControl />
+        </ApplicationUpdateProvider>
+      )
+      if (command === 'check') {
+        const check = screen.getByRole('button', { name: '检查更新' })
+        await waitFor(() => expect(check).not.toHaveAttribute('aria-disabled', 'true'))
+        fireEvent.click(check)
+      }
+      api.publish({ revision: 4, status: 'downloading', version: '0.2.0', percent: 75 })
+      await act(async () => {
+        finish({ revision: 1, status: 'idle', version: null, percent: null })
+      })
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75')
+    }
+  )
 
   it('preserves deferral across renderer reconstruction and still allows manual reopening', async () => {
     const api = harness({ revision: 1, status: 'ready', version: '0.2.0', percent: 100 })

@@ -29,21 +29,28 @@
   line-height: 1.2;
 }
 
-.about-settings-product dl {
+.about-settings-version {
+  display: grid;
+  grid-template-columns: minmax(26px, 1fr) auto minmax(26px, 1fr);
+  align-items: center;
+  justify-self: stretch;
+  column-gap: 4px;
   margin-top: 10px;
   color: var(--cc-muted-strong);
   font-size: 13px;
   line-height: 1.5;
 }
 
-.about-settings-product dl > div {
+.about-settings-version dl {
   display: flex;
+  grid-column: 2;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
   gap: 6px;
 }
 
-.about-settings-product dd {
+.about-settings-version dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

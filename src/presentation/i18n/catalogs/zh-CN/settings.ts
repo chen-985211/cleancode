@@ -1,5 +1,8 @@
 export const zhCNSettingsMessages = {
   'update.check': '检查更新',
+  'update.checking': '正在检查更新…',
+  'update.availableVersion': '发现新版本 {version}',
+  'update.download': '下载更新',
   'update.retry': '更新失败，点击重试',
   'update.progressLabel': '更新进度 {percent}%',
   'update.readyTitle': '更新已就绪',
@@ -12,7 +15,6 @@ export const zhCNSettingsMessages = {
   'update.installError': '更新安装失败，请稍后重试。',
   'update.checkError': '暂时无法完成更新，请重试。',
   'update.unavailable': '此版本暂不支持应用内更新。',
-  'update.current': '当前版本',
   'theme.settings': '主题设置',
   'theme.description': '选择 cleancode 的界面外观。',
   'theme.close': '关闭主题设置',

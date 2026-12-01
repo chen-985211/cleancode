@@ -146,26 +146,25 @@
   cursor: default;
 }
 .application-update-about {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  margin-top: 20px;
+  padding: 0;
 }
-.application-update-about p {
-  margin: 0;
-  color: var(--cc-muted);
-  font-size: 12px;
+.application-update-about[aria-disabled='true'] {
+  cursor: default;
 }
-.application-update-about button {
-  border: 1px solid var(--cc-border);
-  border-radius: 7px;
-  padding: 6px 12px;
-  background: var(--cc-surface);
-  color: var(--cc-foreground);
-  font: inherit;
-  font-size: 12px;
+.application-update-about[aria-disabled='true']:not([aria-busy='true']) {
+  opacity: 0.6;
 }
-.application-update-about button:focus-visible {
-  outline: 2px solid var(--cc-ring);
-  outline-offset: 2px;
+.application-update-about svg {
+  transition: rotate var(--cc-motion-duration-surface) var(--cc-easing-standard);
+}
+.application-update-about:is(:hover, :focus-visible) svg {
+  rotate: 45deg;
+}
+.application-update-about[aria-busy='true'] svg {
+  animation: application-update-check-spin var(--cc-motion-duration-spinner) linear infinite;
+}
+@keyframes application-update-check-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }

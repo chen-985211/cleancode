@@ -17,13 +17,13 @@ export function AboutSettingsPane() {
           alt=""
         />
         <h2>{packageJson.productName}</h2>
-        <dl>
-          <div>
+        <div className="about-settings-version">
+          <dl>
             <dt>{t('settings.about.version')}</dt>
             <dd>{packageJson.version}</dd>
-          </div>
-        </dl>
-        <ApplicationUpdateAbout />
+          </dl>
+          <ApplicationUpdateAbout />
+        </div>
         <GitHubStarsButton />
       </div>
     </section>

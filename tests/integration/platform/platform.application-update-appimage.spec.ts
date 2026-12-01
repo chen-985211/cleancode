@@ -102,6 +102,7 @@ describe('AppImage replacement recovery', () => {
     const service = createApplicationUpdateService({ updater, ...restart })
     try {
       await service.check()
+      await service.download('0.2.0')
       updater.emit('update-downloaded', { ...release, downloadedFile: installer })
       await service.install('0.2.0')
       await vi.waitFor(() => expect(application.relaunch).toHaveBeenCalledOnce())

@@ -7,6 +7,7 @@ import './application-update.css'
 export function ApplicationUpdateProvider({ children }: { readonly children: ReactNode }) {
   const [snapshot, setSnapshot] = useState(unavailableUpdate)
   const snapshotRef = useRef(snapshot)
+  const receiveResponse = useRef<(response: Promise<ApplicationUpdateSnapshot>) => void>(null)
   const [open, setOpen] = useState(false)
   const [actionFailed, setActionFailed] = useState(false)
   const [installPending, setInstallPending] = useState(false)
@@ -62,21 +63,28 @@ export function ApplicationUpdateProvider({ children }: { readonly children: Rea
         )
       }
     }
-    // Subscribe first: a newer live event must beat an older initial query result.
+    receiveResponse.current = (response) => {
+      const revision = snapshotRef.current.revision
+      setActionFailed(false)
+      void response.then(accept, () => {
+        if (active && snapshotRef.current.revision === revision) setActionFailed(true)
+      })
+    }
     const unsubscribe = api.onApplicationUpdateChanged(accept)
-    void api.getApplicationUpdate().then(accept, () => {
-      if (active) setActionFailed(true)
-    })
+    receiveResponse.current(api.getApplicationUpdate())
     return () => {
       active = false
+      receiveResponse.current = null
       unsubscribe()
     }
   }, [api, showRestart])
 
   const check = () => {
-    if (!api?.checkApplicationUpdate) return
-    setActionFailed(false)
-    void api.checkApplicationUpdate().catch(() => setActionFailed(true))
+    if (api?.checkApplicationUpdate) receiveResponse.current?.(api.checkApplicationUpdate())
+  }
+  const download = (version: string) => {
+    if (api?.downloadApplicationUpdate)
+      receiveResponse.current?.(api.downloadApplicationUpdate({ version }))
   }
   const install = async () => {
     const current = snapshotRef.current
@@ -93,7 +101,7 @@ export function ApplicationUpdateProvider({ children }: { readonly children: Rea
     }
   }
   return (
-    <ApplicationUpdateContext value={{ snapshot, actionFailed, check, showRestart }}>
+    <ApplicationUpdateContext value={{ snapshot, actionFailed, check, download, showRestart }}>
       {children}
       <ApplicationUpdateRestartDialog
         open={open}
