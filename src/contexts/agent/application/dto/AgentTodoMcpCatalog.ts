@@ -139,7 +139,8 @@ export const todoMcpDefinitions = [
   {
     name: 'todo_edit',
     description:
-      'Create, edit, reorder or merge TODO rows in the current project. Get the exact input with todo_inspect action=describe.',
+      'Create, edit, reorder or merge TODO rows in the current project. Get the exact input with todo_inspect action=describe.\n\n' +
+      '假设执行 Agent 只能看到这张卡。每条任务写清要改什么、完成后应看到什么结果。只在理解这项任务需要时，补充条件、约束或参考资料。',
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     inputSchema: objectSchema(
       { action: oneOf(names), input: { type: 'object', additionalProperties: true } },

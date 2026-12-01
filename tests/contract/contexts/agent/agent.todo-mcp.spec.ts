@@ -41,10 +41,19 @@ it('discovers two TODO tools, loads exact action schemas on demand and revokes c
   const request = (method: string, params?: unknown) =>
     bridge.handle({ id: 1, jsonrpc: '2.0', method, params })
   const call = (name: string, args: object) => request('tools/call', { name, arguments: args })
-  expect(bridge.configuration.catalog.tools.map((t) => t.name)).toEqual([
-    'todo_inspect',
-    'todo_edit'
-  ])
+  expect(await request('tools/list')).toMatchObject({
+    result: {
+      tools: [
+        { name: 'todo_inspect' },
+        {
+          name: 'todo_edit',
+          description: expect.stringContaining(
+            '假设执行 Agent 只能看到这张卡。每条任务写清要改什么、完成后应看到什么结果。只在理解这项任务需要时，补充条件、约束或参考资料。'
+          )
+        }
+      ]
+    }
+  })
   expect(await call('todo_inspect', { action: 'describe', operation: 'merge' })).toMatchObject({
     result: { structuredContent: { inputSchema: { properties: { items: expect.anything() } } } }
   })
