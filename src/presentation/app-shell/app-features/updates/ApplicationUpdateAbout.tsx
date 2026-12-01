@@ -1,31 +1,66 @@
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
+import type { ApplicationUpdateSnapshot } from '../../../../platform/ipc/applicationUpdateChannels'
+import type { Translate } from '../../../i18n/messages'
 import { useI18n } from '../../../i18n/useI18n'
-import { useApplicationUpdate } from './useApplicationUpdate'
+import { TooltipLabel } from '../../../shared/components/Tooltip'
+import { unavailableUpdate, useApplicationUpdate } from './useApplicationUpdate'
 
 export function ApplicationUpdateAbout() {
-  const { snapshot, actionFailed, check, showRestart } = useApplicationUpdate()
+  const { snapshot, actionFailed, check } = useApplicationUpdate()
   const { t } = useI18n()
-  const busy = ['checking', 'downloading', 'verifying', 'installing'].includes(snapshot.status)
-  const ready = snapshot.status === 'ready' || snapshot.error === 'install'
-  const message =
-    snapshot.status === 'unavailable'
-      ? t('update.unavailable')
-      : actionFailed || snapshot.status === 'error'
-        ? t('update.checkError')
-        : ready
-          ? t('update.readyVersion', { version: snapshot.version ?? '' })
-          : busy
-            ? t('update.progressLabel', { percent: Math.floor(snapshot.percent ?? 0) })
-            : t('update.current')
+  const label = t('update.check')
+  const canCheck =
+    snapshot.status === 'idle' ||
+    snapshot.error === 'check' ||
+    (actionFailed && snapshot === unavailableUpdate)
+  const detail = actionFailed ? t('update.checkError') : updateStatusHint(snapshot, t)
   return (
-    <div className="application-update-about">
-      <p role="status">{message}</p>
+    <TooltipLabel
+      side="right"
+      content={
+        detail ? (
+          <>
+            {label}
+            <br />
+            {detail}
+          </>
+        ) : (
+          label
+        )
+      }
+    >
       <button
         type="button"
-        disabled={busy || snapshot.status === 'unavailable'}
-        onClick={ready ? showRestart : check}
+        className="icon-button icon-button--small application-update-about"
+        aria-label={label}
+        aria-disabled={!canCheck || undefined}
+        aria-busy={snapshot.status === 'checking' || undefined}
+        onClick={canCheck ? check : undefined}
       >
-        {t(ready ? 'update.restart' : 'update.check')}
+        <ArrowsClockwiseIcon size={16} weight="bold" aria-hidden="true" />
       </button>
-    </div>
+    </TooltipLabel>
   )
+}
+
+function updateStatusHint(snapshot: ApplicationUpdateSnapshot, t: Translate) {
+  switch (snapshot.status) {
+    case 'idle':
+      return
+    case 'unavailable':
+      return t('update.unavailable')
+    case 'checking':
+      return t('update.checking')
+    case 'available':
+      return t('update.availableVersion', { version: snapshot.version ?? '' })
+    case 'downloading':
+    case 'verifying':
+      return t('update.progressLabel', { percent: Math.floor(snapshot.percent ?? 0) })
+    case 'ready':
+      return t('update.readyVersion', { version: snapshot.version ?? '' })
+    case 'installing':
+      return t('update.installing')
+    case 'error':
+      return t(snapshot.error === 'install' ? 'update.installError' : 'update.checkError')
+  }
 }

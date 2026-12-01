@@ -80,6 +80,7 @@ describe('application recovery after a real AppImageUpdater install error', () =
     })
     try {
       await service.check()
+      await service.download('0.2.0')
       updater.emit('update-downloaded', { ...release, downloadedFile: installer })
       await service.install('0.2.0')
       await vi.waitFor(() => expect(windowOpen).toBe(false))

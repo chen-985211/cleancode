@@ -5,9 +5,9 @@ import { _electron as electron } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { EventEmitter } from 'node:events'
+import packageJson from '../../../package.json'
 import { createApplicationUpdateService } from '../../../src/platform/electron-main/applicationUpdateService'
-import type { ApplicationUpdateSnapshot } from '../../../src/platform/ipc/applicationUpdateChannels'
-import type {} from '../../fixtures/presentation/applicationUpdate'
+import type { UpdateFixtureWindow } from '../../fixtures/presentation/applicationUpdate'
 import { createElectronTestEnvironment } from '../../support/electronTestEnvironment'
 
 let server: ViteDevServer
@@ -27,7 +27,7 @@ afterAll(async () => {
 
 describe('application update Electron UI', () => {
   it.each(['light', 'dark'] as const)(
-    'reserves the footer, centers confirmation, and preserves deferral in %s',
+    'checks, downloads on demand, retries in place, and recovers a deferred update in %s',
     async (theme) => {
       const directory = await mkdtemp(join(tmpdir(), 'cleancode-update-ui-'))
       const output = join(process.cwd(), 'test-results', 'application-update')
@@ -39,14 +39,17 @@ describe('application update Electron UI', () => {
         ],
         env: createElectronTestEnvironment()
       })
+      let finishCheck!: () => void
+      const releaseMetadata = new Promise<void>((resolve) => {
+        finishCheck = resolve
+      })
       const updater = Object.assign(new EventEmitter(), {
-        checkForUpdates: async () => {
+        checkForUpdates: vi.fn(async () => {
+          await releaseMetadata
           updater.emit('update-available', { version: '0.2.0' })
-        },
-        downloadUpdate: async () => {
-          updater.emit('update-downloaded', { version: '0.2.0' })
-        },
-        quitAndInstall: () => undefined
+        }),
+        downloadUpdate: vi.fn(async () => undefined).mockRejectedValueOnce(new Error('offline')),
+        quitAndInstall: vi.fn()
       })
       // Use the production session owner outside the renderer so navigation cannot reset it.
       const updateService = createApplicationUpdateService({
@@ -55,20 +58,27 @@ describe('application update Electron UI', () => {
         restartAfterFailedInstall: async () => undefined
       })
       try {
-        await updateService.check()
         const page = await application.firstWindow()
+        const errors: string[] = []
+        page.on('pageerror', (error) => errors.push(error.message))
+        const readUpdate = vi.fn(async () => updateService.getSnapshot())
+        await page.exposeFunction('readUpdate', readUpdate)
+        await page.exposeFunction('checkUpdate', () => updateService.check())
+        await page.exposeFunction('downloadUpdate', ({ version }: { version: string }) =>
+          updateService.download(version)
+        )
+        await page.exposeFunction('installUpdate', ({ version }: { version: string }) =>
+          updateService.install(version)
+        )
         const claimPrompt = vi.fn((command: { readonly version: string }) =>
           updateService.claimPrompt(command.version)
         )
         await page.exposeFunction('claimUpdatePrompt', claimPrompt)
-        const publishUpdate = (value: ApplicationUpdateSnapshot) =>
-          page.evaluate((snapshot) => {
-            ;(
-              window as unknown as {
-                publishUpdate: (value: ApplicationUpdateSnapshot) => void
-              }
-            ).publishUpdate(snapshot)
-          }, value)
+        updateService.subscribe((snapshot) => {
+          void page
+            .evaluate((value) => (window as UpdateFixtureWindow).publishUpdate(value), snapshot)
+            .catch((error: Error) => errors.push(error.message))
+        })
         const windowState = await application.evaluate(({ BrowserWindow, screen }) => {
           const window = BrowserWindow.getAllWindows()[0]!
           return {
@@ -80,23 +90,24 @@ describe('application update Electron UI', () => {
           }
         })
         expect(windowState).toEqual({ visible: true, focused: false, outside: true })
-        const errors: string[] = []
-        page.on('pageerror', (error) => errors.push(error.message))
         const platform = theme === 'dark' ? 'other' : 'mac'
+        if (theme === 'dark') {
+          await application.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()[0]!.setContentSize(720, 760)
+          )
+        }
+        await page.emulateMedia({ reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference' })
         const fixtureUrl = `${baseUrl}tests/fixtures/presentation/applicationUpdate.html?theme=${theme}&locale=${theme === 'dark' ? 'en' : 'zh-CN'}&shortcutPlatform=${platform}`
-        await page.goto(fixtureUrl)
-        const progress = page.getByRole('progressbar')
-        await progress.waitFor({ state: 'visible' })
-        expect(await progress.getAttribute('aria-valuenow')).toBe('42')
-        // The sidebar bottom band stays aligned with the canvas even without an update entry.
-        await publishUpdate({
-          revision: 2,
+        readUpdate.mockResolvedValueOnce({
+          revision: 0,
           status: 'unavailable',
           version: null,
           percent: null,
           unavailableReason: 'unsigned'
         })
-        await page.locator('.application-update-control').waitFor({ state: 'detached' })
+        await page.goto(fixtureUrl + '&about')
+        await page.locator('.application-update-footer').waitFor()
+        expect(await page.locator('.application-update-control').count()).toBe(0)
         expect(
           await page.evaluate(() => {
             const list = document.querySelector('.project-list')!.getBoundingClientRect()
@@ -105,19 +116,95 @@ describe('application update Electron UI', () => {
           })
         ).toBe(0)
         await page.screenshot({ path: join(output, `${theme}-unavailable.png`) })
-        await publishUpdate({ revision: 3, status: 'idle', version: null, percent: null })
-        await page.locator('.application-update-control').waitFor({ state: 'visible' })
-        expect(await page.locator('.application-update-control').boundingBox()).toMatchObject({
+        await page.reload()
+        const about = page.getByRole('region', { name: theme === 'dark' ? 'About' : '关于' })
+        const checkLabel = theme === 'dark' ? 'Check for updates' : '检查更新'
+        const check = about.getByRole('button', { name: checkLabel })
+        await about.getByRole('button', { name: checkLabel, disabled: false }).waitFor()
+        expect(await page.locator('.application-update-control').count()).toBe(0)
+        const [headingBounds, labelBounds, versionBounds, checkBounds] = await Promise.all([
+          about.getByRole('heading', { name: packageJson.productName }).boundingBox(),
+          about.getByRole('term').boundingBox(),
+          about.getByText(packageJson.version, { exact: true }).boundingBox(),
+          check.boundingBox()
+        ])
+        const versionRight = versionBounds!.x + versionBounds!.width
+        expect((labelBounds!.x + versionRight) / 2).toBeCloseTo(
+          headingBounds!.x + headingBounds!.width / 2,
+          0
+        )
+        expect(checkBounds!.x - versionRight).toBeGreaterThanOrEqual(0)
+        expect(checkBounds!.x - versionRight).toBeLessThanOrEqual(6)
+        expect(checkBounds!.y + checkBounds!.height / 2).toBeCloseTo(
+          versionBounds!.y + versionBounds!.height / 2,
+          0
+        )
+        const glyph = check.locator('svg')
+        const glyphAngle = () =>
+          glyph.evaluate((icon: SVGSVGElement) => {
+            const matrix = icon.getScreenCTM()!
+            return Math.atan2(matrix.b, matrix.a)
+          })
+        const spinning = () =>
+          glyph.evaluate((icon) =>
+            icon
+              .getAnimations()
+              .some(
+                (animation) =>
+                  animation.playState === 'running' &&
+                  animation.effect?.getTiming().iterations === Infinity
+              )
+          )
+        const restingAngle = await glyphAngle()
+        const settingsContent = page.getByRole('main')
+        await settingsContent.screenshot({ path: join(output, `${theme}-about-centered.png`) })
+        if (theme === 'dark') {
+          await about.getByRole('link').focus()
+          await page.keyboard.press('Shift+Tab')
+        } else {
+          await check.hover()
+        }
+        await page.getByRole('tooltip', { name: checkLabel, exact: true }).waitFor()
+        expect(await spinning()).toBe(false)
+        await glyph.evaluate(async (icon) => {
+          await Promise.all(icon.getAnimations().map((animation) => animation.finished))
+        })
+        expect(await glyphAngle()).not.toBeCloseTo(restingAngle)
+        await settingsContent.screenshot({ path: join(output, `${theme}-about-check.png`) })
+        if (theme === 'dark') await page.keyboard.press('Enter')
+        else await check.click()
+        await about.getByRole('button', { name: checkLabel, disabled: true }).waitFor()
+        expect(await spinning()).toBe(true)
+        expect(await page.locator('.application-update-control').count()).toBe(0)
+        finishCheck()
+        const download = page.getByRole('button', {
+          name: theme === 'dark' ? 'Download update' : '下载更新'
+        })
+        await download.waitFor()
+        expect(await spinning()).toBe(false)
+        expect(updater.downloadUpdate).not.toHaveBeenCalled()
+        expect(await download.boundingBox()).toMatchObject({
           width: 26,
           height: 26
         })
-        await publishUpdate({
-          revision: 4,
-          status: 'downloading',
-          version: '0.2.0',
-          percent: 42
+        await download.focus()
+        await page.keyboard.press('Enter')
+        const retry = page.getByRole('button', {
+          name: theme === 'dark' ? 'Update failed. Click to retry' : '更新失败，点击重试'
         })
-        await progress.waitFor({ state: 'visible' })
+        await retry.waitFor()
+        expect(await retry.evaluate((element) => element === document.activeElement)).toBe(true)
+        await page.keyboard.press('Enter')
+        const progress = page.getByRole('progressbar')
+        await progress.waitFor()
+        expect(
+          await progress.locator('..').evaluate((element) => element === document.activeElement)
+        ).toBe(true)
+        expect(updater.downloadUpdate).toHaveBeenCalledTimes(2)
+        expect(updater.checkForUpdates).toHaveBeenCalledOnce()
+        updater.emit('download-progress', { percent: 42 })
+        await progress.getByText('42%', { exact: true }).waitFor()
+        expect(await progress.getAttribute('aria-valuenow')).toBe('42')
         await page.waitForFunction(
           () =>
             document.querySelector('.application-update-control')!.getBoundingClientRect().width ===
@@ -161,13 +248,7 @@ describe('application update Electron UI', () => {
         await page
           .locator('.application-update-footer')
           .screenshot({ path: join(output, `${theme}-download-control.png`) })
-        await progress.locator('..').focus()
-        await publishUpdate({
-          revision: 5,
-          status: 'ready',
-          version: '0.2.0',
-          percent: 100
-        })
+        updater.emit('update-downloaded', { version: '0.2.0' })
         const dialog = page.getByRole('alertdialog')
         await dialog.waitFor({ state: 'visible' })
         const later = dialog.getByRole('button', { name: theme === 'dark' ? 'Later' : '稍后' })
@@ -179,10 +260,7 @@ describe('application update Electron UI', () => {
           await page.keyboard.press(`${platform === 'mac' ? 'Meta' : 'Control'}+${key}`)
         }
         expect(
-          await page.evaluate(
-            () =>
-              (window as unknown as { applicationShortcutCalls: number }).applicationShortcutCalls
-          )
+          await page.evaluate(() => (window as UpdateFixtureWindow).applicationShortcutCalls)
         ).toBe(0)
         // Reduced motion must keep the same final position and keyboard behavior.
         await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -199,23 +277,20 @@ describe('application update Electron UI', () => {
         await page.screenshot({ path: join(output, `${theme}-confirm.png`) })
         await later.click()
         await dialog.waitFor({ state: 'hidden' })
-        expect(
-          await page.evaluate(
-            () => (window as unknown as Window & { updateInstallCount: number }).updateInstallCount
-          )
-        ).toBe(0)
-        await page.goto(`${fixtureUrl}&state=ready`)
+        expect(updater.quitAndInstall).not.toHaveBeenCalled()
+        readUpdate.mockRejectedValueOnce(new Error('initial snapshot unavailable'))
+        await page.reload()
+        await about.getByRole('button', { name: checkLabel, disabled: false }).waitFor()
+        expect(await page.locator('.application-update-control').count()).toBe(0)
+        await check.click()
         await vi.waitFor(() => expect(claimPrompt).toHaveBeenCalledTimes(2))
         await page.waitForFunction(
-          () => (window as unknown as { promptChecksCompleted: number }).promptChecksCompleted === 1
+          () => (window as UpdateFixtureWindow).promptChecksCompleted === 1
         )
         expect(await dialog.count()).toBe(0)
         await page.keyboard.press(`${platform === 'mac' ? 'Meta' : 'Alt'}+ArrowRight`)
         expect(
-          await page.evaluate(
-            () =>
-              (window as unknown as { applicationShortcutCalls: number }).applicationShortcutCalls
-          )
+          await page.evaluate(() => (window as UpdateFixtureWindow).applicationShortcutCalls)
         ).toBe(1)
         await page
           .getByRole('button', {
@@ -255,9 +330,8 @@ describe('application update Electron UI', () => {
         expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(narrowViewport.height - 15)
         await page.screenshot({ path: join(output, `${theme}-narrow.png`) })
         await dialog.locator('[data-update-install]').click()
-        await page.waitForFunction(
-          () =>
-            (window as unknown as Window & { updateInstallCount: number }).updateInstallCount === 1
+        await vi.waitFor(() =>
+          expect(updater.quitAndInstall).toHaveBeenCalledExactlyOnceWith(true, true)
         )
         expect(errors).toEqual([])
       } finally {

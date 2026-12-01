@@ -114,11 +114,7 @@ export function createApplicationUpdateService(input: {
     },
     check(): Promise<ApplicationUpdateSnapshot> {
       if (checking) return checking
-      if (
-        disposed ||
-        !['idle', 'error'].includes(snapshot.status) ||
-        snapshot.error === 'install'
-      ) {
+      if (disposed || (snapshot.status !== 'idle' && snapshot.error !== 'check')) {
         return Promise.resolve(snapshot)
       }
       update({ status: 'checking', version: null, percent: null })
@@ -126,19 +122,9 @@ export function createApplicationUpdateService(input: {
         .then(async () => {
           try {
             await input.updater.checkForUpdates()
-          } catch {
-            fail('check')
-          }
-          if (!disposed && snapshot.status === 'available') {
-            update({ status: 'downloading', version: snapshot.version, percent: 0 })
-            try {
-              await input.updater.downloadUpdate()
-            } catch {
-              fail('download')
-            }
-          } else if (snapshot.status === 'checking') {
-            // No installable release (or an updater that intentionally skipped its check).
             noUpdate()
+          } catch {
+            if (snapshot.status === 'checking') fail('check')
           }
           return snapshot
         })
@@ -146,6 +132,17 @@ export function createApplicationUpdateService(input: {
           checking = undefined
         })
       return checking
+    },
+    async download(version: string): Promise<ApplicationUpdateSnapshot> {
+      const canDownload = snapshot.status === 'available' || snapshot.error === 'download'
+      if (disposed || !canDownload || snapshot.version !== version) return snapshot
+      update({ status: 'downloading', version, percent: 0 })
+      try {
+        await input.updater.downloadUpdate()
+      } catch {
+        if (snapshot.status === 'downloading' || snapshot.status === 'verifying') fail('download')
+      }
+      return snapshot
     },
     async install(version: string): Promise<ApplicationUpdateSnapshot> {
       const canInstall =

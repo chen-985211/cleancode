@@ -11,7 +11,7 @@ export function registerApplicationUpdateIpc(input: {
   readonly logger: Logger
   readonly service: ReturnType<typeof createApplicationUpdateService>
 }): void {
-  for (const action of ['get', 'check', 'install', 'claimPrompt'] as const) {
+  for (const action of ['get', 'check', 'download', 'install', 'claimPrompt'] as const) {
     registerIpcHandler({
       ipcMain: input.ipcMain,
       logger: input.logger,
@@ -20,22 +20,20 @@ export function registerApplicationUpdateIpc(input: {
       operation: `${action}ApplicationUpdate`,
       handler: (command: unknown, event) => {
         if (!input.isTrustedSender(event)) throw invalidCommand()
-        if (action === 'install' || action === 'claimPrompt') {
-          if (
-            typeof command !== 'object' ||
-            command === null ||
-            !('version' in command) ||
-            typeof command.version !== 'string' ||
-            command.version.length > 80 ||
-            Object.keys(command).length !== 1
-          )
-            throw invalidCommand()
-          return action === 'install'
-            ? input.service.install(command.version)
-            : input.service.claimPrompt(command.version)
+        if (action === 'get' || action === 'check') {
+          if (command !== undefined) throw invalidCommand()
+          return action === 'get' ? input.service.getSnapshot() : input.service.check()
         }
-        if (command !== undefined) throw invalidCommand()
-        return action === 'get' ? input.service.getSnapshot() : input.service.check()
+        if (
+          typeof command !== 'object' ||
+          command === null ||
+          !('version' in command) ||
+          typeof command.version !== 'string' ||
+          command.version.length > 80 ||
+          Object.keys(command).length !== 1
+        )
+          throw invalidCommand()
+        return input.service[action](command.version)
       }
     })
   }

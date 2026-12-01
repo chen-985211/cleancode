@@ -108,6 +108,8 @@ const cleancodeApi = {
     invokeCleancode<ApplicationUpdateSnapshot>(applicationUpdateChannels.get),
   checkApplicationUpdate: () =>
     invokeCleancode<ApplicationUpdateSnapshot>(applicationUpdateChannels.check),
+  downloadApplicationUpdate: (command: { readonly version: string }) =>
+    invokeCleancode<ApplicationUpdateSnapshot>(applicationUpdateChannels.download, command),
   installApplicationUpdate: (command: { readonly version: string }) =>
     invokeCleancode<ApplicationUpdateSnapshot>(applicationUpdateChannels.install, command),
   claimApplicationUpdatePrompt: (command: { readonly version: string }) =>

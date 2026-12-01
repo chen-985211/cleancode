@@ -10,11 +10,12 @@ import { UpdateDownloadIcon } from './UpdateDownloadIcon'
 import { useApplicationUpdate } from './useApplicationUpdate'
 
 export function ApplicationUpdateControl() {
-  const { snapshot, actionFailed, check, showRestart } = useApplicationUpdate()
+  const { snapshot, actionFailed, download, showRestart } = useApplicationUpdate()
   const { t } = useI18n()
   const reduced = usePrefersReducedMotion()
+  const version = snapshot.version
   const downloading = snapshot.status === 'downloading' || snapshot.status === 'verifying'
-  const busy = downloading || snapshot.status === 'checking' || snapshot.status === 'installing'
+  const busy = downloading || snapshot.status === 'installing'
   const ready = snapshot.status === 'ready' || snapshot.error === 'install'
   const failed = actionFailed || snapshot.status === 'error'
   const percent = snapshot.percent ?? 0
@@ -25,12 +26,12 @@ export function ApplicationUpdateControl() {
         ? 'update.retry'
         : busy
           ? 'update.progressLabel'
-          : 'update.check',
+          : 'update.download',
     { percent: Math.floor(percent) }
   )
   return (
     <div className="application-update-footer">
-      {snapshot.status !== 'unavailable' || actionFailed ? (
+      {version ? (
         <ReducedMotionContext value={reduced ? 'always' : 'never'}>
           <TooltipLabel content={label}>
             <button
@@ -41,10 +42,9 @@ export function ApplicationUpdateControl() {
               aria-busy={busy}
               aria-disabled={busy || undefined}
               onClick={() => {
-                if (!busy) {
-                  if (ready) showRestart()
-                  else check()
-                }
+                if (busy) return
+                if (ready) showRestart()
+                else download(version)
               }}
             >
               {downloading ? (

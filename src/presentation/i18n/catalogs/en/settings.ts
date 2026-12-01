@@ -2,6 +2,9 @@ import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
   'update.check': 'Check for updates',
+  'update.checking': 'Checking for updates…',
+  'update.availableVersion': 'Version {version} is available',
+  'update.download': 'Download update',
   'update.retry': 'Update failed. Click to retry',
   'update.progressLabel': 'Update progress {percent}%',
   'update.readyTitle': 'Update ready',
@@ -14,7 +17,6 @@ export const enSettingsMessages = {
   'update.installError': 'The update could not be installed. Please try again later.',
   'update.checkError': 'The update could not be completed. Please try again.',
   'update.unavailable': 'In-app updates are unavailable in this build.',
-  'update.current': 'Current version',
   'theme.settings': 'Theme settings',
   'theme.description': 'Choose the appearance of cleancode.',
   'theme.close': 'Close theme settings',

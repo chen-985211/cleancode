@@ -21,6 +21,7 @@ describe('application updates', () => {
     const { updater, service } = harness()
     expect(service.claimPrompt('0.2.0')).toBe(false)
     await service.check()
+    await service.download('0.2.0')
     expect(service.claimPrompt('0.2.0')).toBe(false)
     updater.emit('update-downloaded', { version: '0.2.0' })
     expect(service.claimPrompt('0.1.0')).toBe(false)
@@ -32,12 +33,19 @@ describe('application updates', () => {
     expect(service.claimPrompt('0.2.0')).toBe(false)
     const nextSession = harness()
     await nextSession.service.check()
+    await nextSession.service.download('0.2.0')
     nextSession.updater.emit('update-downloaded', { version: '0.2.0' })
     expect(nextSession.service.claimPrompt('0.2.0')).toBe(true)
   })
   it('downloads an available release and waits for verified download completion before allowing install', async () => {
     const { updater, restartAfterFailedInstall, service } = harness()
+    await expect(service.check()).resolves.toMatchObject({ status: 'available', version: '0.2.0' })
     await service.check()
+    await service.download('0.1.0')
+    expect(updater.downloadUpdate).not.toHaveBeenCalled()
+    updater.emit('update-downloaded', { version: '0.2.0' })
+    expect(service.getSnapshot().status).toBe('available')
+    await Promise.all([service.download('0.2.0'), service.download('0.2.0')])
     expect(updater.downloadUpdate).toHaveBeenCalledOnce()
     expect(service.getSnapshot()).toMatchObject({ status: 'downloading', version: '0.2.0' })
     updater.emit('download-progress', { percent: 42.7 })
@@ -53,10 +61,29 @@ describe('application updates', () => {
     expect(restartAfterFailedInstall).not.toHaveBeenCalled()
   })
 
+  it('keeps downloads unavailable before discovery, after a failed check, and when already up to date', async () => {
+    const { service, updater } = harness()
+    await service.download('0.2.0')
+    updater.checkForUpdates.mockRejectedValueOnce(new Error('offline'))
+    await expect(service.check()).resolves.toMatchObject({
+      status: 'error',
+      error: 'check',
+      version: null
+    })
+    await service.download('0.2.0')
+    updater.checkForUpdates.mockImplementationOnce(async () => {
+      updater.emit('update-not-available', { version: '0.1.0' })
+    })
+    await expect(service.check()).resolves.toMatchObject({ status: 'idle', version: null })
+    await service.download('0.2.0')
+    expect(updater.downloadUpdate).not.toHaveBeenCalled()
+  })
+
   it('coalesces checks, ignores regressing progress and ignores late events after readiness', async () => {
     const { updater, service } = harness()
     await Promise.all([service.check(), service.check()])
     expect(updater.checkForUpdates).toHaveBeenCalledOnce()
+    await service.download('0.2.0')
     updater.emit('download-progress', { percent: 75 })
     updater.emit('download-progress', { percent: 25 })
     updater.emit('download-progress', { percent: NaN })
@@ -79,6 +106,7 @@ describe('application updates', () => {
         })
     )
     await service.check()
+    await service.download('0.2.0')
     updater.emit('update-downloaded', { version: '0.2.0' })
     await service.install('0.1.0')
     expect(prepareRestart).not.toHaveBeenCalled()
@@ -95,8 +123,17 @@ describe('application updates', () => {
     const { updater, service } = harness()
     updater.downloadUpdate.mockRejectedValueOnce(new Error('network'))
     await service.check()
-    expect(service.getSnapshot()).toMatchObject({ status: 'error', error: 'download' })
-    await service.check()
+    await service.download('0.2.0')
+    await expect(service.check()).resolves.toMatchObject({
+      status: 'error',
+      error: 'download',
+      version: '0.2.0'
+    })
+    await service.download('0.1.0')
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(1)
+    await service.download('0.2.0')
+    expect(updater.checkForUpdates).toHaveBeenCalledOnce()
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(2)
     updater.emit('update-downloaded', { version: '0.2.0' })
     const listener = vi.fn()
     const unsubscribe = service.subscribe(listener)
@@ -112,6 +149,7 @@ describe('application updates', () => {
     async (failure) => {
       const { updater, prepareRestart, restartAfterFailedInstall, service } = harness()
       await service.check()
+      await service.download('0.2.0')
       updater.emit('update-downloaded', { version: '0.2.0' })
       updater.quitAndInstall.mockImplementationOnce(() => {
         const error = new Error('installer failed')
@@ -140,6 +178,7 @@ describe('application updates', () => {
         })
     )
     await service.check()
+    await service.download('0.2.0')
     updater.emit('update-downloaded', { version: '0.2.0' })
     const installing = service.install('0.2.0')
     updater.emit('error', new Error('installer became unavailable'))

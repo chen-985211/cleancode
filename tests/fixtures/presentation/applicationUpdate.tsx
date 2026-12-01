@@ -9,6 +9,7 @@ import { AppShellProjectArea } from '../../../src/presentation/app-shell/shell/p
 import { CanvasStatusbar } from '../../../src/presentation/app-shell/workbench/WorkbenchCanvasStates'
 import { ignoreAppNotifications } from '../../../src/presentation/shared/notifications/appNotifications'
 import { ApplicationUpdateProvider } from '../../../src/presentation/app-shell/app-features/updates/ApplicationUpdateProvider'
+import { AboutSettingsPane } from '../../../src/presentation/app-shell/app-features/settings/AboutSettingsPane'
 import { useApplicationShortcuts } from '../../../src/presentation/app-shell/app-features/shortcuts/useApplicationShortcuts'
 import { getDefaultApplicationShortcutBindings } from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
 import { ProjectRegistry } from '../../../src/contexts/project/domain/aggregates/ProjectRegistry'
@@ -16,25 +17,21 @@ import { createWorkbenchSnapshot } from './appShellFixtures'
 
 const query = new URLSearchParams(location.search)
 document.documentElement.dataset.theme = query.get('theme') ?? 'light'
-const fixtureWindow = window as unknown as Window & {
+export type UpdateFixtureWindow = typeof window & {
   publishUpdate: (state: ApplicationUpdateSnapshot) => void
-  updateInstallCount: number
+  readUpdate?: () => Promise<ApplicationUpdateSnapshot>
+  checkUpdate: () => Promise<ApplicationUpdateSnapshot>
+  downloadUpdate: (command: { version: string }) => Promise<ApplicationUpdateSnapshot>
+  installUpdate: (command: { version: string }) => Promise<ApplicationUpdateSnapshot>
   applicationShortcutCalls: number
   promptChecksCompleted: number
   claimUpdatePrompt: (command: { readonly version: string }) => Promise<boolean>
 }
-let snapshot: ApplicationUpdateSnapshot =
-  query.get('state') === 'ready'
-    ? { revision: 5, status: 'ready', version: '0.2.0', percent: 100 }
-    : query.get('state') === 'idle'
-      ? { revision: 1, status: 'idle', version: null, percent: null }
-      : { revision: 1, status: 'downloading', version: '0.2.0', percent: 42 }
+const fixtureWindow = window as UpdateFixtureWindow
 const listeners = new Set<(value: ApplicationUpdateSnapshot) => void>()
-fixtureWindow.updateInstallCount = 0
 fixtureWindow.applicationShortcutCalls = 0
 fixtureWindow.promptChecksCompleted = 0
 fixtureWindow.publishUpdate = (value) => {
-  snapshot = value
   for (const listener of listeners) listener(value)
 }
 window.cleancode = {
@@ -43,25 +40,22 @@ window.cleancode = {
     defaultBranch: 'refs/heads/main'
   }),
   getWorkspaceExternalOpenCapabilities: async () => ({ vscode: { available: false } }),
-  getApplicationUpdate: async () => snapshot,
+  getApplicationUpdate:
+    fixtureWindow.readUpdate ??
+    (async () => ({
+      revision: 0,
+      status: 'idle',
+      version: null,
+      percent: null
+    })),
   claimApplicationUpdatePrompt: async (command: { readonly version: string }) => {
     const claimed = await fixtureWindow.claimUpdatePrompt(command)
     fixtureWindow.promptChecksCompleted += 1
     return claimed
   },
-  checkApplicationUpdate: async () => {
-    fixtureWindow.publishUpdate({
-      revision: snapshot.revision + 1,
-      status: 'downloading',
-      version: '0.2.0',
-      percent: 0
-    })
-    return snapshot
-  },
-  installApplicationUpdate: async () => {
-    fixtureWindow.updateInstallCount += 1
-    return snapshot
-  },
+  checkApplicationUpdate: fixtureWindow.checkUpdate,
+  downloadApplicationUpdate: fixtureWindow.downloadUpdate,
+  installApplicationUpdate: fixtureWindow.installUpdate,
   onApplicationUpdateChanged: (listener: (value: ApplicationUpdateSnapshot) => void) => {
     listeners.add(listener)
     return () => {
@@ -130,6 +124,14 @@ function Fixture() {
               onProjectChanged={noop}
             />
             <section className="app-shell__workspace">
+              {query.has('about') && (
+                <main
+                  className="application-settings-content"
+                  style={{ marginInlineStart: collapsed ? 0 : 'var(--cc-sidebar-expanded-width)' }}
+                >
+                  <AboutSettingsPane />
+                </main>
+              )}
               <CanvasStatusbar
                 isDesktopRuntime
                 terminalRuntimeAvailability={{
