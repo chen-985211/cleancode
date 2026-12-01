@@ -23,6 +23,108 @@ async function mount(input: Parameters<Window['mountProjectTodos']>[0] = {}) {
   return page
 }
 
+it.each([
+  {
+    locale: 'zh-CN',
+    theme: 'light',
+    width: 1200,
+    todoCount: 12,
+    open: '打开待办清单',
+    active: '进行中 1 项',
+    done: '已完成 2 项'
+  },
+  {
+    locale: 'en',
+    theme: 'dark',
+    width: 460,
+    todoCount: 108,
+    open: 'Open to-do list',
+    active: 'In progress: 1',
+    done: 'Completed: 2'
+  }
+] as const)(
+  'centers counts in solid status squares in the $theme drawer',
+  async ({ locale, theme, width, todoCount, open, active, done }) => {
+    const page = await mount({
+      locale,
+      rows: [
+        ...Array.from({ length: todoCount }, (_, i) => ({
+          text: `Task ${i + 1}`,
+          status: 'todo' as const
+        })),
+        { text: 'In review', status: 'active' },
+        { text: 'First release', status: 'done' },
+        { text: 'Second release', status: 'done' }
+      ]
+    })
+    await setElectronContentSize(host.application, { width, height: 780 })
+    await page.emulateMedia({ colorScheme: theme })
+    await page.locator(`html[data-theme="${theme}"]`).waitFor()
+    await page.getByRole('button', { name: open }).click()
+    const drawer = page.locator('#project-todo-drawer[data-surface-motion-state="open"]')
+    const header = drawer.locator('.todo-drawer-header')
+    const summary = header.getByRole('list')
+    await summary.waitFor()
+
+    const counts = summary.getByRole('listitem')
+    expect(await counts.allTextContents()).toEqual([String(todoCount), '1', '2'])
+    const palette = await header.evaluate((element) => {
+      const swatch = document.createElement('span')
+      element.append(swatch)
+      const fills = ['base', 'active', 'done'].map((state) => {
+        swatch.style.backgroundColor = `var(--cc-todo-count-${state})`
+        return getComputedStyle(swatch).backgroundColor
+      })
+      swatch.remove()
+      return { fills, ink: getComputedStyle(element).color }
+    })
+    const badges = await counts.evaluateAll((items) =>
+      items.map((item) => {
+        const style = getComputedStyle(item)
+        const box = item.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(item)
+        const text = range.getBoundingClientRect()
+        return {
+          fill: style.backgroundColor,
+          ink: style.color,
+          image: style.backgroundImage,
+          square: box.width === box.height,
+          textFits: text.width < box.width && text.height < box.height,
+          offsetX: text.left - box.left + (text.width - box.width) / 2,
+          offsetY: text.top - box.top + (text.height - box.height) / 2
+        }
+      })
+    )
+    const fills = badges.map((badge) => badge.fill)
+    expect(fills).toEqual(palette.fills)
+    expect(new Set(fills).size).toBe(3)
+    expect(badges.map((badge) => badge.square)).toEqual([todoCount < 100, true, true])
+    for (const badge of badges) {
+      expect(badge.ink).toBe(palette.ink)
+      expect(badge).toMatchObject({ image: 'none', textFits: true })
+      expect(Math.abs(badge.offsetX)).toBeLessThanOrEqual(1)
+      expect(Math.abs(badge.offsetY)).toBeLessThanOrEqual(1)
+    }
+
+    const group = (await summary.boundingBox())!
+    const toggle = (await header.locator('.todo-completed-toggle').boundingBox())!
+    const capture = (await drawer.locator('.todo-new').boundingBox())!
+    expect(Math.abs(group.x - capture.x)).toBeLessThanOrEqual(1)
+    expect(group.x + group.width).toBeLessThan(toggle.x)
+    expect(Math.abs(group.y + group.height / 2 - toggle.y - toggle.height / 2)).toBeLessThanOrEqual(
+      1
+    )
+    await header.screenshot({ path: `test-results/todo-drawer/status-squares-${theme}.png` })
+
+    await summary.getByRole('listitem', { name: active }).hover()
+    await page.getByRole('tooltip', { name: active }).waitFor()
+    await header.locator('.todo-close').hover()
+    await header.locator('.todo-close').press('Shift+Tab')
+    await page.getByRole('tooltip', { name: done }).waitFor()
+  }
+)
+
 it('animates opening and closing a saved row for both motion preferences', async () => {
   const page = await mount()
   await page.getByRole('button', { name: '打开待办清单' }).click()

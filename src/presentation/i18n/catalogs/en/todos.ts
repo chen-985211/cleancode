@@ -42,6 +42,8 @@ export const enTodosMessages = {
   'todo.imageUnavailable': 'Screenshot unavailable',
   'todo.pasteFailed': 'Could not read this image. Paste it again.',
   'todo.count': '{completed} of {total} complete',
+  'todo.statusCounts': 'To-do counts by status',
+  'todo.statusCount': '{status}: {count}',
   'todo.resize': 'Resize to-do list',
   'todo.loading': 'Loading to-dos…',
   'todo.loadFailed': 'Could not load this list.',
