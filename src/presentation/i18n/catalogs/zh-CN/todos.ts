@@ -38,6 +38,8 @@ export const zhCNTodosMessages = {
   'todo.imageUnavailable': '无法读取截图',
   'todo.pasteFailed': '无法读取这张图片，请重新粘贴。',
   'todo.count': '已完成 {completed} 条，共 {total} 条',
+  'todo.statusCounts': '各状态待办数',
+  'todo.statusCount': '{status} {count} 项',
   'todo.resize': '调整清单宽度',
   'todo.loading': '正在读取清单…',
   'todo.loadFailed': '清单读取失败。',

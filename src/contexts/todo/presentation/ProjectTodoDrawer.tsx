@@ -33,6 +33,7 @@ import { useTodoReadingPosition } from './useTodoReadingPosition'
 import { classifyTodoPaste } from './todoPaste'
 import { draggedTodoRow } from './todoDrag'
 import './project-todos.css'
+import './todo-drawer-header.css'
 import './todo-card-interactions.css'
 
 const widthKey = 'cleancode.todo.drawerWidth'
@@ -114,7 +115,13 @@ export function ProjectTodoDrawer({
     setOpen(false)
     toggle.current?.focus({ preventScroll: true })
   }
-  const completed = state.items.filter((item) => item.status === 'done').length
+  const counts = useMemo(() => {
+    const byStatus = { todo: 0, active: 0, done: 0 }
+    for (const item of state.items) byStatus[item.status] += 1
+    return byStatus
+  }, [state.items])
+  const completed = counts.done
+  const listReady = !state.loading && !state.loadFailed
   const label = t(open ? 'todo.close' : 'todo.open')
   return (
     <>
@@ -130,7 +137,7 @@ export function ProjectTodoDrawer({
           aria-description={t('todo.count', { completed, total: state.items.length })}
           onClick={() => setOpen((v) => !v)}
         >
-          {state.loading || state.loadFailed ? (
+          {!listReady ? (
             '…'
           ) : (
             <>
@@ -171,6 +178,21 @@ export function ProjectTodoDrawer({
           }}
         >
           <div className="todo-drawer-header" ref={setHeader}>
+            {listReady && (
+              <ul className="todo-status-counts" aria-label={t('todo.statusCounts')}>
+                {todoStates.map((status) => {
+                  const count = counts[status]
+                  const description = t('todo.statusCount', { status: t(`todo.${status}`), count })
+                  return (
+                    <TooltipLabel key={status} content={description} side="bottom">
+                      <li data-status={status} aria-label={description} tabIndex={0}>
+                        {count}
+                      </li>
+                    </TooltipLabel>
+                  )
+                })}
+              </ul>
+            )}
             <button
               type="button"
               className="todo-close"
@@ -187,7 +209,7 @@ export function ProjectTodoDrawer({
               {t('todo.loading')}
             </span>
           ) : null}
-          {!state.loading && !state.loadFailed && (
+          {listReady && (
             <TodoRows
               session={session}
               key={projectId}

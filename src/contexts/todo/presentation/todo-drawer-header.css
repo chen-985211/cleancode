@@ -1,0 +1,73 @@
+.todo-drawer-header {
+  display: grid;
+  flex: 0 0 var(--todo-header-height);
+  grid-template:
+    '. close' 32px
+    'counts visibility' 24px / minmax(0, 1fr) 44px;
+  row-gap: 2px;
+  align-content: center;
+  justify-items: center;
+  padding-inline: var(--todo-gutter) calc(var(--todo-gutter) + 6px);
+  box-shadow: inset 0 -1px color-mix(in srgb, var(--todo-ink) 6%, transparent);
+}
+.todo-status-counts {
+  grid-area: counts;
+  place-self: center start;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+}
+.todo-status-counts li {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 3px;
+  border-radius: calc(3px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  background-color: var(--cc-todo-count-base);
+}
+.todo-status-counts [data-status='active'] {
+  background-color: var(--cc-todo-count-active);
+}
+.todo-status-counts [data-status='done'] {
+  background-color: var(--cc-todo-count-done);
+}
+.todo-status-counts li:focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: 2px;
+}
+.project-todo-drawer .todo-close {
+  grid-area: close;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--cc-canvas-node-menu-hover);
+  transition: background-color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+  -webkit-app-region: no-drag;
+}
+.project-todo-drawer .todo-close:is(:hover, :active) {
+  background: color-mix(in srgb, var(--todo-ink) 8%, var(--cc-canvas-node-menu-hover));
+}
+.project-todo-drawer .todo-completed-toggle {
+  grid-area: visibility;
+  justify-self: stretch;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--todo-quiet);
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+.todo-completed-toggle:is(:hover, :focus-visible) {
+  background: var(--cc-canvas-node-menu-hover);
+}

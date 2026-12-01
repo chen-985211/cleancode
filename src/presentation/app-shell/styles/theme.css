@@ -65,6 +65,9 @@
   --cc-canvas-node-menu-surface: #f2f4f5;
   --cc-canvas-node-menu-hover: #e9ebec;
   --cc-todo-row-selected: #e8eaeb;
+  --cc-todo-count-base: #d9d6d0;
+  --cc-todo-count-active: #ebcb9a;
+  --cc-todo-count-done: #bfd1be;
   --cc-canvas-node-menu-foreground: #16181a;
   --cc-canvas-node-menu-icon: #16181a;
   --cc-foreground: #1b1e27;
@@ -190,6 +193,9 @@
   --cc-canvas-node-menu-surface: #212426;
   --cc-canvas-node-menu-hover: #373a3c;
   --cc-todo-row-selected: var(--cc-canvas-node-menu-hover);
+  --cc-todo-count-base: #4d4943;
+  --cc-todo-count-active: #685234;
+  --cc-todo-count-done: #405949;
   --cc-canvas-node-menu-foreground: #e9ebec;
   --cc-canvas-node-menu-icon: #e9ebec;
   --cc-foreground: #edf1f7;
