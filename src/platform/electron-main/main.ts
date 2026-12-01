@@ -4,6 +4,7 @@ import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/appl
 import { createAgentProviderRuntime } from './createAgentProviderRuntime'
 import { createAgentSessionRuntime } from './createAgentSessionRuntime'
 import { todoChannels } from '../ipc/todoChannels'
+import { registerCanvasImageRuntime } from './canvasImageIpcHandlers'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -303,6 +304,7 @@ const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
   updateTerminalExecutionConfig: (command) => updateTerminalExecutionConfigUseCase.execute(command),
   updateTerminalGroupMetadata: (command) => updateTerminalGroupMetadataUseCase.execute(command)
 })
+const canvasImages = registerCanvasImageRuntime(ipcMain, consoleLogger, appStateDirectoryPath)
 const todoRuntime = registerProjectTodos(
   appStateDirectoryPath,
   ipcMain,
@@ -690,6 +692,6 @@ const applicationQuitLifecycle = bindApplicationQuitLifecycle({
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
     await applicationRuntimeShutdown.dispose()
-    await todoRuntime.drain()
+    await Promise.all([todoRuntime.drain(), canvasImages.drain()])
   }
 })

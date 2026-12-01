@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import { WorkbenchCanvasImages } from './WorkbenchCanvasImages'
 import { useWorkbenchNodeDragSession } from './nodes/useWorkbenchNodeDragSession'
 import { useTerminalObjectMotionWorkload } from '../context-adapters/run/useTerminalObjectMotionWorkload'
 import { defaultReduceCanvasVisualNoise } from '../app-features/settings/canvasVisualNoisePreference'
@@ -48,6 +49,7 @@ import {
   synchronizeCanvasViewportFromMove
 } from './viewport/workbenchCanvasViewport'
 import {
+  nodeGestureThresholdPixels,
   resolveQuickExecutionDropTarget,
   resolveQuickExecutionNodeTarget,
   resolveTerminalCreationGroupId,
@@ -63,9 +65,6 @@ import {
   createWorkbenchCanvasViewportStore,
   useWorkbenchCanvasDetailLevel
 } from './viewport/workbenchCanvasViewportStore'
-
-// Share a screen-space tolerance so small pointer movements remain clicks instead of being lost.
-const nodeGestureThresholdPixels = 5
 
 export function WorkbenchCanvas({
   approvalIntents = [],
@@ -612,6 +611,7 @@ export function WorkbenchCanvas({
               zoomOnScroll={false}
               proOptions={{ hideAttribution: true }}
             >
+              <WorkbenchCanvasImages workbench={currentWorkbench} notifications={notifications} />
               {navigationLayer &&
                 createPortal(
                   <Panel className="canvas-minimap-panel" position="bottom-right">

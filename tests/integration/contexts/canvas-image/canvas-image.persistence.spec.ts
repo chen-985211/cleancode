@@ -1,0 +1,39 @@
+// @vitest-environment node
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { CanvasImages } from '../../../../src/contexts/canvas-image/application/CanvasImages'
+import { FileCanvasImageRepository } from '../../../../src/contexts/canvas-image/infrastructure/FileCanvasImageRepository'
+
+it('restores committed pixels, edits and movement under the original physical workspace', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'canvas-images-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const api = new CanvasImages(new FileCanvasImageRepository(dir))
+  const scope = { projectId: 'p', workspaceId: 'a' }
+  const id = randomUUID()
+  const png =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6qUAAAAASUVORK5CYII='
+  const position = { x: 80, y: -40 }
+  const created = await api.create({ ...scope, id, png, width: 1, height: 1, position, scale: 1 })
+  const edit = { ...created.edit, strokes: [{ width: 1, points: [{ x: 0, y: 0 }] }] }
+  await Promise.all([
+    api.edit({ ...scope, id, revision: created.revision, edit }),
+    api.move({ ...scope, id, position: { x: 5, y: 8 } })
+  ])
+  await expect(
+    api.edit({ ...scope, id, revision: created.revision, edit: created.edit })
+  ).rejects.toThrow()
+  const reopened = new CanvasImages(new FileCanvasImageRepository(dir))
+  expect(await reopened.list(scope)).toEqual([
+    { ...created, position: { x: 5, y: 8 }, edit, revision: created.revision + 1 }
+  ])
+  expect(await reopened.read({ ...scope, id })).toBe(png)
+  for (const other of [
+    { ...scope, projectId: 'q' },
+    { ...scope, workspaceId: 'b' }
+  ]) {
+    expect(await reopened.list(other)).toEqual([])
+    await expect(reopened.read({ ...other, id })).rejects.toThrow()
+  }
+})

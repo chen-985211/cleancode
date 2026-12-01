@@ -16,6 +16,7 @@ import {
   agentErrorCodes,
   isAgentErrorCode
 } from '../../contexts/agent/application/errors/AgentErrors'
+import { canvasImageErrorCodes } from '../../contexts/canvas-image/application/errors/CanvasImageError'
 import { todoErrorCodes } from '../../contexts/todo/application/errors/TodoErrors'
 import { ipcErrorCodes } from './IpcError'
 
@@ -24,6 +25,7 @@ export const registeredApplicationErrorCodes = [
   ...projectErrorCodes,
   ...blockGraphErrorCodes,
   ...canvasArrangementErrorCodes,
+  ...canvasImageErrorCodes,
   ...runErrorCodes,
   ...agentErrorCodes,
   ...todoErrorCodes,
@@ -36,6 +38,7 @@ export function isRegisteredApplicationErrorCode(code: unknown): boolean {
     isProjectErrorCode(code) ||
     isBlockGraphErrorCode(code) ||
     isCanvasArrangementErrorCode(code) ||
+    canvasImageErrorCodes.some((candidate) => candidate === code) ||
     isRunErrorCode(code) ||
     isAgentErrorCode(code) ||
     todoErrorCodes.some((candidate) => candidate === code) ||

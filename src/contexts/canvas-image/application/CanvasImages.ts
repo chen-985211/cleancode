@@ -1,0 +1,82 @@
+import { CanvasImageError } from './errors/CanvasImageError'
+import {
+  isCanvasImage,
+  isImagePoint,
+  validImageEdit,
+  type CanvasImage,
+  type ImageEdit,
+  type ImagePoint
+} from '../domain/CanvasImage'
+
+export type {
+  CanvasImage,
+  ImageEdit,
+  ImageCrop,
+  ImagePoint,
+  ImageStroke
+} from '../domain/CanvasImage'
+export interface ImageScope {
+  readonly projectId: string
+  readonly workspaceId: string
+}
+export interface ImageTarget extends ImageScope {
+  readonly id: string
+}
+export interface CreateCanvasImage extends ImageTarget {
+  readonly png: string
+  readonly width: number
+  readonly height: number
+  readonly scale: number
+  readonly position: ImagePoint
+}
+export interface CanvasImageApi {
+  list(scope: ImageScope): Promise<CanvasImage[]>
+  read(target: ImageTarget): Promise<string>
+  create(command: CreateCanvasImage): Promise<CanvasImage>
+  move(command: ImageTarget & { position: ImagePoint }): Promise<CanvasImage>
+  edit(command: ImageTarget & { revision: number; edit: ImageEdit }): Promise<CanvasImage>
+}
+export interface CanvasImageRepository {
+  list(scope: ImageScope): Promise<CanvasImage[]>
+  read(target: ImageTarget): Promise<string>
+  create(scope: ImageScope, image: CanvasImage, png: string): Promise<CanvasImage>
+  update(target: ImageTarget, change: (image: CanvasImage) => CanvasImage): Promise<CanvasImage>
+}
+export class CanvasImages implements CanvasImageApi {
+  constructor(private readonly repository: CanvasImageRepository) {}
+  list(scope: ImageScope) {
+    return this.repository.list(scope)
+  }
+  read(target: ImageTarget) {
+    return this.repository.read(target)
+  }
+  async create(command: CreateCanvasImage) {
+    const { id, width, height, scale, position, png } = command
+    const image: CanvasImage = {
+      id,
+      width,
+      height,
+      scale,
+      position,
+      revision: 0,
+      edit: { crop: { x: 0, y: 0, width, height }, strokes: [] }
+    }
+    if (!isCanvasImage(image))
+      throw new CanvasImageError('CANVAS_IMAGE_INVALID', 'Invalid canvas image.')
+    return this.repository.create(command, image, png)
+  }
+  async move(command: ImageTarget & { position: ImagePoint }) {
+    if (!isImagePoint(command.position))
+      throw new CanvasImageError('CANVAS_IMAGE_INVALID', 'Invalid image position.')
+    return this.repository.update(command, (image) => ({ ...image, position: command.position }))
+  }
+  edit(command: ImageTarget & { revision: number; edit: ImageEdit }) {
+    return this.repository.update(command, (image) => {
+      if (command.revision !== image.revision)
+        throw new CanvasImageError('CANVAS_IMAGE_CHANGED', 'Canvas image edit is stale.')
+      if (!validImageEdit(command.edit, image.width, image.height))
+        throw new CanvasImageError('CANVAS_IMAGE_INVALID', 'Invalid image edit.')
+      return { ...image, edit: command.edit, revision: image.revision + 1 }
+    })
+  }
+}

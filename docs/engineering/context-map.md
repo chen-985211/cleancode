@@ -11,6 +11,7 @@
 | Project           | 已实现 | `Project`、`ProjectRegistry`、`WorkspaceInitialization` | 项目目录、稳定工作区身份、类型/目录/显示名/Git 绑定、当前工作区、最近项目目录、默认内容与初始化进度 |
 | Todo              | 已实现 | 待办清单                                                | 管理项目清单的条目、状态、排序、附件与合并来源                                                      |
 | BlockGraph        | 已实现 | `BlockGraph`、`BlockTemplateLibrary`                    | 终端积木、组合、布局、执行配置、依赖连接和应用级模板快照                                            |
+| CanvasImage       | 已实现 | 画布图片                                                | 物理工作区内的图片原图、位置、裁剪范围与笔迹                                                        |
 | CanvasArrangement | 已实现 | `CanvasArrangement`                                     | 跨类型画布对象的视觉堆叠身份、有序成员、锚点与已提交遮挡顺序                                        |
 | Run               | 已实现 | `TerminalSession`、`ForegroundJob`、`WorkflowRun`       | 类型化终端 owner、PTY/模型/视图、前台任务、端口、工作流和节点状态                                   |
 | Agent             | 已实现 | `AgentSession`                                          | Agent 身份、固定 Provider、session ref、独立执行目录、launch/activity、MCP、审批和审计              |

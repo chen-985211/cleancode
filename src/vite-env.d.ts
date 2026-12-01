@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { CanvasImageApi } from './contexts/canvas-image/application/CanvasImages'
 import type { DesktopWindowControlsApi } from './platform/ipc/desktopWindowControls'
 
 import type {
@@ -127,6 +128,7 @@ import type {
 declare global {
   interface Window {
     cleancode?: TodoApi & {
+      readonly canvasImages?: CanvasImageApi
       prepareTodoForAgent(command: TodoAgentSource): Promise<TodoAgentContent>
       appName: 'cleancode'
       getApplicationUpdate(): Promise<ApplicationUpdateSnapshot>
