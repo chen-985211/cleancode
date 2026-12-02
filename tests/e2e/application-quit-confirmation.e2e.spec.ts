@@ -59,45 +59,69 @@ describe('application quit confirmation e2e', () => {
   })
 
   it(
-    'releases an in-flight CLI version probe when the application exits',
+    'releases concurrent CLI version probes when the application exits',
     async () => {
       const windows = process.platform === 'win32'
-      const executable = join(workbench.registryDirectory, windows ? 'probe.ps1' : 'probe.sh')
-      const marker = join(workbench.registryDirectory, 'probe.pid')
+      const executable = join(workbench.registryDirectory, windows ? 'probe.cmd' : 'probe.sh')
+      const providers = ['claude-code', 'codex', 'gemini', 'opencode']
+      const markers = providers.map((id) => join(workbench.registryDirectory, id + '.pid'))
+      const script = join(workbench.registryDirectory, 'version.cjs')
+      await writeFile(
+        script,
+        [
+          "require('node:fs').writeFileSync(process.env.CLEANCODE_PROBE_PID, String(process.pid))",
+          'setTimeout(() => {}, 45_000)'
+        ].join('\n')
+      )
       await writeFile(
         executable,
         windows
-          ? '[IO.File]::WriteAllText($env:CLEANCODE_PROBE_PID, [string]$PID)\nStart-Sleep -Seconds 45'
-          : '#!/bin/sh\nprintf "%s" "$$" > "$CLEANCODE_PROBE_PID"\nexec /bin/sleep 45\n',
+          ? '@echo off\r\n"%CLEANCODE_PROBE_NODE%" "%CLEANCODE_PROBE_SCRIPT%"\r\n'
+          : '#!/bin/sh\nexec "$CLEANCODE_PROBE_NODE" "$CLEANCODE_PROBE_SCRIPT"\n',
         { mode: 0o700 }
       )
       await page.evaluate(
-        async ({ executable, marker }) => {
-          await window.cleancode!.updateAgentProviderPreferences({
-            providerOverrides: {
-              codex: { executable, argumentsText: '', environment: { CLEANCODE_PROBE_PID: marker } }
-            }
-          })
-          void window.cleancode!.inspectAgentProvider({ providerId: 'codex' })
+        async (providerOverrides) => {
+          await window.cleancode!.updateAgentProviderPreferences({ providerOverrides })
+          void window.cleancode!.discoverCreatableAgentProviders({ refresh: true })
         },
-        { executable, marker }
+        Object.fromEntries(
+          providers.map((id, index) => [
+            id,
+            {
+              executable,
+              argumentsText: '',
+              environment: {
+                CLEANCODE_PROBE_NODE: process.execPath,
+                CLEANCODE_PROBE_PID: markers[index]!,
+                CLEANCODE_PROBE_SCRIPT: script
+              }
+            }
+          ])
+        )
       )
-      const pid = Number(
-        await waitForTextFile(marker, {
-          isComplete: (text) => /^[1-9]\d*$/.test(text),
-          timeoutMs: 10_000
-        })
+      const pids = await Promise.all(
+        markers.map(async (marker) =>
+          Number(
+            await waitForTextFile(marker, {
+              isComplete: (text) => /^[1-9]\d*$/.test(text),
+              timeoutMs: 10_000
+            })
+          )
+        )
       )
       try {
         await closeElectronApp(electronApp)
         resources.electronApp = undefined
         resources.page = undefined
-        await waitForProcessIdExit(pid)
+        await Promise.all(pids.map((pid) => waitForProcessIdExit(pid)))
       } catch (error) {
-        try {
-          process.kill(pid, 'SIGKILL')
-        } catch (killError) {
-          if ((killError as NodeJS.ErrnoException).code !== 'ESRCH') throw killError
+        for (const pid of pids) {
+          try {
+            process.kill(pid, 'SIGKILL')
+          } catch (killError) {
+            if ((killError as NodeJS.ErrnoException).code !== 'ESRCH') throw killError
+          }
         }
         throw error
       }
