@@ -1,9 +1,14 @@
-import { ArrowUUpLeftIcon, CheckIcon, CropIcon, PencilSimpleIcon } from '@phosphor-icons/react'
-import type { ButtonHTMLAttributes, CSSProperties } from 'react'
+import { motion, type HTMLMotionProps } from 'motion/react'
+import type { CSSProperties } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../presentation/shared/components/SurfaceMotion'
+import {
+  WorkbenchIcon,
+  type WorkbenchIconRole
+} from '../../../presentation/shared/components/WorkbenchIcons'
+import type { HistoryDirection } from './canvasImageEditHistory'
 
-export type ImageTool = 'crop' | 'pen'
+export type ImageTool = 'crop' | 'pen' | 'rectangle'
 export interface ImageToolbarViewport {
   nodeLeft: number
   nodeTop: number
@@ -19,15 +24,36 @@ interface Props {
   viewport: ImageToolbarViewport
   frame: { left: number; top: number; width: number; height: number }
   choose(tool: ImageTool): void
+  canUndo: boolean
+  canRedo: boolean
+  step(direction: HistoryDirection): void
   save(): Promise<void>
   cancel(): void
 }
 
 function ToolButton({
   label,
+  icon,
+  onClick,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return <button type="button" aria-label={label} title={label} {...props} />
+}: HTMLMotionProps<'button'> & { label: string; icon: WorkbenchIconRole }) {
+  const enabled =
+    !props.disabled && props['aria-disabled'] !== true && props['aria-disabled'] !== 'true'
+  return (
+    <motion.button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      onClick={enabled ? onClick : undefined}
+      initial="rest"
+      animate="rest"
+      whileHover={enabled ? 'hover' : undefined}
+      whileFocus={enabled ? 'hover' : undefined}
+    >
+      <WorkbenchIcon role={icon} animated />
+    </motion.button>
+  )
 }
 
 export function CanvasImageToolbar({
@@ -38,6 +64,9 @@ export function CanvasImageToolbar({
   viewport,
   frame,
   choose,
+  canUndo,
+  canRedo,
+  step,
   save,
   cancel
 }: Props) {
@@ -81,35 +110,53 @@ export function CanvasImageToolbar({
       >
         <ToolButton
           label={t('canvas.image.crop')}
+          icon="crop"
           aria-pressed={tool === 'crop'}
           disabled={pending}
           onClick={() => choose('crop')}
-        >
-          <CropIcon />
-        </ToolButton>
+        />
         <ToolButton
           label={t('canvas.image.pen')}
+          icon="edit"
           aria-pressed={tool === 'pen'}
           disabled={pending}
           onClick={() => choose('pen')}
-        >
-          <PencilSimpleIcon />
-        </ToolButton>
+        />
+        <ToolButton
+          label={t('canvas.image.rectangle')}
+          icon="rectangle"
+          aria-pressed={tool === 'rectangle'}
+          disabled={pending}
+          onClick={() => choose('rectangle')}
+        />
+        <ToolButton
+          label={t('canvas.image.undo')}
+          icon="undo"
+          className="canvas-image-tool-divider"
+          disabled={pending}
+          aria-disabled={!canUndo}
+          onClick={() => step('undo')}
+        />
+        <ToolButton
+          label={t('canvas.image.redo')}
+          icon="redo"
+          disabled={pending}
+          aria-disabled={!canRedo}
+          onClick={() => step('redo')}
+        />
         <ToolButton
           label={t('common.cancel')}
-          className="canvas-image-cancel"
+          icon="close"
+          className="canvas-image-tool-divider"
           disabled={pending}
           onClick={cancel}
-        >
-          <ArrowUUpLeftIcon />
-        </ToolButton>
+        />
         <ToolButton
           label={t('canvas.image.save')}
+          icon="confirm"
           aria-disabled={pending}
           onClick={() => void save()}
-        >
-          <CheckIcon weight="bold" />
-        </ToolButton>
+        />
         {failed && (
           <span className="canvas-image-error" role="alert">
             {t('canvas.image.saveFailed')}

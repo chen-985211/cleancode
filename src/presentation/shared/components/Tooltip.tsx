@@ -113,65 +113,42 @@ export function TooltipContent({
   )
 }
 
-export function TooltipLabel({
-  children,
-  content,
-  dismissOnDragStart = false,
-  disabled = false,
-  ...contentProps
-}: Omit<ComponentProps<typeof TooltipContent>, 'children' | 'content'> & {
+type TooltipLabelProps = Omit<ComponentProps<typeof TooltipContent>, 'children' | 'content'> & {
   readonly children: ReactElement
   readonly content: ReactNode
+  readonly delayDuration?: number
   readonly dismissOnDragStart?: boolean
   readonly disabled?: boolean
-}) {
+}
+
+export function TooltipLabel({ delayDuration, ...props }: TooltipLabelProps) {
   const inputModeRef = useContext(TooltipInputModeContext)
-
-  if (!inputModeRef) {
-    return (
-      <TooltipProvider>
-        <TooltipLabelWithInputMode
-          content={content}
-          dismissOnDragStart={dismissOnDragStart}
-          disabled={disabled}
-          {...contentProps}
-        >
-          {children}
-        </TooltipLabelWithInputMode>
-      </TooltipProvider>
+  const label = <TooltipLabelWithInputMode {...props} />
+  // A deliberate dwell must also apply immediately after visiting a different tooltip.
+  const timedLabel =
+    delayDuration === undefined ? (
+      label
+    ) : (
+      <TooltipPrimitive.Provider
+        delayDuration={delayDuration}
+        skipDelayDuration={0}
+        disableHoverableContent
+      >
+        {label}
+      </TooltipPrimitive.Provider>
     )
-  }
-
-  return (
-    <TooltipLabelWithInputMode
-      inputModeRef={inputModeRef}
-      content={content}
-      dismissOnDragStart={dismissOnDragStart}
-      disabled={disabled}
-      {...contentProps}
-    >
-      {children}
-    </TooltipLabelWithInputMode>
-  )
+  return inputModeRef ? timedLabel : <TooltipProvider>{timedLabel}</TooltipProvider>
 }
 
 function TooltipLabelWithInputMode({
   children,
   content,
-  dismissOnDragStart,
-  disabled,
-  inputModeRef,
+  dismissOnDragStart = false,
+  disabled = false,
   ...contentProps
-}: Omit<ComponentProps<typeof TooltipContent>, 'children' | 'content'> & {
-  readonly children: ReactElement
-  readonly content: ReactNode
-  readonly dismissOnDragStart: boolean
-  readonly disabled: boolean
-  readonly inputModeRef?: MutableRefObject<TooltipInputMode>
-}) {
-  const contextInputModeRef = useContext(TooltipInputModeContext)
+}: Omit<TooltipLabelProps, 'delayDuration'>) {
+  const resolvedInputModeRef = useContext(TooltipInputModeContext)
   const isPointerSuspended = useContext(TooltipPointerSuspendedContext)
-  const resolvedInputModeRef = inputModeRef ?? contextInputModeRef
   const dragInProgressRef = useRef(false)
   const pointerInsideRef = useRef(false)
   const [isOpen, setIsOpen] = useState(false)

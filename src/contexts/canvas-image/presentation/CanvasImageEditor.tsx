@@ -1,4 +1,3 @@
-import { XIcon } from '@phosphor-icons/react'
 import {
   useEffect,
   useMemo,
@@ -8,11 +7,26 @@ import {
   type ReactNode
 } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
+import { TooltipLabel } from '../../../presentation/shared/components/Tooltip'
+import { WorkbenchIcon } from '../../../presentation/shared/components/WorkbenchIcons'
 import type { CanvasImage, ImageEdit, ImagePoint } from '../application/CanvasImages'
-import { imageCropFromDrag } from './canvasImageInteraction'
+import { imageCropFromDrag, rectangleStroke } from './canvasImageInteraction'
+import {
+  openImageDraft,
+  recordImageGesture,
+  stepImageHistory,
+  type HistoryDirection,
+  type ImageDraft
+} from './canvasImageEditHistory'
 import { CanvasImageBitmap } from './CanvasImageBitmap'
 import { CanvasImageToolbar, type ImageTool, type ImageToolbarViewport } from './CanvasImageToolbar'
 import { trackCanvasImagePointer } from './trackCanvasImagePointer'
+
+const toolHints = {
+  crop: 'canvas.image.cropHint',
+  pen: 'canvas.image.penHint',
+  rectangle: 'canvas.image.rectangleHint'
+} as const
 
 export interface CanvasImageEditorProps {
   image: CanvasImage
@@ -42,9 +56,9 @@ export function CanvasImageEditor({
   const [session, setSession] = useState<{ source: CanvasImage; tool: ImageTool | null } | null>(
     null
   )
-  const [draft, setDraft] = useState(image.edit)
+  const [draft, setDraft] = useState(() => openImageDraft(image.edit))
   // Pointer samples and an immediate Save must read the same edit, even between React renders.
-  const latestDraft = useRef(image.edit)
+  const latestDraft = useRef(draft)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'awaiting-refresh' | 'failed'>(
     'idle'
   )
@@ -59,7 +73,7 @@ export function CanvasImageEditor({
     () => ({ x: 0, y: 0, width: source.width, height: source.height }),
     [source.width, source.height]
   )
-  const content = tool ? draft : image.edit
+  const content = tool ? draft.edit : image.edit
   const view = tool === 'crop' ? full : content.crop
 
   if (suspendTools !== previousSuspendTools) {
@@ -75,15 +89,24 @@ export function CanvasImageEditor({
   }, [suspendTools])
   useEffect(() => () => gesture.current?.interrupt(), [])
 
-  function showDraft(next: ImageEdit) {
+  function replaceDraft(next: ImageDraft) {
     latestDraft.current = next
     setDraft(next)
+  }
+  function showDraft(edit: ImageEdit) {
+    if (edit !== latestDraft.current.edit) replaceDraft({ ...latestDraft.current, edit })
+  }
+  function step(direction: HistoryDirection) {
+    if (!tool || pending) return
+    gesture.current?.complete()
+    replaceDraft(stepImageHistory(latestDraft.current, direction))
   }
 
   function choose(nextTool: ImageTool) {
     if (!bitmap || pending || gesture.current) return
-    const startNew = !session || (!session.tool && draft === session.source.edit)
-    if (startNew) showDraft(image.edit)
+    const startNew =
+      !session || (!session.tool && !draft.undo && image.revision !== session.source.revision)
+    if (startNew) replaceDraft(openImageDraft(image.edit))
     setSession({ source: startNew ? image : session.source, tool: nextTool })
   }
   function focusPicture() {
@@ -92,6 +115,7 @@ export function CanvasImageEditor({
   }
   function finish() {
     gesture.current?.interrupt()
+    replaceDraft(openImageDraft(image.edit))
     setSession(null)
     setSaveState('idle')
     focusPicture()
@@ -108,7 +132,7 @@ export function CanvasImageEditor({
     const canvas = event.currentTarget
     const bounds = canvas.getBoundingClientRect()
     const start = point(event.nativeEvent, bounds)
-    const before = latestDraft.current
+    const before = latestDraft.current.edit
     const width = Math.min(
       Math.max(source.width, source.height),
       Math.max(1, (3 * view.width) / bounds.width)
@@ -128,6 +152,11 @@ export function CanvasImageEditor({
           })
           return
         }
+        if (tool === 'rectangle') {
+          const stroke = rectangleStroke(start, point(input, rect), width)
+          showDraft(stroke ? { ...before, strokes: [...before.strokes, stroke] } : before)
+          return
+        }
         const added: ImagePoint[] = []
         let last = points[points.length - 1]!
         for (const sample of [...(input.getCoalescedEvents?.() ?? []), input]) {
@@ -143,7 +172,8 @@ export function CanvasImageEditor({
       },
       (interrupted) => {
         gesture.current = null
-        if (interrupted && tool === 'crop') showDraft(before)
+        if (interrupted && tool !== 'pen') showDraft(before)
+        else replaceDraft(recordImageGesture(latestDraft.current, before))
       }
     )
   }
@@ -153,7 +183,8 @@ export function CanvasImageEditor({
     busy.current = true
     setSaveState('saving')
     try {
-      await edit(session.source.revision, latestDraft.current)
+      await edit(session.source.revision, latestDraft.current.edit)
+      replaceDraft(openImageDraft(latestDraft.current.edit))
       setSaveState('awaiting-refresh')
       focusPicture()
     } catch {
@@ -178,7 +209,21 @@ export function CanvasImageEditor({
       data-editing={tool ?? undefined}
       data-shortcut-capture={tool ? '' : undefined}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape' && tool) {
+        const key = event.key.toLowerCase()
+        if (event.key === 'Enter' && event.target === picture.current) {
+          event.preventDefault()
+          event.stopPropagation()
+        } else if (
+          tool &&
+          !event.altKey &&
+          !event.nativeEvent.isComposing &&
+          (event.metaKey || event.ctrlKey) &&
+          (key === 'z' || (key === 'y' && event.ctrlKey && !event.shiftKey))
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          step(key === 'y' || event.shiftKey ? 'redo' : 'undo')
+        } else if (event.key === 'Escape' && tool) {
           event.preventDefault()
           event.stopPropagation()
           if (!pending) finish()
@@ -192,56 +237,56 @@ export function CanvasImageEditor({
         }
       }}
     >
-      <button
-        ref={picture}
-        type="button"
-        className={'canvas-image-object' + (tool ? ' nodrag nopan' : '')}
-        aria-label={t('canvas.image.edit')}
-        aria-pressed={selected}
-        aria-expanded={!!tool}
-        title={tool ? undefined : t('canvas.image.openHint')}
-        aria-description={t(
-          tool === 'crop'
-            ? 'canvas.image.cropHint'
-            : tool === 'pen'
-              ? 'canvas.image.penHint'
-              : 'canvas.image.openHint'
-        )}
-        onDoubleClick={() => {
-          if (!tool) choose('pen')
-        }}
-        onClick={(event) => {
-          if (event.detail === 0 && !tool) choose('pen')
-        }}
+      <TooltipLabel
+        content={t('canvas.image.openHint')}
+        delayDuration={800}
+        disabled={!!tool || !bitmap}
+        dismissOnDragStart
       >
-        {bitmap ? (
-          <span className="canvas-image-frame">
-            <CanvasImageBitmap
-              bitmap={bitmap}
-              crop={view}
-              strokes={content.strokes}
-              aria-label={t('canvas.image.preview')}
-              onPointerDown={begin}
-            />
-            {tool === 'crop' && (crop.width !== full.width || crop.height !== full.height) && (
-              <span
-                className="canvas-image-crop"
-                aria-hidden="true"
-                style={{
-                  left: (100 * crop.x) / full.width + '%',
-                  top: (100 * crop.y) / full.height + '%',
-                  width: (100 * crop.width) / full.width + '%',
-                  height: (100 * crop.height) / full.height + '%'
-                }}
+        <button
+          ref={picture}
+          type="button"
+          className={'canvas-image-object' + (tool ? ' nodrag nopan' : '')}
+          aria-label={t('canvas.image.edit')}
+          aria-pressed={selected}
+          aria-expanded={!!tool}
+          aria-description={t(tool ? toolHints[tool] : 'canvas.image.openHint')}
+          onDoubleClick={() => {
+            if (!tool) choose('pen')
+          }}
+          onClick={(event) => {
+            if (event.detail === 0 && !tool) choose('pen')
+          }}
+        >
+          {bitmap ? (
+            <span className="canvas-image-frame">
+              <CanvasImageBitmap
+                bitmap={bitmap}
+                crop={view}
+                strokes={content.strokes}
+                aria-label={t('canvas.image.preview')}
+                onPointerDown={begin}
               />
-            )}
-          </span>
-        ) : (
-          <span role="status">
-            {t(loadFailed ? 'canvas.image.loadFailed' : 'canvas.image.loading')}
-          </span>
-        )}
-      </button>
+              {tool === 'crop' && (crop.width !== full.width || crop.height !== full.height) && (
+                <span
+                  className="canvas-image-crop"
+                  aria-hidden="true"
+                  style={{
+                    left: (100 * crop.x) / full.width + '%',
+                    top: (100 * crop.y) / full.height + '%',
+                    width: (100 * crop.width) / full.width + '%',
+                    height: (100 * crop.height) / full.height + '%'
+                  }}
+                />
+              )}
+            </span>
+          ) : (
+            <span role="status">
+              {t(loadFailed ? 'canvas.image.loadFailed' : 'canvas.image.loading')}
+            </span>
+          )}
+        </button>
+      </TooltipLabel>
       {children}
       <CanvasImageToolbar
         tool={tool}
@@ -251,6 +296,9 @@ export function CanvasImageEditor({
         frame={frame}
         controlScale={controlScale}
         choose={choose}
+        canUndo={!!draft.undo}
+        canRedo={!!draft.redo}
+        step={step}
         save={commit}
         cancel={finish}
       />
@@ -267,7 +315,7 @@ export function CanvasImageEditor({
           void remove()
         }}
       >
-        <XIcon aria-hidden="true" size="60%" weight="bold" />
+        <WorkbenchIcon role="close" size="60%" />
       </button>
     </div>
   )

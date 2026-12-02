@@ -25,6 +25,24 @@ export function imageCropFromDrag(start: ImagePoint, end: ImagePoint): ImageCrop
   return width && height ? { x, y, width, height } : null
 }
 
+export function rectangleStroke(start: ImagePoint, end: ImagePoint, width: number) {
+  const rect = imageCropFromDrag(start, end)
+  if (!rect) return null
+  const { x, y } = rect
+  const right = x + rect.width,
+    bottom = y + rect.height
+  return {
+    width,
+    points: [
+      { x, y },
+      { x: right, y },
+      { x: right, y: bottom },
+      { x, y: bottom },
+      { x, y }
+    ]
+  }
+}
+
 export function pastedImageScale(
   size: { width: number; height: number },
   safe: ImageCrop,

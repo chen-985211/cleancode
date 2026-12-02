@@ -1,9 +1,16 @@
 // @vitest-environment node
 import { mkdir } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import type { Locator, Page } from 'playwright'
 import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { electronScenarioTimeoutMs, selectBlankCanvasAction } from '../support/e2eWorkbench'
 import { startProjectTodoScenario } from '../support/projectTodoE2e'
+
+async function bitmapDigest(canvas: Locator) {
+  return createHash('sha256')
+    .update(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL()))
+    .digest('hex')
+}
 
 async function pixels(canvas: Locator) {
   return canvas.evaluate((element: HTMLCanvasElement) => {
@@ -68,8 +75,7 @@ it(
     const picture = page.getByRole('button', { name: '编辑画布图片' })
     const image = picture.locator('canvas')
     await image.waitFor()
-    const bitmap = (canvas: Locator) => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
-    const original = await bitmap(image)
+    const original = await bitmapDigest(image)
     await picture.dblclick()
     const box = (await image.boundingBox())!
     let drawn = original
@@ -77,20 +83,20 @@ it(
       await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * y)
       await page.mouse.down()
       await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * y, { steps: 5 })
-      const pressed = await bitmap(image)
+      const pressed = await bitmapDigest(image)
       expect(pressed).not.toBe(drawn)
       await page.mouse.up()
-      expect(await bitmap(image)).toBe(pressed)
+      expect(await bitmapDigest(image)).toBe(pressed)
       drawn = pressed
     }
     const save = page.getByRole('button', { name: '保存', exact: true })
     await save.click()
     await save.waitFor({ state: 'hidden' })
-    expect(await bitmap(image)).toBe(drawn)
+    expect(await bitmapDigest(image)).toBe(drawn)
     const restored = await scenario.restart()
     const saved = restored.page.getByRole('button', { name: '编辑画布图片' }).locator('canvas')
     await saved.waitFor()
-    expect(await bitmap(saved)).toBe(drawn)
+    expect(await bitmapDigest(saved)).toBe(drawn)
   },
   electronScenarioTimeoutMs
 )
@@ -110,6 +116,9 @@ it(
     const tools = page.getByRole('group', { name: '图片工具' })
     const crop = tools.getByRole('button', { name: '裁剪' })
     const pen = tools.getByRole('button', { name: '画笔' })
+    const rectangle = tools.getByRole('button', { name: '矩形框' })
+    const undo = tools.getByRole('button', { name: '撤销' })
+    const redo = tools.getByRole('button', { name: '重做' })
     const save = tools.getByRole('button', { name: '保存' })
     const remove = page.getByRole('button', { name: '删除画布图片' })
     await picture.click()
@@ -146,14 +155,28 @@ it(
     expect(await page.getByRole('dialog').count()).toBe(0)
     await stroke(0.55, 0.1, 0.95, 0.9)
     await pen.click()
+    await undo.click()
+    expect((await pixels(image)).width).toBe(160)
+    await redo.click()
     const preview = (await image.boundingBox())!
     expect((await tools.boundingBox())!.y).toBeGreaterThanOrEqual(preview.y + preview.height)
     await stroke(0.2, 0.5, 0.8, 0.5)
+    const freehand = await bitmapDigest(image)
+    await rectangle.click()
+    await stroke(0.15, 0.2, 0.85, 0.75)
+    const framed = await bitmapDigest(image)
+    expect(framed).not.toBe(freehand)
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control'
+    await picture.press(modifier + '+z')
+    expect(await bitmapDigest(image)).toBe(freehand)
+    await picture.press(modifier + '+Shift+z')
+    expect(await bitmapDigest(image)).toBe(framed)
     await mkdir('test-results/canvas-image', { recursive: true })
     await page.screenshot({ path: 'test-results/canvas-image/editor.png' })
     await save.click()
     await save.waitFor({ state: 'hidden' })
     expect(await nodePosition()).toBe(beforeEdit)
+    expect(await bitmapDigest(image)).toBe(framed)
     const saved = await pixels(image)
     expect(saved.width).toBeCloseTo(64, -1)
     expect(saved.height).toBeCloseTo(80, -1)
@@ -193,6 +216,7 @@ it(
     const restarted = await scenario.restart()
     const restored = restarted.page.getByRole('button', { name: '编辑画布图片' })
     await restored.waitFor()
+    expect(await bitmapDigest(restored.locator('canvas'))).toBe(framed)
     expect(await pixels(restored.locator('canvas'))).toEqual(saved)
     expect(
       await restored.evaluate((el) => el.closest<HTMLElement>('.react-flow__node')!.style.transform)

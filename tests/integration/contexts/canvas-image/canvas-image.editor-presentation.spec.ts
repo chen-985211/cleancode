@@ -11,9 +11,108 @@ const directory = 'test-results/canvas-image'
 const host = useElectronComponentWindow(undefined, {
   directory,
   scope:
-    'Electron light and dark themes, 100% and 152% canvas zoom. Covers selection, tool placement, interrupted strokes, delayed save refresh, retry and keyboard focus.'
+    'Electron light and dark themes, 100% and 152% canvas zoom. Covers hover dwell, tool motion, outlines and history, selection, placement, interrupted strokes, delayed save refresh, retry and keyboard focus.'
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
+
+async function bitmapDigest(canvas: Locator) {
+  return createHash('sha256')
+    .update(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL()))
+    .digest('hex')
+}
+
+it('shows the editing hint after hovering and opens on double-click while Enter stays idle', async () => {
+  const { page } = host
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  await picture.locator('canvas').waitFor()
+  await picture.press('Enter')
+  expect(await picture.getAttribute('aria-expanded')).toBe('false')
+  await page.mouse.move(1, 1)
+  await picture.hover()
+  const hint = page.getByRole('tooltip', { name: 'Double-click to edit' })
+  expect(await hint.count()).toBe(0)
+  await hint.waitFor()
+  expect(await picture.getAttribute('data-state')).toBe('delayed-open')
+  await page.screenshot({ path: join(directory, 'image-edit-hint.png') })
+  await picture.dblclick()
+  expect(await picture.getAttribute('aria-expanded')).toBe('true')
+  await hint.waitFor({ state: 'hidden' })
+})
+
+it('draws a hollow rectangle in either direction and undoes or redoes one whole gesture', async () => {
+  const { page } = host
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html?defer-refresh')
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  const canvas = picture.locator('canvas')
+  await canvas.waitFor()
+  await picture.dblclick()
+  const group = page.getByRole('group', { name: 'Image tools' })
+  const undo = group.getByRole('button', { name: 'Undo' })
+  const redo = group.getByRole('button', { name: 'Redo' })
+  expect(await undo.count()).toBe(1)
+  expect(await undo.isDisabled()).toBe(true)
+  expect(await redo.isDisabled()).toBe(true)
+  const box = (await canvas.boundingBox())!
+  const drag = async (x: number, y: number, endX: number, endY: number) => {
+    await page.mouse.move(box.x + x, box.y + y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + endX, box.y + endY, { steps: 6 })
+    await page.mouse.up()
+  }
+  const original = await bitmapDigest(canvas)
+  await drag(16, 20, 96, 20)
+  const ink = await bitmapDigest(canvas)
+  const rectangle = group.getByRole('button', { name: 'Rectangle' })
+  await rectangle.click()
+  await drag(140, 115, 140, 90)
+  expect(await bitmapDigest(canvas)).toBe(ink)
+  await drag(140, 115, 40, 65)
+  const framed = await bitmapDigest(canvas)
+  await page.screenshot({
+    path: join(directory, 'image-rectangle.png'),
+    clip: { x: box.x - 10, y: box.y - 10, width: box.width + 20, height: box.height + 56 }
+  })
+  const pixels = await canvas.evaluate((el: HTMLCanvasElement) => {
+    // Read from a copy so Chromium keeps the live drawing surface on the same raster backend.
+    const copy = new OffscreenCanvas(el.width, el.height)
+    const ctx = copy.getContext('2d', { willReadFrequently: true })!
+    ctx.drawImage(el, 0, 0)
+    return (
+      [
+        [120, 130],
+        [280, 180],
+        [120, 230],
+        [80, 180],
+        [120, 180]
+      ] as const
+    ).map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data])
+  })
+  expect(pixels.slice(0, 4)).toEqual(Array(4).fill([220, 20, 60, 255]))
+  expect(pixels[4]).toEqual([95, 158, 160, 255])
+  await undo.click()
+  expect(await bitmapDigest(canvas)).toBe(ink)
+  await undo.click()
+  expect(await bitmapDigest(canvas)).toBe(original)
+  expect(await undo.isDisabled()).toBe(true)
+  await page.mouse.click(440, 460)
+  await picture.dblclick()
+  await redo.click()
+  expect(await bitmapDigest(canvas)).toBe(ink)
+  await redo.click()
+  expect(await bitmapDigest(canvas)).toBe(framed)
+  expect(await redo.isDisabled()).toBe(true)
+  await undo.click()
+  await rectangle.click()
+  await drag(40, 65, 140, 115)
+  expect(await bitmapDigest(canvas)).toBe(framed)
+  expect(await redo.isDisabled()).toBe(true)
+  await group.getByRole('button', { name: 'Save' }).click()
+  const edit = await page.evaluate(() => window.canvasImageSaveAttempts.at(-1)!)
+  expect(edit.strokes).toHaveLength(2)
+  expect(edit.strokes[1]!.points).toHaveLength(5)
+  expect(edit.crop).toEqual({ x: 0, y: 0, width: 640, height: 340 })
+})
 
 it('keeps pen-only edits visible from release through the saved node refresh', async () => {
   const { page } = host
@@ -23,25 +122,21 @@ it('keeps pen-only edits visible from release through the saved node refresh', a
   await canvas.waitFor()
   await picture.dblclick()
   const box = (await canvas.boundingBox())!
-  const pixels = async () =>
-    createHash('sha256')
-      .update(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL()))
-      .digest('hex')
-  const original = await pixels()
+  const original = await bitmapDigest(canvas)
   await page.mouse.move(box.x + 12, box.y + 35)
   await page.mouse.down()
   await page.mouse.move(box.x + 128, box.y + 62, { steps: 5 })
-  const ink = await pixels()
+  const ink = await bitmapDigest(canvas)
   expect(ink).not.toBe(original)
   await page.mouse.up()
-  expect(await pixels()).toBe(ink)
+  expect(await bitmapDigest(canvas)).toBe(ink)
   const save = page.getByRole('button', { name: 'Save', exact: true })
   await save.click()
   await page.waitForFunction(() => !!window.publishCanvasImageEdit)
-  expect(await pixels()).toBe(ink)
+  expect(await bitmapDigest(canvas)).toBe(ink)
   await page.evaluate(() => window.publishCanvasImageEdit!())
   await save.waitFor({ state: 'hidden' })
-  expect(await pixels()).toBe(ink)
+  expect(await bitmapDigest(canvas)).toBe(ink)
   await picture.screenshot({ path: join(directory, 'saved-pen-drawing.png') })
 })
 
@@ -142,7 +237,12 @@ it.each(['light', 'dark'] as const)(
     expect(toolbar.y).toBeGreaterThanOrEqual(frame.y + frame.height)
     expect(toolbar.x + toolbar.width / 2).toBeCloseTo(frame.x + frame.width / 2, 0)
     expect(await tools.getByRole('button', { name: 'Delete canvas image' }).count()).toBe(0)
-    await crop.hover()
+    const cropMoves = page.waitForFunction(() => {
+      const path = document.querySelector('[data-icon-role="crop"] path')
+      const transform = path && getComputedStyle(path).transform
+      return transform && transform !== 'none' && Math.abs(new DOMMatrix(transform).e) > 0.1
+    })
+    await Promise.all([cropMoves, crop.hover()])
     const hovered = await colors(crop)
     await remove.hover()
     expect(await colors(remove)).toEqual(hovered)
@@ -189,7 +289,7 @@ it('retains the visible crop after a failed write and restores keyboard focus af
   const picture = page.getByRole('button', { name: 'Edit canvas image' })
   await picture.locator('canvas').waitFor()
   expect(await crop.count()).toBe(0)
-  await picture.press('Enter')
+  await picture.press('Space')
   await crop.press('Enter')
   expect(await crop.getAttribute('aria-pressed')).toBe('true')
   expect(await page.getByRole('dialog').count()).toBe(0)
@@ -232,7 +332,7 @@ it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to o
   const pen = tools.getByRole('button', { name: 'Pen' })
   const save = tools.getByRole('button', { name: 'Save' })
   const sidebar = (await page.getByRole('complementary').boundingBox())!
-  await picture.press('Enter')
+  await picture.press('Space')
   await tools.and(page.locator('[data-surface-motion-state="open"]')).waitFor()
   const box = (await tools.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width)
@@ -250,7 +350,7 @@ it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to o
   await page.mouse.click(440, 460)
   await tools.waitFor({ state: 'hidden' })
   expect(await page.evaluate(() => window.canvasImageSaveAttempts.length)).toBe(0)
-  await picture.press('Enter')
+  await picture.press('Space')
   await save.click()
   await page.getByRole('alert').waitFor()
   const [ink] = await page.evaluate(() => window.canvasImageSaveAttempts)
@@ -259,11 +359,11 @@ it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to o
   expect(Math.abs(stroke.points[0]!.x - 156)).toBeLessThan(2)
   expect(Math.abs(stroke.points[0]!.y - 135)).toBeLessThan(2)
   await tools.getByRole('button', { name: 'Cancel' }).click()
-  await picture.press('Enter')
+  await picture.press('Space')
   expect(await pen.getAttribute('aria-pressed')).toBe('true')
   await page.keyboard.press('Escape')
   await save.waitFor({ state: 'hidden' })
-  await picture.press('Enter')
+  await picture.press('Space')
   await tools.getByRole('button', { name: 'Crop' }).click()
   const full = (await stage.boundingBox())!
   expect(full.width / full.height).toBeCloseTo(640 / 340, 2)
