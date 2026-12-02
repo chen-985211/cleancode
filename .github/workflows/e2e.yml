@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   build_linux:
+    if: github.event_name != 'workflow_dispatch'
     name: Electron / linux
     uses: ./.github/workflows/e2e-build.yml
     with:
@@ -31,6 +32,7 @@ jobs:
       shards: '[1, 2, 3, 4]'
 
   build_macos:
+    if: github.event_name != 'workflow_dispatch'
     name: Electron / macos
     uses: ./.github/workflows/e2e-build.yml
     with:
@@ -60,9 +62,10 @@ jobs:
     with:
       platform_id: windows
       runner: windows-2025
-      shards: '[1, 2, 3, 4, 5, 6]'
+      shards: ${{ github.event_name == 'workflow_dispatch' && '[1]' || '[1, 2, 3, 4, 5, 6]' }}
 
   packaged_windows:
+    if: github.event_name != 'workflow_dispatch'
     name: Electron / windows / Packaged Windows smoke
     needs: build_windows
     runs-on: windows-2025
