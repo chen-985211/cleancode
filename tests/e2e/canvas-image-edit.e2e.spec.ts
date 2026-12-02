@@ -18,22 +18,23 @@ async function pixels(canvas: Locator) {
   })
 }
 
-async function expectInsetRemoveButton(picture: Locator, remove: Locator) {
+async function expectImageTools(picture: Locator, tools: Locator) {
   const image = (await picture.boundingBox())!
+  const bar = (await tools.boundingBox())!
+  const remove = tools.getByRole('button', { name: '删除画布图片' })
   const button = (await remove.boundingBox())!
-  expect(button.x).toBeGreaterThan(image.x + image.width / 2)
-  expect(button.x + button.width).toBeLessThan(image.x + image.width)
-  expect(button.y).toBeGreaterThan(image.y)
-  expect(button.y + button.height).toBeLessThan(image.y + image.height)
-  expect(button.height).toBeCloseTo(button.width, 0)
-  const { radius, alpha } = await remove.evaluate((el) => {
-    const style = getComputedStyle(el)
+  expect(bar.x + bar.width).toBeCloseTo(image.x + image.width, 0)
+  expect(bar.y + bar.height).toBeLessThanOrEqual(image.y)
+  const edit = (await tools.getByRole('button', { name: '画笔' }).boundingBox())!
+  expect(button.x).toBeGreaterThan(edit.x)
+  expect(button.y).toBeCloseTo(edit.y, 0)
+  expect(button.height).toBeCloseTo(edit.height, 0)
+  const alpha = await tools.evaluate((el) => {
     const ctx = document.createElement('canvas').getContext('2d')!
-    ctx.fillStyle = style.backgroundColor
+    ctx.fillStyle = getComputedStyle(el).backgroundColor
     ctx.fillRect(0, 0, 1, 1)
-    return { radius: style.borderRadius, alpha: ctx.getImageData(0, 0, 1, 1).data[3]! / 255 }
+    return ctx.getImageData(0, 0, 1, 1).data[3]! / 255
   })
-  expect(radius).toBe('50%')
   expect(alpha).toBeGreaterThan(0)
   expect(alpha).toBeLessThan(0.9)
   return button.width
@@ -72,12 +73,16 @@ it(
     await picture.waitFor({ timeout: 5000 })
     const image = picture.locator('canvas')
     expect((await pixels(image)).width).toBe(160)
-    const remove = page.getByRole('button', { name: '删除画布图片' })
+    const tools = page.getByRole('group', { name: '图片工具' })
+    const crop = tools.getByRole('button', { name: '裁剪' })
+    const pen = tools.getByRole('button', { name: '画笔' })
+    const save = tools.getByRole('button', { name: '保存' })
     await picture.click()
     expect(await picture.getAttribute('aria-pressed')).toBe('true')
     expect.soft(await picture.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
-    expect(await expectInsetRemoveButton(picture, remove)).toBeCloseTo(24, 0)
-    await remove.press('Shift+Tab')
+    const initialButtonWidth = await expectImageTools(picture, tools)
+    expect(initialButtonWidth).toBeGreaterThanOrEqual(24)
+    await crop.press('Shift+Tab')
     expect(
       await picture.evaluate(
         (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'
@@ -91,36 +96,39 @@ it(
         )
       })
     ).toBe(true)
-    await picture.dblclick()
-    const dialog = page.getByRole('dialog', { name: '编辑画布图片' })
-    const stage = dialog.locator('canvas')
-    const box = (await stage.boundingBox())!
+    const nodePosition = () =>
+      picture.evaluate((el) => el.closest<HTMLElement>('.react-flow__node')!.style.transform)
+    const beforeEdit = await nodePosition()
     async function stroke(x1: number, y1: number, x2: number, y2: number) {
+      const box = (await image.boundingBox())!
       await page.mouse.move(box.x + box.width * x1, box.y + box.height * y1)
       await page.mouse.down()
       await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 8 })
       await page.mouse.up()
     }
-    await dialog.getByRole('button', { name: '裁剪', exact: true }).click()
+    await crop.click()
+    expect(await page.getByRole('dialog').count()).toBe(0)
     await stroke(0.55, 0.1, 0.95, 0.9)
-    await dialog.getByRole('button', { name: '画笔', exact: true }).click()
-    await stroke(0.6, 0.5, 0.9, 0.5)
+    await pen.click()
+    await expectImageTools(image, tools)
+    await stroke(0.2, 0.5, 0.8, 0.5)
     await mkdir('test-results/canvas-image', { recursive: true })
-    await dialog.screenshot({ path: 'test-results/canvas-image/editor.png' })
-    await dialog.getByRole('button', { name: '保存', exact: true }).click()
-    await dialog.waitFor({ state: 'hidden' })
+    await page.screenshot({ path: 'test-results/canvas-image/editor.png' })
+    await save.click()
+    await save.waitFor({ state: 'hidden' })
+    expect(await nodePosition()).toBe(beforeEdit)
     const saved = await pixels(image)
     expect(saved.width).toBeCloseTo(64, -1)
     expect(saved.height).toBeCloseTo(80, -1)
     expect(saved.edge).toEqual([0, 255, 0, 255])
     expect(saved.middle).not.toEqual(saved.edge)
-    await picture.dblclick()
+    await pen.click()
     await stroke(0.1, 0.1, 0.7, 0.7)
     await page.keyboard.press('Escape')
     expect(await pixels(image)).toEqual(saved)
     await picture.click()
     await page.locator('.react-flow__node-image.selected').waitFor({ timeout: 2500 })
-    await expectInsetRemoveButton(picture, remove)
+    expect(await expectImageTools(picture, tools)).toBeCloseTo(initialButtonWidth, 0)
     const first = (await picture.boundingBox())!
     await page.mouse.move(first.x + 6, first.y + 6)
     await page.mouse.down()
@@ -156,7 +164,7 @@ it(
     await restarted.page.emulateMedia({ colorScheme: 'dark' })
     await restarted.page.locator('html[data-theme="dark"]').waitFor()
     const restoredRemove = restarted.page.getByRole('button', { name: '删除画布图片' })
-    await expectInsetRemoveButton(restored, restoredRemove)
+    await expectImageTools(restored, restarted.page.getByRole('group', { name: '图片工具' }))
     await restarted.page.screenshot({ path: 'test-results/canvas-image/selected-dark.png' })
     await restoredRemove.click()
     await restored.waitFor({ state: 'detached' })
@@ -232,12 +240,16 @@ it(
     await page.mouse.click(point.x, point.y)
     await page.locator('.react-flow__edge.selected').waitFor({ state: 'attached' })
     const first = pictures.first()
-    await first.dblclick()
-    const editor = page.getByRole('dialog', { name: '编辑画布图片' })
-    await editor.waitFor()
+    const tools = page
+      .locator('.react-flow__node-image')
+      .first()
+      .getByRole('group', { name: '图片工具' })
+    await tools.getByRole('button', { name: '画笔' }).click()
+    await tools.getByRole('button', { name: '保存' }).waitFor()
     await page.keyboard.press('Backspace')
+    expect(await pictures.count()).toBe(2)
     await page.keyboard.press('Escape')
-    await editor.waitFor({ state: 'hidden' })
+    await tools.getByRole('button', { name: '保存' }).waitFor({ state: 'hidden' })
     await first.click()
     const removeId = await first.evaluate((el) =>
       el.closest('.react-flow__node')!.getAttribute('data-id')

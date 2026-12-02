@@ -1,36 +1,46 @@
+import '@xyflow/react/dist/style.css'
+import { ReactFlow } from '@xyflow/react'
 import { createRoot } from 'react-dom/client'
-import { useRef, useState } from 'react'
-import { CanvasImageEditor } from '../../../src/contexts/canvas-image/presentation/CanvasImageEditor'
+import { useState, type CSSProperties } from 'react'
 import type {
   CanvasImage,
   ImageEdit
 } from '../../../src/contexts/canvas-image/application/CanvasImages'
+import { canvasImageDisplaySize } from '../../../src/contexts/canvas-image/presentation/canvasImageInteraction'
+import { ImageNode } from '../../../src/presentation/app-shell/workbench/nodes/image/ImageNode'
+import type { CanvasImageFlowNode } from '../../../src/presentation/app-shell/types/canvasImageFlowNode'
 import '../../../src/platform/renderer-bootstrap/renderer.css'
 import '../../../src/presentation/app-shell/shell/AppShell.css'
 import '../../../src/contexts/canvas-image/presentation/canvas-images.css'
 import { I18nProvider } from '../../../src/presentation/i18n/I18nProvider'
 import { useThemePreference } from '../../../src/presentation/app-shell/app-features/settings/useThemePreference'
 
-const width = 640,
-  height = 340
 const canvas = document.createElement('canvas')
-canvas.width = width
-canvas.height = height
+canvas.width = 640
+canvas.height = 340
 const ctx = canvas.getContext('2d')!
 ctx.fillStyle = 'lightslategray'
-ctx.fillRect(0, 0, width, height)
+ctx.fillRect(0, 0, canvas.width, canvas.height)
 ctx.fillStyle = 'cadetblue'
-ctx.fillRect(0, 0, width / 2, height)
-const bitmap = new Image()
-bitmap.src = canvas.toDataURL()
-const image: CanvasImage = {
-  id: crypto.randomUUID(),
-  width,
-  height,
-  scale: 1,
-  position: { x: 0, y: 0 },
+ctx.fillRect(0, 0, canvas.width / 2, canvas.height)
+const png = canvas.toDataURL()
+const read = async () => png
+const nodeTypes = { image: ImageNode }
+const atEdge = new URLSearchParams(location.search).has('edge')
+const sidebarWidth = atEdge ? 96 : 0
+const initial: CanvasImage = {
+  id: 'sample',
+  width: canvas.width,
+  height: canvas.height,
+  scale: 0.5,
+  position: atEdge ? { x: -16, y: 3 } : { x: 65, y: 145 },
   revision: 0,
-  edit: { crop: { x: 0, y: 0, width, height }, strokes: [] }
+  edit: {
+    crop: atEdge
+      ? { x: 120, y: 60, width: 60, height: 100 }
+      : { x: 0, y: 0, width: canvas.width, height: canvas.height },
+    strokes: []
+  }
 }
 declare global {
   interface Window {
@@ -41,32 +51,65 @@ window.canvasImageSaveAttempts = []
 // eslint-disable-next-line react-refresh/only-export-components
 function Fixture() {
   useThemePreference()
-  const [open, setOpen] = useState(false)
-  const opener = useRef<HTMLButtonElement>(null)
+  const [image, setImage] = useState(initial)
+  const [selected, setSelected] = useState(false)
+  const node: CanvasImageFlowNode = {
+    id: 'image:sample',
+    type: 'image',
+    position: image.position,
+    selected,
+    selectable: false,
+    dragHandle: '.canvas-image-object',
+    ...canvasImageDisplaySize(image),
+    data: {
+      identity: {
+        projectId: 'project',
+        workspaceId: 'workspace',
+        objectKind: 'image',
+        objectId: image.id
+      },
+      image,
+      read,
+      edit: async (revision, edit) => {
+        window.canvasImageSaveAttempts.push(edit)
+        if (window.canvasImageSaveAttempts.length === 1) throw new Error('Write failed')
+        setImage({ ...image, edit, revision: revision + 1 })
+      },
+      move: async () => {},
+      remove: async () => {}
+    }
+  }
   return (
-    <>
-      <button ref={opener} onClick={() => setOpen(true)}>
-        Open image
-      </button>
-      {open && (
-        <CanvasImageEditor
-          bitmap={bitmap}
-          image={image}
-          close={() => setOpen(false)}
-          restoreFocus={() => opener.current?.focus()}
-          save={async (edit) => {
-            window.canvasImageSaveAttempts.push(edit)
-            if (window.canvasImageSaveAttempts.length === 1) throw new Error('Write failed')
+    <div style={{ position: 'fixed', inset: 0, background: 'var(--cc-canvas)' }}>
+      <div
+        className="workbench-canvas__spatial-motion-surface"
+        data-project-sidebar-motion-state={atEdge ? 'expanded' : 'collapsed'}
+        style={{ '--cc-sidebar-expanded-width': sidebarWidth + 'px' } as CSSProperties}
+      >
+        <ReactFlow
+          nodes={[node]}
+          nodeTypes={nodeTypes}
+          onNodeClick={() => setSelected(true)}
+          defaultViewport={{ x: 0, y: 0, zoom: atEdge ? 1.52 : 1 }}
+          zoomOnDoubleClick={false}
+          proOptions={{ hideAttribution: true }}
+        />
+      </div>
+      {atEdge && (
+        <aside
+          style={{
+            position: 'absolute',
+            inset: '0 auto 0 0',
+            width: sidebarWidth,
+            background: 'var(--cc-surface-subtle)'
           }}
         />
       )}
-    </>
+    </div>
   )
 }
-void bitmap.decode().then(() =>
-  createRoot(document.getElementById('root')!).render(
-    <I18nProvider initialLocale="en">
-      <Fixture />
-    </I18nProvider>
-  )
+createRoot(document.getElementById('root')!).render(
+  <I18nProvider initialLocale="en">
+    <Fixture />
+  </I18nProvider>
 )

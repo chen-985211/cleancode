@@ -15,7 +15,6 @@ export const zhCNCanvasMessages = {
   'canvas.image.edit': '编辑画布图片',
   'canvas.image.remove': '删除画布图片',
   'canvas.image.removeFailed': '无法删除画布图片',
-  'canvas.image.openHint': '双击或按回车键编辑',
   'canvas.image.tools': '图片工具',
   'canvas.image.crop': '裁剪',
   'canvas.image.pen': '画笔',

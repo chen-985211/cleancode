@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { join } from 'node:path'
+import type { Locator } from 'playwright'
 import type {} from '../../../fixtures/presentation/canvasImageEditor'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
@@ -9,41 +10,136 @@ const directory = 'test-results/canvas-image'
 const host = useElectronComponentWindow(undefined, {
   directory,
   scope:
-    'English dark editor at 460px; draft retention, retry, keyboard focus and control geometry.'
+    'English light and dark themes in a 460px Electron window. Covers neutral hover feedback, inline editing, retry, focus and tool placement at 100% and 152% canvas zoom.'
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
+
+it.each(['light', 'dark'] as const)(
+  'uses the same neutral hover for crop and delete in %s mode',
+  async (theme) => {
+    const { page } = host
+    await setElectronContentSize(host.application, { width: 460, height: 520 })
+    await page.emulateMedia({ colorScheme: theme })
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+    await page.locator('html[data-theme="' + theme + '"]').waitFor()
+    const tools = page.getByRole('group', { name: 'Image tools' })
+    const crop = tools.getByRole('button', { name: 'Crop' })
+    const remove = tools.getByRole('button', { name: 'Delete canvas image' })
+    const colors = (button: Locator) =>
+      button.evaluate((el) => ({
+        ink: getComputedStyle(el.querySelector('svg')!).color,
+        surface: getComputedStyle(el).backgroundColor
+      }))
+    await page.mouse.move(1, 1)
+    const idle = await colors(remove)
+    const bounds = await remove.boundingBox()
+    await crop.hover()
+    const hovered = await colors(crop)
+    await remove.hover()
+    expect(await colors(remove)).toEqual(hovered)
+    expect(hovered.ink).toEqual(idle.ink)
+    expect(hovered.surface).not.toEqual(idle.surface)
+    const rgb = hovered.surface.match(/\d+/g)!.slice(0, 3).map(Number)
+    expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(12)
+    expect(await remove.boundingBox()).toEqual(bounds)
+  }
+)
+
 it('retains the visible crop after a failed write and restores keyboard focus after retry', async () => {
   const { page } = host
   await setElectronContentSize(host.application, { width: 460, height: 520 })
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
   await page.locator('html[data-theme="dark"]').waitFor()
-  const opener = page.getByRole('button', { name: 'Open image' })
-  await opener.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Edit canvas image' })
-  await dialog.getByRole('button', { name: 'Crop' }).click()
-  const stage = (await dialog.locator('canvas').boundingBox())!
+  await page.locator('#root button').first().waitFor()
+  const tools = page.getByRole('group', { name: 'Image tools' })
+  const crop = tools.getByRole('button', { name: 'Crop' })
+  expect(await crop.count()).toBe(1)
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  await picture.locator('canvas').waitFor()
+  const cropBefore = (await crop.boundingBox())!
+  await crop.press('Enter')
+  expect((await crop.boundingBox())!.x).toBeCloseTo(cropBefore.x, 0)
+  expect(await crop.getAttribute('aria-pressed')).toBe('true')
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  const stage = (await picture.locator('canvas').boundingBox())!
   await page.mouse.move(stage.x + 15, stage.y + 20)
   await page.mouse.down()
   await page.mouse.move(stage.x + stage.width * 0.7, stage.y + stage.height * 0.7)
   await page.mouse.up()
-  const save = dialog.getByRole('button', { name: 'Save', exact: true })
+  const save = tools.getByRole('button', { name: 'Save', exact: true })
   await save.click()
-  await dialog.getByRole('alert').waitFor()
-  const dimensions = await dialog.boundingBox()
-  expect(dimensions!.width).toBeLessThanOrEqual(460)
-  const buttons = await dialog.getByRole('button').all()
+  await page.getByRole('alert').waitFor()
+  const dimensions = (await tools.boundingBox())!
+  expect(dimensions.x).toBeGreaterThanOrEqual(0)
+  expect(dimensions.x + dimensions.width).toBeLessThanOrEqual(460)
+  const buttons = await tools.getByRole('button').all()
   for (const button of buttons) {
     const rect = (await button.boundingBox())!
-    expect(rect.x).toBeGreaterThanOrEqual(dimensions!.x)
-    expect(rect.x + rect.width).toBeLessThanOrEqual(dimensions!.x + dimensions!.width)
+    expect(rect.y).toBeGreaterThanOrEqual(dimensions.y)
+    expect(rect.y + rect.height).toBeLessThanOrEqual(dimensions.y + dimensions.height)
   }
-  await dialog.screenshot({ path: join(directory, 'editor-retry-dark.png') })
+  await page.screenshot({ path: join(directory, 'editor-retry-dark.png') })
   await save.press('Enter')
-  await dialog.waitFor({ state: 'hidden' })
-  await page.waitForFunction(() => document.activeElement?.textContent === 'Open image')
+  await save.waitFor({ state: 'hidden' })
+  expect(await picture.evaluate((element) => element === document.activeElement)).toBe(true)
   const attempts = await page.evaluate(() => window.canvasImageSaveAttempts)
   expect(attempts).toHaveLength(2)
   expect(attempts[0]!.crop.x).toBeGreaterThan(0)
   expect(attempts[1]).toEqual(attempts[0])
+})
+
+it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to original pixels', async () => {
+  const { page } = host
+  await setElectronContentSize(host.application, { width: 460, height: 520 })
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html?edge')
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  const stage = picture.locator('canvas')
+  await stage.waitFor()
+  const tools = page.getByRole('group', { name: 'Image tools' })
+  const pen = tools.getByRole('button', { name: 'Pen' })
+  const save = tools.getByRole('button', { name: 'Save' })
+  const sidebar = (await page.getByRole('complementary').boundingBox())!
+  expect((await tools.boundingBox())!.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width)
+  await pen.click()
+  const box = (await tools.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(460)
+  expect((await pen.boundingBox())!.width).toBeCloseTo(26, 0)
+  const original = (await stage.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(original.y + original.height)
+  await page.mouse.move(original.x + original.width * 0.6, original.y + original.height * 0.75)
+  await page.mouse.down()
+  await page.mouse.move(original.x + original.width * 0.8, original.y + original.height * 0.85, {
+    steps: 5
+  })
+  await page.mouse.up()
+  await save.click()
+  await page.getByRole('alert').waitFor()
+  const [ink] = await page.evaluate(() => window.canvasImageSaveAttempts)
+  expect(ink?.crop).toEqual({ x: 120, y: 60, width: 60, height: 100 })
+  const stroke = ink!.strokes[0]!
+  expect(Math.abs(stroke.points[0]!.x - 156)).toBeLessThan(2)
+  expect(Math.abs(stroke.points[0]!.y - 135)).toBeLessThan(2)
+  await tools.getByRole('button', { name: 'Cancel' }).click()
+  await picture.press('Enter')
+  expect(await pen.getAttribute('aria-pressed')).toBe('true')
+  await page.keyboard.press('Escape')
+  await save.waitFor({ state: 'hidden' })
+  await tools.getByRole('button', { name: 'Crop' }).click()
+  const full = (await stage.boundingBox())!
+  expect(full.width / full.height).toBeCloseTo(640 / 340, 2)
+  await page.mouse.move(full.x + full.width * 0.4, full.y + full.height * 0.45)
+  await page.mouse.down()
+  await page.mouse.move(full.x + full.width * 0.8, full.y + full.height * 0.9, { steps: 5 })
+  await page.mouse.up()
+  await save.click()
+  await save.waitFor({ state: 'hidden' })
+  const last = await page.evaluate(() => window.canvasImageSaveAttempts.at(-1)!)
+  expect(last.crop.width).toBeGreaterThan(200)
+  expect(last.crop.height).toBeGreaterThan(140)
+  expect(last.strokes).toHaveLength(0)
+  await page.screenshot({ path: join(directory, 'toolbar-edge-light.png') })
 })

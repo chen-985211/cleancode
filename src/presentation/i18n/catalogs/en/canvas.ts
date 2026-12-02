@@ -18,7 +18,6 @@ export const enCanvasMessages = {
   'canvas.image.edit': 'Edit canvas image',
   'canvas.image.remove': 'Delete canvas image',
   'canvas.image.removeFailed': 'Could not delete canvas image',
-  'canvas.image.openHint': 'Double-click or press Enter to edit',
   'canvas.image.tools': 'Image tools',
   'canvas.image.crop': 'Crop',
   'canvas.image.pen': 'Pen',
