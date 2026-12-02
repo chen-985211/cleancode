@@ -1,11 +1,7 @@
-import { motion, type HTMLMotionProps } from 'motion/react'
 import type { CSSProperties } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../presentation/shared/components/SurfaceMotion'
-import {
-  WorkbenchIcon,
-  type WorkbenchIconRole
-} from '../../../presentation/shared/components/WorkbenchIcons'
+import { CanvasImageIconButton } from './CanvasImageIconButton'
 import type { HistoryDirection } from './canvasImageEditHistory'
 
 export type ImageTool = 'crop' | 'pen' | 'rectangle'
@@ -29,31 +25,6 @@ interface Props {
   step(direction: HistoryDirection): void
   save(): Promise<void>
   cancel(): void
-}
-
-function ToolButton({
-  label,
-  icon,
-  onClick,
-  ...props
-}: HTMLMotionProps<'button'> & { label: string; icon: WorkbenchIconRole }) {
-  const enabled =
-    !props.disabled && props['aria-disabled'] !== true && props['aria-disabled'] !== 'true'
-  return (
-    <motion.button
-      type="button"
-      aria-label={label}
-      title={label}
-      {...props}
-      onClick={enabled ? onClick : undefined}
-      initial="rest"
-      animate="rest"
-      whileHover={enabled ? 'hover' : undefined}
-      whileFocus={enabled ? 'hover' : undefined}
-    >
-      <WorkbenchIcon role={icon} animated />
-    </motion.button>
-  )
 }
 
 export function CanvasImageToolbar({
@@ -108,28 +79,28 @@ export function CanvasImageToolbar({
         data-side={placement === 'below' ? 'bottom' : 'top'}
         aria-busy={pending}
       >
-        <ToolButton
+        <CanvasImageIconButton
           label={t('canvas.image.crop')}
           icon="crop"
           aria-pressed={tool === 'crop'}
           disabled={pending}
           onClick={() => choose('crop')}
         />
-        <ToolButton
+        <CanvasImageIconButton
           label={t('canvas.image.pen')}
           icon="edit"
           aria-pressed={tool === 'pen'}
           disabled={pending}
           onClick={() => choose('pen')}
         />
-        <ToolButton
+        <CanvasImageIconButton
           label={t('canvas.image.rectangle')}
           icon="rectangle"
           aria-pressed={tool === 'rectangle'}
           disabled={pending}
           onClick={() => choose('rectangle')}
         />
-        <ToolButton
+        <CanvasImageIconButton
           label={t('canvas.image.undo')}
           icon="undo"
           className="canvas-image-tool-divider"
@@ -137,21 +108,21 @@ export function CanvasImageToolbar({
           aria-disabled={!canUndo}
           onClick={() => step('undo')}
         />
-        <ToolButton
+        <CanvasImageIconButton
           label={t('canvas.image.redo')}
           icon="redo"
           disabled={pending}
           aria-disabled={!canRedo}
           onClick={() => step('redo')}
         />
-        <ToolButton
+        <CanvasImageIconButton
           label={t('common.cancel')}
           icon="close"
           className="canvas-image-tool-divider"
           disabled={pending}
           onClick={cancel}
         />
-        <ToolButton
+        <CanvasImageIconButton
           label={t('canvas.image.save')}
           icon="confirm"
           aria-disabled={pending}

@@ -195,8 +195,53 @@ it.each(['lost capture', 'release outside', 'missed release', 'secondary press']
   }
 )
 
+it.each(['Crop', 'Pen', 'Rectangle', 'Undo', 'Redo', 'Cancel', 'Save', 'Delete canvas image'])(
+  'animates the %s button on the image node',
+  async (name) => {
+    const { page } = host
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+    const picture = page.getByRole('button', { name: 'Edit canvas image' })
+    const canvas = picture.locator('canvas')
+    await canvas.waitFor()
+    if (name !== 'Delete canvas image') await picture.dblclick()
+    if (name === 'Undo' || name === 'Redo') {
+      await canvas.click({ position: { x: 16, y: 16 } })
+      if (name === 'Redo') await page.getByRole('button', { name: 'Undo' }).click()
+    }
+    const button = page.getByRole('button', { name, exact: true })
+    const svg = button.locator('svg')
+    if (name === 'Rectangle') {
+      const square = await svg.evaluate((el: SVGSVGElement) => {
+        const { width, height } = el.getBBox()
+        return { width, height }
+      })
+      expect(square.width).toBeGreaterThan(0)
+      expect(square.width).toBeCloseTo(square.height, 1)
+    }
+    const icon = await svg.elementHandle()
+    try {
+      const moving = page.waitForFunction(
+        (root) =>
+          [...root!.querySelectorAll('path,line,rect,g')].some((shape) => {
+            const transform = getComputedStyle(shape).transform
+            const stroke = parseFloat(shape.getAttribute('stroke-dasharray') ?? '')
+            return (
+              (transform !== 'none' && !new DOMMatrix(transform).isIdentity) ||
+              (stroke > 0 && stroke < 0.99)
+            )
+          }),
+        icon,
+        { timeout: 1600 }
+      )
+      await Promise.all([moving, button.hover()])
+    } finally {
+      await icon?.dispose()
+    }
+  }
+)
+
 it.each(['light', 'dark'] as const)(
-  'uses the same neutral hover for crop and delete in %s mode',
+  'uses a rounded rectangular tool selection and neutral hover in %s mode',
   async (theme) => {
     const { page } = host
     await setElectronContentSize(host.application, { width: 460, height: 520 })
@@ -210,6 +255,7 @@ it.each(['light', 'dark'] as const)(
     await picture.locator('canvas').waitFor()
     const tools = page.getByRole('group', { name: 'Image tools' })
     const crop = tools.getByRole('button', { name: 'Crop' })
+    const pen = tools.getByRole('button', { name: 'Pen' })
     const remove = page.getByRole('button', { name: 'Delete canvas image' })
     const selection = page.locator('[data-workbench-node-selection]')
     expect(await tools.count()).toBe(0)
@@ -237,6 +283,19 @@ it.each(['light', 'dark'] as const)(
     expect(toolbar.y).toBeGreaterThanOrEqual(frame.y + frame.height)
     expect(toolbar.x + toolbar.width / 2).toBeCloseTo(frame.x + frame.width / 2, 0)
     expect(await tools.getByRole('button', { name: 'Delete canvas image' }).count()).toBe(0)
+    const selected = tools.getByRole('button', { pressed: true })
+    const selectionStyle = await selected.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const radius = style.borderTopLeftRadius
+      const cornerFraction = parseFloat(radius) / (radius.endsWith('%') ? 100 : el.clientWidth)
+      return { cornerFraction, shadow: style.boxShadow }
+    })
+    expect(selectionStyle.cornerFraction).toBeLessThan(0.5)
+    expect(selectionStyle.shadow).toBe('none')
+    const selectedFill = (await colors(selected)).surface
+    expect(selectedFill).not.toBe((await colors(crop)).surface)
+    await selected.hover()
+    expect((await colors(selected)).surface).toBe(selectedFill)
     const cropMoves = page.waitForFunction(() => {
       const path = document.querySelector('[data-icon-role="crop"] path')
       const transform = path && getComputedStyle(path).transform
@@ -244,6 +303,7 @@ it.each(['light', 'dark'] as const)(
     })
     await Promise.all([cropMoves, crop.hover()])
     const hovered = await colors(crop)
+    expect(hovered.surface).not.toBe(selectedFill)
     await remove.hover()
     expect(await colors(remove)).toEqual(hovered)
     expect(hovered.ink).toEqual(idle.ink)
@@ -252,6 +312,15 @@ it.each(['light', 'dark'] as const)(
     expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(12)
     expect(await remove.boundingBox()).toEqual(bounds)
     await page.screenshot({ path: join(directory, 'image-tools-' + theme + '.png') })
+    await tools.screenshot({ path: join(directory, 'tool-selection-' + theme + '.png') })
+    await crop.click()
+    await page.keyboard.press('Tab')
+    expect(await crop.getAttribute('aria-pressed')).toBe('true')
+    expect(
+      await pen.evaluate(
+        (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'
+      )
+    ).toBe(true)
     await page.mouse.click(440, 460)
     await tools.waitFor({ state: 'hidden' })
     expect(await selection.count()).toBe(0)

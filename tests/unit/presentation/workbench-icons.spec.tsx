@@ -56,6 +56,20 @@ describe('workbench icon semantics', () => {
     })
   })
 
+  it('keeps the static glyph when a role has no animation or motion is not requested', () => {
+    const { container, rerender } = render(<WorkbenchIcon animated role="terminal" />)
+    expect(container.querySelector('svg')).toHaveAttribute('data-icon-glyph', 'command-line')
+
+    rerender(<WorkbenchIcon animated={false} role="close" />)
+    expect(container.querySelector('svg')).toHaveAttribute('data-icon-glyph', 'x')
+
+    rerender(<WorkbenchIcon animated data-testid="image-close" role="close" size={16} />)
+    const animated = container.querySelector('svg')
+    expect(animated).toHaveAttribute('data-testid', 'image-close')
+    expect(animated).toHaveAttribute('data-icon-role', 'close')
+    expect(animated).toHaveAttribute('width', '16')
+  })
+
   it('uses weight changes to express retention and trash drop state without changing glyphs', () => {
     const { container, rerender } = render(
       <>

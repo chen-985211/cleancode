@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../presentation/shared/components/Tooltip'
-import { WorkbenchIcon } from '../../../presentation/shared/components/WorkbenchIcons'
+import { CanvasImageIconButton } from './CanvasImageIconButton'
 import type { CanvasImage, ImageEdit, ImagePoint } from '../application/CanvasImages'
 import { imageCropFromDrag, rectangleStroke } from './canvasImageInteraction'
 import {
@@ -302,21 +302,19 @@ export function CanvasImageEditor({
         save={commit}
         cancel={finish}
       />
-      <button
-        type="button"
+      <CanvasImageIconButton
+        icon="close"
+        iconSize="60%"
+        label={t('canvas.image.remove')}
         className="canvas-image-remove nodrag nopan"
         data-shortcut-capture=""
         style={{ width: Math.min(24 * controlScale, frame.width * 0.4, frame.height * 0.8) }}
-        aria-label={t('canvas.image.remove')}
-        title={t('canvas.image.remove')}
         disabled={pending}
         onClick={(event) => {
           event.stopPropagation()
           void remove()
         }}
-      >
-        <WorkbenchIcon role="close" size="60%" />
-      </button>
+      />
     </div>
   )
 }

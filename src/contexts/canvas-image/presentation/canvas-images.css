@@ -125,12 +125,19 @@
   width: 16px;
   height: 16px;
 }
-.canvas-image-tools button:enabled:not([aria-disabled='true']):is(:hover, :active),
-.canvas-image-tools button[aria-pressed='true'] {
+.canvas-image-tools button[aria-pressed] {
+  border-radius: 6px;
+}
+.canvas-image-tools
+  button:enabled:not([aria-disabled='true'], [aria-pressed='true']):is(:hover, :active) {
   background: var(--cc-canvas-node-menu-hover);
 }
 .canvas-image-tools button[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 1px var(--cc-border-strong);
+  background: color-mix(
+    in srgb,
+    var(--cc-canvas-node-menu-foreground) 12%,
+    var(--cc-canvas-node-menu-hover)
+  );
 }
 .canvas-image-tools .canvas-image-tool-divider {
   margin-left: 4px;
