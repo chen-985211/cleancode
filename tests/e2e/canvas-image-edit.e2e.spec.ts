@@ -64,11 +64,62 @@ async function pasteAtFocus(page: Page) {
     const blob = await new Promise<Blob>((resolve) => canvas.toBlob((v) => resolve(v!)))
     const data = new DataTransfer()
     data.items.add(new File([blob], 'sample.png', { type: blob.type }))
-    document.activeElement!.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    // Let Electron choose the event target. Supply only the payload to leave the OS clipboard intact.
+    window.addEventListener(
+      'paste',
+      (event) => {
+        if (event.isTrusted) Object.defineProperty(event, 'clipboardData', { value: data })
+      },
+      { capture: true, once: true }
     )
   })
+  await page.keyboard.press('ControlOrMeta+v')
 }
+
+it(
+  'pastes on the active workspace when the native shortcut targets the page',
+  async () => {
+    const { page } = await startProjectTodoScenario()
+    await page.locator('.react-flow__pane').waitFor()
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      document.getSelection()?.removeAllRanges()
+    })
+    await pasteAtFocus(page)
+    const picture = page.getByRole('button', { name: '编辑画布图片' })
+    await picture.locator('canvas').waitFor({ timeout: 5000 })
+    expect((await pixels(picture.locator('canvas'))).width).toBe(160)
+    expect(await picture.getAttribute('aria-expanded')).toBe('false')
+    await page.waitForFunction(() => document.activeElement?.matches('.canvas-image-object'))
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
+  'keeps terminal paste local and routes the next paste to the canvas after panning',
+  async () => {
+    const { page } = await startProjectTodoScenario()
+    await selectBlankCanvasAction(page, '新建终端')
+    const input = page.locator(
+      '.react-flow__node-terminal [data-terminal-attached-session-id] .xterm-helper-textarea'
+    )
+    await input.focus()
+    await pasteAtFocus(page)
+    await page.getByText('终端不接受图片数据', { exact: true }).waitFor({ timeout: 5000 })
+    const picture = page.getByRole('button', { name: '编辑画布图片' })
+    expect(await picture.count()).toBe(0)
+
+    const point = await findVisibleBlankCanvasPoint(page)
+    await page.mouse.move(point.x, point.y)
+    await page.mouse.down()
+    await page.mouse.move(point.x + 30, point.y + 15, { steps: 5 })
+    await page.mouse.up()
+    await pasteAtFocus(page)
+    await picture.locator('canvas').waitFor({ timeout: 5000 })
+    expect(await picture.count()).toBe(1)
+  },
+  electronScenarioTimeoutMs
+)
 
 it(
   'selects a normal paste for Delete and preserves the focused draft when pasting during editing',

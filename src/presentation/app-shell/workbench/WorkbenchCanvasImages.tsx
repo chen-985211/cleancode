@@ -279,7 +279,7 @@ function WorkspaceImages({
       })
     }
     surface?.addEventListener('click', focusPane)
-    surface?.addEventListener('paste', paste)
+    surface?.ownerDocument.addEventListener('paste', paste)
     surface?.addEventListener('keydown', onDelete)
     const focusIntent = new AbortController()
     const options = { capture: true, signal: focusIntent.signal }
@@ -299,7 +299,7 @@ function WorkspaceImages({
       focusIntent.abort()
       placement.disconnect()
       unsubscribe()
-      surface?.removeEventListener('paste', paste)
+      surface?.ownerDocument.removeEventListener('paste', paste)
       surface?.removeEventListener('keydown', onDelete)
       surface?.removeEventListener('click', focusPane)
     }

@@ -31,6 +31,56 @@ it.each([
     imagePasteFiles(surface, surface, [new File(['text'], 'a.txt', { type: 'text/plain' })])
   ).toEqual([])
 })
+
+it('routes page-level image pastes by keyboard focus, including an unfocused active canvas', () => {
+  const host = document.createElement('div')
+  host.innerHTML = `
+    <button class="sidebar"></button>
+    <div class="canvas-surface" tabindex="-1">
+      <div class="react-flow">
+        <div class="layout"><span></span></div>
+        <div class="react-flow__panel"><span></span></div>
+        <div class="react-flow__node"><span></span></div>
+        <button class="canvas-action"></button>
+      </div>
+      <div class="canvas-image-node" data-editing="pen">
+        <button class="canvas-image-object"></button>
+        <div class="canvas-image-tools"><button></button></div>
+      </div>
+      <div class="xterm"><textarea></textarea></div>
+    </div>`
+  document.body.append(host)
+  onTestFinished(() => host.remove())
+  const surface = host.querySelector<HTMLElement>('.canvas-surface')!
+  const image = new File(['image'], 'sample.png', { type: 'image/png' })
+  const text = new File(['text'], 'note.txt', { type: 'text/plain' })
+  surface.focus()
+  expect(imagePasteFiles(host.querySelector('.layout span'), surface, [image])).toEqual([image])
+  for (const selector of ['.react-flow__panel span', '.react-flow__node span', '.canvas-action']) {
+    expect(imagePasteFiles(host.querySelector(selector), surface, [image])).toEqual([])
+  }
+  for (const [selector, accepted] of [
+    ['.canvas-surface', true],
+    ['.canvas-image-object', true],
+    ['.canvas-image-tools button', true],
+    ['textarea', false],
+    ['.sidebar', false]
+  ] as const) {
+    host.querySelector<HTMLElement>(selector)!.focus()
+    for (const root of [document, document.documentElement, document.body]) {
+      expect(imagePasteFiles(root, surface, [text, image])).toEqual(accepted ? [image] : [])
+    }
+  }
+  expect(imagePasteFiles(surface, surface, [image])).toEqual([])
+  host.querySelector<HTMLElement>('.sidebar')!.blur()
+  expect(imagePasteFiles(document.body, surface, [image])).toEqual([image])
+  for (const attribute of ['inert', 'hidden', 'aria-hidden']) {
+    host.setAttribute(attribute, 'true')
+    expect(imagePasteFiles(document.body, surface, [image])).toEqual([])
+    host.removeAttribute(attribute)
+  }
+})
+
 it('normalizes reversed crop gestures in original pixels and ignores zero area', () => {
   expect(imageCropFromDrag({ x: 9.2, y: 7 }, { x: 1.1, y: 2 })).toEqual({
     x: 1,

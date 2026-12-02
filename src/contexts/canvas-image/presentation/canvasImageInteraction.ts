@@ -1,19 +1,35 @@
 import type { CanvasImage, ImageCrop, ImagePoint } from '../application/CanvasImages'
 import { validImageSize } from '../domain/CanvasImage'
 
+const canvasPasteTargets =
+  '.react-flow, .react-flow__pane, .canvas-image-object, .canvas-image-node[data-editing] :is(.canvas-image-tools, .canvas-image-tools button)'
+const pasteOwners = [
+  canvasPasteTargets,
+  '.react-flow__node, .react-flow__edge, .react-flow__panel, [data-shortcut-capture]',
+  'button, input, textarea, select, a[href], [role="textbox"], [contenteditable]:not([contenteditable="false"])'
+].join(', ')
+
 export function imagePasteFiles(
   target: EventTarget | null,
   surface: HTMLElement,
   files: ArrayLike<File>
 ) {
+  const doc = surface.ownerDocument
+  function isCanvasOrPage(node: EventTarget | null) {
+    if (node === doc || node === doc.body || node === doc.documentElement || node === surface)
+      return true
+    // React Flow can receive Paste on a layout element between the pane and its outer surface.
+    return (
+      node instanceof Element &&
+      surface.contains(node) &&
+      node.closest(pasteOwners)?.matches(canvasPasteTargets) === true
+    )
+  }
+  // Native Paste may target the page instead of the focused element when there is no text selection.
   if (
-    !(target instanceof Element) ||
-    !surface.contains(target) ||
-    (target !== surface &&
-      !target.matches('.react-flow, .react-flow__pane') &&
-      !target.closest(
-        '.canvas-image-object, .canvas-image-node[data-editing] .canvas-image-tools button'
-      ))
+    !isCanvasOrPage(target) ||
+    !isCanvasOrPage(doc.activeElement ?? doc.body) ||
+    surface.closest('[inert], [hidden], [aria-hidden="true"]')
   )
     return []
   return Array.from(files).filter((file) =>
