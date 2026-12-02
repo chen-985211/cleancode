@@ -40,6 +40,41 @@ it('shows the editing hint after hovering and opens on double-click while Enter 
   await hint.waitFor({ state: 'hidden' })
 })
 
+it('retains a saveable draft at the sample limit and lets Undo free capacity', async () => {
+  const { page } = host
+  await page.goto(
+    host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html?near-capacity&defer-refresh'
+  )
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  const canvas = picture.locator('canvas')
+  await canvas.waitFor()
+  await picture.dblclick()
+  const group = page.getByRole('group', { name: 'Image tools' })
+  await group.getByRole('button', { name: 'Rectangle' }).click()
+  const box = (await canvas.boundingBox())!
+  const drag = async () => {
+    await page.mouse.move(box.x + 12, box.y + 12)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 90, box.y + 110, { steps: 6 })
+    await page.mouse.up()
+  }
+  await drag()
+  expect(await group.getByRole('button', { name: 'Undo' }).isDisabled()).toBe(true)
+  await group.getByRole('button', { name: 'Pen' }).click()
+  await drag()
+  await group.getByRole('alert').waitFor()
+  await page.screenshot({ path: join(directory, 'drawing-limit.png') })
+  const undo = group.getByRole('button', { name: 'Undo' })
+  await undo.click()
+  await drag()
+  await group.getByRole('button', { name: 'Save' }).click()
+  expect(
+    await page.evaluate(() =>
+      window.canvasImageSaveAttempts[0]?.strokes.map((s) => s.points.length)
+    )
+  ).toEqual([199998, 2])
+})
+
 it('draws a hollow rectangle in either direction and undoes or redoes one whole gesture', async () => {
   const { page } = host
   await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html?defer-refresh')

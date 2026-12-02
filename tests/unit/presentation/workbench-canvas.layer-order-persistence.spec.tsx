@@ -1,5 +1,10 @@
 import { act, renderHook } from '@testing-library/react'
 import { useWorkbenchCanvasLayers } from '../../../src/presentation/app-shell/workbench/useWorkbenchCanvasLayers'
+import {
+  projectCanvasLayerReferences,
+  restoreCanvasLayerNodeOrder
+} from '../../../src/presentation/app-shell/workbench/workbenchCanvasLayerOrder'
+import { projectWorkbenchCanvasLayers } from '../../../src/presentation/app-shell/workbench/workbenchCanvasLayers'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../../../src/presentation/app-shell/types/workbenchSnapshot'
 import type { CanvasLayerItemReference } from '../../../src/contexts/canvas-arrangement/application/dto/CanvasArrangementSnapshot'
@@ -84,6 +89,29 @@ function setup() {
 }
 
 describe('committed canvas layer ordering', () => {
+  it('preserves the relative order of image and terminal nodes through a cold restore', () => {
+    const image = {
+      id: 'image:picture',
+      type: 'image',
+      data: { identity: { objectId: 'picture' } }
+    } as WorkbenchFlowNode
+    const order = [image.id, nodes[0]!.id]
+    const stored = projectCanvasLayerReferences(order, [image, ...nodes], null)
+    expect(stored).toEqual([{ kind: 'image', imageId: 'picture' }, references[0]])
+    expect(restoreCanvasLayerNodeOrder(stored)).toEqual(order)
+    const beforeImagesLoad = projectWorkbenchCanvasLayers({
+      graph: null,
+      nodes: [nodes[0]!],
+      edges: [],
+      nodeOrder: [nodes[0]!.id, image.id],
+      arrangement: { projectId: 'p', workspaceId: 'w', stacks: [], layerOrder: stored },
+      promotions: [[nodes[0]!.id]]
+    })
+    expect(beforeImagesLoad.nodeOrder).toEqual(order)
+    expect(
+      projectCanvasLayerReferences(beforeImagesLoad.nodeOrder, [nodes[0]!], null, stored)
+    ).toEqual(stored)
+  })
   it('discards an unreleased gesture across workspace changes instead of resurrecting it on return', () => {
     const s = setup()
     s.begin()

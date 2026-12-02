@@ -39,7 +39,9 @@ const initial: CanvasImage = {
     crop: atEdge
       ? { x: 120, y: 60, width: 60, height: 100 }
       : { x: 0, y: 0, width: canvas.width, height: canvas.height },
-    strokes: []
+    strokes: new URLSearchParams(location.search).has('near-capacity')
+      ? [{ width: 1, points: Array.from({ length: 199998 }, () => ({ x: 0, y: 0 })) }]
+      : []
   }
 }
 declare global {

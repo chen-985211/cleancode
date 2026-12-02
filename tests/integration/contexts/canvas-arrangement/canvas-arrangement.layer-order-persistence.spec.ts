@@ -82,6 +82,7 @@ describe('workspace layer order filesystem boundary', () => {
     const restored = await createCanvasArrangementRuntime(directory).loadWorkspace({
       ...scope,
       agents: [],
+      listImageIds: vi.fn(async () => []),
       graph: {
         blocks: [{ id: 'a' }, { id: 'b' }],
         terminalGroups: [{ id: 'group', memberBlockIds: ['a'], isCollapsed: true }],
@@ -97,6 +98,45 @@ describe('workspace layer order filesystem boundary', () => {
         )
       )?.layerOrder
     ).toEqual(items)
+  })
+
+  it('restores images behind terminals and prunes only deleted image identities', async () => {
+    const image = { kind: 'image', imageId: 'picture' } as const
+    const terminal = { kind: 'terminal', terminalId: 'a' } as const
+    const repo = new FileSystemCanvasArrangementRepository(directory)
+    await new SaveCanvasLayerOrderUseCase(repo).execute({
+      ...scope,
+      items: [image, terminal, { kind: 'image', imageId: 'deleted' }]
+    })
+    const listImageIds = vi.fn(async () => [image.imageId])
+    const restored = await createCanvasArrangementRuntime(directory).loadWorkspace({
+      ...scope,
+      agents: [],
+      listImageIds,
+      graph: {
+        blocks: [{ id: 'a' }],
+        terminalGroups: [],
+        connections: []
+      } as unknown as BlockGraphSnapshot
+    })
+    expect(listImageIds).toHaveBeenCalledOnce()
+    expect(restored.layerOrder).toEqual([image, terminal])
+    expect((await repo.findWorkspaceSnapshot('/project', 'main'))?.layerOrder).toEqual([
+      image,
+      terminal
+    ])
+    listImageIds.mockRejectedValueOnce(new Error('Image directory unavailable'))
+    const offline = await createCanvasArrangementRuntime(directory).loadWorkspace({
+      ...scope,
+      agents: [],
+      listImageIds,
+      graph: {
+        blocks: [{ id: 'a' }],
+        terminalGroups: [],
+        connections: []
+      } as unknown as BlockGraphSnapshot
+    })
+    expect(offline.layerOrder).toEqual([image, terminal])
   })
 
   it('retains the previous durable order if atomic replacement fails and permits a later save', async () => {

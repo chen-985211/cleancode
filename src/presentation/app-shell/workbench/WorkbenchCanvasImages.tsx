@@ -28,7 +28,8 @@ import {
   subscribeWorkbenchImages
 } from './nodes/image/workbenchImageNodes'
 import { readWorkbenchCanvasCreationGeometry } from './viewport/workbenchCanvasSafeViewport'
-import { createWorkbenchNodeCreationCoordinator } from './creation/workbenchNodeCreationCoordinator'
+import { connectImagePasteWorkspace } from './nodes/image/workbenchImagePastePlacement'
+import { useSelectedWorkbenchNodeInput } from './nodes/useSelectedWorkbenchNodeInput'
 import type { WorkbenchCanvasProps } from './workbenchCanvasProps'
 import { resolveWorkbenchNodeRevealViewport } from './viewport/workbenchNodeRevealViewport'
 import { transitionWorkbenchViewport } from './viewport/workbenchViewportMotion'
@@ -58,6 +59,8 @@ function WorkspaceImages({
 }: Props & ImageScope & { api: CanvasImageApi }) {
   const { t } = useI18n()
   const marker = useRef<HTMLSpanElement>(null)
+  const { activateSelectedWorkbenchNodeInput, cancelSelectedNodeInput } =
+    useSelectedWorkbenchNodeInput(instanceRef)
   useLayoutEffect(
     () => () => {
       nodeStore.setNodes((nodes) =>
@@ -91,33 +94,55 @@ function WorkspaceImages({
       }
       refreshImages((nodes) => applyWorkbenchImageChange(nodes, scope, change, api, removeFailed))
     })
-    void api
-      .list(scope)
-      .then((saved) => {
-        if (active)
-          refreshImages((nodes) =>
-            saved.reduce(
-              (list, image) =>
-                removedDuringLoad.has(image.id)
-                  ? list
-                  : applyWorkbenchImageChange(
-                      list,
-                      scope,
-                      { kind: 'create', image },
-                      api,
-                      removeFailed
-                    ),
-              nodes
+    let restoreRequest: Promise<boolean> | null = null
+    function restoreImages() {
+      if (restoreRequest) return restoreRequest
+      loading = true
+      restoreRequest = api
+        .restore(scope)
+        .then(({ images, unreadableIds }) => {
+          if (active) {
+            if (unreadableIds.length)
+              notifications.notify({
+                kind: 'warning',
+                title: t('canvas.image.partialRestore', { count: unreadableIds.length })
+              })
+            refreshImages((nodes) =>
+              images.reduce(
+                (list, image) =>
+                  removedDuringLoad.has(image.id)
+                    ? list
+                    : applyWorkbenchImageChange(
+                        list,
+                        scope,
+                        { kind: 'create', image },
+                        api,
+                        removeFailed
+                      ),
+                nodes
+              )
             )
-          )
-      })
-      .catch(() => {
-        if (active) notifications.notify({ kind: 'error', title: t('canvas.image.loadFailed') })
-      })
-      .finally(() => {
-        loading = false
-        removedDuringLoad.clear()
-      })
+          }
+          return true
+        })
+        .catch(() => {
+          restoreRequest = null
+          if (active) notifications.notify({ kind: 'error', title: t('canvas.image.loadFailed') })
+          return false
+        })
+        .finally(() => {
+          loading = false
+          removedDuringLoad.clear()
+        })
+      return restoreRequest
+    }
+    void restoreImages()
+    const scopeKey = projectId + '\0' + workspaceId
+    const placement = connectImagePasteWorkspace(scopeKey, { nodeStore, restoreImages })
+    let foregroundPaste: { nodeId?: string } | null = null
+    const cancelPasteFocus = () => {
+      foregroundPaste = null
+    }
     function focusPane(event: MouseEvent) {
       if (event.target instanceof Element && event.target.matches('.react-flow__pane'))
         surface?.focus({ preventScroll: true })
@@ -136,8 +161,19 @@ function WorkspaceImages({
         return
       const owner = event.target.closest('.react-flow__node-image')
       if (event.target !== surface && !owner) return
+      // An immediate Delete while the clipboard image is decoding must never remove the old selection.
+      if (foregroundPaste && !foregroundPaste.nodeId) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       const selected = nodeStore.getNodes().find((node) => node.type === 'image' && node.selected)
-      if (selected?.type !== 'image' || (owner && owner.getAttribute('data-id') !== selected.id))
+      if (
+        selected?.type !== 'image' ||
+        (owner &&
+          owner.getAttribute('data-id') !== selected.id &&
+          foregroundPaste?.nodeId !== selected.id)
+      )
         return
       event.preventDefault()
       event.stopPropagation()
@@ -149,71 +185,134 @@ function WorkspaceImages({
       const files = imagePasteFiles(event.target, surface, event.clipboardData.files)
       if (!files.length) return
       event.preventDefault()
+      cancelSelectedNodeInput()
+      const request: typeof foregroundPaste = surface.querySelector(
+        '.canvas-image-node[data-editing]'
+      )
+        ? null
+        : {}
+      foregroundPaste = request
+      const selection = nodeStore.selection.get()
       const view = instance.getViewport()
       const geometry = readWorkbenchCanvasCreationGeometry()
-      const occupied = nodeStore.getNodes()
-      const detachedCreation = createWorkbenchNodeCreationCoordinator()
-      async function insert() {
-        let lastImage: CanvasImage | undefined
-        for (const file of files) {
-          const original = await readPastedImage(file)
-          const nodes = active ? nodeStore.getNodes() : occupied
-          const creation = active ? nodeStore.creation : detachedCreation
-          const scale = pastedImageScale(original, geometry.safeViewport, view.zoom)
-          const reservation = creation.reserve({
-            ...geometry,
-            currentViewport: view,
-            occupiedRects: createWorkbenchNodeOccupancy(nodes),
-            projectedNodeIds: nodes.map((node) => node.id),
-            nodeSize: { width: original.width * scale, height: original.height * scale },
-            scopeKey: projectId + '\0' + workspaceId
-          })
-          try {
-            const image = await api.create({
-              ...scope,
-              ...original,
-              id: crypto.randomUUID(),
-              scale,
-              position: reservation.position
-            })
-            creation.commit(reservation.reservationId, imageFlowNodeId(image.id))
-            publishWorkbenchImage(scope, { kind: 'create', image })
-            lastImage = image
-          } catch (error) {
-            creation.release(reservation.reservationId)
-            throw error
-          }
-        }
-        if (!active || !lastImage || !instance || instanceRef.current !== instance) return
+      const graphOccupancy = createWorkbenchNodeOccupancy(
+        nodeStore.getNodes().filter((node) => node.type !== 'image')
+      )
+      const detachedOccupancy = async () => [
+        ...graphOccupancy,
+        ...(await api.list(scope)).map((image) => ({
+          id: imageFlowNodeId(image.id),
+          position: image.position,
+          size: canvasImageDisplaySize(image)
+        }))
+      ]
+      function reveal(lastImage: CanvasImage) {
+        if (
+          !active ||
+          !request ||
+          request !== foregroundPaste ||
+          !instance ||
+          instanceRef.current !== instance ||
+          nodeStore.selection.get() !== selection
+        )
+          return
         const current = instance.getViewport()
         if (current.x !== view.x || current.y !== view.y || current.zoom !== view.zoom) return
+        const node = nodeStore.getNodes().find((node) => node.id === imageFlowNodeId(lastImage.id))
+        if (!node) return
+        request.nodeId = node.id
+        nodeStore.selection.select(node)
         const viewport = resolveWorkbenchNodeRevealViewport({
           ...geometry,
           currentViewport: current,
           targetZoom: current.zoom,
           bounds: { ...lastImage.position, ...canvasImageDisplaySize(lastImage) }
         })
-        if (viewport.x !== current.x || viewport.y !== current.y)
-          void transitionWorkbenchViewport(instance, {
-            type: 'set-viewport',
-            viewport,
-            intent: { type: 'quick' }
-          })
+        const completion =
+          viewport.x !== current.x || viewport.y !== current.y
+            ? transitionWorkbenchViewport(instance, {
+                type: 'set-viewport',
+                viewport,
+                intent: { type: 'quick' }
+              })
+            : Promise.resolve(true)
+        activateSelectedWorkbenchNodeInput(node.id, completion, node)
       }
-      void insert().catch(() => {
+      async function insert() {
+        let lastImage: CanvasImage | undefined
+        try {
+          for (const file of files) {
+            const original = await readPastedImage(file)
+            const { creation, occupiedRects } = await placement.readPlacement(detachedOccupancy)
+            const scale = pastedImageScale(original, geometry.safeViewport, view.zoom)
+            const reservation = creation.reserve({
+              ...geometry,
+              currentViewport: view,
+              occupiedRects,
+              projectedNodeIds: occupiedRects.map((rect) => rect.id),
+              nodeSize: { width: original.width * scale, height: original.height * scale },
+              scopeKey
+            })
+            try {
+              const image = await api.create({
+                ...scope,
+                ...original,
+                id: crypto.randomUUID(),
+                scale,
+                position: reservation.position
+              })
+              creation.commit(reservation.reservationId, imageFlowNodeId(image.id))
+              publishWorkbenchImage(scope, { kind: 'create', image })
+              lastImage = image
+            } catch (error) {
+              creation.release(reservation.reservationId)
+              throw error
+            }
+          }
+        } finally {
+          if (lastImage) reveal(lastImage)
+          if (foregroundPaste === request && !request?.nodeId) foregroundPaste = null
+        }
+      }
+      void placement.enqueue(insert).catch(() => {
         if (active) notifications.notify({ kind: 'error', title: t('canvas.image.pasteFailed') })
       })
     }
     surface?.addEventListener('click', focusPane)
     surface?.addEventListener('paste', paste)
     surface?.addEventListener('keydown', onDelete)
+    const focusIntent = new AbortController()
+    const options = { capture: true, signal: focusIntent.signal }
+    for (const event of ['pointerdown', 'focusin', 'wheel']) {
+      document.addEventListener(event, cancelPasteFocus, options)
+    }
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Delete' && event.key !== 'Backspace') cancelPasteFocus()
+      },
+      options
+    )
+    window.addEventListener('blur', cancelPasteFocus, options)
     return () => {
       active = false
+      focusIntent.abort()
+      placement.disconnect()
       unsubscribe()
       surface?.removeEventListener('paste', paste)
       surface?.removeEventListener('keydown', onDelete)
       surface?.removeEventListener('click', focusPane)
     }
-  }, [api, projectId, workspaceId, nodeStore, notifications, instanceRef, t])
+  }, [
+    api,
+    projectId,
+    workspaceId,
+    nodeStore,
+    notifications,
+    instanceRef,
+    activateSelectedWorkbenchNodeInput,
+    cancelSelectedNodeInput,
+    t
+  ])
   return <span hidden ref={marker} />
 }

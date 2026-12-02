@@ -565,6 +565,7 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
   const canvasArrangement = await canvasArrangementRuntime.loadWorkspace({
     agents,
     graph,
+    listImageIds: canvasImages.listIds,
     projectDirectory: project.directory,
     projectId: project.id,
     workspaceId: currentWorkspace.workspaceId

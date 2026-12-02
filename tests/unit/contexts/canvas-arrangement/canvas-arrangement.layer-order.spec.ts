@@ -16,7 +16,7 @@ describe('canvas layer order persistence', () => {
   it('round trips the bottom-to-top order, including hidden members and typed identities', () => {
     const arrangement = CanvasArrangement.fromSnapshot({ ...scope, stacks: [], layerOrder })
     const stored = serializeCanvasArrangementStore(arrangement.toSnapshot())
-    expect(JSON.parse(stored).version).toBe(4)
+    expect(JSON.parse(stored).version).toBe(5)
     expect(parseCanvasArrangementStore(stored, 'store').layerOrder).toEqual(layerOrder)
     expect(arrangement.toSnapshot().layerOrder).not.toBe(layerOrder)
   })
@@ -49,17 +49,30 @@ describe('canvas layer order persistence', () => {
   })
 
   it.each([1, 2, 3])(
-    'loads version %s with default ordering and writes version four on the next save',
+    'loads version %s with default ordering and writes version five on the next save',
     (version) => {
       const old = JSON.stringify({ version, arrangement: { ...scope, stacks: [] } })
       const restored = parseCanvasArrangementStore(old, 'store')
       expect(restored.layerOrder ?? []).toEqual([])
       expect(JSON.parse(serializeCanvasArrangementStore(restored))).toEqual({
-        version: 4,
+        version: 5,
         arrangement: { ...scope, stacks: [], layerOrder: [] }
       })
     }
   )
+
+  it('preserves a version-four layer order when upgrading it for pictures', () => {
+    const old = JSON.stringify({ version: 4, arrangement: { ...scope, stacks: [], layerOrder } })
+    const restored = parseCanvasArrangementStore(old, 'old')
+    expect(restored.layerOrder).toEqual(layerOrder)
+    const withPicture = [...layerOrder, { kind: 'image', imageId: 'picture' } as const]
+    expect(
+      parseCanvasArrangementStore(
+        serializeCanvasArrangementStore({ ...restored, layerOrder: withPicture }),
+        'new'
+      ).layerOrder
+    ).toEqual(withPicture)
+  })
 
   it.each([
     undefined,

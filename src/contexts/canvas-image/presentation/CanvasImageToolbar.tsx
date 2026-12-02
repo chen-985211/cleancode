@@ -16,6 +16,7 @@ interface Props {
   tool: ImageTool | null
   pending: boolean
   failed: boolean
+  limitReached: boolean
   controlScale: number
   viewport: ImageToolbarViewport
   frame: { left: number; top: number; width: number; height: number }
@@ -31,6 +32,7 @@ export function CanvasImageToolbar({
   tool,
   pending,
   failed,
+  limitReached,
   controlScale,
   viewport,
   frame,
@@ -128,9 +130,9 @@ export function CanvasImageToolbar({
           aria-disabled={pending}
           onClick={() => void save()}
         />
-        {failed && (
-          <span className="canvas-image-error" role="alert">
-            {t('canvas.image.saveFailed')}
+        {(failed || limitReached) && (
+          <span className={failed ? 'canvas-image-error' : 'canvas-image-notice'} role="alert">
+            {t(failed ? 'canvas.image.saveFailed' : 'canvas.image.drawingLimit')}
           </span>
         )}
       </AnchoredSurfaceMotion>

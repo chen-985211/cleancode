@@ -32,6 +32,9 @@ export const enCanvasMessages = {
   'canvas.image.save': 'Save',
   'canvas.image.saveFailed': 'Image could not be saved. Try again.',
   'canvas.image.loadFailed': 'Could not load canvas image',
+  'canvas.image.partialRestore': 'Some canvas images could not be restored ({count}).',
+  'canvas.image.drawingLimit':
+    'Drawing limit reached. Save your edits or undo a stroke to keep drawing.',
   'canvas.image.loading': 'Loading image…',
   'canvas.image.pasteFailed': 'Could not paste image',
   'canvas.image.moveFailed': 'Could not move image',

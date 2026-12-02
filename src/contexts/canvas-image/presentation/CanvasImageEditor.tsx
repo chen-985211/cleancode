@@ -10,6 +10,7 @@ import { useI18n } from '../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../presentation/shared/components/Tooltip'
 import { CanvasImageIconButton } from './CanvasImageIconButton'
 import type { CanvasImage, ImageEdit, ImagePoint } from '../application/CanvasImages'
+import { maxCanvasImageStrokePoints } from '../domain/CanvasImage'
 import { imageCropFromDrag, rectangleStroke } from './canvasImageInteraction'
 import {
   openImageDraft,
@@ -57,6 +58,7 @@ export function CanvasImageEditor({
     null
   )
   const [draft, setDraft] = useState(() => openImageDraft(image.edit))
+  const [limitReached, setLimitReached] = useState(false)
   // Pointer samples and an immediate Save must read the same edit, even between React renders.
   const latestDraft = useRef(draft)
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'awaiting-refresh' | 'failed'>(
@@ -99,6 +101,7 @@ export function CanvasImageEditor({
   function step(direction: HistoryDirection) {
     if (!tool || pending) return
     gesture.current?.complete()
+    setLimitReached(false)
     replaceDraft(stepImageHistory(latestDraft.current, direction))
   }
 
@@ -107,6 +110,7 @@ export function CanvasImageEditor({
     const startNew =
       !session || (!session.tool && !draft.undo && image.revision !== session.source.revision)
     if (startNew) replaceDraft(openImageDraft(image.edit))
+    setLimitReached(false)
     setSession({ source: startNew ? image : session.source, tool: nextTool })
   }
   function focusPicture() {
@@ -117,6 +121,7 @@ export function CanvasImageEditor({
     gesture.current?.interrupt()
     replaceDraft(openImageDraft(image.edit))
     setSession(null)
+    setLimitReached(false)
     setSaveState('idle')
     focusPicture()
   }
@@ -133,6 +138,14 @@ export function CanvasImageEditor({
     const bounds = canvas.getBoundingClientRect()
     const start = point(event.nativeEvent, bounds)
     const before = latestDraft.current.edit
+    const remaining =
+      maxCanvasImageStrokePoints -
+      before.strokes.reduce((sum, stroke) => sum + stroke.points.length, 0)
+    if (tool === 'pen' && remaining < 1) {
+      setLimitReached(true)
+      return
+    }
+    setLimitReached(false)
     const width = Math.min(
       Math.max(source.width, source.height),
       Math.max(1, (3 * view.width) / bounds.width)
@@ -154,6 +167,10 @@ export function CanvasImageEditor({
         }
         if (tool === 'rectangle') {
           const stroke = rectangleStroke(start, point(input, rect), width)
+          if (stroke && stroke.points.length > remaining) {
+            setLimitReached(true)
+            return
+          }
           showDraft(stroke ? { ...before, strokes: [...before.strokes, stroke] } : before)
           return
         }
@@ -162,6 +179,10 @@ export function CanvasImageEditor({
         for (const sample of [...(input.getCoalescedEvents?.() ?? []), input]) {
           const next = point(sample, rect)
           if (last.x === next.x && last.y === next.y) continue
+          if (points.length + added.length >= remaining) {
+            setLimitReached(true)
+            break
+          }
           added.push(next)
           last = next
         }
@@ -292,6 +313,7 @@ export function CanvasImageEditor({
         tool={tool}
         pending={pending}
         failed={saveState === 'failed'}
+        limitReached={limitReached}
         viewport={viewport}
         frame={frame}
         controlScale={controlScale}

@@ -9,7 +9,11 @@ export function imagePasteFiles(
   if (
     !(target instanceof Element) ||
     !surface.contains(target) ||
-    (target !== surface && !target.matches('.react-flow, .react-flow__pane, .canvas-image-object'))
+    (target !== surface &&
+      !target.matches('.react-flow, .react-flow__pane') &&
+      !target.closest(
+        '.canvas-image-object, .canvas-image-node[data-editing] .canvas-image-tools button'
+      ))
   )
     return []
   return Array.from(files).filter((file) =>

@@ -161,7 +161,8 @@
   outline: 2px solid var(--cc-ring);
   outline-offset: 2px;
 }
-.canvas-image-error {
+.canvas-image-error,
+.canvas-image-notice {
   position: absolute;
   top: 100%;
   right: 0;
@@ -174,7 +175,10 @@
   font-size: 12px;
   pointer-events: none;
 }
-.canvas-image-tools-anchor[data-placement='below'] .canvas-image-error {
+.canvas-image-notice {
+  color: var(--cc-canvas-node-menu-foreground);
+}
+.canvas-image-tools-anchor[data-placement='below'] :is(.canvas-image-error, .canvas-image-notice) {
   top: auto;
   bottom: 100%;
   margin: 0 0 4px;

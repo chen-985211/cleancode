@@ -14,6 +14,7 @@ export interface ImageEdit {
   readonly crop: ImageCrop
   readonly strokes: readonly ImageStroke[]
 }
+export const maxCanvasImageStrokePoints = 200_000
 export interface CanvasImage {
   readonly id: string
   readonly width: number
@@ -79,7 +80,7 @@ export function validImageEdit(value: unknown, width: number, height: number): v
       return false
     points += stroke.points.length
     return (
-      points <= 200_000 &&
+      points <= maxCanvasImageStrokePoints &&
       stroke.points.every(
         (p: unknown) => isImagePoint(p) && p.x >= 0 && p.y >= 0 && p.x <= width && p.y <= height
       )

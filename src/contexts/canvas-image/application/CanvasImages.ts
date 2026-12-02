@@ -23,6 +23,10 @@ export interface ImageScope {
 export interface ImageTarget extends ImageScope {
   readonly id: string
 }
+interface CanvasImageRestore {
+  readonly images: CanvasImage[]
+  readonly unreadableIds: string[]
+}
 export interface CreateCanvasImage extends ImageTarget {
   readonly png: string
   readonly width: number
@@ -33,6 +37,7 @@ export interface CreateCanvasImage extends ImageTarget {
 export interface CanvasImageApi {
   remove(target: ImageTarget): Promise<void>
   list(scope: ImageScope): Promise<CanvasImage[]>
+  restore(scope: ImageScope): Promise<CanvasImageRestore>
   read(target: ImageTarget): Promise<string>
   create(command: CreateCanvasImage): Promise<CanvasImage>
   move(command: ImageTarget & { position: ImagePoint }): Promise<CanvasImage>
@@ -40,15 +45,22 @@ export interface CanvasImageApi {
 }
 export interface CanvasImageRepository {
   remove(target: ImageTarget): Promise<void>
-  list(scope: ImageScope): Promise<CanvasImage[]>
+  restore(scope: ImageScope): Promise<CanvasImageRestore>
+  listIds(scope: ImageScope): Promise<string[]>
   read(target: ImageTarget): Promise<string>
   create(scope: ImageScope, image: CanvasImage, png: string): Promise<CanvasImage>
   update(target: ImageTarget, change: (image: CanvasImage) => CanvasImage): Promise<CanvasImage>
 }
 export class CanvasImages implements CanvasImageApi {
   constructor(private readonly repository: CanvasImageRepository) {}
-  list(scope: ImageScope) {
-    return this.repository.list(scope)
+  async list(scope: ImageScope) {
+    return (await this.restore(scope)).images
+  }
+  restore(scope: ImageScope) {
+    return this.repository.restore(scope)
+  }
+  listIds(scope: ImageScope) {
+    return this.repository.listIds(scope)
   }
   read(target: ImageTarget) {
     return this.repository.read(target)

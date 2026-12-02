@@ -146,7 +146,7 @@ Clean Architecture 用于定义代码分层、依赖方向、用例入口、端�
 - 待办上下文：拥有项目级清单条目、状态、备注及粘贴的参考资料。
 - 积木图上下文：负责终端积木、终端组合、viewport、依赖连接、图校验和图变更。
 - 画布图片上下文：拥有工作区内每张图片的原图、位置、裁剪范围和笔迹。
-- 画布视觉整理上下文：负责跨终端、完整流程、终端组合与 Agent 的视觉堆叠身份、有序成员、锚点和已提交遮挡顺序；不拥有对象自身位置或结构。
+- 画布视觉整理上下文：负责编排终端、完整流程、终端组合和 Agent 的视觉堆叠，并保存这些对象与图片之间的遮挡顺序。对象的位置和结构由各自上下文拥有。
 - 运行上下文：负责 block/agent 类型化终端 owner、PTY 会话、权威终端模型与视图、前台任务、终端工作流计划、服务端口租约、运行状态和失败传播。
 - Agent 上下文：负责工作区 Agent、固定 Provider、Provider session ref、Agent launch/activity、原生 MCP、工具调用、审批、审计和权限约束。
 
@@ -210,7 +210,7 @@ Plugin 是规划中的候选上下文，预期负责积木能力声明、自定�
 - 项目、项目目录、稳定工作区 ID、工作区类型/目录/显示名和 Git 分支绑定的唯一事实来源：`Project` 聚合。
 - 最近项目目录列表与当前项目选择的唯一事实来源：`ProjectRegistry` 聚合。
 - 积木图结构的唯一事实来源：`BlockGraph` 聚合。
-- 跨类型画布对象的视觉堆叠身份、有序成员、锚点与已提交遮挡顺序的唯一事实来源：`CanvasArrangement` 聚合。成员对象自身位置仍分别由 `BlockGraph` 与 `AgentSession` 拥有。
+- 跨类型画布对象的视觉堆叠身份、有序成员、锚点与已提交遮挡顺序的唯一事实来源：`CanvasArrangement` 聚合。终端和组合的位置由 `BlockGraph` 拥有，Agent 位置由 `AgentSession` 拥有，图片位置由 CanvasImage 拥有。
 - 普通终端和 Agent terminal 的 PTY 会话生命周期、类型化 owner 与终端运行身份的唯一事实来源：Run 上下文的 `TerminalSession` 聚合。
 - 终端依赖工作流运行生命周期的唯一事实来源：`WorkflowRun` 聚合。
 - 当前终端运行的 `sessionId + runId + generation` 与退出保留/恢复资格由 Run 上下文解释。live PTY 与权威终端模型可由独立 Provider 跨 Electron 应用进程持有；版本化 checkpoint 和有界输出记录是 Run 基础设施恢复资料，不是已提交业务状态。端口租约与实际端点仍是易失运行时事实，warm attach 后必须重新验证监听所有权；端口策略和注入方式仍是 BlockGraph 持久化的服务意图。

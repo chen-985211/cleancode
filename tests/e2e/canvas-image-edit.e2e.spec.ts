@@ -48,6 +48,10 @@ async function expectInsetRemove(picture: Locator, remove: Locator) {
 async function pastePicture(page: Page) {
   const point = await findVisibleBlankCanvasPoint(page)
   await page.mouse.click(point.x, point.y)
+  await pasteAtFocus(page)
+}
+
+async function pasteAtFocus(page: Page) {
   await page.evaluate(async () => {
     const canvas = document.createElement('canvas')
     canvas.width = 160
@@ -65,6 +69,59 @@ async function pastePicture(page: Page) {
     )
   })
 }
+
+it(
+  'selects a normal paste for Delete and preserves the focused draft when pasting during editing',
+  async () => {
+    const { page } = await startProjectTodoScenario()
+    await pastePicture(page)
+    const pictures = page.getByRole('button', { name: '编辑画布图片' })
+    const first = pictures.first()
+    await first.locator('canvas').waitFor()
+    await first.click()
+    const firstId = await first.evaluate((el) =>
+      el.closest('.react-flow__node')!.getAttribute('data-id')
+    )
+    await pasteAtFocus(page)
+    await page.waitForFunction((id) => {
+      const focused = document.activeElement
+      const node = focused?.closest('.react-flow__node-image')
+      return (
+        focused?.matches('.canvas-image-object') &&
+        node?.classList.contains('selected') &&
+        node.getAttribute('data-id') !== id
+      )
+    }, firstId)
+    await page.keyboard.press('Delete')
+    await page.waitForFunction(
+      () => document.querySelectorAll('.react-flow__node-image').length === 1
+    )
+    expect(
+      await first.evaluate((el) => el.closest('.react-flow__node')!.getAttribute('data-id'))
+    ).toBe(firstId)
+    await first.dblclick()
+    await first.locator('canvas').click({ position: { x: 12, y: 12 } })
+    const draft = await bitmapDigest(first.locator('canvas'))
+    const viewport = page.locator('.react-flow__viewport')
+    const transform = await viewport.evaluate((el) => getComputedStyle(el).transform)
+    await pasteAtFocus(page)
+    await pictures.nth(1).locator('canvas').waitFor()
+    expect(await first.getAttribute('aria-expanded')).toBe('true')
+    expect(await first.evaluate((el) => document.activeElement === el)).toBe(true)
+    expect(await viewport.evaluate((el) => getComputedStyle(el).transform)).toBe(transform)
+    const pen = page.getByRole('button', { name: '画笔', exact: true })
+    await pen.focus()
+    await pasteAtFocus(page)
+    await pictures.nth(2).locator('canvas').waitFor()
+    expect(await pen.evaluate((el) => document.activeElement === el)).toBe(true)
+    expect(await viewport.evaluate((el) => getComputedStyle(el).transform)).toBe(transform)
+    const save = page.getByRole('button', { name: '保存', exact: true })
+    await save.click()
+    await save.waitFor({ state: 'hidden' })
+    expect(await bitmapDigest(first.locator('canvas'))).toBe(draft)
+  },
+  electronScenarioTimeoutMs
+)
 
 it(
   'shows the same pen-only drawing on release, save and workspace restart',

@@ -29,6 +29,8 @@ export const zhCNCanvasMessages = {
   'canvas.image.save': '保存',
   'canvas.image.saveFailed': '图片保存失败，可重试。',
   'canvas.image.loadFailed': '无法加载画布图片',
+  'canvas.image.partialRestore': '有 {count} 张画布图片未能恢复。',
+  'canvas.image.drawingLimit': '已达到标注上限，可以保存当前编辑，或撤销一笔后继续画。',
   'canvas.image.loading': '正在加载图片…',
   'canvas.image.pasteFailed': '无法粘贴图片',
   'canvas.image.moveFailed': '无法移动画布图片',

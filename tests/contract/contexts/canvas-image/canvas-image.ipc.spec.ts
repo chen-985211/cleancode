@@ -7,6 +7,7 @@ it('passes scoped image requests and rejects invalid targets before accessing st
   const handlers = new Map<string, Parameters<IpcMainLike['handle']>[1]>()
   const api: CanvasImageApi = {
     list: vi.fn(async () => []),
+    restore: vi.fn(async () => ({ images: [], unreadableIds: ['damaged'] })),
     read: vi.fn(),
     create: vi.fn(),
     move: vi.fn(),
@@ -29,6 +30,11 @@ it('passes scoped image requests and rejects invalid targets before accessing st
     value: []
   })
   expect(api.list).toHaveBeenCalledWith(scope)
+  expect(await handlers.get(canvasImageChannels.restore)!({}, scope)).toMatchObject({
+    ok: true,
+    value: { images: [], unreadableIds: ['damaged'] }
+  })
+  expect(api.restore).toHaveBeenCalledWith(scope)
   const target = { ...scope, id: crypto.randomUUID() }
   expect(await handlers.get(canvasImageChannels.remove)!({}, target)).toMatchObject({ ok: true })
   expect(api.remove).toHaveBeenCalledExactlyOnceWith(target)

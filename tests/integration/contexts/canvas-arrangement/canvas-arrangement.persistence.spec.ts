@@ -74,7 +74,7 @@ describe('canvas arrangement filesystem persistence', () => {
     await writeFile(
       filePath,
       JSON.stringify({
-        version: 5,
+        version: 6,
         arrangement: { projectId: 'project-1', workspaceId: 'main', stacks: [] }
       })
     )
@@ -109,7 +109,7 @@ describe('canvas arrangement filesystem persistence', () => {
     )
 
     expect(contents).toEqual({
-      version: 4,
+      version: 5,
       arrangement: { projectId: 'project-1', workspaceId: 'main', stacks: [], layerOrder: [] }
     })
   })

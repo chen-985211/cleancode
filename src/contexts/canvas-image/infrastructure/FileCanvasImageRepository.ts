@@ -8,10 +8,11 @@ import { isCanvasImage, isImageId, type CanvasImage } from '../domain/CanvasImag
 const pngPrefix = 'data:image/png;base64,'
 const maxCanvasImageBytes = 64 * 1024 * 1024
 const removedPrefix = '.removed-'
+const creatingPrefix = '.creating-'
 
 // Renaming the directory commits the deletion. A later workspace load retries
 // cleanup if the app quits or the OS still holds a handle on the PNG.
-async function discardRemovedImage(path: string): Promise<void> {
+async function discardTemporaryDirectory(path: string): Promise<void> {
   await rm(path, { recursive: true, force: true, maxRetries: 2 }).catch(() => undefined)
 }
 function decodePng(data: string, width: number, height: number) {
@@ -41,6 +42,15 @@ async function metadata(dir: string, id: string): Promise<CanvasImage> {
 }
 const serialize = (image: CanvasImage) => JSON.stringify({ version: 1, image })
 
+async function imageDirectoryNames(dir: string) {
+  try {
+    return await readdir(dir)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
+  }
+}
+
 export class FileCanvasImageRepository implements CanvasImageRepository {
   private readonly operations = new Map<string, Promise<unknown>>()
   constructor(private readonly root: string) {}
@@ -66,20 +76,29 @@ export class FileCanvasImageRepository implements CanvasImageRepository {
   async drain() {
     while (this.operations.size) await Promise.allSettled(this.operations.values())
   }
-  list(scope: ImageScope) {
+  listIds(scope: ImageScope) {
+    return this.inWorkspace(scope, async (dir) =>
+      (await imageDirectoryNames(dir)).filter(isImageId)
+    )
+  }
+  restore(scope: ImageScope) {
     return this.inWorkspace(scope, async (dir) => {
-      let names: string[]
-      try {
-        names = await readdir(dir)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-        throw error
-      }
-      const removed = names.filter(
-        (name) => name.startsWith(removedPrefix) && isImageId(name.slice(removedPrefix.length))
+      const names = await imageDirectoryNames(dir)
+      const temporary = names.filter(
+        (name) =>
+          /^\.creating-[A-Za-z0-9]{6}$/.test(name) ||
+          (name.startsWith(removedPrefix) && isImageId(name.slice(removedPrefix.length)))
       )
-      await Promise.all(removed.map((name) => discardRemovedImage(join(dir, name))))
-      return Promise.all(names.filter(isImageId).map((id) => metadata(dir, id)))
+      await Promise.all(temporary.map((name) => discardTemporaryDirectory(join(dir, name))))
+      const ids = names.filter(isImageId)
+      const records = await Promise.allSettled(ids.map((id) => metadata(dir, id)))
+      const images: CanvasImage[] = []
+      const unreadableIds: string[] = []
+      records.forEach((record, index) => {
+        if (record.status === 'fulfilled') images.push(record.value)
+        else unreadableIds.push(ids[index]!)
+      })
+      return { images, unreadableIds }
     })
   }
   async read(target: ImageTarget) {
@@ -101,14 +120,14 @@ export class FileCanvasImageRepository implements CanvasImageRepository {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
         throw error
       }
-      await discardRemovedImage(removed)
+      await discardTemporaryDirectory(removed)
     })
   }
   create(scope: ImageScope, image: CanvasImage, png: string) {
     return this.inWorkspace(scope, async (dir) => {
       const bytes = decodePng(png, image.width, image.height)
       await mkdir(dir, { recursive: true })
-      const tmp = await mkdtemp(join(dir, '.creating-'))
+      const tmp = await mkdtemp(join(dir, creatingPrefix))
       try {
         await writeFile(join(tmp, 'original.png'), bytes, { flush: true })
         await writeFile(join(tmp, 'image.json'), serialize(image), { flush: true })

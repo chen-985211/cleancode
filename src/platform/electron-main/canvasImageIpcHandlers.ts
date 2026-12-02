@@ -51,6 +51,7 @@ export function registerCanvasImages(ipcMain: IpcMainLike, logger: Logger, api: 
     })
   }
   handle('list', (value) => api.list(scope(value)))
+  handle('restore', (value) => api.restore(scope(value)))
   handle('read', (value) => api.read(target(value)))
   handle('remove', (value) => api.remove(target(value)))
   handle('create', (value) => {
@@ -91,6 +92,7 @@ export function registerCanvasImageRuntime(
   directory: string
 ) {
   const repository = new FileCanvasImageRepository(directory)
-  registerCanvasImages(ipcMain, logger, new CanvasImages(repository))
-  return { drain: () => repository.drain() }
+  const images = new CanvasImages(repository)
+  registerCanvasImages(ipcMain, logger, images)
+  return { drain: () => repository.drain(), listIds: (scope: ImageScope) => images.listIds(scope) }
 }

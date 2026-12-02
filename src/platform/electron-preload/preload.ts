@@ -65,6 +65,7 @@ const cleancodeApi = {
   desktopWindowControls,
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
+    restore: (scope) => invokeCleancode(canvasImageChannels.restore, scope),
     read: (target) => invokeCleancode(canvasImageChannels.read, target),
     remove: (target) => invokeCleancode(canvasImageChannels.remove, target),
     create: (command) => invokeCleancode(canvasImageChannels.create, command),
