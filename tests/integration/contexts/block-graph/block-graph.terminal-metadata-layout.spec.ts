@@ -82,19 +82,23 @@ afterAll(async () => {
   }
 })
 
-it.each([
+describe.each([
   { theme: 'light', reducedMotion: false },
   { theme: 'dark', reducedMotion: true }
-])(
-  'keeps the bottom-edge editor usable in $theme with reduced motion $reducedMotion',
-  async ({ theme, reducedMotion }) => {
+])('$theme theme, reduced motion $reducedMotion', ({ theme, reducedMotion }) => {
+  let terminal: Locator
+  beforeEach(async () => {
     await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' })
     await page.goto(
       `${server!.resolvedUrls!.local[0]}tests/fixtures/presentation/terminalMetadataLayout.html?theme=${theme}`
     )
-    expect(await page.locator('[data-workbench-canvas-obstruction]').count()).toBeGreaterThan(0)
-    const terminal = page.locator('[data-terminal-block-id="terminal-1"]')
+    terminal = page.locator('[data-terminal-block-id="terminal-1"]')
     await terminal.waitFor()
+  }, 30_000)
+
+  const scenario = `keeps the bottom-edge editor usable in '${theme}' with reduced motion ${reducedMotion}`
+  it(scenario, { timeout: 30_000 }, async () => {
+    expect(await page.locator('[data-workbench-canvas-obstruction]').count()).toBeGreaterThan(0)
     const viewportBefore = await page.locator('.react-flow__viewport').getAttribute('style')
     const motion = await terminal.evaluateHandle((node) => {
       const bounds = node.getBoundingClientRect()
@@ -190,9 +194,8 @@ it.each([
     await page.keyboard.press('Escape')
     await terminal.getByRole('form').waitFor({ state: 'detached' })
     expect(rendererErrors).toEqual([])
-  },
-  30_000
-)
+  })
+})
 
 async function expectExpandedMetadataForm(terminal: Locator): Promise<void> {
   await pollUntilState({
