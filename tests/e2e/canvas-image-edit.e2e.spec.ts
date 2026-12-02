@@ -256,6 +256,21 @@ it(
         (await window.cleancode!.listWorkbenches())[0]!.graph.connections?.map((edge) => edge.id)
       )
     ).toEqual([edgeId])
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const fit = page.getByRole('button', { name: '适应画布', exact: true })
+    await fit.click()
+    await pictures.first().click()
+    await page.locator('.react-flow__node-image.selected').waitFor()
+    const terminal = page.locator('.react-flow__node-terminal').first()
+    await terminal.locator('.terminal-node__title strong').click()
+    await page.locator('.react-flow__node-terminal.selected').waitFor()
+    expect(await pictures.first().getAttribute('aria-pressed')).toBe('false')
+    expect(await page.locator('.react-flow__node.selected').count()).toBe(1)
+    await fit.click()
+    await pictures.first().click()
+    await page.locator('.react-flow__node-image.selected').waitFor()
+    expect(await page.locator('.react-flow__node.selected').count()).toBe(1)
   },
   electronScenarioTimeoutMs
 )

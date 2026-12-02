@@ -1,188 +1,89 @@
 import type { NodeChange } from '@xyflow/react'
-import { useCallback, type Dispatch, type MouseEvent, type SetStateAction } from 'react'
-
-import {
-  readAgentIdFromFlowNodeId,
-  toAgentFlowNodeId
-} from '../../projections/agentConsoleFlowNode'
-import { applyWorkbenchNodeChanges } from './applyWorkbenchNodeChanges'
-import { selectWorkbenchImage } from './image/workbenchImageNodes'
+import { useCallback, type MouseEvent } from 'react'
+import { toAgentFlowNodeId } from '../../projections/agentConsoleFlowNode'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
+import { applyWorkbenchNodeChanges } from './applyWorkbenchNodeChanges'
+import { workbenchNodeBehaviors } from './workbenchNodeBehavior'
+import type { WorkbenchNodeStore } from './workbenchNodeStore'
+
+type NodeTarget = Pick<WorkbenchFlowNode, 'id' | 'type'>
 
 export function useWorkbenchNodeSelection({
+  nodeStore,
   focusSelectedWorkbenchNode,
   isTerminalGroupSelectionMode,
-  returnToGlobalCanvasView,
-  selectTerminalBlock,
-  selectTerminalGroup,
-  selectedAgentId,
-  selectedTerminalBlockIds,
-  selectedTerminalGroupId,
-  setNodes,
-  setSelectedAgentId,
-  setSelectedTerminalBlockIds,
-  setSelectedTerminalGroupId
+  returnToGlobalCanvasView
 }: {
+  readonly nodeStore: WorkbenchNodeStore
   readonly focusSelectedWorkbenchNode: (nodeId: string) => void
   readonly isTerminalGroupSelectionMode: boolean
   readonly returnToGlobalCanvasView: (
     anchorNodeId: string | null,
     mode?: 'preserve-viewport'
   ) => void
-  readonly selectTerminalBlock: (blockId: string, additive: boolean) => void
-  readonly selectTerminalGroup: (groupId: string) => void
-  readonly selectedAgentId: string | null
-  readonly selectedTerminalBlockIds: readonly string[]
-  readonly selectedTerminalGroupId: string | null
-  readonly setNodes: Dispatch<SetStateAction<WorkbenchFlowNode[]>>
-  readonly setSelectedAgentId: Dispatch<SetStateAction<string | null>>
-  readonly setSelectedTerminalBlockIds: Dispatch<SetStateAction<string[]>>
-  readonly setSelectedTerminalGroupId: Dispatch<SetStateAction<string | null>>
 }) {
   const onNodesChange = useCallback(
     (changes: NodeChange<WorkbenchFlowNode>[]) => {
-      const agentSelectionChange = changes.find(
-        (change) => change.type === 'select' && readAgentIdFromFlowNodeId(change.id)
-      )
-
-      if (agentSelectionChange?.type === 'select') {
-        const agentId = readAgentIdFromFlowNodeId(agentSelectionChange.id)
-        setSelectedAgentId(agentSelectionChange.selected ? agentId : null)
-      }
-
-      setNodes((currentNodes) =>
-        applyWorkbenchNodeChanges(
-          changes.filter((change) => change.type !== 'select' || !change.id.startsWith('image:')),
-          currentNodes,
-          {
+      // All workbench nodes own their click targets. A drag or measurement cannot select a node.
+      const layoutChanges = changes.filter((change) => change.type !== 'select')
+      if (layoutChanges.length)
+        nodeStore.setNodes((nodes) =>
+          applyWorkbenchNodeChanges(layoutChanges, nodes, {
             shouldResizeExpandedTerminalGroups: !isTerminalGroupSelectionMode
-          }
+          })
         )
-      )
     },
-    [isTerminalGroupSelectionMode, setNodes, setSelectedAgentId]
+    [nodeStore, isTerminalGroupSelectionMode]
   )
 
-  const selectImage = useCallback(
-    (id: string | null) => {
-      setNodes((nodes) => selectWorkbenchImage(nodes, id))
-      if (id !== null) {
-        setSelectedAgentId(null)
-        setSelectedTerminalBlockIds([])
-        setSelectedTerminalGroupId(null)
-      }
+  const select = useCallback(
+    (target: NodeTarget, focus: boolean) => {
+      nodeStore.selection.select(target)
+      if (
+        focus &&
+        workbenchNodeBehaviors[target.type].focusOnSelect &&
+        !(target.type === 'terminal' && isTerminalGroupSelectionMode)
+      )
+        focusSelectedWorkbenchNode(target.id)
     },
-    [setNodes, setSelectedAgentId, setSelectedTerminalBlockIds, setSelectedTerminalGroupId]
+    [nodeStore, focusSelectedWorkbenchNode, isTerminalGroupSelectionMode]
   )
 
   const selectWorkbenchNode = useCallback(
     (event: MouseEvent, node: WorkbenchFlowNode) => {
-      selectImage(node.type === 'image' ? node.id : null)
-      if (node.type !== 'terminalGroup' || !isWorkbenchNodeTitleClick(event)) return
-
-      setSelectedAgentId(null)
-      selectTerminalGroup(node.id)
-      focusSelectedWorkbenchNode(node.id)
+      const { click } = workbenchNodeBehaviors[node.type]
+      if (click === 'body' || (click === 'title' && isWorkbenchNodeTitleClick(event)))
+        select(node, true)
     },
-    [focusSelectedWorkbenchNode, selectTerminalGroup, setSelectedAgentId, selectImage]
+    [select]
   )
 
-  const selectAgent = useCallback(
-    (agentId: string, shouldFocus: boolean) => {
-      selectImage(null)
-      setSelectedAgentId(agentId)
-      setSelectedTerminalBlockIds([])
-      setSelectedTerminalGroupId(null)
-      if (shouldFocus) focusSelectedWorkbenchNode(toAgentFlowNodeId(agentId))
-    },
-    [
-      selectImage,
-      focusSelectedWorkbenchNode,
-      setSelectedAgentId,
-      setSelectedTerminalBlockIds,
-      setSelectedTerminalGroupId
-    ]
+  const selectTerminalFromTitle = useCallback(
+    (id: string) => select({ type: 'terminal', id }, true),
+    [select]
   )
   const selectAgentFromTitle = useCallback(
-    (agentId: string) => selectAgent(agentId, true),
-    [selectAgent]
+    (id: string) => select({ type: 'agentConsole', id: toAgentFlowNodeId(id) }, true),
+    [select]
   )
-
-  const selectTerminal = useCallback(
-    (blockId: string, shouldFocus: boolean) => {
-      selectImage(null)
-      setSelectedAgentId(null)
-      setSelectedTerminalGroupId(null)
-      selectTerminalBlock(blockId, false)
-      if (shouldFocus && !isTerminalGroupSelectionMode) {
-        focusSelectedWorkbenchNode(blockId)
-      }
-    },
-    [
-      focusSelectedWorkbenchNode,
-      isTerminalGroupSelectionMode,
-      selectTerminalBlock,
-      selectImage,
-      setSelectedAgentId,
-      setSelectedTerminalGroupId
-    ]
-  )
-  const selectTerminalFromTitle = useCallback(
-    (blockId: string) => selectTerminal(blockId, true),
-    [selectTerminal]
-  )
-
   const selectWorkbenchNodeFromShortcut = useCallback(
-    (node: WorkbenchFlowNode) => {
-      if (node.type === 'image') {
-        selectImage(node.id)
-        return
-      }
-      if (node.type === 'terminal') {
-        selectTerminal(node.id, false)
-        return
-      }
-
-      if (node.type === 'terminalGroup') {
-        selectImage(null)
-        setSelectedAgentId(null)
-        selectTerminalGroup(node.id)
-        return
-      }
-
-      const agentId = readAgentIdFromFlowNodeId(node.id)
-      if (agentId) {
-        selectAgent(agentId, false)
-      }
-    },
-    [selectAgent, selectImage, selectTerminal, selectTerminalGroup, setSelectedAgentId]
+    (node: WorkbenchFlowNode) => select(node, false),
+    [select]
   )
 
   const clearWorkbenchSelection = useCallback(
     (mode?: 'preserve-viewport') => {
-      selectImage(null)
-      const anchorNodeId = resolveWorkbenchSelectionAnchorNodeId({
-        isTerminalGroupSelectionMode,
-        selectedAgentId,
-        selectedTerminalBlockIds,
-        selectedTerminalGroupId
-      })
-      setSelectedAgentId(null)
-      setSelectedTerminalBlockIds([])
-      setSelectedTerminalGroupId(null)
-      returnToGlobalCanvasView(anchorNodeId, mode)
+      const selectedIds = Object.values(nodeStore.selection.get()).flat()
+      const id = selectedIds.length === 1 ? selectedIds[0]! : null
+      const node = id && nodeStore.getNodes().find((item) => item.id === id)
+      const anchor =
+        isTerminalGroupSelectionMode || (node && !workbenchNodeBehaviors[node.type].focusOnSelect)
+          ? null
+          : id
+      nodeStore.selection.select(null)
+      returnToGlobalCanvasView(anchor, mode)
     },
-    [
-      isTerminalGroupSelectionMode,
-      returnToGlobalCanvasView,
-      selectImage,
-      selectedAgentId,
-      selectedTerminalBlockIds,
-      selectedTerminalGroupId,
-      setSelectedAgentId,
-      setSelectedTerminalBlockIds,
-      setSelectedTerminalGroupId
-    ]
+    [nodeStore, isTerminalGroupSelectionMode, returnToGlobalCanvasView]
   )
 
   return {
@@ -195,25 +96,8 @@ export function useWorkbenchNodeSelection({
   }
 }
 
-function resolveWorkbenchSelectionAnchorNodeId({
-  isTerminalGroupSelectionMode,
-  selectedAgentId,
-  selectedTerminalBlockIds,
-  selectedTerminalGroupId
-}: {
-  readonly isTerminalGroupSelectionMode: boolean
-  readonly selectedAgentId: string | null
-  readonly selectedTerminalBlockIds: readonly string[]
-  readonly selectedTerminalGroupId: string | null
-}): string | null {
-  if (isTerminalGroupSelectionMode || selectedTerminalBlockIds.length > 1) return null
-  if (selectedAgentId) return toAgentFlowNodeId(selectedAgentId)
-  return selectedTerminalGroupId ?? selectedTerminalBlockIds[0] ?? null
-}
-
 function isWorkbenchNodeTitleClick(event: MouseEvent): boolean {
   const target = event.target
-
   return (
     target instanceof Element &&
     Boolean(target.closest('[data-workbench-node-title="true"]')) &&

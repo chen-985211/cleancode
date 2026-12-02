@@ -1,3 +1,4 @@
+import { createCanvasObjectIdentity } from '../../../../../shared-kernel/domain/value-objects/CanvasObjectIdentity'
 import type {
   CanvasImage,
   CanvasImageApi,
@@ -72,7 +73,7 @@ export function applyWorkbenchImageChange(
   let latestMove = 0
   let committedMove = 0
   const data: CanvasImageFlowNode['data'] = {
-    identity: { ...scope, objectKind: 'image', objectId: id },
+    identity: createCanvasObjectIdentity({ ...scope, objectKind: 'image', objectId: id }),
     image,
     read: () => api.read(target),
     edit: async (revision, edit) => {
@@ -121,14 +122,4 @@ export function applyWorkbenchImageChange(
       dragHandle: '.canvas-image-object'
     }
   ]
-}
-
-export function selectWorkbenchImage(nodes: WorkbenchFlowNode[], id: string | null) {
-  if (!nodes.some((node) => node.type === 'image' && Boolean(node.selected) !== (node.id === id)))
-    return nodes
-  return nodes.map((node) =>
-    node.type === 'image' && Boolean(node.selected) !== (node.id === id)
-      ? { ...node, selected: node.id === id }
-      : node
-  )
 }

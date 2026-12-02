@@ -1,16 +1,16 @@
 import type { NodeChange } from '@xyflow/react'
 
-import { readAgentIdFromFlowNodeId } from '../../projections/agentConsoleFlowNode'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 
 export function isolateWorkbenchNodeDragChanges(
   changes: NodeChange<WorkbenchFlowNode>[],
-  activeDraggedNode: WorkbenchFlowNode | null
+  activeDraggedNode: WorkbenchFlowNode | null,
+  nodes: readonly WorkbenchFlowNode[]
 ): NodeChange<WorkbenchFlowNode>[] {
   if (!activeDraggedNode) return changes
 
   return changes.filter((change) => {
-    if (change.type !== 'position') {
+    if (change.type !== 'position' || change.id === activeDraggedNode.id) {
       return true
     }
 
@@ -19,8 +19,10 @@ export function isolateWorkbenchNodeDragChanges(
     if (
       activeDraggedNode.type === 'terminal' &&
       activeDraggedNode.data.isIndependentCanvasTerminal !== false
-    )
-      return !readAgentIdFromFlowNodeId(change.id) && !change.id.startsWith('image:')
-    return change.id === activeDraggedNode.id
+    ) {
+      const companion = nodes.find((node) => node.id === change.id)
+      return companion?.type === 'terminal' || companion?.type === 'terminalGroup'
+    }
+    return false
   })
 }

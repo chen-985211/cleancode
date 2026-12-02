@@ -10,7 +10,7 @@ export function preserveWorkbenchNodeTransientLayout(
   return nextNodes.map((nextNode) => {
     const currentNode = currentNodesById.get(nextNode.id)
 
-    if (!currentNode || currentNode.type !== nextNode.type) {
+    if (!currentNode || currentNode === nextNode || currentNode.type !== nextNode.type) {
       return nextNode
     }
 
@@ -169,7 +169,8 @@ function hasPersistedLayoutChanged(
     )
   }
 
-  return false
+  // Without a separate saved-layout DTO the source's projected geometry is authoritative.
+  return true
 }
 
 function isPositionEqual(

@@ -3,6 +3,21 @@ import type { TerminalFlowNode } from '../../../src/presentation/app-shell/types
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 
 describe('preserve workbench node transient layout', () => {
+  it('accepts new snapshot geometry for nodes without a separate graph layout baseline', () => {
+    const current = {
+      id: 'image:one',
+      type: 'image',
+      position: { x: 20, y: 30 },
+      width: 100,
+      data: {}
+    } as WorkbenchFlowNode
+    const next = { ...current, position: { x: 80, y: 75 }, width: 160 }
+    expect(preserveWorkbenchNodeTransientLayout([next], [current])[0]).toMatchObject({
+      position: next.position,
+      width: next.width
+    })
+  })
+
   it.each(['refresh', 'replacement', 'layout-change', 'complete', 'suspended'] as const)(
     'preserves the active drag-return lifecycle across %s',
     (update) => {

@@ -15,6 +15,11 @@ import { useI18n } from '../../i18n/useI18n'
 import type { AppNotificationController } from '../../shared/notifications/appNotifications'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
 import { createWorkbenchNodeOccupancy } from '../projections/workbenchNodeOccupancy'
+import {
+  clearWorkbenchNodeSource,
+  refreshWorkbenchNodeSource,
+  type WorkbenchSourceProjection
+} from '../projections/refreshWorkbenchNodeSource'
 import type { WorkbenchNodeStore } from './nodes/workbenchNodeStore'
 import {
   applyWorkbenchImageChange,
@@ -56,12 +61,7 @@ function WorkspaceImages({
   useLayoutEffect(
     () => () => {
       nodeStore.setNodes((nodes) =>
-        nodes.filter(
-          (node) =>
-            node.type !== 'image' ||
-            node.data.identity.projectId !== projectId ||
-            node.data.identity.workspaceId !== workspaceId
-        )
+        clearWorkbenchNodeSource(nodes, { projectId, workspaceId }, 'canvas-images')
       )
     },
     [nodeStore, projectId, workspaceId]
@@ -70,6 +70,10 @@ function WorkspaceImages({
     const scope = { projectId, workspaceId }
     const surface = marker.current?.closest<HTMLElement>('.canvas-surface')
     let active = true
+    const refreshImages = (project: WorkbenchSourceProjection) =>
+      nodeStore.setNodes((nodes) =>
+        refreshWorkbenchNodeSource(nodes, scope, 'canvas-images', project)
+      )
     const removedDuringLoad = new Set<string>()
     let loading = true
     const removeFailed = () =>
@@ -85,15 +89,13 @@ function WorkspaceImages({
         )
           surface.focus({ preventScroll: true })
       }
-      nodeStore.setNodes((nodes) =>
-        applyWorkbenchImageChange(nodes, scope, change, api, removeFailed)
-      )
+      refreshImages((nodes) => applyWorkbenchImageChange(nodes, scope, change, api, removeFailed))
     })
     void api
       .list(scope)
       .then((saved) => {
         if (active)
-          nodeStore.setNodes((nodes) =>
+          refreshImages((nodes) =>
             saved.reduce(
               (list, image) =>
                 removedDuringLoad.has(image.id)

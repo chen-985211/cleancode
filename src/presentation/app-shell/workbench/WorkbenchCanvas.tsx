@@ -2,7 +2,6 @@ import { createPortal } from 'react-dom'
 import { WorkbenchCanvasImages } from './WorkbenchCanvasImages'
 import { useWorkbenchNodeDragSession } from './nodes/useWorkbenchNodeDragSession'
 import { useWorkbenchCanvasSize } from './viewport/useWorkbenchCanvasSize'
-import { selectWorkbenchImage } from './nodes/image/workbenchImageNodes'
 import { useTerminalObjectMotionWorkload } from '../context-adapters/run/useTerminalObjectMotionWorkload'
 import { defaultReduceCanvasVisualNoise } from '../app-features/settings/canvasVisualNoisePreference'
 import { Panel, ReactFlow, type Edge, type Connection, type ReactFlowInstance } from '@xyflow/react'
@@ -252,7 +251,7 @@ export function WorkbenchCanvas({
       paneContextMenu.close()
     },
     onDeleteEdges: workflow.deleteEdges,
-    onSelectEdge: () => nodeStore.setNodes((nodes) => selectWorkbenchImage(nodes, null)),
+    onSelectEdge: () => nodeStore.selection.select(null),
     onNodeClick
   })
   const [viewportStore] = useState(() =>
@@ -504,7 +503,8 @@ export function WorkbenchCanvas({
                 onNodesChange(
                   isolateWorkbenchNodeDragChanges(
                     nodeDragSession.projectChanges(changes),
-                    activeDraggedNodeRef.current
+                    activeDraggedNodeRef.current,
+                    nodeStore.getNodes()
                   )
                 )
               }

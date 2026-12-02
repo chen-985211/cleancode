@@ -121,7 +121,8 @@ export function useCanvasConnectionInteraction({
         }
         setState((previous) => ({ ...previous, scopeKey, selectedIds: [...next] }))
       },
-      onEdgeClick: (event: MouseEvent<Element>): void => {
+      onEdgeClick: (event: MouseEvent<Element>, edge: Edge): void => {
+        if (!isEditable(edge)) return
         onSelectEdge?.()
         event.currentTarget.closest<HTMLElement>('.canvas-surface')?.focus({ preventScroll: true })
       },
@@ -129,7 +130,6 @@ export function useCanvasConnectionInteraction({
         event.preventDefault()
         event.stopPropagation()
         if (!isEditable(edge)) return
-        onSelectEdge?.()
         onBeforeOpen()
         setState((previous) => ({
           ...previous,

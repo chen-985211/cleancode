@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 
 
 import type { AgentGraphUpdatedEvent } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
 import type { WorkspaceAgentSnapshot } from '../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
-import { resolveNodeSize } from '../workbench/nodes/resolveNodeSize'
+import { commitWorkbenchNodeDrop } from '../workbench/nodes/workbenchNodeBehavior'
 import { toAgentFlowNodeId } from '../projections/agentConsoleFlowNode'
 import { resolveWorkbenchLayoutFocusRequest } from '../workbench/viewport/resolveWorkbenchLayoutFocusRequest'
 import type { TerminalGroupFlowNode } from '../types/terminalGroupFlowNode'
@@ -129,23 +129,14 @@ export function useAgentLayoutCoordination({
     ): Promise<boolean> => {
       const protection = dragProtectionByNodeIdRef.current.get(node.id)
       try {
-        if (node.type === 'image') {
-          await node.data.move(node.position)
-          return true
-        }
-        if (node.type !== 'agentConsole') {
-          return (await moveWorkbenchNode(event, node)) !== false
-        }
-
-        const width = resolveNodeSize(node.style?.width, node.data.agent.layout.size.width)
-        const height = resolveNodeSize(node.style?.height, node.data.agent.layout.size.height)
-        try {
-          await moveWorkspaceAgent(node.data.agent, node.position, { width, height })
-          return true
-        } catch (error) {
-          nodeStore.setNodes((nodes) => restoreWorkbenchNodeLayout(nodes, null, node))
-          throw error
-        }
+        return await commitWorkbenchNodeDrop(node, event, {
+          moveWorkbenchNode,
+          moveWorkspaceAgent,
+          restoreLayout(failed) {
+            if (dragProtectionByNodeIdRef.current.get(node.id) === protection)
+              nodeStore.setNodes((nodes) => restoreWorkbenchNodeLayout(nodes, null, failed))
+          }
+        })
       } finally {
         // A release may finish after another drag of this same object starts.
         if (dragProtectionByNodeIdRef.current.get(node.id) === protection)
