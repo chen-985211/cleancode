@@ -245,6 +245,7 @@ const {
   agentProviderRegistry,
   agentProviderPreferencesRepository,
   agentProviderAvailability,
+  stopProviderProbes,
   getAgentProviderPreferencesUseCase,
   discoverCreatableAgentProvidersUseCase,
   inspectAgentProviderUseCase,
@@ -681,9 +682,9 @@ const applicationRuntimeShutdown = createApplicationRuntimeShutdownCoordinator({
   disposeTerminalSessions: () => terminalSessionService.prepareApplicationShutdown(),
   disposeTerminalViews: () => terminalViewLifecycle.prepareApplicationShutdown(),
   logger: consoleLogger,
-  prepareAgentSessions: () => {
+  prepareAgentSessions: async () => {
     disposeAgentPeerRequests()
-    return agentSessionService.prepareApplicationShutdown()
+    await Promise.all([stopProviderProbes(), agentSessionService.prepareApplicationShutdown()])
   },
   prepareTerminalWorkflows: () => terminalWorkflowService.prepareApplicationShutdown()
 })

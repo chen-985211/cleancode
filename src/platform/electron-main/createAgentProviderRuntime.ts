@@ -11,7 +11,8 @@ import { createBuiltinAgentProviderContributions } from '../../contexts/agent/in
 import { NodeAgentProviderShellPathHydrator } from '../../contexts/agent/infrastructure/providers/shared/NodeAgentProviderShellPathHydrator'
 
 export function createAgentProviderRuntime(appStateDirectory: string) {
-  const agentProviderRegistry = new AgentProviderRegistry(createBuiltinAgentProviderContributions())
+  const contributions = createBuiltinAgentProviderContributions()
+  const agentProviderRegistry = new AgentProviderRegistry(contributions)
   const agentProviderPreferencesRepository = new FileSystemAgentProviderPreferencesRepository(
     join(appStateDirectory, 'agent-provider-preferences.json')
   )
@@ -24,6 +25,8 @@ export function createAgentProviderRuntime(appStateDirectory: string) {
     agentProviderRegistry,
     agentProviderPreferencesRepository,
     agentProviderAvailability,
+    stopProviderProbes: () =>
+      Promise.all(contributions.map(({ detector }) => detector.dispose?.())),
     getAgentProviderPreferencesUseCase: new GetAgentProviderPreferencesUseCase(
       agentProviderPreferencesRepository
     ),

@@ -84,26 +84,11 @@ jobs:
           CLEANCODE_E2E_PREBUILT: '1'
         run: xvfb-run --auto-servernum pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Run E2E shard
-        if: runner.os != 'Linux' && github.event_name != 'workflow_dispatch'
+        if: runner.os != 'Linux'
         env:
           CLEANCODE_E2E_PREBUILT: '1'
           CLEANCODE_E2E_SHUTDOWN_DIAGNOSTICS: ${{ runner.os == 'Windows' && '1' || '0' }}
         run: pnpm test:e2e --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-
-      - name: Reproduce the original Windows shutdown timing on the baseline
-        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        env:
-          CLEANCODE_E2E_PREBUILT: '1'
-          CLEANCODE_E2E_SHUTDOWN_DIAGNOSTICS: '1'
-        run: |
-          pnpm test:e2e --shard=6/6 --retry=0
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($sample in 1..12) {
-            Write-Host "Shutdown sample $sample of 12"
-            pnpm test:e2e tests/e2e/canvas-layer-order.e2e.spec.ts tests/e2e/project-todo-attachments.e2e.spec.ts --retry=0
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
 
       - name: Summarize test timings
         if: always()

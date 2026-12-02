@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { once } from 'node:events'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 
@@ -110,10 +110,32 @@ describe('application quit confirmation e2e', () => {
           )
         )
       )
+      const shutdownRecord = join(workbench.registryDirectory, 'version-probes-at-quit.json')
       try {
+        await electronApp.evaluate(
+          ({ app }, { pids, shutdownRecord }) => {
+            app.once('will-quit', () => {
+              const alive = pids.filter((pid) => {
+                try {
+                  return process.kill(pid, 0)
+                } catch {
+                  return false
+                }
+              })
+              process
+                .getBuiltinModule('node:fs')
+                .writeFileSync(shutdownRecord, JSON.stringify(alive))
+            })
+          },
+          { pids, shutdownRecord }
+        )
         await closeElectronApp(electronApp)
         resources.electronApp = undefined
         resources.page = undefined
+        expect(
+          JSON.parse(await readFile(shutdownRecord, 'utf8')),
+          'live CLI probes at will-quit'
+        ).toEqual([])
         await Promise.all(pids.map((pid) => waitForProcessIdExit(pid)))
       } catch (error) {
         for (const pid of pids) {

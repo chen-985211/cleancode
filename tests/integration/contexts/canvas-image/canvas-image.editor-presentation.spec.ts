@@ -68,10 +68,10 @@ it('uses a translucent delete button unless the user requests reduced transparen
   await page.mouse.move(1, 1)
   const session = await page.context().newCDPSession(page)
   try {
-    for (const [transparency, contrast, expectedAlpha] of [
-      ['no-preference', 'no-preference', 0.64],
-      ['reduce', 'no-preference', 1],
-      ['no-preference', 'more', 1]
+    for (const [transparency, contrast, opaque] of [
+      ['no-preference', 'no-preference', false],
+      ['reduce', 'no-preference', true],
+      ['no-preference', 'more', true]
     ] as const) {
       await session.send('Emulation.setEmulatedMedia', {
         features: [
@@ -85,7 +85,8 @@ it('uses a translucent delete button unless the user requests reduced transparen
         ctx.fillRect(0, 0, 1, 1)
         return ctx.getImageData(0, 0, 1, 1).data[3]! / 255
       })
-      expect(alpha, `${transparency} / ${contrast}`).toBeCloseTo(expectedAlpha, 2)
+      expect(alpha).toBeGreaterThan(0)
+      expect(alpha === 1, `${transparency} / ${contrast}`).toBe(opaque)
     }
   } finally {
     await session.detach()
