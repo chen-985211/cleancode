@@ -94,7 +94,7 @@ export function useWorkbenchCanvasLayers({
             projectDirectory: currentWorkbench.project.directory,
             projectId: currentWorkbench.graph.projectId,
             workspaceId: currentWorkbench.graph.workspaceId,
-            items: projectCanvasLayerReferences(nodeOrder, nodes, graph)
+            items: projectCanvasLayerReferences(nodeOrder, nodes, graph, arrangement?.layerOrder)
           })
         }
       })

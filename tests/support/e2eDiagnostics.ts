@@ -30,8 +30,17 @@ export async function observeE2eShutdown(electronApp: ElectronApplication): Prom
   const mainPid = await electronApp
     .evaluate(({ app, BrowserWindow }) => {
       const report = (event: string) => {
+        const resources = process.getActiveResourcesInfo()
         process.stderr.write(
-          `[e2e-shutdown] ${JSON.stringify({ event, pid: process.pid, at: Date.now(), windows: BrowserWindow.getAllWindows().length })}\n`
+          `[e2e-shutdown] ${JSON.stringify({
+            event,
+            pid: process.pid,
+            at: Date.now(),
+            windows: BrowserWindow.getAllWindows().length,
+            childProcesses: resources.filter((kind) => kind === 'ProcessWrap').length,
+            pipes: resources.filter((kind) => kind === 'PipeWrap').length,
+            fileRequests: resources.filter((kind) => kind.startsWith('FSReq')).length
+          })}\n`
         )
       }
       report('launch-observed')
@@ -56,14 +65,47 @@ export async function observeE2eShutdown(electronApp: ElectronApplication): Prom
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -in @(${launcherPid},${mainPid}) -or $_.ParentProcessId -in @(${launcherPid},${mainPid}) } | Select-Object -First 20 ProcessId,ParentProcessId,Name,CreationDate | ConvertTo-Json -Compress`
+        [
+          `$owners = @(${launcherPid},${mainPid})`,
+          'Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -in $owners -or $_.ParentProcessId -in $owners } |',
+          'Select-Object -First 20 ProcessId,ParentProcessId,Name,CreationDate,ThreadCount,@{ Name = "ProviderVersionProbe"; Expression = {',
+          '  if ($_.Name -eq "powershell.exe" -and $_.CommandLine -match \'-EncodedCommand\\s+"?([A-Za-z0-9+/=]+)\') {',
+          '    $scriptText = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1]))',
+          '    return $scriptText.Contains("CLEANCODE_PROVIDER_CLI_NOT_FOUND")',
+          '  }',
+          '  return $false',
+          '} } | ConvertTo-Json -Compress'
+        ].join('\n')
       ],
       { timeout: 3_000, maxBuffer: 32_768 }
     ).catch((error: unknown) => ({ stdout: '', stderr: String(error) }))
     console.error(
       '[e2e-shutdown-timeout]',
-      JSON.stringify({ launcherPid, mainPid, processes, stdout, stderr })
+      JSON.stringify({
+        launcherPid,
+        mainPid,
+        processes,
+        stdout,
+        stderr,
+        mainThreadStack: await readWindowsMainThreadStack(mainPid)
+      })
     )
+  })
+}
+
+async function readWindowsMainThreadStack(pid: number): Promise<readonly string[]> {
+  const programFiles = process.env['ProgramFiles(x86)']
+  if (!programFiles) return []
+  const debuggerPath = join(programFiles, 'Windows Kits', '10', 'Debuggers', 'x64', 'cdb.exe')
+  // Keep only module/symbol names from the main thread, without arguments or a memory dump.
+  const result = await promisify(execFile)(
+    debuggerPath,
+    ['-pv', '-p', String(pid), '-y', '.', '-c', '~0kn 12; q'],
+    { timeout: 3_000, maxBuffer: 65_536, windowsHide: true }
+  ).catch(() => undefined)
+  return (result?.stdout ?? '').split(/\r?\n/).flatMap((line) => {
+    const frame = /^\s*[\da-f]+\s+[\da-f\x60]+\s+[\da-f\x60]+\s+(\S+)/i.exec(line)
+    return frame ? [frame[1]!] : []
   })
 }
 

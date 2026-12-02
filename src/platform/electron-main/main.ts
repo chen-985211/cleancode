@@ -4,6 +4,7 @@ import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/appl
 import { createAgentProviderRuntime } from './createAgentProviderRuntime'
 import { createAgentSessionRuntime } from './createAgentSessionRuntime'
 import { todoChannels } from '../ipc/todoChannels'
+import { registerCanvasImageRuntime } from './canvasImageIpcHandlers'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
@@ -244,6 +245,7 @@ const {
   agentProviderRegistry,
   agentProviderPreferencesRepository,
   agentProviderAvailability,
+  stopProviderProbes,
   getAgentProviderPreferencesUseCase,
   discoverCreatableAgentProvidersUseCase,
   inspectAgentProviderUseCase,
@@ -303,6 +305,7 @@ const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
   updateTerminalExecutionConfig: (command) => updateTerminalExecutionConfigUseCase.execute(command),
   updateTerminalGroupMetadata: (command) => updateTerminalGroupMetadataUseCase.execute(command)
 })
+const canvasImages = registerCanvasImageRuntime(ipcMain, consoleLogger, appStateDirectoryPath)
 const todoRuntime = registerProjectTodos(
   appStateDirectoryPath,
   ipcMain,
@@ -563,6 +566,7 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
   const canvasArrangement = await canvasArrangementRuntime.loadWorkspace({
     agents,
     graph,
+    listImageIds: canvasImages.listIds,
     projectDirectory: project.directory,
     projectId: project.id,
     workspaceId: currentWorkspace.workspaceId
@@ -678,9 +682,9 @@ const applicationRuntimeShutdown = createApplicationRuntimeShutdownCoordinator({
   disposeTerminalSessions: () => terminalSessionService.prepareApplicationShutdown(),
   disposeTerminalViews: () => terminalViewLifecycle.prepareApplicationShutdown(),
   logger: consoleLogger,
-  prepareAgentSessions: () => {
+  prepareAgentSessions: async () => {
     disposeAgentPeerRequests()
-    return agentSessionService.prepareApplicationShutdown()
+    await Promise.all([stopProviderProbes(), agentSessionService.prepareApplicationShutdown()])
   },
   prepareTerminalWorkflows: () => terminalWorkflowService.prepareApplicationShutdown()
 })
@@ -690,6 +694,6 @@ const applicationQuitLifecycle = bindApplicationQuitLifecycle({
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
     await applicationRuntimeShutdown.dispose()
-    await todoRuntime.drain()
+    await Promise.all([todoRuntime.drain(), canvasImages.drain()])
   }
 })

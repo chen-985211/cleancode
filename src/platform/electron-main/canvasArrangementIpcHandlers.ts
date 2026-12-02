@@ -73,6 +73,13 @@ function readSaveLayerOrderCommand(command: unknown): SaveCanvasLayerOrderComman
   )
     invalidCommand()
   const items = command.items.map((value) => {
+    if (
+      isRecord(value) &&
+      value.kind === 'image' &&
+      hasExactKeys(value, ['kind', 'imageId']) &&
+      isNonEmptyString(value.imageId)
+    )
+      return { kind: 'image' as const, imageId: value.imageId }
     const item = readItem(value)
     if (item.kind === 'workflow') invalidCommand()
     return item

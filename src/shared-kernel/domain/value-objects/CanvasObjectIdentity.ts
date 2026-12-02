@@ -1,6 +1,6 @@
 import { createExpectedAppError } from '../errors/AppError'
 
-type CanvasObjectKind = 'terminal' | 'terminal-group' | 'agent'
+type CanvasObjectKind = 'terminal' | 'terminal-group' | 'agent' | 'image'
 
 export interface CanvasObjectIdentity {
   readonly projectId: string

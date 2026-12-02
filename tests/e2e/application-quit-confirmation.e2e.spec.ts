@@ -1,15 +1,20 @@
 // @vitest-environment node
 
 import { once } from 'node:events'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 
 import {
+  closeElectronApp,
   createE2eWorkbench,
   electronLaunchTimeoutMs,
   electronScenarioTimeoutMs,
   expectDesktopRuntime,
   launchApp,
   teardownE2eScenario,
+  waitForProcessIdExit,
+  waitForTextFile,
   type E2eScenarioResources,
   type E2eWorkbench
 } from '../support/e2eWorkbench'
@@ -52,6 +57,99 @@ describe('application quit confirmation e2e', () => {
       taskName: task.name
     })
   })
+
+  it(
+    'releases concurrent CLI version probes when the application exits',
+    async () => {
+      const windows = process.platform === 'win32'
+      const executable = join(workbench.registryDirectory, windows ? 'probe.cmd' : 'probe.sh')
+      const providers = ['claude-code', 'codex', 'gemini', 'opencode']
+      const markers = providers.map((id) => join(workbench.registryDirectory, id + '.pid'))
+      const script = join(workbench.registryDirectory, 'version.cjs')
+      await writeFile(
+        script,
+        [
+          "require('node:fs').writeFileSync(process.env.CLEANCODE_PROBE_PID, String(process.pid))",
+          'setTimeout(() => {}, 45_000)'
+        ].join('\n')
+      )
+      await writeFile(
+        executable,
+        windows
+          ? '@echo off\r\n"%CLEANCODE_PROBE_NODE%" "%CLEANCODE_PROBE_SCRIPT%"\r\n'
+          : '#!/bin/sh\nexec "$CLEANCODE_PROBE_NODE" "$CLEANCODE_PROBE_SCRIPT"\n',
+        { mode: 0o700 }
+      )
+      await page.evaluate(
+        async (providerOverrides) => {
+          await window.cleancode!.updateAgentProviderPreferences({ providerOverrides })
+          void window.cleancode!.discoverCreatableAgentProviders({ refresh: true })
+        },
+        Object.fromEntries(
+          providers.map((id, index) => [
+            id,
+            {
+              executable,
+              argumentsText: '',
+              environment: {
+                CLEANCODE_PROBE_NODE: process.execPath,
+                CLEANCODE_PROBE_PID: markers[index]!,
+                CLEANCODE_PROBE_SCRIPT: script
+              }
+            }
+          ])
+        )
+      )
+      const pids = await Promise.all(
+        markers.map(async (marker) =>
+          Number(
+            await waitForTextFile(marker, {
+              isComplete: (text) => /^[1-9]\d*$/.test(text),
+              timeoutMs: 10_000
+            })
+          )
+        )
+      )
+      const shutdownRecord = join(workbench.registryDirectory, 'version-probes-at-quit.json')
+      try {
+        await electronApp.evaluate(
+          ({ app }, { pids, shutdownRecord }) => {
+            app.once('will-quit', () => {
+              const alive = pids.filter((pid) => {
+                try {
+                  return process.kill(pid, 0)
+                } catch {
+                  return false
+                }
+              })
+              process
+                .getBuiltinModule('node:fs')
+                .writeFileSync(shutdownRecord, JSON.stringify(alive))
+            })
+          },
+          { pids, shutdownRecord }
+        )
+        await closeElectronApp(electronApp)
+        resources.electronApp = undefined
+        resources.page = undefined
+        expect(
+          JSON.parse(await readFile(shutdownRecord, 'utf8')),
+          'live CLI probes at will-quit'
+        ).toEqual([])
+        await Promise.all(pids.map((pid) => waitForProcessIdExit(pid)))
+      } catch (error) {
+        for (const pid of pids) {
+          try {
+            process.kill(pid, 'SIGKILL')
+          } catch (killError) {
+            if ((killError as NodeJS.ErrnoException).code !== 'ESRCH') throw killError
+          }
+        }
+        throw error
+      }
+    },
+    electronScenarioTimeoutMs
+  )
 
   it(
     'keeps the app usable after canceling the native quit dialog and exits on confirmation',

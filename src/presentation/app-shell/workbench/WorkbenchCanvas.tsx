@@ -1,5 +1,7 @@
 import { createPortal } from 'react-dom'
+import { WorkbenchCanvasImages } from './WorkbenchCanvasImages'
 import { useWorkbenchNodeDragSession } from './nodes/useWorkbenchNodeDragSession'
+import { useWorkbenchCanvasSize } from './viewport/useWorkbenchCanvasSize'
 import { useTerminalObjectMotionWorkload } from '../context-adapters/run/useTerminalObjectMotionWorkload'
 import { defaultReduceCanvasVisualNoise } from '../app-features/settings/canvasVisualNoisePreference'
 import { Panel, ReactFlow, type Edge, type Connection, type ReactFlowInstance } from '@xyflow/react'
@@ -48,6 +50,7 @@ import {
   synchronizeCanvasViewportFromMove
 } from './viewport/workbenchCanvasViewport'
 import {
+  nodeGestureThresholdPixels,
   resolveQuickExecutionDropTarget,
   resolveQuickExecutionNodeTarget,
   resolveTerminalCreationGroupId,
@@ -63,9 +66,6 @@ import {
   createWorkbenchCanvasViewportStore,
   useWorkbenchCanvasDetailLevel
 } from './viewport/workbenchCanvasViewportStore'
-
-// Share a screen-space tolerance so small pointer movements remain clicks instead of being lost.
-const nodeGestureThresholdPixels = 5
 
 export function WorkbenchCanvas({
   approvalIntents = [],
@@ -251,18 +251,19 @@ export function WorkbenchCanvas({
       paneContextMenu.close()
     },
     onDeleteEdges: workflow.deleteEdges,
+    onSelectEdge: () => nodeStore.selection.select(null),
     onNodeClick
   })
   const [viewportStore] = useState(() =>
     createWorkbenchCanvasViewportStore(graph?.viewport ?? defaultCanvasViewport)
   )
   const canvasDetailLevel = useWorkbenchCanvasDetailLevel(viewportStore, reduceVisualNoise)
-  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
   const [viewportMotionInstance, setViewportMotionInstance] = useState<ReactFlowInstance<
     WorkbenchFlowNode,
     Edge
   > | null>(null)
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null)
+  const canvasSize = useWorkbenchCanvasSize(canvasSurfaceRef, canvasLeftInset, canvasSizeRef)
   const nodeDragSession = useWorkbenchNodeDragSession({
     instanceRef: reactFlowInstanceRef,
     nodeStore,
@@ -348,43 +349,7 @@ export function WorkbenchCanvas({
     terminalZoomRasterCoordinatorRef.current = terminalZoomRasterCoordinator
   }, [onViewportChange, terminalZoomRasterCoordinator])
 
-  useEffect(() => {
-    return () => unsubscribeViewportMotionRef.current?.()
-  }, [])
-
-  useEffect(() => {
-    const canvasSurface = canvasSurfaceRef.current
-
-    if (!canvasSurface) return undefined
-
-    const updateCanvasSize = (): void => {
-      const nextCanvasSize = {
-        width: Math.max(0, canvasSurface.clientWidth - canvasLeftInset),
-        height: canvasSurface.clientHeight
-      }
-      setCanvasSize((currentCanvasSize) =>
-        currentCanvasSize.width === nextCanvasSize.width &&
-        currentCanvasSize.height === nextCanvasSize.height
-          ? currentCanvasSize
-          : nextCanvasSize
-      )
-      if (canvasSizeRef) {
-        canvasSizeRef.current = nextCanvasSize
-      }
-    }
-
-    updateCanvasSize()
-
-    if (typeof ResizeObserver === 'undefined') {
-      return undefined
-    }
-
-    const resizeObserver = new ResizeObserver(updateCanvasSize)
-
-    resizeObserver.observe(canvasSurface)
-
-    return () => resizeObserver.disconnect()
-  }, [canvasLeftInset, canvasSizeRef])
+  useEffect(() => () => unsubscribeViewportMotionRef.current?.(), [])
 
   const moveHandlers = useCanvasMoveHandlers(viewportStore.getViewport, {
     onMove: (_event, viewport) =>
@@ -538,7 +503,8 @@ export function WorkbenchCanvas({
                 onNodesChange(
                   isolateWorkbenchNodeDragChanges(
                     nodeDragSession.projectChanges(changes),
-                    activeDraggedNodeRef.current
+                    activeDraggedNodeRef.current,
+                    nodeStore.getNodes()
                   )
                 )
               }
@@ -612,6 +578,12 @@ export function WorkbenchCanvas({
               zoomOnScroll={false}
               proOptions={{ hideAttribution: true }}
             >
+              <WorkbenchCanvasImages
+                workbench={currentWorkbench}
+                instanceRef={reactFlowInstanceRef}
+                notifications={notifications}
+                nodeStore={nodeStore}
+              />
               {navigationLayer &&
                 createPortal(
                   <Panel className="canvas-minimap-panel" position="bottom-right">

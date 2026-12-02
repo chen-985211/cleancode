@@ -4,6 +4,9 @@ import { toQuickExecutionTarget } from '../../../contexts/block-graph/presentati
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
 
+// A single screen-space tolerance separates clicks from drags across canvas objects.
+export const nodeGestureThresholdPixels = 5
+
 export function resolveTerminalCreationGroupId(
   graph: WorkbenchSnapshot['graph'] | null,
   editingTerminalGroupId: string | null,
@@ -38,7 +41,7 @@ export function resolveQuickExecutionNodeTarget(
   graph: WorkbenchSnapshot['graph'] | null,
   node: WorkbenchFlowNode
 ): QuickExecutionTargetSnapshot | null {
-  if (!graph || node.type === 'agentConsole') return null
+  if (!graph || (node.type !== 'terminal' && node.type !== 'terminalGroup')) return null
 
   const contextTarget = resolveCanvasObjectContextTarget(graph, {
     nodeId: node.id,

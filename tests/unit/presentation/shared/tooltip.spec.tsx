@@ -9,6 +9,35 @@ import {
 } from '../../../../src/presentation/shared/components/Tooltip'
 
 describe('tooltip', () => {
+  it('honors a deliberate hover delay even after another hint was open', async () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <TooltipProvider delayDuration={0}>
+          <TooltipLabel content="Other hint">
+            <button>Other</button>
+          </TooltipLabel>
+          <TooltipLabel content="Double-click to edit" delayDuration={800}>
+            <button>Image</button>
+          </TooltipLabel>
+        </TooltipProvider>
+      )
+      const other = screen.getByRole('button', { name: 'Other' })
+      const image = screen.getByRole('button', { name: 'Image' })
+      fireEvent.pointerMove(other, { pointerType: 'mouse' })
+      await act(async () => vi.advanceTimersByTimeAsync(1))
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Other hint')
+      fireEvent.pointerLeave(other)
+      fireEvent.pointerMove(image, { pointerType: 'mouse' })
+      await act(async () => vi.advanceTimersByTimeAsync(799))
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      await act(async () => vi.advanceTimersByTimeAsync(1))
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Double-click to edit')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['pointerup', 'pointercancel', 'lostpointercapture', 'blur'])(
     'suppresses pointer gestures until fresh hover after %s',
     async (finish) => {

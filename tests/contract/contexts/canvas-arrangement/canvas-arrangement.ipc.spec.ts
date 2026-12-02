@@ -148,6 +148,7 @@ describe('canvas arrangement IPC contract', () => {
       workspaceId: 'main',
       items: [
         { kind: 'agent', agentId: 'same' },
+        { kind: 'image', imageId: 'picture' },
         { kind: 'combination', terminalGroupId: 'group' },
         { kind: 'terminal', terminalId: 'same' }
       ]
@@ -163,6 +164,7 @@ describe('canvas arrangement IPC contract', () => {
       { ...command, workspaceId: '' },
       { ...command, items: 'invalid' },
       { ...command, items: [{ kind: 'workflow', terminalIds: ['a', 'b'] }] },
+      { ...command, items: [{ kind: 'image', imageId: '' }] },
       { ...command, items: [{ kind: 'terminal', terminalId: 'a', zIndex: 10 }] },
       { ...command, items: [command.items[0], command.items[0]] }
     ]) {

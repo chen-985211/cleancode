@@ -24,7 +24,9 @@ export interface CanvasStackSnapshot {
 
 // Workflow membership is derived from the current graph. Persist stable object
 // identities, including hidden combination members, rather than a flow ID or z-index.
-export type CanvasLayerItemReference = Exclude<CanvasArrangementItemReference, { kind: 'workflow' }>
+export type CanvasLayerItemReference =
+  | Exclude<CanvasArrangementItemReference, { kind: 'workflow' }>
+  | { readonly kind: 'image'; readonly imageId: string }
 
 export interface CanvasArrangementSnapshot {
   readonly projectId: string

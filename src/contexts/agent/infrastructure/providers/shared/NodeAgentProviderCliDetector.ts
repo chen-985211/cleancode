@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 
 import type {
   AgentProviderAvailability,
@@ -36,9 +36,19 @@ const windowsInspectionTimeoutMs = 10_000
 
 export class NodeAgentProviderCliDetector implements AgentProviderDetector {
   private readonly runCommand: AgentProviderCliCommandRunner
+  private readonly activeCommands = new Set<() => Promise<void>>()
+  private disposed = false
 
   constructor(private readonly options: NodeAgentProviderCliDetectorOptions) {
-    this.runCommand = options.runCommand ?? runAgentProviderCliCommand
+    this.runCommand =
+      options.runCommand ??
+      ((executable, args, options) =>
+        runAgentProviderCliCommand(executable, args, options, this.activeCommands))
+  }
+
+  async dispose(): Promise<void> {
+    this.disposed = true
+    await Promise.all(Array.from(this.activeCommands, (stop) => stop()))
   }
 
   inspect(): Promise<AgentProviderAvailability> {
@@ -49,6 +59,7 @@ export class NodeAgentProviderCliDetector implements AgentProviderDetector {
     profile: Pick<AgentProviderLaunchProfile, 'executable' | 'environment'>,
     workingDirectory?: string
   ): Promise<AgentProviderAvailability> {
+    if (this.disposed) return this.unavailable('command_failed')
     try {
       const result = await this.runCommand(
         profile.executable,
@@ -156,19 +167,27 @@ function readCommandError(error: unknown): {
 function runAgentProviderCliCommand(
   executable: string,
   args: readonly string[],
-  options: Parameters<AgentProviderCliCommandRunner>[2]
+  options: Parameters<AgentProviderCliCommandRunner>[2],
+  activeCommands: Set<() => Promise<void>>
 ): Promise<{ readonly stderr: string; readonly stdout: string }> {
   const invocation = createAgentProviderCliProcessInvocation(executable, args)
   return new Promise((resolve, reject) => {
-    execFile(
+    let timedOut = false
+    const child = execFile(
       invocation.executable,
       [...invocation.args],
       {
-        timeout: options.timeoutMs,
         cwd: options.cwd,
-        env: providerInspectionEnvironment(options.environment)
+        env: providerInspectionEnvironment(options.environment),
+        windowsHide: true
       },
       (error, stdout, stderr) => {
+        if (timedOut) {
+          reject(
+            Object.assign(new Error('Provider version probe timed out.'), { code: 'ETIMEDOUT' })
+          )
+          return
+        }
         if (error) {
           if (invocation.missingCommandMarker && stderr.includes(invocation.missingCommandMarker)) {
             reject(Object.assign(error, { code: 'ENOENT' }))
@@ -180,7 +199,48 @@ function runAgentProviderCliCommand(
         resolve({ stderr, stdout })
       }
     )
+    // --version never consumes input. In particular, the Windows shim must see EOF.
+    child.stdin?.end()
+    let stopping = false
+    const closed = new Promise<void>((resolveClose) =>
+      child.once('close', () => {
+        clearTimeout(deadline)
+        activeCommands.delete(stop)
+        resolveClose()
+      })
+    )
+    const stop = () => {
+      if (stopping) return closed
+      stopping = true
+      if (child.pid && child.exitCode === null && child.signalCode === null) {
+        terminateVersionProbe(child, child.pid)
+      }
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      return closed
+    }
+    const deadline = setTimeout(() => {
+      timedOut = true
+      void stop()
+    }, options.timeoutMs)
+    activeCommands.add(stop)
   })
+}
+
+function terminateVersionProbe(child: ChildProcess, pid: number): void {
+  if (process.platform !== 'win32') {
+    child.kill('SIGKILL')
+    return
+  }
+  // The npm shim or native CLI can inherit the PowerShell process's output handles.
+  execFile(
+    'taskkill.exe',
+    ['/PID', String(pid), '/T', '/F'],
+    { windowsHide: true, timeout: 1_500 },
+    (error) => {
+      if (error && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    }
+  )
 }
 
 function providerInspectionEnvironment(

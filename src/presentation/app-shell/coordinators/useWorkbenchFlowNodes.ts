@@ -14,7 +14,6 @@ import type { TerminalWorkflowNodeState } from '../../../contexts/run/presentati
 
 import { createAgentConsoleFlowNode } from '../projections/agentConsoleFlowNode'
 import { createAgentApprovalNodeIntents } from '../projections/agentApprovalPresentation'
-import { preserveWorkbenchNodeTransientLayout } from '../projections/preserveWorkbenchNodeTransientLayout'
 import { createTerminalFlowNodes } from '../projections/terminalFlowNodes'
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import type { WorkbenchNodeLayoutInput } from '../types/workbenchNodeLayout'
@@ -30,7 +29,7 @@ import {
   createTerminalStateStore,
   type TerminalStateStore
 } from '../../../contexts/run/presentation/view-models/terminalStateStore'
-import { reconcileWorkbenchNodeProjection } from '../projections/workbenchNodeProjectionReconciler'
+import { refreshWorkbenchNodeSource } from '../projections/refreshWorkbenchNodeSource'
 
 type TerminalFlowNodeHandlers = Parameters<typeof createTerminalFlowNodes>[0]['handlers']
 
@@ -119,7 +118,7 @@ export function useWorkbenchFlowNodes({
     },
     [onRemoveAgent]
   )
-  const graphIdUsedForNodesRef = useRef<string | null>(null)
+  const previousGraphKeyRef = useRef<string | null>(null)
   const agentToolApprovalsRef = useRef(agentToolApprovals)
   const activeObjectEntrancesRef = useRef(new Map<string, WorkbenchObjectMotion>())
   const exitingObjectNodesRef = useRef(new Map<string, WorkbenchFlowNode>())
@@ -189,8 +188,11 @@ export function useWorkbenchFlowNodes({
 
   useEffect(() => {
     const currentAgentToolApprovals = agentToolApprovalsRef.current
+    const graphKey = graph ? JSON.stringify([graph.projectId, graph.workspaceId, graph.id]) : null
+    const isContinuingGraph = previousGraphKeyRef.current === graphKey
+    previousGraphKeyRef.current = graphKey
 
-    setNodes((currentNodes) => {
+    const projectWorkspace = (currentNodes: WorkbenchFlowNode[]) => {
       const terminalNodeTemplates = createTerminalFlowNodes({
         approvalNodeIntents: createAgentApprovalNodeIntents(
           currentAgentToolApprovals.approvals,
@@ -244,11 +246,7 @@ export function useWorkbenchFlowNodes({
         ),
         ...terminalNodes
       ]
-      const graphId = graph?.id ?? null
-      const shouldPreserveTransientLayout = graphIdUsedForNodesRef.current === graphId
-      graphIdUsedForNodesRef.current = graphId
-
-      if (!shouldPreserveTransientLayout) {
+      if (!isContinuingGraph) {
         activeObjectEntrancesRef.current.clear()
         exitingObjectNodesRef.current.clear()
         parkedCollapsedMemberNodesRef.current.clear()
@@ -275,7 +273,7 @@ export function useWorkbenchFlowNodes({
         },
         currentNodes,
         isCanvasArrangementPending: canvasArrangementMotion !== null,
-        isContinuingGraph: shouldPreserveTransientLayout,
+        isContinuingGraph,
         nextNodes,
         reducedMotion: prefersReducedMotion()
       })
@@ -340,7 +338,7 @@ export function useWorkbenchFlowNodes({
 
       // Keep retained members in graph order while collapsed. Appending them as
       // exits would move existing WebGL canvases on both collapse and expansion.
-      if (shouldPreserveTransientLayout) {
+      if (isContinuingGraph) {
         const graphOrder = new Map(
           [
             ...nextNodes.filter((node) => node.type === 'agentConsole'),
@@ -354,11 +352,14 @@ export function useWorkbenchFlowNodes({
         )
       }
 
-      const projectedNodes = shouldPreserveTransientLayout
-        ? preserveWorkbenchNodeTransientLayout(nodesWithExits, currentNodes, protectedLayoutNodeIds)
-        : nodesWithExits
-      return reconcileWorkbenchNodeProjection(projectedNodes, currentNodes)
-    })
+      return nodesWithExits
+    }
+    setNodes((nodes) =>
+      refreshWorkbenchNodeSource(nodes, graph, 'workbench', projectWorkspace, {
+        preserveLayout: isContinuingGraph,
+        protectedNodeIds: protectedLayoutNodeIds
+      })
+    )
   }, [
     setNodeTemplates,
     canvasArrangementMotion,

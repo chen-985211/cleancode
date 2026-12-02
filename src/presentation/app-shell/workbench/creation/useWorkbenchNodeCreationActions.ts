@@ -1,5 +1,5 @@
 import type { Edge, ReactFlowInstance } from '@xyflow/react'
-import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 
 import {
   defaultTerminalBlockSize,
@@ -10,10 +10,7 @@ import { useI18n } from '../../../i18n/useI18n'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../../types/workbenchSnapshot'
 import { readWorkbenchCanvasCreationGeometry } from '../viewport/workbenchCanvasSafeViewport'
-import {
-  createWorkbenchNodeCreationCoordinator,
-  type WorkbenchNodeCreationReservation
-} from './workbenchNodeCreationCoordinator'
+import type { WorkbenchNodeCreationReservation } from './workbenchNodeCreationCoordinator'
 import type { WorkbenchNodeSize } from './workbenchNodeCreationPolicy'
 import { createWorkbenchNodeOccupancy } from '../../projections/workbenchNodeOccupancy'
 import type { WorkbenchNodeStore } from '../nodes/workbenchNodeStore'
@@ -42,7 +39,7 @@ export function useWorkbenchNodeCreationActions({
   readonly setCurrentGraph: (graph: BlockGraphSnapshot) => void
 }) {
   const { t } = useI18n()
-  const [nodeCreationCoordinator] = useState(createWorkbenchNodeCreationCoordinator)
+  const nodeCreationCoordinator = nodeStore.creation
   const workspaceScopeKey =
     currentWorkbench && currentWorkspace
       ? `${currentWorkbench.project.id}\0${currentWorkspace.workspaceId}`

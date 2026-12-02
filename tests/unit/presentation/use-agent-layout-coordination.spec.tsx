@@ -151,6 +151,42 @@ describe('Agent layout coordination', () => {
     expect(nodeStore.getNodes()[0]?.position).toEqual(agent.layout.position)
   })
 
+  it('does not roll back a new drag at the same coordinates when an older Agent move fails', async () => {
+    const persisted = { position: { x: 20, y: 30 }, size: { width: 400, height: 300 } }
+    const dragged = {
+      id: 'agent:a',
+      type: 'agentConsole',
+      position: { x: 90, y: 80 },
+      data: { agent: { layout: persisted } }
+    } as WorkbenchFlowNode
+    const store = createWorkbenchNodeStore([dragged])
+    const gate = createDeferred<void>()
+    const { result } = renderHook(() =>
+      useAgentLayoutCoordination({
+        clearTerminalGroupDropPreview: vi.fn(),
+        currentProjectId: 'p',
+        currentWorkspaceId: 'w',
+        moveWorkbenchNode: vi.fn(),
+        moveWorkspaceAgent: async () => {
+          await gate.promise
+          throw new Error('old drop failed')
+        },
+        nodeStore: store,
+        reactFlowInstanceRef: { current: null },
+        setCurrentGraph: vi.fn()
+      })
+    )
+    act(() => result.current.onNodeDragStart({} as MouseEvent, dragged))
+    const first = result.current.onNodeDragStop({} as MouseEvent, dragged)
+    act(() => result.current.onNodeDragStart({} as MouseEvent, dragged))
+    await act(async () => {
+      gate.resolve()
+      await expect(first).rejects.toThrow('old drop failed')
+    })
+    expect(store.getNodes()[0]!.position).toEqual(dragged.position)
+    expect(result.current.protectedLayoutNodeIds.has(dragged.id)).toBe(true)
+  })
+
   it('keeps the latest group drag protected when an earlier release finishes', async () => {
     const nodes = createGroupedNodes()
     const group = nodes[0]!

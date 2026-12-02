@@ -6,7 +6,8 @@ import { analyzeCanvasExecutionSelection } from '../../shared-kernel/domain/poli
 
 export function resolveValidCanvasLayerItemKeys(
   graph: BlockGraphSnapshot,
-  agents: readonly WorkspaceAgentSnapshot[]
+  agents: readonly WorkspaceAgentSnapshot[],
+  imageIds: readonly string[] = []
 ): string[] {
   return [
     ...graph.blocks.map((block) =>
@@ -15,7 +16,8 @@ export function resolveValidCanvasLayerItemKeys(
     ...graph.terminalGroups.map((group) =>
       CanvasArrangement.itemKey({ kind: 'combination', terminalGroupId: group.id })
     ),
-    ...agents.map((agent) => CanvasArrangement.itemKey({ kind: 'agent', agentId: agent.agentId }))
+    ...agents.map((agent) => CanvasArrangement.itemKey({ kind: 'agent', agentId: agent.agentId })),
+    ...imageIds.map((imageId) => CanvasArrangement.itemKey({ kind: 'image', imageId }))
   ]
 }
 

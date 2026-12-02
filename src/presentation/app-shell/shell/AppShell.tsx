@@ -22,6 +22,7 @@ import { useTerminalWorkflow } from '../coordinators/useTerminalWorkflow'
 import { useCurrentGraphState } from '../context-adapters/block-graph/useCurrentGraphState'
 import { useWorkbenchFlowNodes } from '../coordinators/useWorkbenchFlowNodes'
 import { useWorkbenchGraphIndex } from '../context-adapters/block-graph/useWorkbenchGraphIndex'
+import { useWorkbenchSelectionFields } from '../workbench/nodes/workbenchSelectionState'
 import { useWorkbenchNodeSelection } from '../workbench/nodes/useWorkbenchNodeSelection'
 import { useWorkspaceAgentActions } from '../coordinators/useWorkspaceAgentActions'
 import { useAgentToolApprovals } from '../coordinators/useAgentToolApprovals'
@@ -45,8 +46,7 @@ import { useCanvasVisualNoisePreference } from '../app-features/settings/useCanv
 import { useCanvasNodeFocusPreference } from '../app-features/settings/useCanvasNodeFocusPreference'
 import { useCanvasBlankClickZoomPreference } from '../app-features/settings/useCanvasBlankClickZoomPreference'
 import { useTerminalRuntimeAvailability } from '../../../contexts/run/presentation/view-models/useTerminalRuntimeAvailability'
-import { toAgentFlowNodeId } from '../projections/agentConsoleFlowNode'
-import { createWorkbenchNodeStore } from '../workbench/nodes/workbenchNodeStore'
+import { useWorkspaceNodeStore } from '../workbench/nodes/workbenchNodeStore'
 import { useAgentCreationProviders } from '../../../contexts/agent/presentation/view-models/useAgentCreationProviders'
 import { useApplicationSettingsNavigation } from '../app-features/settings/useApplicationSettingsNavigation'
 import { useWorkbenchNodeCreationActions } from '../workbench/creation/useWorkbenchNodeCreationActions'
@@ -81,10 +81,16 @@ export function AppShell({
   const { t } = useI18n()
   const [workbenches, setWorkbenches] = useState<WorkbenchSnapshot[]>([])
   const [currentWorkbench, setCurrentWorkbench] = useState<WorkbenchSnapshot | null>(null)
-  const [nodeStore] = useState(() => createWorkbenchNodeStore())
-  const [selectedTerminalBlockIds, setSelectedTerminalBlockIds] = useState<string[]>([])
-  const [selectedTerminalGroupId, setSelectedTerminalGroupId] = useState<string | null>(null)
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null)
+  const nodeStore = useWorkspaceNodeStore(currentWorkbench?.graph)
+  const {
+    selectedTerminalBlockIds,
+    selectedTerminalGroupId,
+    selectedAgentId,
+    selectedWorkbenchNodeId,
+    setSelectedTerminalBlockIds,
+    setSelectedTerminalGroupId,
+    setSelectedAgentId
+  } = useWorkbenchSelectionFields(nodeStore.selection)
   const [hoveredTerminalBlockId, setHoveredTerminalBlockId] = useState<string | null>(null)
   const applicationSettings = useApplicationSettingsNavigation()
   const {
@@ -370,19 +376,8 @@ export function AppShell({
     focusSelectedWorkbenchNode: selectionViewport.focusSelectedWorkbenchNode,
     isTerminalGroupSelectionMode,
     returnToGlobalCanvasView: selectionViewport.returnToGlobalCanvasView,
-    selectTerminalBlock,
-    selectTerminalGroup,
-    selectedAgentId,
-    selectedTerminalBlockIds,
-    selectedTerminalGroupId,
-    setNodes: nodeStore.setNodes,
-    setSelectedAgentId,
-    setSelectedTerminalBlockIds,
-    setSelectedTerminalGroupId
+    nodeStore
   })
-  const selectedWorkbenchNodeId = selectedAgentId
-    ? toAgentFlowNodeId(selectedAgentId)
-    : (selectedTerminalGroupId ?? selectedTerminalBlockIds[0] ?? null)
   const shortcutNavigation = useApplicationShortcutNavigation({
     nodeFocusMode,
     activateWorkbenchNodeInput: activateWorkbenchNodeInputFromShortcut,

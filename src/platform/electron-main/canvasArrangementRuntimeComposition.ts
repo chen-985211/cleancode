@@ -1,6 +1,7 @@
 import type { WorkspaceAgentSnapshot } from '../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
 import type { BlockGraphSnapshot } from '../../contexts/block-graph/application/dto/BlockGraphSnapshot'
 import type { CanvasArrangementSnapshot } from '../../contexts/canvas-arrangement/application/dto/CanvasArrangementSnapshot'
+import type { ImageScope } from '../../contexts/canvas-image/application/CanvasImages'
 import { CreateCanvasStackUseCase } from '../../contexts/canvas-arrangement/application/use-cases/CreateCanvasStackUseCase'
 import { GetCanvasArrangementUseCase } from '../../contexts/canvas-arrangement/application/use-cases/GetCanvasArrangementUseCase'
 import { MoveCanvasStackUseCase } from '../../contexts/canvas-arrangement/application/use-cases/MoveCanvasStackUseCase'
@@ -39,6 +40,7 @@ export function createCanvasArrangementRuntime(storageDirectory: string) {
     async loadWorkspace(input: {
       readonly agents: readonly WorkspaceAgentSnapshot[]
       readonly graph: BlockGraphSnapshot
+      readonly listImageIds: (scope: ImageScope) => Promise<readonly string[]>
       readonly projectDirectory: string
       readonly projectId: string
       readonly workspaceId: string
@@ -46,10 +48,17 @@ export function createCanvasArrangementRuntime(storageDirectory: string) {
       let arrangement = await getArrangement.execute(input)
       if (arrangement.stacks.length === 0 && !arrangement.layerOrder?.length) return arrangement
 
+      const savedImages = (arrangement.layerOrder ?? []).flatMap((item) =>
+        item.kind === 'image' ? [item.imageId] : []
+      )
+      // Failure to enumerate images is reported by the image feed. Preserve their order until it can be reconciled.
+      const imageIds = savedImages.length
+        ? await input.listImageIds(input).catch(() => savedImages)
+        : []
       arrangement = await reconcileArrangement.execute({
         projectDirectory: input.projectDirectory,
         projectId: input.projectId,
-        validLayerItemKeys: resolveValidCanvasLayerItemKeys(input.graph, input.agents),
+        validLayerItemKeys: resolveValidCanvasLayerItemKeys(input.graph, input.agents, imageIds),
         validItemKeys: resolveValidCanvasArrangementItemKeys(
           arrangement,
           input.graph,

@@ -11,6 +11,7 @@
 | Project           | 已实现 | `Project`、`ProjectRegistry`、`WorkspaceInitialization` | 项目目录、稳定工作区身份、类型/目录/显示名/Git 绑定、当前工作区、最近项目目录、默认内容与初始化进度 |
 | Todo              | 已实现 | 待办清单                                                | 管理项目清单的条目、状态、排序、附件与合并来源                                                      |
 | BlockGraph        | 已实现 | `BlockGraph`、`BlockTemplateLibrary`                    | 终端积木、组合、布局、执行配置、依赖连接和应用级模板快照                                            |
+| CanvasImage       | 已实现 | 画布图片                                                | 物理工作区内的图片原图、位置、裁剪范围与笔迹                                                        |
 | CanvasArrangement | 已实现 | `CanvasArrangement`                                     | 跨类型画布对象的视觉堆叠身份、有序成员、锚点与已提交遮挡顺序                                        |
 | Run               | 已实现 | `TerminalSession`、`ForegroundJob`、`WorkflowRun`       | 类型化终端 owner、PTY/模型/视图、前台任务、端口、工作流和节点状态                                   |
 | Agent             | 已实现 | `AgentSession`                                          | Agent 身份、固定 Provider、session ref、独立执行目录、launch/activity、MCP、审批和审计              |
@@ -85,7 +86,7 @@ Presentation canvas stack / detach / stack drag / organization / grid
   -> existing BlockGraph / Agent layout and CanvasArrangement stack use cases
 
 Platform workbench restore
-  -> BlockGraph / Agent snapshot adapter
+  -> BlockGraph / Agent snapshots and CanvasImage identities
   -> ReconcileCanvasArrangementUseCase
 
 Agent application
@@ -98,7 +99,7 @@ Agent application
 
 模板库虽然是应用级持久化数据，领域事实仍由 BlockGraph 上下文拥有。Platform 只提供独立 JSON 仓储和 IPC 装配；Presentation 只投影选择、放置与管理交互。Run 不读取模板，只接收模板实例化后由 BlockGraph 生成的既有工作流计划。
 
-CanvasArrangement 只引用 BlockGraph 与 Agent 已公开 DTO 中的稳定对象身份，不读取两侧聚合或仓储。用户提交整理时，先通过各 owner 的应用入口提交对象位置，再提交或移除视觉堆叠关系；整理动作部分失败时执行补偿并只保留 owner 已提交事实。成功拖动在位置提交后通过独立层级用例保存该工作区的稳定对象顺序；层级写入失败只撤销临时提升，不回滚已保存位置。吸附、解除吸附、堆叠拖动、全画布整理与网格的提交和补偿由 `CommitCanvasLayoutUseCase` 统一编排，调用方 CanvasArrangement 拥有 `CanvasLayoutCommitPort`；App Shell 将公开 DTO 和布局计划转换为精确对象位置，并把端口操作适配到已经由 Platform 装配的 BlockGraph、Agent 和堆叠用例入口，不新增 IPC 或访问仓储。位置写入批次全部结束后才能补偿，恢复包含流程每个终端的原始坐标。工作台恢复时，Platform 把当前 BlockGraph 与 Agent DTO 投影为仍有效的规范对象键，CanvasArrangement 在自己的事务中清理失效堆叠与层级引用，并解散不足两个成员的堆叠；层级引用包含流程与折叠组合中的存活终端。详细规则见[画布视觉整理](../contexts/canvas-arrangement/canvas-arrangement.md)。
+CanvasArrangement 引用 BlockGraph、Agent 和 CanvasImage 公开的稳定对象身份。图片参与层级顺序，图片内容与位置由 CanvasImage 拥有。用户提交整理时，先通过各 owner 的应用入口提交对象位置，再提交或移除视觉堆叠关系；整理动作部分失败时执行补偿并只保留 owner 已提交事实。成功拖动在位置提交后通过独立层级用例保存该工作区的稳定对象顺序；层级写入失败只撤销临时提升，不回滚已保存位置。吸附、解除吸附、堆叠拖动、全画布整理与网格的提交和补偿由 `CommitCanvasLayoutUseCase` 统一编排，调用方 CanvasArrangement 拥有 `CanvasLayoutCommitPort`；App Shell 将公开 DTO 和布局计划转换为精确对象位置，并把端口操作适配到已经由 Platform 装配的 BlockGraph、Agent 和堆叠用例入口，不新增 IPC 或访问仓储。位置写入批次全部结束后才能补偿，恢复包含流程每个终端的原始坐标。工作台恢复时，Platform 将 BlockGraph、Agent DTO 与 CanvasImage 提供的图片 ID 投影为仍有效的规范对象键，CanvasArrangement 在自己的事务中清理失效堆叠与层级引用，并解散不足两个成员的堆叠；层级引用包含流程与折叠组合中的存活终端。详细规则见[画布视觉整理](../contexts/canvas-arrangement/canvas-arrangement.md)。
 
 ## Project 启动恢复与服务 owner 只读投影
 

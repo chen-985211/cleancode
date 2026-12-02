@@ -26,6 +26,8 @@ import {
   type ApplicationUpdateSnapshot
 } from '../ipc/applicationUpdateChannels'
 
+import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
+import { canvasImageChannels } from '../ipc/canvasImageChannels'
 import { todoChannels } from '../ipc/todoChannels'
 import type {
   TodoAgentPreparation,
@@ -61,6 +63,15 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 
 const cleancodeApi = {
   desktopWindowControls,
+  canvasImages: {
+    list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
+    restore: (scope) => invokeCleancode(canvasImageChannels.restore, scope),
+    read: (target) => invokeCleancode(canvasImageChannels.read, target),
+    remove: (target) => invokeCleancode(canvasImageChannels.remove, target),
+    create: (command) => invokeCleancode(canvasImageChannels.create, command),
+    move: (command) => invokeCleancode(canvasImageChannels.move, command),
+    edit: (command) => invokeCleancode(canvasImageChannels.edit, command)
+  } satisfies CanvasImageApi,
   onTodoPageHide: (flush: () => void) => {
     todoFlushers.add(flush)
     return () => {

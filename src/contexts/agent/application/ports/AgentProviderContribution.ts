@@ -109,6 +109,7 @@ export type AgentProviderAvailability =
     }
 
 export interface AgentProviderDetector {
+  dispose?(): Promise<void>
   inspect(): Promise<AgentProviderAvailability>
   inspectLaunch?(
     profile: Pick<AgentProviderLaunchProfile, 'executable' | 'environment'>,

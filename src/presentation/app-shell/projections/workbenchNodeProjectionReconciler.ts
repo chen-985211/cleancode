@@ -19,10 +19,22 @@ export function reconcileWorkbenchNodeProjection(
   const currentNodesById = new Map(currentNodes.map((node) => [node.id, node]))
   let didChange = nextNodes.length !== currentNodes.length
   const reconciledNodes = nextNodes.map((nextNode, index): WorkbenchFlowNode => {
-    const currentNode = currentNodesById.get(nextNode.id)
+    const candidate = currentNodesById.get(nextNode.id)
+    const currentNode =
+      candidate?.type === nextNode.type &&
+      areCanvasObjectIdentitiesEqual(candidate.data.identity, nextNode.data.identity)
+        ? candidate
+        : undefined
+    // Only a pointer event can finish a live drag. Sources can still refresh the node's data.
+    if (
+      currentNode?.dragging &&
+      (nextNode.position !== currentNode.position || !nextNode.dragging)
+    ) {
+      nextNode = { ...nextNode, position: currentNode.position, dragging: true }
+    }
     // Graph projections do not own DOM measurements. Dropping them makes React
     // Flow discard the handles and hide existing edges until its next observer pass.
-    if (currentNode?.type === nextNode.type && !nextNode.measured && currentNode.measured)
+    if (currentNode && !nextNode.measured && currentNode.measured)
       nextNode = { ...nextNode, measured: currentNode.measured }
     if (currentNode && areWorkbenchNodeProjectionsEqual(currentNode, nextNode)) {
       if (currentNodes[index] !== currentNode) didChange = true
@@ -39,6 +51,7 @@ function areWorkbenchNodeProjectionsEqual(
   currentNode: WorkbenchFlowNode,
   nextNode: WorkbenchFlowNode
 ): boolean {
+  if (currentNode === nextNode) return true
   if (currentNode.type !== nextNode.type || !areNodeShellsEqual(currentNode, nextNode)) return false
 
   if (currentNode.type === 'terminal' && nextNode.type === 'terminal') {
@@ -238,10 +251,11 @@ function areCanvasObjectIdentitiesEqual(
   right: CanvasObjectIdentity
 ): boolean {
   return (
-    left.projectId === right.projectId &&
-    left.workspaceId === right.workspaceId &&
-    left.objectKind === right.objectKind &&
-    left.objectId === right.objectId
+    left === right ||
+    (left.projectId === right.projectId &&
+      left.workspaceId === right.workspaceId &&
+      left.objectKind === right.objectKind &&
+      left.objectId === right.objectId)
   )
 }
 

@@ -5,6 +5,7 @@ import { canvasArrangementItemKey } from '../../../contexts/canvas-arrangement/p
 import { analyzeCanvasExecutionSelection } from '../../../shared-kernel/domain/policies/CanvasExecutionSemantics'
 import { readAgentIdFromFlowNodeId } from '../projections/agentConsoleFlowNode'
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
+import { imageFlowNodeId } from './nodes/image/workbenchImageNodes'
 
 interface CanvasLayer {
   readonly key: string
@@ -32,6 +33,12 @@ export function projectWorkbenchCanvasLayers({
   readonly promotions?: readonly (readonly string[])[]
 }): { nodes: WorkbenchFlowNode[]; edges: Edge[]; nodeOrder: string[] } {
   const layers = createCanvasLayers(nodes, edges, graph)
+  // A terminal can be dragged before the separate image feed has finished restoring.
+  for (const item of arrangement?.layerOrder ?? []) {
+    if (item.kind !== 'image') continue
+    const id = imageFlowNodeId(item.imageId)
+    if (!layers.has(id)) layers.set(id, { key: id, units: new Map([[id, [id]]]) })
+  }
   const stackedKeys = new Set<string>()
   const stacks: CanvasLayer[][] = []
   for (const stack of arrangement?.stacks ?? []) {
@@ -158,14 +165,16 @@ function createCanvasLayers(
   for (const node of nodes) {
     const ids = node.type === 'terminal' ? (unitByTerminalId.get(node.id) ?? [node.id]) : [node.id]
     const unitKey =
-      node.type === 'agentConsole'
-        ? canvasArrangementItemKey({
-            kind: 'agent',
-            agentId: readAgentIdFromFlowNodeId(node.id) ?? node.id
-          })
-        : ids.length > 1
-          ? canvasArrangementItemKey({ kind: 'workflow', terminalIds: ids })
-          : canvasArrangementItemKey({ kind: 'terminal', terminalId: node.id })
+      node.type === 'image'
+        ? node.id
+        : node.type === 'agentConsole'
+          ? canvasArrangementItemKey({
+              kind: 'agent',
+              agentId: readAgentIdFromFlowNodeId(node.id) ?? node.id
+            })
+          : ids.length > 1
+            ? canvasArrangementItemKey({ kind: 'workflow', terminalIds: ids })
+            : canvasArrangementItemKey({ kind: 'terminal', terminalId: node.id })
     const shellId = node.type === 'terminalGroup' ? node.id : groupByTerminalId.get(node.id)
     const key = shellId
       ? canvasArrangementItemKey({ kind: 'combination', terminalGroupId: shellId })

@@ -5,8 +5,67 @@ import { createTerminalFlowNodes } from '../../../src/presentation/app-shell/pro
 import { createTerminalStateStore } from '../../../src/contexts/run/presentation/view-models/terminalStateStore'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import { reconcileWorkbenchNodeProjection } from '../../../src/presentation/app-shell/projections/workbenchNodeProjectionReconciler'
+import { refreshWorkbenchNodeSource } from '../../../src/presentation/app-shell/projections/refreshWorkbenchNodeSource'
+
+function createImageNode({ projectId, workspaceId }: BlockGraphSnapshot): WorkbenchFlowNode {
+  return {
+    id: 'image:one',
+    type: 'image',
+    position: { x: 20, y: 30 },
+    data: { identity: { projectId, workspaceId, objectKind: 'image', objectId: 'one' } }
+  } as WorkbenchFlowNode
+}
 
 describe('Workbench node projection reconciler', () => {
+  it('keeps the drop position through dragging and saving, then accepts a new idle layout', () => {
+    const graph = createGraph()
+    const snapshot = createImageNode(graph)
+    const dragging = { ...snapshot, position: { x: 250, y: 200 }, dragging: true }
+    const refreshed = refreshWorkbenchNodeSource([dragging], graph, 'canvas-images', () => [
+      snapshot
+    ])
+    expect(refreshed[0]).toMatchObject({ position: dragging.position, dragging: true })
+    const released = [{ ...refreshed[0]!, dragging: false }]
+    const saving = refreshWorkbenchNodeSource(released, graph, 'canvas-images', () => [snapshot], {
+      protectedNodeIds: new Set([snapshot.id])
+    })
+    expect(saving[0]?.position).toEqual(dragging.position)
+    const moved = refreshWorkbenchNodeSource(saving, graph, 'canvas-images', () => [snapshot])
+    expect(moved[0]?.position).toEqual(snapshot.position)
+  })
+
+  it('lets each source replace its own nodes without removing another source or admitting stale workspace data', () => {
+    const graph = createGraph()
+    const states = createTerminalStateStore(terminalStates)
+    const graphNodes = createNodes(graph, states)
+    const stale = createNodes({ ...graph, workspaceId: 'elsewhere' }, states)
+    const picture = createImageNode(graph)
+    const combined = refreshWorkbenchNodeSource(graphNodes, graph, 'canvas-images', () => [picture])
+    expect(combined).toEqual([...graphNodes, picture])
+    const refreshed = refreshWorkbenchNodeSource(combined, graph, 'workbench', (previous) => {
+      expect(previous).toEqual(graphNodes)
+      return [...graphNodes, ...stale]
+    })
+    expect(refreshed).toBe(combined)
+    expect(refreshWorkbenchNodeSource(refreshed, graph, 'workbench', () => [])).toEqual([picture])
+    expect(refreshWorkbenchNodeSource(refreshed, graph, 'canvas-images', () => [])).toEqual(
+      graphNodes
+    )
+  })
+
+  it('starts with fresh measurements when another workspace reuses the same local node ids', () => {
+    const states = createTerminalStateStore(terminalStates)
+    const graph = createGraph()
+    const current = createNodes(graph, states).map((node) => ({
+      ...node,
+      measured: { width: 640, height: 380 }
+    }))
+    const next = createNodes({ ...graph, workspaceId: 'another-workspace' }, states)
+    expect(reconcileWorkbenchNodeProjection(next, current).every((node) => !node.measured)).toBe(
+      true
+    )
+  })
+
   it('updates the owning workflow when a new run has the same node status', () => {
     const store = createTerminalStateStore(terminalStates)
     const current = createNodes(createGraph(), store).map((node) =>

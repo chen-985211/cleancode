@@ -45,10 +45,14 @@ export function useSelectedWorkbenchNodeInput(
   }, [cancelSelectedNodeInput])
 
   const activateSelectedWorkbenchNodeInput = useCallback(
-    (nodeId: string, transitionCompletion: Promise<boolean>): void => {
+    (
+      nodeId: string,
+      transitionCompletion: Promise<boolean>,
+      projectedNode?: WorkbenchFlowNode
+    ): void => {
       cancelSelectedNodeInput()
       const instance = instanceRef.current
-      const node = instance?.getNode(nodeId)
+      const node = projectedNode ?? instance?.getNode(nodeId)
       if (
         !node ||
         node.type === 'terminalGroup' ||

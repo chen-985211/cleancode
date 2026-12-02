@@ -143,10 +143,19 @@ describe('canvas connection deletion', () => {
   it('closes the connection menu on Escape and restores canvas focus', () => {
     const props = createProps()
     const { container } = render(<WorkbenchCanvas {...props} />)
+    act(() => props.nodeStore.selection.select({ type: 'terminal', id: 'workflow-a' }))
     openEdgeMenu('connection-a-b')
     fireEvent.keyDown(screen.getByRole('menuitem', { name: '断开连接' }), { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(container.querySelector('.canvas-surface')).toHaveFocus()
+    expect(props.nodeStore.selection.get()).toEqual({ terminal: ['workflow-a'] })
+    act(() =>
+      flow.props!.onEdgeClick!(
+        { currentTarget: container.querySelector('.canvas-surface') } as MouseEvent,
+        edge('connection-a-b')
+      )
+    )
+    expect(props.nodeStore.selection.get()).toEqual({})
     expect(props.terminalWorkflow!.deleteEdges).not.toHaveBeenCalled()
   })
 
@@ -161,9 +170,17 @@ describe('canvas connection deletion', () => {
     const { container } = render(
       <WorkbenchCanvas {...props} editingTerminalGroupId="combination" />
     )
+    act(() => props.nodeStore.selection.select({ type: 'terminalGroup', id: 'combination' }))
     for (const id of ['approval:example', 'connection-a-b']) {
       selectEdge(id)
+      act(() =>
+        flow.props!.onEdgeClick!(
+          { currentTarget: container.querySelector('.canvas-surface') } as MouseEvent,
+          edge(id)
+        )
+      )
       expect(edge(id).selected).not.toBe(true)
+      expect(props.nodeStore.selection.get()).toEqual({ terminalGroup: ['combination'] })
       openEdgeMenu(id)
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     }

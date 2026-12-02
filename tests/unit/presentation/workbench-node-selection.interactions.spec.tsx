@@ -1,219 +1,127 @@
 import { act, renderHook } from '@testing-library/react'
 import type { MouseEvent as ReactMouseEvent } from 'react'
-
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
+import { workbenchNodeBehaviors } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeBehavior'
+import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 import { useWorkbenchNodeSelection } from '../../../src/presentation/app-shell/workbench/nodes/useWorkbenchNodeSelection'
+import { useWorkbenchSelectionFields } from '../../../src/presentation/app-shell/workbench/nodes/workbenchSelectionState'
 
-describe('workbench node selection', () => {
-  describe.each(['terminal', 'terminalGroup', 'agentConsole'] as const)('%s drag', (type) => {
-    it.each(['none', 'self', 'other'] as const)(
-      'updates position while preserving selection=%s without requesting focus',
-      (selection) => {
-        const { input, result } = renderSelectionHook()
-        let nodes = [
-          {
-            id: 'dragged-node',
-            type,
-            position: { x: 120, y: 160 },
-            selected: selection === 'self',
-            data: { group: { memberBlockIds: [], isCollapsed: true } }
-          },
-          {
-            id: 'other-node',
-            type: 'terminal',
-            position: { x: 800, y: 160 },
-            selected: selection === 'other',
-            data: {}
-          }
-        ] as WorkbenchFlowNode[]
-        input.setNodes.mockImplementation((update) => {
-          nodes = update(nodes)
-        })
-
-        for (const dragging of [true, false]) {
-          act(() =>
-            result.current.onNodesChange([
-              { id: 'dragged-node', type: 'position', position: { x: 180, y: 200 }, dragging }
-            ])
-          )
-          expect(nodes[0]).toMatchObject({
-            position: { x: 180, y: 200 },
-            selected: selection === 'self'
-          })
-          expect(nodes[1]).toMatchObject({
-            position: { x: 800, y: 160 },
-            selected: selection === 'other'
-          })
-        }
-        expect(input.selectTerminalBlock).not.toHaveBeenCalled()
-        expect(input.selectTerminalGroup).not.toHaveBeenCalled()
-        expect(input.setSelectedAgentId).not.toHaveBeenCalled()
-        expect(input.setSelectedTerminalBlockIds).not.toHaveBeenCalled()
-        expect(input.setSelectedTerminalGroupId).not.toHaveBeenCalled()
-        expect(input.focusSelectedWorkbenchNode).not.toHaveBeenCalled()
-      }
-    )
-  })
-
-  it('clears terminal, terminal group, and Agent selection from the canvas pane', () => {
-    const { input, result } = renderSelectionHook({
-      selectedTerminalBlockIds: ['backend-terminal']
-    })
-
-    act(() => {
-      result.current.clearWorkbenchSelection()
-    })
-
-    expect(input.setSelectedAgentId).toHaveBeenCalledWith(null)
-    expect(input.setSelectedTerminalBlockIds).toHaveBeenCalledWith([])
-    expect(input.setSelectedTerminalGroupId).toHaveBeenCalledWith(null)
-    expect(input.returnToGlobalCanvasView).toHaveBeenCalledWith('backend-terminal', undefined)
-  })
-
-  it.each([
-    [{ selectedAgentId: 'reviewer' }, 'agent:reviewer'],
-    [{ selectedTerminalGroupId: 'development-group' }, 'development-group']
-  ] as const)('anchors pane return to the uniquely selected object', (options, expectedNodeId) => {
-    const { input, result } = renderSelectionHook(options)
-
-    act(() => {
-      result.current.clearWorkbenchSelection()
-    })
-
-    expect(input.returnToGlobalCanvasView).toHaveBeenCalledWith(expectedNodeId, undefined)
-  })
-
-  it('does not choose an arbitrary return anchor from terminal-group candidates', () => {
-    const { input, result } = renderSelectionHook({
-      isTerminalGroupSelectionMode: true,
-      selectedTerminalBlockIds: ['terminal-1', 'terminal-2']
-    })
-
-    act(() => {
-      result.current.clearWorkbenchSelection()
-    })
-
-    expect(input.returnToGlobalCanvasView).toHaveBeenCalledWith(null, undefined)
-  })
-
-  it('selects a terminal group only from its title and clears Agent selection', () => {
-    const { input, result } = renderSelectionHook()
-    const header = document.createElement('div')
-    const title = document.createElement('strong')
-    const action = document.createElement('button')
-    const body = document.createElement('div')
-    header.dataset.workbenchNodeTitle = 'true'
-    header.append(title, action)
-
-    act(() => {
-      result.current.selectWorkbenchNode(createClickEvent(title), createTerminalGroupNode())
-    })
-
-    expect(input.selectTerminalGroup).toHaveBeenCalledWith('development-group')
-    expect(input.setSelectedAgentId).toHaveBeenCalledWith(null)
-    expect(input.focusSelectedWorkbenchNode).toHaveBeenCalledWith('development-group')
-
-    input.selectTerminalGroup.mockClear()
-
-    act(() => {
-      result.current.selectWorkbenchNode(createClickEvent(body), createTerminalGroupNode())
-      result.current.selectWorkbenchNode(createClickEvent(action), createTerminalGroupNode())
-    })
-
-    expect(input.selectTerminalGroup).not.toHaveBeenCalled()
-    expect(input.focusSelectedWorkbenchNode).toHaveBeenCalledOnce()
-  })
-
-  it('clears terminal group and Agent selection before focusing an exclusively selected terminal', () => {
-    const { input, result } = renderSelectionHook()
-
-    act(() => {
-      result.current.selectTerminalFromTitle('backend-terminal')
-    })
-
-    expect(input.setSelectedAgentId).toHaveBeenCalledWith(null)
-    expect(input.setSelectedTerminalGroupId).toHaveBeenCalledWith(null)
-    expect(input.selectTerminalBlock).toHaveBeenCalledWith('backend-terminal', false)
-    expect(input.focusSelectedWorkbenchNode).toHaveBeenCalledWith('backend-terminal')
-  })
-
-  it('does not focus the canvas from a terminal title during terminal-group selection', () => {
-    const selection = renderSelectionHook({ isTerminalGroupSelectionMode: true })
-
-    act(() => {
-      selection.result.current.selectTerminalFromTitle('backend-terminal')
-    })
-
-    expect(selection.input.selectTerminalBlock).toHaveBeenCalledWith('backend-terminal', false)
-    expect(selection.input.focusSelectedWorkbenchNode).not.toHaveBeenCalled()
-  })
-
-  it('focuses an Agent selected from its title', () => {
-    const { input, result } = renderSelectionHook()
-
-    act(() => {
-      result.current.selectAgentFromTitle('reviewer')
-    })
-
-    expect(input.focusSelectedWorkbenchNode).toHaveBeenCalledWith('agent:reviewer')
-  })
-
-  it.each([
-    ['terminal', 'backend-terminal'],
-    ['terminalGroup', 'development-group'],
-    ['agentConsole', 'agent:reviewer']
-  ] as const)(
-    'selects a %s from a directional shortcut through the existing selection owners',
-    (type, id) => {
-      const { input, result } = renderSelectionHook()
-
-      act(() => {
-        result.current.selectWorkbenchNodeFromShortcut({ id, type } as WorkbenchFlowNode)
-      })
-
-      if (type === 'terminal') {
-        expect(input.selectTerminalBlock).toHaveBeenCalledWith(id, false)
-      } else if (type === 'terminalGroup') {
-        expect(input.selectTerminalGroup).toHaveBeenCalledWith(id)
-      } else {
-        expect(input.setSelectedAgentId).toHaveBeenCalledWith('reviewer')
-      }
-      expect(input.focusSelectedWorkbenchNode).not.toHaveBeenCalled()
-    }
-  )
-})
-
-function renderSelectionHook(
-  options: {
-    readonly isTerminalGroupSelectionMode?: boolean
-    readonly selectedAgentId?: string | null
-    readonly selectedTerminalBlockIds?: readonly string[]
-    readonly selectedTerminalGroupId?: string | null
-  } = {}
-) {
-  const input = {
-    focusSelectedWorkbenchNode: vi.fn(),
-    isTerminalGroupSelectionMode: options.isTerminalGroupSelectionMode ?? false,
-    returnToGlobalCanvasView: vi.fn(),
-    selectedAgentId: options.selectedAgentId ?? null,
-    selectedTerminalBlockIds: options.selectedTerminalBlockIds ?? [],
-    selectedTerminalGroupId: options.selectedTerminalGroupId ?? null,
-    selectTerminalBlock: vi.fn(),
-    selectTerminalGroup: vi.fn(),
-    setNodes: vi.fn(),
-    setSelectedAgentId: vi.fn(),
-    setSelectedTerminalBlockIds: vi.fn(),
-    setSelectedTerminalGroupId: vi.fn()
-  }
-  const hook = renderHook(() => useWorkbenchNodeSelection(input))
-
-  return { input, ...hook }
+type Kind = WorkbenchFlowNode['type']
+const kinds = Object.keys(workbenchNodeBehaviors) as Kind[]
+function node(type: Kind, id: string, selected = false) {
+  return {
+    id,
+    type,
+    position: { x: 120, y: 160 },
+    selected,
+    data: { group: { memberBlockIds: [], isCollapsed: true } }
+  } as unknown as WorkbenchFlowNode
 }
-
-function createClickEvent(target: EventTarget): ReactMouseEvent {
+function setup(nodes: WorkbenchFlowNode[], editing = false) {
+  const nodeStore = createWorkbenchNodeStore(nodes)
+  const focusSelectedWorkbenchNode = vi.fn()
+  const returnToGlobalCanvasView = vi.fn()
+  const hook = renderHook(() => ({
+    actions: useWorkbenchNodeSelection({
+      nodeStore,
+      focusSelectedWorkbenchNode,
+      returnToGlobalCanvasView,
+      isTerminalGroupSelectionMode: editing
+    }),
+    fields: useWorkbenchSelectionFields(nodeStore.selection)
+  }))
+  const selected = () =>
+    nodeStore
+      .getNodes()
+      .filter((entry) => entry.selected)
+      .map((entry) => entry.id)
+  return { ...hook, nodeStore, selected, focusSelectedWorkbenchNode, returnToGlobalCanvasView }
+}
+function click(target: EventTarget) {
   return { target } as ReactMouseEvent
 }
 
-function createTerminalGroupNode(): WorkbenchFlowNode {
-  return { id: 'development-group', type: 'terminalGroup' } as WorkbenchFlowNode
-}
+describe.each(kinds)('%s workbench interaction', (type) => {
+  it.each(['none', 'self', 'other'])(
+    'preserves selection=%s throughout a drag and a React Flow refresh',
+    (selection) => {
+      const dragged = node(type, 'dragged', selection === 'self')
+      const other = node('terminal', 'other', selection === 'other')
+      const view = setup([dragged, other])
+      const before = view.selected()
+      for (const dragging of [true, false]) {
+        act(() =>
+          view.result.current.actions.onNodesChange([
+            { id: dragged.id, type: 'position', position: { x: 180, y: 200 }, dragging },
+            { id: dragged.id, type: 'select', selected: true }
+          ])
+        )
+        expect(view.nodeStore.getNodes()[0]!.position).toEqual({ x: 180, y: 200 })
+        expect(view.selected()).toEqual(before)
+      }
+      expect(view.focusSelectedWorkbenchNode).not.toHaveBeenCalled()
+    }
+  )
+  it('selects only the requested node from a shortcut, then clears on a pane click', () => {
+    const target = node(type, 'target')
+    const view = setup([target, node('image', 'other', true)])
+    act(() => view.result.current.actions.selectWorkbenchNodeFromShortcut(target))
+    expect(view.selected()).toEqual(['target'])
+    expect(view.focusSelectedWorkbenchNode).not.toHaveBeenCalled()
+    act(() => view.result.current.actions.clearWorkbenchSelection())
+    expect(view.selected()).toEqual([])
+    expect(view.returnToGlobalCanvasView).toHaveBeenCalledWith(
+      workbenchNodeBehaviors[type].focusOnSelect ? 'target' : null,
+      undefined
+    )
+  })
+})
+
+it('uses the title for groups, the image body for pictures, and delegates focus only for the title', () => {
+  const group = node('terminalGroup', 'group')
+  const picture = node('image', 'image:one')
+  const view = setup([group, picture, node('agentConsole', 'agent:a', true)])
+  const header = document.createElement('div')
+  header.dataset.workbenchNodeTitle = 'true'
+  const title = document.createElement('strong'),
+    action = document.createElement('button')
+  header.append(title, action)
+  act(() => view.result.current.actions.selectWorkbenchNode(click(action), group))
+  act(() =>
+    view.result.current.actions.selectWorkbenchNode(click(document.createElement('div')), group)
+  )
+  expect(view.selected()).toEqual(['agent:a'])
+  act(() => view.result.current.actions.selectWorkbenchNode(click(title), group))
+  expect(view.selected()).toEqual(['group'])
+  act(() => view.result.current.actions.selectWorkbenchNode(click(action), picture))
+  expect(view.selected()).toEqual(['image:one'])
+  expect(view.focusSelectedWorkbenchNode.mock.calls).toEqual([['group']])
+})
+
+it('uses the same selection for titles and programmatic navigation after selecting a picture', () => {
+  const picture = node('image', 'image:p')
+  const view = setup([picture, node('terminal', 'shell'), node('agentConsole', 'agent:a')])
+  act(() => view.result.current.actions.selectWorkbenchNodeFromShortcut(picture))
+  act(() => view.result.current.fields.setSelectedAgentId('a'))
+  expect(view.selected()).toEqual(['agent:a'])
+  act(() => view.result.current.actions.selectTerminalFromTitle('shell'))
+  expect(view.selected()).toEqual(['shell'])
+  act(() => view.result.current.actions.selectAgentFromTitle('a'))
+  expect(view.selected()).toEqual(['agent:a'])
+  expect(view.focusSelectedWorkbenchNode.mock.calls).toEqual([['shell'], ['agent:a']])
+})
+
+it('retains group edit candidates separately from an ordinary title click', () => {
+  const view = setup(
+    [node('terminalGroup', 'group'), node('terminal', 'a'), node('terminal', 'b')],
+    true
+  )
+  act(() => view.result.current.fields.setSelectedTerminalGroupId('group'))
+  act(() => view.result.current.fields.setSelectedTerminalBlockIds(['a', 'b']))
+  expect(view.selected()).toEqual(['group', 'a', 'b'])
+  act(() => view.result.current.actions.clearWorkbenchSelection())
+  expect(view.returnToGlobalCanvasView).toHaveBeenCalledWith(null, undefined)
+  act(() => view.result.current.actions.selectTerminalFromTitle('a'))
+  expect(view.selected()).toEqual(['a'])
+  expect(view.focusSelectedWorkbenchNode).not.toHaveBeenCalled()
+})

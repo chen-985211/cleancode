@@ -103,6 +103,8 @@ React 负责应用外壳和界面组件，React Flow 负责节点式画布。当
 
 第一方通用界面图标统一使用 Phosphor Icons。主画布、顶部工具栏、小地图、节点、节点菜单、快捷执行栏和 Agent 局部状态通过表现层 `WorkbenchIcons` 选择语义角色；Provider 品牌图标和产品专属几何保留为显式例外。
 
+画布图片节点按需采用 Animate UI 官方 registry 的 Lucide 图标组件，使用已安装的 `@animate-ui/react/icons` 触发动效。矩形标注的正方形取自已有 Hugeicons，并使用同一动效库的描边预设。
+
 关于页 GitHub Star 按钮使用 `@animate-ui/react` 官方原语提供滚动数字、星标填充、粒子与按压动效，接收 Platform 查询的 Star 数量，不启用原语自身的 GitHub 请求。为保留官方示例的星标形状，该组件局部使用 Hugeicons 的 Star 图形；其他通用界面图标继续使用 Phosphor。组件显式指定上游动效遵循 CleanCode 的节奏。
 
 应用更新入口按产品选型局部复用 Animate UI 官方 Lucide Download 图标；胶囊进度与重启确认使用

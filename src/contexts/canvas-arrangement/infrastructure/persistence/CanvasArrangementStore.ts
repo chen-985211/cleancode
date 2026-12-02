@@ -28,7 +28,8 @@ export function parseCanvasArrangementStore(
     parsed.version !== 1 &&
     parsed.version !== 2 &&
     parsed.version !== 3 &&
-    parsed.version !== 4
+    parsed.version !== 4 &&
+    parsed.version !== 5
   ) {
     throw createCanvasArrangementError(
       'CANVAS_ARRANGEMENT_VERSION_UNSUPPORTED',
@@ -54,22 +55,25 @@ export function parseCanvasArrangementStore(
 }
 
 export function serializeCanvasArrangementStore(snapshot: CanvasArrangementSnapshot): string {
-  return `${JSON.stringify({ version: 4, arrangement: { ...snapshot, layerOrder: snapshot.layerOrder ?? [] } }, null, 2)}\n`
+  return `${JSON.stringify({ version: 5, arrangement: { ...snapshot, layerOrder: snapshot.layerOrder ?? [] } }, null, 2)}\n`
 }
 
-function validateArrangement(value: unknown, version: 1 | 2 | 3 | 4): CanvasArrangementSnapshot {
+function validateArrangement(
+  value: unknown,
+  version: 1 | 2 | 3 | 4 | 5
+): CanvasArrangementSnapshot {
   if (
     !isRecord(value) ||
     !hasExactKeys(
       value,
-      version === 4
+      version >= 4
         ? ['projectId', 'workspaceId', 'stacks', 'layerOrder']
         : ['projectId', 'workspaceId', 'stacks']
     ) ||
     !isNonEmptyString(value.projectId) ||
     !isNonEmptyString(value.workspaceId) ||
     !Array.isArray(value.stacks) ||
-    (version === 4 && !Array.isArray(value.layerOrder))
+    (version >= 4 && !Array.isArray(value.layerOrder))
   ) {
     throw new TypeError('Invalid canvas arrangement snapshot.')
   }
@@ -77,14 +81,17 @@ function validateArrangement(value: unknown, version: 1 | 2 | 3 | 4): CanvasArra
   return {
     projectId: value.projectId,
     workspaceId: value.workspaceId,
-    layerOrder: version === 4 ? (value.layerOrder as unknown[]).map(validateLayerItem) : [],
+    layerOrder:
+      version >= 4
+        ? (value.layerOrder as unknown[]).map((item) => validateLayerItem(item, version))
+        : [],
     stacks: value.stacks
       .map((stack) => validateStack(stack, version))
       .filter((stack): stack is CanvasStackSnapshot => stack !== null)
   }
 }
 
-function validateStack(value: unknown, version: 1 | 2 | 3 | 4): CanvasStackSnapshot | null {
+function validateStack(value: unknown, version: 1 | 2 | 3 | 4 | 5): CanvasStackSnapshot | null {
   const keys = version === 2 ? ['id', 'anchor', 'items', 'presentation'] : ['id', 'anchor', 'items']
   if (
     !isRecord(value) ||
@@ -104,7 +111,15 @@ function validateStack(value: unknown, version: 1 | 2 | 3 | 4): CanvasStackSnaps
   return version === 2 && value.presentation === 'spread' ? null : stack
 }
 
-function validateLayerItem(value: unknown): CanvasLayerItemReference {
+function validateLayerItem(value: unknown, version: number): CanvasLayerItemReference {
+  if (
+    version >= 5 &&
+    isRecord(value) &&
+    value.kind === 'image' &&
+    hasExactKeys(value, ['kind', 'imageId']) &&
+    isNonEmptyString(value.imageId)
+  )
+    return { kind: 'image', imageId: value.imageId }
   const item = validateItem(value)
   if (item.kind === 'workflow') throw new TypeError('Invalid canvas layer identity.')
   return item

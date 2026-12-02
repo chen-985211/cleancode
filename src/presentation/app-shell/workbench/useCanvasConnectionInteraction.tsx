@@ -24,6 +24,7 @@ export function useCanvasConnectionInteraction({
   isBlocked,
   onBeforeOpen,
   onDeleteEdges,
+  onSelectEdge,
   onNodeClick
 }: {
   readonly edges: readonly Edge[]
@@ -32,6 +33,7 @@ export function useCanvasConnectionInteraction({
   readonly isBlocked: boolean
   readonly onBeforeOpen: () => void
   readonly onDeleteEdges: (edges: Edge[]) => Promise<void>
+  readonly onSelectEdge?: () => void
   readonly onNodeClick: (event: MouseEvent, node: WorkbenchFlowNode) => void
 }) {
   const scopeKey = JSON.stringify([
@@ -119,7 +121,9 @@ export function useCanvasConnectionInteraction({
         }
         setState((previous) => ({ ...previous, scopeKey, selectedIds: [...next] }))
       },
-      onEdgeClick: (event: MouseEvent<Element>): void => {
+      onEdgeClick: (event: MouseEvent<Element>, edge: Edge): void => {
+        if (!isEditable(edge)) return
+        onSelectEdge?.()
         event.currentTarget.closest<HTMLElement>('.canvas-surface')?.focus({ preventScroll: true })
       },
       onEdgeContextMenu: (event: MouseEvent<Element>, edge: Edge): void => {
@@ -153,7 +157,7 @@ export function useCanvasConnectionInteraction({
       if (
         event.target instanceof Element &&
         event.target.closest(
-          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"], .xterm'
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"], [role="dialog"], [role="alertdialog"], .react-flow__node-image, .xterm'
         )
       )
         return

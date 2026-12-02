@@ -1,3 +1,4 @@
+import { canvasImageDisplaySize } from '../../../../contexts/canvas-image/presentation/canvasImageInteraction'
 import {
   maximumCanvasZoom,
   minimumCanvasZoom
@@ -46,6 +47,7 @@ export function resolveWorkbenchNodeFocusZoom({
 }
 
 export function resolveWorkbenchNodeSize(node: WorkbenchFlowNode): WorkbenchNodeFocusSize {
+  if (node.type === 'image') return canvasImageDisplaySize(node.data.image)
   const measuredOrStyledWidth =
     node.measured?.width ?? node.width ?? resolveDimension(node.style?.width)
   const measuredOrStyledHeight =

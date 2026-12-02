@@ -40,7 +40,8 @@ export class CanvasArrangement {
     return arrangement
   }
 
-  static itemKey(item: CanvasArrangementItemReference): string {
+  static itemKey(item: CanvasArrangementItemReference | CanvasLayerItemReference): string {
+    if (item.kind === 'image') return `image:${requireText(item.imageId, 'imageId')}`
     const normalized = normalizeItem(item)
 
     switch (normalized.kind) {
@@ -61,6 +62,8 @@ export class CanvasArrangement {
 
   setLayerOrder(items: readonly CanvasLayerItemReference[]): void {
     const normalized = items.map((item) => {
+      if (item.kind === 'image')
+        return Object.freeze({ kind: item.kind, imageId: requireText(item.imageId, 'imageId') })
       const reference = normalizeItem(item)
       if (!reference || reference.kind === 'workflow') invalid('Invalid canvas layer identity.')
       return reference

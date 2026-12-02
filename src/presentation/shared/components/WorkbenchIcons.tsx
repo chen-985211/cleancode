@@ -4,6 +4,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { ArrowsMergeIcon } from '@phosphor-icons/react/dist/csr/ArrowsMerge'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
+import { ArrowUUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowUUpLeft'
+import { ArrowUUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUUpRight'
 import { ArrowsInSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsInSimple'
 import { ArrowsOutSimpleIcon } from '@phosphor-icons/react/dist/csr/ArrowsOutSimple'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
@@ -12,6 +14,7 @@ import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { CornersOutIcon } from '@phosphor-icons/react/dist/csr/CornersOut'
+import { CropIcon } from '@phosphor-icons/react/dist/csr/Crop'
 import { CrosshairIcon } from '@phosphor-icons/react/dist/csr/Crosshair'
 import { DesktopTowerIcon } from '@phosphor-icons/react/dist/csr/DesktopTower'
 import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
@@ -28,6 +31,7 @@ import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
+import { RectangleIcon } from '@phosphor-icons/react/dist/csr/Rectangle'
 import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
 import { RocketLaunchIcon } from '@phosphor-icons/react/dist/csr/RocketLaunch'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
@@ -44,6 +48,7 @@ import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type { Icon, IconProps, IconWeight } from '@phosphor-icons/react'
 
 import { CanvasArrangementStackIcon, CanvasArrangementUnstackIcon } from './CanvasArrangementIcons'
+import { AnimatedWorkbenchEditIcon } from './AnimatedWorkbenchEditIcon'
 import { TerminalCommandIcon } from './TerminalCommandIcon'
 
 type WorkbenchIconDefinition = readonly [
@@ -84,6 +89,7 @@ const workbenchIconDefinitions = {
   'collapse-object': [ArrowsInSimpleIcon, 'arrows-in-simple', 'bold'],
   confirm: [CheckIcon, 'check', 'bold'],
   copy: [CopyIcon, 'copy', 'bold'],
+  crop: [CropIcon, 'crop', 'bold'],
   delete: [TrashIcon, 'trash', 'bold', 'fill'],
   disclosure: [CaretDownIcon, 'caret-down', 'bold'],
   disconnect: [LinkBreakIcon, 'link-break', 'bold'],
@@ -108,6 +114,8 @@ const workbenchIconDefinitions = {
   'quick-execution-add': [RocketLaunchIcon, 'rocket-launch', 'bold'],
   'quick-execution-arrange': [SlidersHorizontalIcon, 'sliders-horizontal', 'regular'],
   remove: [MinusIcon, 'minus', 'bold'],
+  rectangle: [RectangleIcon, 'rectangle', 'bold'],
+  redo: [ArrowUUpRightIcon, 'arrow-u-up-right', 'bold'],
   restart: [ArrowClockwiseIcon, 'arrow-clockwise', 'bold'],
   retention: [PushPinIcon, 'push-pin', 'bold', 'fill'],
   'runtime-unavailable': [DesktopTowerIcon, 'desktop-tower', 'regular'],
@@ -115,6 +123,7 @@ const workbenchIconDefinitions = {
   stop: [StopIcon, 'stop', 'fill'],
   terminal: [TerminalCommandIcon, 'command-line', 'regular'],
   'terminal-group': [StackIcon, 'stack', 'regular'],
+  undo: [ArrowUUpLeftIcon, 'arrow-u-up-left', 'bold'],
   warning: [WarningIcon, 'warning', 'fill'],
   workflow: [FlowArrowIcon, 'flow-arrow', 'regular'],
   'zoom-in': [PlusIcon, 'plus', 'bold'],
@@ -125,17 +134,22 @@ export type WorkbenchIconRole = keyof typeof workbenchIconDefinitions
 
 export interface WorkbenchIconProps extends Omit<IconProps, 'alt' | 'mirrored' | 'weight'> {
   readonly active?: boolean
+  readonly animated?: boolean
   readonly role: WorkbenchIconRole
 }
 
-export function WorkbenchIcon({ active = false, role, ...props }: WorkbenchIconProps) {
+export function WorkbenchIcon({
+  active = false,
+  animated = false,
+  role,
+  ...props
+}: WorkbenchIconProps) {
   const [DefaultIcon, defaultGlyph, defaultWeight, activeWeight, ActiveIcon, activeGlyph] =
     workbenchIconDefinitions[role] as WorkbenchIconDefinition
   const IconComponent = active && ActiveIcon ? ActiveIcon : DefaultIcon
   const glyph = active && activeGlyph ? activeGlyph : defaultGlyph
   const weight = active && activeWeight ? activeWeight : defaultWeight
-
-  return (
+  const icon = (
     <IconComponent
       {...props}
       aria-hidden="true"
@@ -145,5 +159,17 @@ export function WorkbenchIcon({ active = false, role, ...props }: WorkbenchIconP
       focusable="false"
       weight={weight}
     />
+  )
+  if (!animated) return icon
+  return (
+    <AnimatedWorkbenchEditIcon
+      {...props}
+      action={role}
+      data-icon-role={role}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {icon}
+    </AnimatedWorkbenchEditIcon>
   )
 }
