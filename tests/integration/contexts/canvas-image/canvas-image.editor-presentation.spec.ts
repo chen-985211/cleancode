@@ -11,9 +11,23 @@ const directory = 'test-results/canvas-image'
 const host = useElectronComponentWindow(undefined, {
   directory,
   scope:
-    'Electron light and dark themes, 100% and 152% canvas zoom. Covers hover dwell, tool motion, outlines and history, selection, placement, interrupted strokes, delayed save refresh, retry and keyboard focus.'
+    'Electron light and dark themes, 100% and 152% canvas zoom. Covers toolbar opening, closing and reversal at either motion preference, crop exit placement, hover dwell, icon motion, selection, history, interrupted strokes, delayed save refresh, retry and keyboard focus.'
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
+
+function readToolbarFrame(toolbar: HTMLElement) {
+  const rect = toolbar.getBoundingClientRect()
+  return {
+    x: rect.x,
+    y: rect.y,
+    buttonWidth: toolbar.querySelector('button')!.getBoundingClientRect().width,
+    opacity: Number(getComputedStyle(toolbar).opacity),
+    inert: toolbar.inert,
+    hit: !!document
+      .elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      ?.closest('.canvas-image-tools-anchor')
+  }
+}
 
 async function bitmapDigest(canvas: Locator) {
   return createHash('sha256')
@@ -380,6 +394,114 @@ it('places the editing tools above a picture when the lower edge has no room', a
   await tools.getByRole('button', { name: 'Cancel' }).click()
   expect(await tools.count()).toBe(0)
 })
+
+it.each([
+  ['below', 520, 'light', 'no-preference'],
+  ['above', 340, 'dark', 'reduce']
+] as const)(
+  'fades the toolbar %s the image at full button size and reverses in place',
+  async (side, height, colorScheme, reducedMotion) => {
+    const { page } = host
+    await setElectronContentSize(host.application, { width: 460, height })
+    await page.clock.install()
+    await page.emulateMedia({ colorScheme, reducedMotion })
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+    const picture = page.getByRole('button', { name: 'Edit canvas image' })
+    await picture.locator('canvas').waitFor()
+    const box = (await picture.boundingBox())!
+    const open = () => page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
+    const bar = page.locator('.canvas-image-tools')
+    const frame = () => bar.evaluate(readToolbarFrame)
+    const direction = side === 'below' ? -1 : 1
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000))
+    try {
+      await open()
+      await bar.waitFor({ state: 'attached' })
+      await page.clock.runFor(64)
+      const opening = await frame()
+      await page.screenshot({ path: join(directory, 'toolbar-opening-' + side + '.png') })
+      await page.clock.runFor(1_000)
+      const visible = await frame()
+      expect(visible).toMatchObject({ opacity: 1, inert: false, hit: true })
+      expect(opening.opacity).toBeGreaterThan(0)
+      expect(opening.opacity).toBeLessThan(1)
+      expect(opening.buttonWidth).toBeCloseTo(visible.buttonWidth, 1)
+      expect(direction * (opening.y - visible.y)).toBeGreaterThan(0)
+
+      await page.keyboard.press('Escape')
+      await page.clock.runFor(64)
+      const closing = await frame()
+      expect(closing.opacity).toBeGreaterThan(0)
+      expect(closing.opacity).toBeLessThan(1)
+      expect(closing.buttonWidth).toBeCloseTo(visible.buttonWidth, 1)
+      expect(direction * (closing.y - visible.y)).toBeGreaterThan(0)
+      expect(closing).toMatchObject({ inert: true, hit: false })
+      await page.screenshot({ path: join(directory, 'toolbar-closing-' + side + '.png') })
+
+      const liveBar = await bar.elementHandle()
+      try {
+        await open()
+        expect(await bar.evaluate((el, previous) => el === previous, liveBar)).toBe(true)
+        const reopened = await frame()
+        expect(reopened.opacity).toBeCloseTo(closing.opacity, 3)
+        expect(reopened.y).toBeCloseTo(closing.y, 1)
+        expect(reopened.inert).toBe(false)
+      } finally {
+        await liveBar?.dispose()
+      }
+      await page.keyboard.press('Escape')
+      await page.clock.runFor(1_000)
+      expect(await bar.count()).toBe(0)
+    } finally {
+      await page.clock.resume()
+    }
+  }
+)
+
+it.each([
+  ['Cancel', 520, 'below'],
+  ['Save', 200, 'inside']
+] as const)(
+  'keeps the crop toolbar at its editing edge during %s',
+  async (action, height, placement) => {
+    const { page } = host
+    await setElectronContentSize(host.application, { width: 460, height })
+    await page.clock.install()
+    await page.goto(
+      host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html?edge&defer-refresh'
+    )
+    const picture = page.getByRole('button', { name: 'Edit canvas image' })
+    await picture.locator('canvas').waitFor()
+    await picture.press('Space')
+    const bar = page.locator('.canvas-image-tools')
+    await bar.getByRole('button', { name: 'Crop' }).click()
+    await bar.and(page.locator('[data-surface-motion-state="open"]')).waitFor()
+    expect(await page.locator('.canvas-image-tools-anchor').getAttribute('data-placement')).toBe(
+      placement
+    )
+    const before = await bar.evaluate(readToolbarFrame)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 60_000))
+    try {
+      await bar.getByRole('button', { name: action }).press('Enter')
+      if (action === 'Save') await page.evaluate(() => window.publishCanvasImageEdit!())
+      await bar.and(page.locator('[inert]')).waitFor({ state: 'attached' })
+      await page.clock.runFor(64)
+      const exiting = await bar.evaluate(readToolbarFrame)
+      expect(exiting.x).toBeCloseTo(before.x, 1)
+      expect(Math.abs(exiting.y - before.y)).toBeLessThanOrEqual(8)
+      expect(await bar.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight)).toBe(
+        true
+      )
+      expect(await bar.locator('button[aria-pressed="true"]').getAttribute('aria-label')).toBe(
+        'Crop'
+      )
+    } finally {
+      await page.clock.resume()
+    }
+    await bar.waitFor({ state: 'detached' })
+    expect(await picture.evaluate((el) => document.activeElement === el)).toBe(true)
+  }
+)
 
 it('retains the visible crop after a failed write and restores keyboard focus after retry', async () => {
   const { page } = host

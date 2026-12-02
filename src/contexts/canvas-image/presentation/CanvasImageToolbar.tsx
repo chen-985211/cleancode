@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../presentation/shared/components/SurfaceMotion'
 import { CanvasImageIconButton } from './CanvasImageIconButton'
@@ -44,25 +44,33 @@ export function CanvasImageToolbar({
   cancel
 }: Props) {
   const { t } = useI18n()
-  const left = viewport.nodeLeft + frame.left / controlScale
-  const top = viewport.nodeTop + frame.top / controlScale
-  const right = left + frame.width / controlScale
-  const bottom = top + frame.height / controlScale
+  const { left: x, top: y, width, height } = frame
+  const editing = useMemo(
+    () => tool && { tool, x, y, width, height, pending, failed, limitReached, canUndo, canRedo },
+    [tool, x, y, width, height, pending, failed, limitReached, canUndo, canRedo]
+  )
+  // The editor can restore the committed crop before the toolbar has finished fading out.
+  const [lastEditing, setLastEditing] = useState(editing)
+  if (editing && editing !== lastEditing) setLastEditing(editing)
+  const shown = editing ?? lastEditing
+  if (!shown) return null
+
+  const left = viewport.nodeLeft + shown.x / controlScale
+  const top = viewport.nodeTop + shown.y / controlScale
+  const right = left + shown.width / controlScale
+  const bottom = top + shown.height / controlScale
   if (left >= viewport.width || right <= 0 || top >= viewport.height || bottom <= 0) return null
 
   // A 32px toolbar needs another 4px of clearance from the image.
   const placement = bottom + 36 <= viewport.height ? 'below' : top >= 36 ? 'above' : 'inside'
   const center = (left + right) / 2
   const style = {
+    left: shown.x - x + shown.width / 2,
+    top: shown.y - y + (placement === 'above' ? 0 : shown.height),
     '--image-control-scale': controlScale,
     '--image-min-x': 4 - center + 'px',
     '--image-room-right': viewport.width - center - 4 + 'px',
-    '--image-tools-y':
-      (placement === 'below'
-        ? 4
-        : placement === 'above'
-          ? -4
-          : Math.min(-4, viewport.height - bottom - 4)) + 'px'
+    '--image-inside-offset': Math.min(-4, viewport.height - bottom - 4) + 'px'
   } as CSSProperties
 
   return (
@@ -74,65 +82,68 @@ export function CanvasImageToolbar({
       <AnchoredSurfaceMotion
         open={!!tool}
         springPreset="anchored"
-        className="canvas-image-tools anchored-surface-motion"
+        onExitComplete={() => setLastEditing(null)}
+        className="canvas-image-tools"
         role="group"
         aria-label={t('canvas.image.tools')}
         data-shortcut-capture=""
-        data-side={placement === 'below' ? 'bottom' : 'top'}
-        aria-busy={pending}
+        aria-busy={shown.pending}
       >
         <CanvasImageIconButton
           label={t('canvas.image.crop')}
           icon="crop"
-          aria-pressed={tool === 'crop'}
-          disabled={pending}
+          aria-pressed={shown.tool === 'crop'}
+          disabled={shown.pending}
           onClick={() => choose('crop')}
         />
         <CanvasImageIconButton
           label={t('canvas.image.pen')}
           icon="edit"
-          aria-pressed={tool === 'pen'}
-          disabled={pending}
+          aria-pressed={shown.tool === 'pen'}
+          disabled={shown.pending}
           onClick={() => choose('pen')}
         />
         <CanvasImageIconButton
           label={t('canvas.image.rectangle')}
           icon="rectangle"
-          aria-pressed={tool === 'rectangle'}
-          disabled={pending}
+          aria-pressed={shown.tool === 'rectangle'}
+          disabled={shown.pending}
           onClick={() => choose('rectangle')}
         />
         <CanvasImageIconButton
           label={t('canvas.image.undo')}
           icon="undo"
           className="canvas-image-tool-divider"
-          disabled={pending}
-          aria-disabled={!canUndo}
+          disabled={shown.pending}
+          aria-disabled={!shown.canUndo}
           onClick={() => step('undo')}
         />
         <CanvasImageIconButton
           label={t('canvas.image.redo')}
           icon="redo"
-          disabled={pending}
-          aria-disabled={!canRedo}
+          disabled={shown.pending}
+          aria-disabled={!shown.canRedo}
           onClick={() => step('redo')}
         />
         <CanvasImageIconButton
           label={t('common.cancel')}
           icon="close"
           className="canvas-image-tool-divider"
-          disabled={pending}
+          disabled={shown.pending}
           onClick={cancel}
         />
         <CanvasImageIconButton
           label={t('canvas.image.save')}
           icon="confirm"
-          aria-disabled={pending}
+          aria-disabled={shown.pending}
           onClick={() => void save()}
         />
-        {(failed || limitReached) && (
-          <span className={failed ? 'canvas-image-error' : 'canvas-image-notice'} role="alert">
-            {t(failed ? 'canvas.image.saveFailed' : 'canvas.image.drawingLimit')}
+        {(shown.failed || shown.limitReached) && (
+          <span
+            className={shown.failed ? 'canvas-image-error' : 'canvas-image-notice'}
+            role="alert"
+          >
+            {t(shown.failed ? 'canvas.image.saveFailed' : 'canvas.image.drawingLimit')}
           </span>
         )}
       </AnchoredSurfaceMotion>
