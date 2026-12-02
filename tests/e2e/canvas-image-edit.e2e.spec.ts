@@ -60,6 +60,42 @@ async function pastePicture(page: Page) {
 }
 
 it(
+  'shows the same pen-only drawing on release, save and workspace restart',
+  async () => {
+    const scenario = await startProjectTodoScenario()
+    const { page } = scenario
+    await pastePicture(page)
+    const picture = page.getByRole('button', { name: '编辑画布图片' })
+    const image = picture.locator('canvas')
+    await image.waitFor()
+    const bitmap = (canvas: Locator) => canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+    const original = await bitmap(image)
+    await picture.dblclick()
+    const box = (await image.boundingBox())!
+    let drawn = original
+    for (const y of [0.3, 0.7]) {
+      await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * y)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * y, { steps: 5 })
+      const pressed = await bitmap(image)
+      expect(pressed).not.toBe(drawn)
+      await page.mouse.up()
+      expect(await bitmap(image)).toBe(pressed)
+      drawn = pressed
+    }
+    const save = page.getByRole('button', { name: '保存', exact: true })
+    await save.click()
+    await save.waitFor({ state: 'hidden' })
+    expect(await bitmap(image)).toBe(drawn)
+    const restored = await scenario.restart()
+    const saved = restored.page.getByRole('button', { name: '编辑画布图片' }).locator('canvas')
+    await saved.waitFor()
+    expect(await bitmap(saved)).toBe(drawn)
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
   'pastes, crops, marks and restores the same canvas image at its moved position',
   async () => {
     const scenario = await startProjectTodoScenario()

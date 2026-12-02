@@ -45,6 +45,7 @@ const initial: CanvasImage = {
 declare global {
   interface Window {
     canvasImageSaveAttempts: ImageEdit[]
+    publishCanvasImageEdit?: () => void
   }
 }
 window.canvasImageSaveAttempts = []
@@ -72,8 +73,13 @@ function Fixture() {
       read,
       edit: async (revision, edit) => {
         window.canvasImageSaveAttempts.push(edit)
+        const publish = () => setImage({ ...image, edit, revision: revision + 1 })
+        if (new URLSearchParams(location.search).has('defer-refresh')) {
+          window.publishCanvasImageEdit = publish
+          return
+        }
         if (window.canvasImageSaveAttempts.length === 1) throw new Error('Write failed')
-        setImage({ ...image, edit, revision: revision + 1 })
+        publish()
       },
       move: async () => {},
       remove: async () => {}

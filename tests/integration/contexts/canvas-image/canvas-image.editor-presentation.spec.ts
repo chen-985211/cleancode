@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import type { Locator } from 'playwright'
 import type {} from '../../../fixtures/presentation/canvasImageEditor'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
@@ -10,9 +11,94 @@ const directory = 'test-results/canvas-image'
 const host = useElectronComponentWindow(undefined, {
   directory,
   scope:
-    'English light and dark themes in a 460px Electron window. Covers selection, an inset delete button, the editing toolbar, retry and focus at 100% and 152% canvas zoom.'
+    'Electron light and dark themes, 100% and 152% canvas zoom. Covers selection, tool placement, interrupted strokes, delayed save refresh, retry and keyboard focus.'
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
+
+it('keeps pen-only edits visible from release through the saved node refresh', async () => {
+  const { page } = host
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html?defer-refresh')
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  const canvas = picture.locator('canvas')
+  await canvas.waitFor()
+  await picture.dblclick()
+  const box = (await canvas.boundingBox())!
+  const pixels = async () =>
+    createHash('sha256')
+      .update(await canvas.evaluate((el: HTMLCanvasElement) => el.toDataURL()))
+      .digest('hex')
+  const original = await pixels()
+  await page.mouse.move(box.x + 12, box.y + 35)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 128, box.y + 62, { steps: 5 })
+  const ink = await pixels()
+  expect(ink).not.toBe(original)
+  await page.mouse.up()
+  expect(await pixels()).toBe(ink)
+  const save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+  await page.waitForFunction(() => !!window.publishCanvasImageEdit)
+  expect(await pixels()).toBe(ink)
+  await page.evaluate(() => window.publishCanvasImageEdit!())
+  await save.waitFor({ state: 'hidden' })
+  expect(await pixels()).toBe(ink)
+  await picture.screenshot({ path: join(directory, 'saved-pen-drawing.png') })
+})
+
+it.each(['lost capture', 'release outside', 'missed release', 'secondary press'] as const)(
+  'keeps the ink and starts a separate next stroke after a %s',
+  async (interruption) => {
+    const { page } = host
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+    const picture = page.getByRole('button', { name: 'Edit canvas image' })
+    const canvas = picture.locator('canvas')
+    await canvas.waitFor()
+    await picture.dblclick()
+    const box = (await canvas.boundingBox())!
+    // The fixture displays the source at half its original pixel size.
+    await page.mouse.move(box.x + 20, box.y + 30)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 80, box.y + 30, { steps: 3 })
+    const outside = interruption === 'lost capture' || interruption === 'release outside'
+    if (outside) {
+      await canvas.evaluate((el: HTMLCanvasElement) => {
+        el.addEventListener('pointermove', (event) => el.releasePointerCapture(event.pointerId), {
+          once: true
+        })
+      })
+      if (interruption === 'lost capture') await page.mouse.move(box.x + 90, box.y + 30)
+      await page.mouse.move(box.x + box.width + 12, box.y + 30)
+    } else if (interruption === 'missed release') {
+      // Model a release consumed outside the drawing surface.
+      await canvas.evaluate((el) => {
+        el.addEventListener('pointerup', (event) => event.stopPropagation(), { once: true })
+        el.addEventListener('lostpointercapture', (event) => event.stopPropagation(), {
+          once: true
+        })
+      })
+    } else await page.mouse.down({ button: 'right' })
+    await page.mouse.up()
+    if (interruption === 'secondary press') await page.mouse.up({ button: 'right' })
+    expect(await picture.getAttribute('aria-expanded')).toBe('true')
+    await page.mouse.move(box.x + 20, box.y + 90)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 95, box.y + 90, { steps: 3 })
+    await page.mouse.up()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const strokes = await page.evaluate(() => window.canvasImageSaveAttempts.at(-1)?.strokes)
+    expect(strokes).toHaveLength(2)
+    const at = (x: number, y: number) => ({ x: expect.closeTo(x, 5), y: expect.closeTo(y, 5) })
+    expect(strokes![0]!.points[0]).toEqual(at(40, 60))
+    expect(strokes![0]!.points.at(-1)).toEqual(at(outside ? 640 : 160, 60))
+    expect(strokes![1]!.points[0]).toEqual(at(40, 180))
+    expect(strokes![1]!.points.at(-1)).toEqual(at(190, 180))
+    expect(
+      await canvas.evaluate((el: HTMLCanvasElement) => [
+        ...el.getContext('2d')!.getImageData(75, 60, 1, 1).data
+      ])
+    ).toEqual([220, 20, 60, 255])
+  }
+)
 
 it.each(['light', 'dark'] as const)(
   'uses the same neutral hover for crop and delete in %s mode',
