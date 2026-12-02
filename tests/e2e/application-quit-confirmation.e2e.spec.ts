@@ -1,15 +1,20 @@
 // @vitest-environment node
 
 import { once } from 'node:events'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 
 import {
+  closeElectronApp,
   createE2eWorkbench,
   electronLaunchTimeoutMs,
   electronScenarioTimeoutMs,
   expectDesktopRuntime,
   launchApp,
   teardownE2eScenario,
+  waitForProcessIdExit,
+  waitForTextFile,
   type E2eScenarioResources,
   type E2eWorkbench
 } from '../support/e2eWorkbench'
@@ -52,6 +57,53 @@ describe('application quit confirmation e2e', () => {
       taskName: task.name
     })
   })
+
+  it(
+    'releases an in-flight CLI version probe when the application exits',
+    async () => {
+      const windows = process.platform === 'win32'
+      const executable = join(workbench.registryDirectory, windows ? 'probe.ps1' : 'probe.sh')
+      const marker = join(workbench.registryDirectory, 'probe.pid')
+      await writeFile(
+        executable,
+        windows
+          ? '[IO.File]::WriteAllText($env:CLEANCODE_PROBE_PID, [string]$PID)\nStart-Sleep -Seconds 45'
+          : '#!/bin/sh\nprintf "%s" "$$" > "$CLEANCODE_PROBE_PID"\nexec /bin/sleep 45\n',
+        { mode: 0o700 }
+      )
+      await page.evaluate(
+        async ({ executable, marker }) => {
+          await window.cleancode!.updateAgentProviderPreferences({
+            providerOverrides: {
+              codex: { executable, argumentsText: '', environment: { CLEANCODE_PROBE_PID: marker } }
+            }
+          })
+          void window.cleancode!.inspectAgentProvider({ providerId: 'codex' })
+        },
+        { executable, marker }
+      )
+      const pid = Number(
+        await waitForTextFile(marker, {
+          isComplete: (text) => /^[1-9]\d*$/.test(text),
+          timeoutMs: 10_000
+        })
+      )
+      try {
+        await closeElectronApp(electronApp)
+        resources.electronApp = undefined
+        resources.page = undefined
+        await waitForProcessIdExit(pid)
+      } catch (error) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch (killError) {
+          if ((killError as NodeJS.ErrnoException).code !== 'ESRCH') throw killError
+        }
+        throw error
+      }
+    },
+    electronScenarioTimeoutMs
+  )
 
   it(
     'keeps the app usable after canceling the native quit dialog and exits on confirmation',

@@ -33,16 +33,7 @@ async function expectInsetRemove(picture: Locator, remove: Locator) {
   expect(button.y).toBeGreaterThan(image.y)
   expect(button.y + button.height).toBeLessThan(image.y + image.height)
   expect(button.width).toBeCloseTo(button.height, 0)
-  const { alpha, radius } = await remove.evaluate((el) => {
-    const ctx = document.createElement('canvas').getContext('2d')!
-    const style = getComputedStyle(el)
-    ctx.fillStyle = style.backgroundColor
-    ctx.fillRect(0, 0, 1, 1)
-    return { alpha: ctx.getImageData(0, 0, 1, 1).data[3]! / 255, radius: style.borderRadius }
-  })
-  expect(radius).toBe('50%')
-  expect(alpha).toBeGreaterThan(0)
-  expect(alpha).toBeLessThan(0.9)
+  expect(await remove.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('50%')
 }
 
 async function pastePicture(page: Page) {

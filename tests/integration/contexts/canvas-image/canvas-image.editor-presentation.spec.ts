@@ -35,23 +35,61 @@ async function bitmapDigest(canvas: Locator) {
     .digest('hex')
 }
 
-it('shows the editing hint after hovering and opens on double-click while Enter stays idle', async () => {
+describe('image editing hint', () => {
+  beforeAll(async () => {
+    // The first navigation also compiles the fixture in the suite's fresh Vite cache.
+    await host.page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+    await host.page.getByRole('button', { name: 'Edit canvas image' }).locator('canvas').waitFor()
+  }, 30_000)
+
+  it('shows the editing hint after hovering and opens on double-click while Enter stays idle', async () => {
+    const { page } = host
+    const picture = page.getByRole('button', { name: 'Edit canvas image' })
+    const hint = page.getByRole('tooltip', { name: 'Double-click to edit' })
+    await picture.press('Enter')
+    expect(await picture.getAttribute('aria-expanded')).toBe('false')
+    await page.mouse.move(1, 1)
+    expect(await hint.count()).toBe(0)
+    await picture.hover()
+    await hint.waitFor()
+    expect(await picture.getAttribute('data-state')).toBe('delayed-open')
+    await page.screenshot({ path: join(directory, 'image-edit-hint.png') })
+    await picture.dblclick()
+    expect(await picture.getAttribute('aria-expanded')).toBe('true')
+    await hint.waitFor({ state: 'hidden' })
+  })
+})
+
+it('uses a translucent delete button unless the user requests reduced transparency or more contrast', async () => {
   const { page } = host
   await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
-  const picture = page.getByRole('button', { name: 'Edit canvas image' })
-  await picture.locator('canvas').waitFor()
-  await picture.press('Enter')
-  expect(await picture.getAttribute('aria-expanded')).toBe('false')
+  const remove = page.getByRole('button', { name: 'Delete canvas image' })
+  await remove.waitFor()
   await page.mouse.move(1, 1)
-  await picture.hover()
-  const hint = page.getByRole('tooltip', { name: 'Double-click to edit' })
-  expect(await hint.count()).toBe(0)
-  await hint.waitFor()
-  expect(await picture.getAttribute('data-state')).toBe('delayed-open')
-  await page.screenshot({ path: join(directory, 'image-edit-hint.png') })
-  await picture.dblclick()
-  expect(await picture.getAttribute('aria-expanded')).toBe('true')
-  await hint.waitFor({ state: 'hidden' })
+  const session = await page.context().newCDPSession(page)
+  try {
+    for (const [transparency, contrast, expectedAlpha] of [
+      ['no-preference', 'no-preference', 0.64],
+      ['reduce', 'no-preference', 1],
+      ['no-preference', 'more', 1]
+    ] as const) {
+      await session.send('Emulation.setEmulatedMedia', {
+        features: [
+          { name: 'prefers-reduced-transparency', value: transparency },
+          { name: 'prefers-contrast', value: contrast }
+        ]
+      })
+      const alpha = await remove.evaluate((button) => {
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.fillStyle = getComputedStyle(button).backgroundColor
+        ctx.fillRect(0, 0, 1, 1)
+        return ctx.getImageData(0, 0, 1, 1).data[3]! / 255
+      })
+      expect(alpha, `${transparency} / ${contrast}`).toBeCloseTo(expectedAlpha, 2)
+    }
+  } finally {
+    await session.detach()
+  }
 })
 
 it('retains a saveable draft at the sample limit and lets Undo free capacity', async () => {

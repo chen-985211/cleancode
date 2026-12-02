@@ -56,7 +56,17 @@ export async function observeE2eShutdown(electronApp: ElectronApplication): Prom
         '-NoProfile',
         '-NonInteractive',
         '-Command',
-        `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -in @(${launcherPid},${mainPid}) -or $_.ParentProcessId -in @(${launcherPid},${mainPid}) } | Select-Object -First 20 ProcessId,ParentProcessId,Name,CreationDate | ConvertTo-Json -Compress`
+        [
+          `$owners = @(${launcherPid},${mainPid})`,
+          'Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -in $owners -or $_.ParentProcessId -in $owners } |',
+          'Select-Object -First 20 ProcessId,ParentProcessId,Name,CreationDate,ThreadCount,@{ Name = "ProviderVersionProbe"; Expression = {',
+          '  if ($_.Name -eq "powershell.exe" -and $_.CommandLine -match \'-EncodedCommand\\s+"?([A-Za-z0-9+/=]+)\') {',
+          '    $scriptText = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($Matches[1]))',
+          '    return $scriptText.Contains("CLEANCODE_PROVIDER_CLI_NOT_FOUND")',
+          '  }',
+          '  return $false',
+          '} } | ConvertTo-Json -Compress'
+        ].join('\n')
       ],
       { timeout: 3_000, maxBuffer: 32_768 }
     ).catch((error: unknown) => ({ stdout: '', stderr: String(error) }))
