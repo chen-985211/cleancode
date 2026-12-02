@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
-import type { Locator, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { electronScenarioTimeoutMs, selectBlankCanvasAction } from '../support/e2eWorkbench'
 import { startProjectTodoScenario } from '../support/projectTodoE2e'
@@ -51,8 +51,8 @@ async function pastePicture(page: Page) {
   await pasteAtFocus(page)
 }
 
-async function pasteAtFocus(page: Page) {
-  await page.evaluate(async () => {
+async function samplePngBytes(page: Page) {
+  return page.evaluate(async () => {
     const canvas = document.createElement('canvas')
     canvas.width = 160
     canvas.height = 100
@@ -62,61 +62,130 @@ async function pasteAtFocus(page: Page) {
     ctx.fillStyle = 'lime'
     ctx.fillRect(80, 0, 80, 100)
     const blob = await new Promise<Blob>((resolve) => canvas.toBlob((v) => resolve(v!)))
-    const data = new DataTransfer()
-    data.items.add(new File([blob], 'sample.png', { type: blob.type }))
-    // Let Electron choose the event target. Supply only the payload to leave the OS clipboard intact.
-    window.addEventListener(
-      'paste',
-      (event) => {
-        if (event.isTrusted) Object.defineProperty(event, 'clipboardData', { value: data })
-      },
-      { capture: true, once: true }
-    )
+    return Array.from(new Uint8Array(await blob.arrayBuffer()))
   })
-  await page.keyboard.press('ControlOrMeta+v')
+}
+
+async function pasteAtFocus(page: Page, send = () => page.keyboard.press('ControlOrMeta+v')) {
+  await page.evaluate(
+    (bytes) => {
+      const data = new DataTransfer()
+      data.items.add(new File([new Uint8Array(bytes)], 'sample.png', { type: 'image/png' }))
+      // Let Electron choose the event target. Supply only the payload to leave the OS clipboard intact.
+      window.addEventListener(
+        'paste',
+        (event) => {
+          if (event.isTrusted) Object.defineProperty(event, 'clipboardData', { value: data })
+        },
+        { capture: true, once: true }
+      )
+    },
+    await samplePngBytes(page)
+  )
+  await send()
+}
+
+const hostedClipboard = process.env.RUNNER_ENVIRONMENT === 'github-hosted'
+const imageSource = hostedClipboard ? 'system clipboard PNG' : 'fixture PNG'
+
+async function withImageClipboard(
+  app: ElectronApplication,
+  page: Page,
+  check: (paste: (send?: () => Promise<void>) => Promise<void>) => Promise<void>
+) {
+  const shortcut = () => page.keyboard.press('ControlOrMeta+v')
+  if (!hostedClipboard) return check((send = shortcut) => pasteAtFocus(page, send))
+
+  // Hosted E2E jobs have an isolated desktop. Local runs keep the user's clipboard untouched.
+  const restore = await app.evaluateHandle(({ clipboard }) => {
+    if (!clipboard.availableFormats().length) return () => clipboard.clear()
+    const image = clipboard.readImage()
+    const previous = {
+      text: clipboard.readText() || undefined,
+      html: clipboard.readHTML() || undefined,
+      rtf: clipboard.readRTF() || undefined,
+      image: image.isEmpty() ? undefined : image,
+      bookmark:
+        process.platform === 'linux' ? undefined : clipboard.readBookmark().title || undefined
+    }
+    return () => clipboard.write(previous)
+  })
+  try {
+    await app.evaluate(
+      ({ clipboard, nativeImage }, bytes) => {
+        clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(bytes)))
+      },
+      await samplePngBytes(page)
+    )
+    await check((send = shortcut) => send())
+  } finally {
+    await restore.evaluate((restoreClipboard) => restoreClipboard())
+    await restore.dispose()
+  }
 }
 
 it(
-  'pastes on the active workspace when the native shortcut targets the page',
-  async () => {
-    const { page } = await startProjectTodoScenario()
+  `pastes a ${imageSource} on the active workspace when the native shortcut targets the page`,
+  async ({ task }) => {
+    const { app, page } = await startProjectTodoScenario()
     await page.locator('.react-flow__pane').waitFor()
-    await page.evaluate(() => {
+    const nativePaste = await page.evaluateHandle(() => {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       document.getSelection()?.removeAllRanges()
+      const target = new Promise<string>((resolve) => {
+        window.addEventListener('paste', (event) => resolve((event.target as Node).nodeName), {
+          capture: true,
+          once: true
+        })
+      })
+      return { target }
     })
-    await pasteAtFocus(page)
-    const picture = page.getByRole('button', { name: '编辑画布图片' })
-    await picture.locator('canvas').waitFor({ timeout: 5000 })
-    expect((await pixels(picture.locator('canvas'))).width).toBe(160)
-    expect(await picture.getAttribute('aria-expanded')).toBe('false')
-    await page.waitForFunction(() => document.activeElement?.matches('.canvas-image-object'))
+    await withImageClipboard(app, page, async (paste) => {
+      await paste()
+      const picture = page.getByRole('button', { name: '编辑画布图片' })
+      await picture.locator('canvas').waitFor({ timeout: 5000 })
+      expect(await pixels(picture.locator('canvas'))).toEqual({
+        width: 160,
+        height: 100,
+        edge: [0, 0, 255, 255],
+        middle: [0, 255, 0, 255]
+      })
+      expect(await picture.getAttribute('aria-expanded')).toBe('false')
+      await page.waitForFunction(() => document.activeElement?.matches('.canvas-image-object'))
+      Object.assign(task.meta, { pasteTarget: await nativePaste.evaluate(({ target }) => target) })
+    })
+    await nativePaste.dispose()
   },
   electronScenarioTimeoutMs
 )
 
 it(
-  'keeps terminal paste local and routes the next paste to the canvas after panning',
+  `keeps terminal paste local and routes the next ${imageSource} to the canvas after panning`,
   async () => {
-    const { page } = await startProjectTodoScenario()
+    const { app, page } = await startProjectTodoScenario()
     await selectBlankCanvasAction(page, '新建终端')
     const input = page.locator(
       '.react-flow__node-terminal [data-terminal-attached-session-id] .xterm-helper-textarea'
     )
     await input.focus()
-    await pasteAtFocus(page)
-    await page.getByText('终端不接受图片数据', { exact: true }).waitFor({ timeout: 5000 })
-    const picture = page.getByRole('button', { name: '编辑画布图片' })
-    expect(await picture.count()).toBe(0)
+    await withImageClipboard(app, page, async (paste) => {
+      // xterm consumes Ctrl+V as terminal input on Windows and Linux.
+      await paste(() =>
+        app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.paste())
+      )
+      await page.getByText('终端不接受图片数据', { exact: true }).waitFor({ timeout: 5000 })
+      const picture = page.getByRole('button', { name: '编辑画布图片' })
+      expect(await picture.count()).toBe(0)
 
-    const point = await findVisibleBlankCanvasPoint(page)
-    await page.mouse.move(point.x, point.y)
-    await page.mouse.down()
-    await page.mouse.move(point.x + 30, point.y + 15, { steps: 5 })
-    await page.mouse.up()
-    await pasteAtFocus(page)
-    await picture.locator('canvas').waitFor({ timeout: 5000 })
-    expect(await picture.count()).toBe(1)
+      const point = await findVisibleBlankCanvasPoint(page)
+      await page.mouse.move(point.x, point.y)
+      await page.mouse.down()
+      await page.mouse.move(point.x + 30, point.y + 15, { steps: 5 })
+      await page.mouse.up()
+      await paste()
+      await picture.locator('canvas').waitFor({ timeout: 5000 })
+      expect(await picture.count()).toBe(1)
+    })
   },
   electronScenarioTimeoutMs
 )
