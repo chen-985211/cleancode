@@ -13,6 +13,7 @@ export const zhCNCanvasMessages = {
   'toolbar.noAvailableAgents': '没有可用的 Agent',
   'toolbar.agentSettings': 'Agent 设置…',
   'canvas.image.edit': '编辑画布图片',
+  'canvas.image.openHint': '双击或按回车键编辑',
   'canvas.image.remove': '删除画布图片',
   'canvas.image.removeFailed': '无法删除画布图片',
   'canvas.image.tools': '图片工具',

@@ -90,6 +90,7 @@ function Fixture() {
           nodes={[node]}
           nodeTypes={nodeTypes}
           onNodeClick={() => setSelected(true)}
+          onPaneClick={() => setSelected(false)}
           defaultViewport={{ x: 0, y: 0, zoom: atEdge ? 1.52 : 1 }}
           zoomOnDoubleClick={false}
           proOptions={{ hideAttribution: true }}

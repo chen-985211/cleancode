@@ -10,7 +10,7 @@ const directory = 'test-results/canvas-image'
 const host = useElectronComponentWindow(undefined, {
   directory,
   scope:
-    'English light and dark themes in a 460px Electron window. Covers neutral hover feedback, inline editing, retry, focus and tool placement at 100% and 152% canvas zoom.'
+    'English light and dark themes in a 460px Electron window. Covers selection, an inset delete button, the editing toolbar, retry and focus at 100% and 152% canvas zoom.'
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
 
@@ -19,12 +19,20 @@ it.each(['light', 'dark'] as const)(
   async (theme) => {
     const { page } = host
     await setElectronContentSize(host.application, { width: 460, height: 520 })
-    await page.emulateMedia({ colorScheme: theme })
+    await page.emulateMedia({
+      colorScheme: theme,
+      reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference'
+    })
     await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
     await page.locator('html[data-theme="' + theme + '"]').waitFor()
+    const picture = page.getByRole('button', { name: 'Edit canvas image' })
+    await picture.locator('canvas').waitFor()
     const tools = page.getByRole('group', { name: 'Image tools' })
     const crop = tools.getByRole('button', { name: 'Crop' })
-    const remove = tools.getByRole('button', { name: 'Delete canvas image' })
+    const remove = page.getByRole('button', { name: 'Delete canvas image' })
+    const selection = page.locator('[data-workbench-node-selection]')
+    expect(await tools.count()).toBe(0)
+    expect(await selection.count()).toBe(0)
     const colors = (button: Locator) =>
       button.evaluate((el) => ({
         ink: getComputedStyle(el.querySelector('svg')!).color,
@@ -33,6 +41,21 @@ it.each(['light', 'dark'] as const)(
     await page.mouse.move(1, 1)
     const idle = await colors(remove)
     const bounds = await remove.boundingBox()
+    const frame = (await picture.boundingBox())!
+    expect(bounds!.x + bounds!.width).toBeLessThan(frame.x + frame.width)
+    expect(bounds!.x).toBeGreaterThan(frame.x + frame.width / 2)
+    expect(bounds!.y).toBeGreaterThan(frame.y)
+    expect(bounds!.y - frame.y).toBeLessThan(8)
+    await picture.click()
+    await selection.waitFor({ state: 'visible' })
+    expect(await tools.count()).toBe(0)
+    await page.screenshot({ path: join(directory, 'image-selected-' + theme + '.png') })
+    await picture.dblclick()
+    await tools.and(page.locator('[data-surface-motion-state="open"]')).waitFor()
+    const toolbar = (await tools.boundingBox())!
+    expect(toolbar.y).toBeGreaterThanOrEqual(frame.y + frame.height)
+    expect(toolbar.x + toolbar.width / 2).toBeCloseTo(frame.x + frame.width / 2, 0)
+    expect(await tools.getByRole('button', { name: 'Delete canvas image' }).count()).toBe(0)
     await crop.hover()
     const hovered = await colors(crop)
     await remove.hover()
@@ -42,8 +65,31 @@ it.each(['light', 'dark'] as const)(
     const rgb = hovered.surface.match(/\d+/g)!.slice(0, 3).map(Number)
     expect(Math.max(...rgb) - Math.min(...rgb)).toBeLessThan(12)
     expect(await remove.boundingBox()).toEqual(bounds)
+    await page.screenshot({ path: join(directory, 'image-tools-' + theme + '.png') })
+    await page.mouse.click(440, 460)
+    await tools.waitFor({ state: 'hidden' })
+    expect(await selection.count()).toBe(0)
+    await picture.click()
+    expect(await tools.count()).toBe(0)
   }
 )
+
+it('places the editing tools above a picture when the lower edge has no room', async () => {
+  const { page } = host
+  await setElectronContentSize(host.application, { width: 460, height: 340 })
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasImageEditor.html')
+  const picture = page.getByRole('button', { name: 'Edit canvas image' })
+  await picture.locator('canvas').waitFor()
+  await picture.dblclick()
+  const tools = page.getByRole('group', { name: 'Image tools' })
+  await tools.and(page.locator('[data-surface-motion-state="open"]')).waitFor()
+  const bar = (await tools.boundingBox())!
+  const pictureBox = (await picture.boundingBox())!
+  expect(bar.y).toBeGreaterThanOrEqual(0)
+  expect(bar.y + bar.height).toBeLessThan(pictureBox.y)
+  await tools.getByRole('button', { name: 'Cancel' }).click()
+  expect(await tools.count()).toBe(0)
+})
 
 it('retains the visible crop after a failed write and restores keyboard focus after retry', async () => {
   const { page } = host
@@ -54,12 +100,11 @@ it('retains the visible crop after a failed write and restores keyboard focus af
   await page.locator('#root button').first().waitFor()
   const tools = page.getByRole('group', { name: 'Image tools' })
   const crop = tools.getByRole('button', { name: 'Crop' })
-  expect(await crop.count()).toBe(1)
   const picture = page.getByRole('button', { name: 'Edit canvas image' })
   await picture.locator('canvas').waitFor()
-  const cropBefore = (await crop.boundingBox())!
+  expect(await crop.count()).toBe(0)
+  await picture.press('Enter')
   await crop.press('Enter')
-  expect((await crop.boundingBox())!.x).toBeCloseTo(cropBefore.x, 0)
   expect(await crop.getAttribute('aria-pressed')).toBe('true')
   expect(await page.getByRole('dialog').count()).toBe(0)
   const stage = (await picture.locator('canvas').boundingBox())!
@@ -101,8 +146,8 @@ it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to o
   const pen = tools.getByRole('button', { name: 'Pen' })
   const save = tools.getByRole('button', { name: 'Save' })
   const sidebar = (await page.getByRole('complementary').boundingBox())!
-  expect((await tools.boundingBox())!.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width)
-  await pen.click()
+  await picture.press('Enter')
+  await tools.and(page.locator('[data-surface-motion-state="open"]')).waitFor()
   const box = (await tools.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width)
   expect(box.y).toBeGreaterThanOrEqual(0)
@@ -116,6 +161,10 @@ it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to o
     steps: 5
   })
   await page.mouse.up()
+  await page.mouse.click(440, 460)
+  await tools.waitFor({ state: 'hidden' })
+  expect(await page.evaluate(() => window.canvasImageSaveAttempts.length)).toBe(0)
+  await picture.press('Enter')
   await save.click()
   await page.getByRole('alert').waitFor()
   const [ink] = await page.evaluate(() => window.canvasImageSaveAttempts)
@@ -128,6 +177,7 @@ it('keeps a zoomed edge toolbar reachable and maps cropped pen strokes back to o
   expect(await pen.getAttribute('aria-pressed')).toBe('true')
   await page.keyboard.press('Escape')
   await save.waitFor({ state: 'hidden' })
+  await picture.press('Enter')
   await tools.getByRole('button', { name: 'Crop' }).click()
   const full = (await stage.boundingBox())!
   expect(full.width / full.height).toBeCloseTo(640 / 340, 2)

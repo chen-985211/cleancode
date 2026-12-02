@@ -18,26 +18,24 @@ async function pixels(canvas: Locator) {
   })
 }
 
-async function expectImageTools(picture: Locator, tools: Locator) {
+async function expectInsetRemove(picture: Locator, remove: Locator) {
   const image = (await picture.boundingBox())!
-  const bar = (await tools.boundingBox())!
-  const remove = tools.getByRole('button', { name: '删除画布图片' })
   const button = (await remove.boundingBox())!
-  expect(bar.x + bar.width).toBeCloseTo(image.x + image.width, 0)
-  expect(bar.y + bar.height).toBeLessThanOrEqual(image.y)
-  const edit = (await tools.getByRole('button', { name: '画笔' }).boundingBox())!
-  expect(button.x).toBeGreaterThan(edit.x)
-  expect(button.y).toBeCloseTo(edit.y, 0)
-  expect(button.height).toBeCloseTo(edit.height, 0)
-  const alpha = await tools.evaluate((el) => {
+  expect(button.x).toBeGreaterThan(image.x + image.width / 2)
+  expect(button.x + button.width).toBeLessThan(image.x + image.width)
+  expect(button.y).toBeGreaterThan(image.y)
+  expect(button.y + button.height).toBeLessThan(image.y + image.height)
+  expect(button.width).toBeCloseTo(button.height, 0)
+  const { alpha, radius } = await remove.evaluate((el) => {
     const ctx = document.createElement('canvas').getContext('2d')!
-    ctx.fillStyle = getComputedStyle(el).backgroundColor
+    const style = getComputedStyle(el)
+    ctx.fillStyle = style.backgroundColor
     ctx.fillRect(0, 0, 1, 1)
-    return ctx.getImageData(0, 0, 1, 1).data[3]! / 255
+    return { alpha: ctx.getImageData(0, 0, 1, 1).data[3]! / 255, radius: style.borderRadius }
   })
+  expect(radius).toBe('50%')
   expect(alpha).toBeGreaterThan(0)
   expect(alpha).toBeLessThan(0.9)
-  return button.width
 }
 
 async function pastePicture(page: Page) {
@@ -77,12 +75,13 @@ it(
     const crop = tools.getByRole('button', { name: '裁剪' })
     const pen = tools.getByRole('button', { name: '画笔' })
     const save = tools.getByRole('button', { name: '保存' })
+    const remove = page.getByRole('button', { name: '删除画布图片' })
     await picture.click()
     expect(await picture.getAttribute('aria-pressed')).toBe('true')
-    expect.soft(await picture.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
-    const initialButtonWidth = await expectImageTools(picture, tools)
-    expect(initialButtonWidth).toBeGreaterThanOrEqual(24)
-    await crop.press('Shift+Tab')
+    await page.locator('.react-flow__node-image [data-workbench-node-selection]').waitFor()
+    expect(await tools.count()).toBe(0)
+    await expectInsetRemove(picture, remove)
+    await remove.press('Shift+Tab')
     expect(
       await picture.evaluate(
         (el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'
@@ -106,11 +105,13 @@ it(
       await page.mouse.move(box.x + box.width * x2, box.y + box.height * y2, { steps: 8 })
       await page.mouse.up()
     }
+    await picture.dblclick()
     await crop.click()
     expect(await page.getByRole('dialog').count()).toBe(0)
     await stroke(0.55, 0.1, 0.95, 0.9)
     await pen.click()
-    await expectImageTools(image, tools)
+    const preview = (await image.boundingBox())!
+    expect((await tools.boundingBox())!.y).toBeGreaterThanOrEqual(preview.y + preview.height)
     await stroke(0.2, 0.5, 0.8, 0.5)
     await mkdir('test-results/canvas-image', { recursive: true })
     await page.screenshot({ path: 'test-results/canvas-image/editor.png' })
@@ -122,13 +123,14 @@ it(
     expect(saved.height).toBeCloseTo(80, -1)
     expect(saved.edge).toEqual([0, 255, 0, 255])
     expect(saved.middle).not.toEqual(saved.edge)
-    await pen.click()
+    await picture.dblclick()
     await stroke(0.1, 0.1, 0.7, 0.7)
     await page.keyboard.press('Escape')
     expect(await pixels(image)).toEqual(saved)
     await picture.click()
     await page.locator('.react-flow__node-image.selected').waitFor({ timeout: 2500 })
-    expect(await expectImageTools(picture, tools)).toBeCloseTo(initialButtonWidth, 0)
+    expect(await tools.count()).toBe(0)
+    await expectInsetRemove(picture, remove)
     const first = (await picture.boundingBox())!
     await page.mouse.move(first.x + 6, first.y + 6)
     await page.mouse.down()
@@ -164,7 +166,8 @@ it(
     await restarted.page.emulateMedia({ colorScheme: 'dark' })
     await restarted.page.locator('html[data-theme="dark"]').waitFor()
     const restoredRemove = restarted.page.getByRole('button', { name: '删除画布图片' })
-    await expectImageTools(restored, restarted.page.getByRole('group', { name: '图片工具' }))
+    await expectInsetRemove(restored, restoredRemove)
+    expect(await restarted.page.getByRole('group', { name: '图片工具' }).count()).toBe(0)
     await restarted.page.screenshot({ path: 'test-results/canvas-image/selected-dark.png' })
     await restoredRemove.click()
     await restored.waitFor({ state: 'detached' })
@@ -244,7 +247,7 @@ it(
       .locator('.react-flow__node-image')
       .first()
       .getByRole('group', { name: '图片工具' })
-    await tools.getByRole('button', { name: '画笔' }).click()
+    await first.dblclick()
     await tools.getByRole('button', { name: '保存' }).waitFor()
     await page.keyboard.press('Backspace')
     expect(await pictures.count()).toBe(2)
@@ -274,9 +277,19 @@ it(
     await fit.click()
     await pictures.first().click()
     await page.locator('.react-flow__node-image.selected').waitFor()
+    const selectionBorder = (veil: Locator) => veil.evaluate((el) => getComputedStyle(el).border)
+    const imageBorder = await selectionBorder(
+      page.locator('.react-flow__node-image [data-workbench-node-selection]')
+    )
     const terminal = page.locator('.react-flow__node-terminal').first()
     await terminal.locator('.terminal-node__title strong').click()
     await page.locator('.react-flow__node-terminal.selected').waitFor()
+    expect(await selectionBorder(terminal.locator('[data-workbench-node-selection]'))).toBe(
+      imageBorder
+    )
+    expect(
+      await page.locator('.react-flow__node-image [data-workbench-node-selection]').count()
+    ).toBe(0)
     expect(await pictures.first().getAttribute('aria-pressed')).toBe('false')
     expect(await page.locator('.react-flow__node.selected').count()).toBe(1)
     await fit.click()

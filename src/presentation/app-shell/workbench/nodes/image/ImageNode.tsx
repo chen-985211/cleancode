@@ -2,6 +2,7 @@ import { useStore, type NodeProps } from '@xyflow/react'
 import { CanvasImageObject } from '../../../../../contexts/canvas-image/presentation/CanvasImageObject'
 import { createCanvasObjectIdentityKey } from '../../../../../shared-kernel/domain/value-objects/CanvasObjectIdentity'
 import type { CanvasImageFlowNode } from '../../../types/canvasImageFlowNode'
+import { WorkbenchNodeSelectionVeil } from '../WorkbenchNodeSelectionVeil'
 
 export function ImageNode({
   data,
@@ -24,6 +25,8 @@ export function ImageNode({
         width: paneWidth,
         height: paneHeight
       }}
-    />
+    >
+      {selected && <WorkbenchNodeSelectionVeil />}
+    </CanvasImageObject>
   )
 }

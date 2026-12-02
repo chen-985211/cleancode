@@ -1,12 +1,7 @@
-import {
-  ArrowUUpLeftIcon,
-  CheckIcon,
-  CropIcon,
-  PencilSimpleIcon,
-  XIcon
-} from '@phosphor-icons/react'
+import { ArrowUUpLeftIcon, CheckIcon, CropIcon, PencilSimpleIcon } from '@phosphor-icons/react'
 import type { ButtonHTMLAttributes, CSSProperties } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
+import { AnchoredSurfaceMotion } from '../../../presentation/shared/components/SurfaceMotion'
 
 export type ImageTool = 'crop' | 'pen'
 export interface ImageToolbarViewport {
@@ -17,8 +12,7 @@ export interface ImageToolbarViewport {
 }
 
 interface Props {
-  tool?: ImageTool
-  ready: boolean
+  tool: ImageTool | null
   pending: boolean
   failed: boolean
   controlScale: number
@@ -27,7 +21,6 @@ interface Props {
   choose(tool: ImageTool): void
   save(): Promise<void>
   cancel(): void
-  remove(): Promise<void>
 }
 
 function ToolButton({
@@ -39,7 +32,6 @@ function ToolButton({
 
 export function CanvasImageToolbar({
   tool,
-  ready,
   pending,
   failed,
   controlScale,
@@ -47,8 +39,7 @@ export function CanvasImageToolbar({
   frame,
   choose,
   save,
-  cancel,
-  remove
+  cancel
 }: Props) {
   const { t } = useI18n()
   const left = viewport.nodeLeft + frame.left / controlScale
@@ -58,72 +49,73 @@ export function CanvasImageToolbar({
   if (left >= viewport.width || right <= 0 || top >= viewport.height || bottom <= 0) return null
 
   // A 32px toolbar needs another 4px of clearance from the image.
-  const placement = top >= 36 ? 'above' : bottom + 36 <= viewport.height ? 'below' : 'inside'
+  const placement = bottom + 36 <= viewport.height ? 'below' : top >= 36 ? 'above' : 'inside'
+  const center = (left + right) / 2
   const style = {
     '--image-control-scale': controlScale,
-    '--image-room-left': right - 4 + 'px',
-    '--image-room-right': viewport.width - right - 4 + 'px',
+    '--image-min-x': 4 - center + 'px',
+    '--image-room-right': viewport.width - center - 4 + 'px',
     '--image-tools-y':
-      (placement === 'above' ? -4 : placement === 'below' ? 4 : Math.max(4, 4 - top)) + 'px'
+      (placement === 'below'
+        ? 4
+        : placement === 'above'
+          ? -4
+          : Math.min(-4, viewport.height - bottom - 4)) + 'px'
   } as CSSProperties
 
   return (
     <div
-      className="canvas-image-tools nodrag nopan"
-      role="group"
-      aria-label={t('canvas.image.tools')}
-      data-shortcut-capture=""
+      className="canvas-image-tools-anchor nodrag nopan"
       data-placement={placement}
-      aria-busy={pending}
       style={style}
     >
-      {tool && (
-        <>
-          <ToolButton label={t('common.cancel')} disabled={pending} onClick={cancel}>
-            <ArrowUUpLeftIcon />
-          </ToolButton>
-          <ToolButton
-            label={t('canvas.image.save')}
-            className="canvas-image-confirm"
-            aria-disabled={pending}
-            onClick={() => void save()}
-          >
-            <CheckIcon weight="bold" />
-          </ToolButton>
-        </>
-      )}
-      <ToolButton
-        label={t('canvas.image.crop')}
-        aria-pressed={tool === 'crop'}
-        disabled={!ready || pending}
-        onClick={() => choose('crop')}
+      <AnchoredSurfaceMotion
+        open={!!tool}
+        springPreset="anchored"
+        className="canvas-image-tools anchored-surface-motion"
+        role="group"
+        aria-label={t('canvas.image.tools')}
+        data-shortcut-capture=""
+        data-side={placement === 'below' ? 'bottom' : 'top'}
+        aria-busy={pending}
       >
-        <CropIcon />
-      </ToolButton>
-      <ToolButton
-        label={t('canvas.image.pen')}
-        aria-pressed={tool === 'pen'}
-        disabled={!ready || pending}
-        onClick={() => choose('pen')}
-      >
-        <PencilSimpleIcon />
-      </ToolButton>
-      <ToolButton
-        label={t('canvas.image.remove')}
-        className="canvas-image-remove"
-        disabled={pending}
-        onClick={(event) => {
-          event.stopPropagation()
-          void remove()
-        }}
-      >
-        <XIcon />
-      </ToolButton>
-      {failed && (
-        <span className="canvas-image-error" role="alert">
-          {t('canvas.image.saveFailed')}
-        </span>
-      )}
+        <ToolButton
+          label={t('canvas.image.crop')}
+          aria-pressed={tool === 'crop'}
+          disabled={pending}
+          onClick={() => choose('crop')}
+        >
+          <CropIcon />
+        </ToolButton>
+        <ToolButton
+          label={t('canvas.image.pen')}
+          aria-pressed={tool === 'pen'}
+          disabled={pending}
+          onClick={() => choose('pen')}
+        >
+          <PencilSimpleIcon />
+        </ToolButton>
+        <ToolButton
+          label={t('common.cancel')}
+          className="canvas-image-cancel"
+          disabled={pending}
+          onClick={cancel}
+        >
+          <ArrowUUpLeftIcon />
+        </ToolButton>
+        <ToolButton
+          label={t('canvas.image.save')}
+          aria-disabled={pending}
+          onClick={() => void save()}
+        >
+          <CheckIcon weight="bold" />
+        </ToolButton>
+        {failed && (
+          <span className="canvas-image-error" role="alert">
+            {t('canvas.image.saveFailed')}
+          </span>
+        )}
+      </AnchoredSurfaceMotion>
     </div>
   )
 }

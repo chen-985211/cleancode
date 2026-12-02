@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { XIcon } from '@phosphor-icons/react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import type { CanvasImage, ImageEdit, ImagePoint, ImageStroke } from '../application/CanvasImages'
 import { imageCropFromDrag } from './canvasImageInteraction'
@@ -8,6 +9,7 @@ import { CanvasImageToolbar, type ImageTool, type ImageToolbarViewport } from '.
 export interface CanvasImageEditorProps {
   image: CanvasImage
   selected: boolean
+  children?: ReactNode
   controlScale: number
   viewport: ImageToolbarViewport
   bitmap: HTMLImageElement | null
@@ -20,6 +22,7 @@ type Gesture = { pointerId: number; start: ImagePoint; before: ImageEdit; tool: 
 export function CanvasImageEditor({
   image,
   selected,
+  children,
   controlScale,
   viewport,
   bitmap,
@@ -30,24 +33,38 @@ export function CanvasImageEditor({
   const { t } = useI18n()
   const root = useRef<HTMLDivElement>(null)
   const picture = useRef<HTMLButtonElement>(null)
-  const [session, setSession] = useState<{ source: CanvasImage; tool: ImageTool } | null>(null)
+  const [session, setSession] = useState<{ source: CanvasImage; tool: ImageTool | null } | null>(
+    null
+  )
   const [draft, setDraft] = useState(image.edit)
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   const gesture = useRef<Gesture | null>(null)
   const busy = useRef(false)
-  const source = session?.source ?? image
+  const tool = session?.tool ?? null
+  const source = session?.tool ? session.source : image
   const full = useMemo(
     () => ({ x: 0, y: 0, width: source.width, height: source.height }),
     [source.width, source.height]
   )
-  const content = session ? draft : image.edit
-  const view = session?.tool === 'crop' ? full : content.crop
+  const content = tool ? draft : image.edit
+  const view = tool === 'crop' ? full : content.crop
 
-  function choose(tool: ImageTool) {
+  useEffect(() => {
+    if (selected) return
+    const drag = gesture.current
+    if (drag) {
+      setDraft(drag.before)
+      gesture.current = null
+    }
+    setSession((current) => (current?.tool ? { ...current, tool: null } : current))
+  }, [selected])
+
+  function choose(nextTool: ImageTool) {
     if (!bitmap || busy.current || gesture.current) return
-    if (!session) setDraft(image.edit)
-    setSession({ source, tool })
+    const startNew = !session || (!session.tool && draft === session.source.edit)
+    if (startNew) setDraft(image.edit)
+    setSession({ source: startNew ? image : session.source, tool: nextTool })
   }
   function finish() {
     gesture.current = null
@@ -64,11 +81,11 @@ export function CanvasImageEditor({
     }
   }
   function begin(event: PointerEvent<HTMLCanvasElement>) {
-    if (!session || busy.current || event.button !== 0 || gesture.current) return
+    if (!tool || busy.current || event.button !== 0 || gesture.current) return
     const start = point(event)
-    gesture.current = { pointerId: event.pointerId, start, before: draft, tool: session.tool }
+    gesture.current = { pointerId: event.pointerId, start, before: draft, tool }
     event.currentTarget.setPointerCapture(event.pointerId)
-    if (session.tool === 'pen') {
+    if (tool === 'pen') {
       const width = Math.min(
         Math.max(source.width, source.height),
         Math.max(1, (3 * view.width) / event.currentTarget.getBoundingClientRect().width)
@@ -98,7 +115,7 @@ export function CanvasImageEditor({
     gesture.current = null
   }
   async function commit() {
-    if (!session || busy.current || gesture.current) return
+    if (!session?.tool || busy.current || gesture.current) return
     busy.current = true
     setPending(true)
     setFailed(false)
@@ -117,25 +134,25 @@ export function CanvasImageEditor({
   const frame = {
     width: view.width * source.scale,
     height: view.height * source.scale,
-    left: session?.tool === 'crop' ? -source.edit.crop.x * source.scale : 0,
-    top: session?.tool === 'crop' ? -source.edit.crop.y * source.scale : 0
+    left: tool === 'crop' ? -source.edit.crop.x * source.scale : 0,
+    top: tool === 'crop' ? -source.edit.crop.y * source.scale : 0
   }
   return (
     <div
       className="canvas-image-node"
-      style={session ? frame : undefined}
+      style={tool ? frame : undefined}
       ref={root}
-      data-editing={session?.tool}
-      data-shortcut-capture={session ? '' : undefined}
+      data-editing={tool ?? undefined}
+      data-shortcut-capture={tool ? '' : undefined}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape' && session) {
+        if (event.key === 'Escape' && tool) {
           event.preventDefault()
           event.stopPropagation()
           if (!busy.current) finish()
         } else if (
           (event.key === 'Delete' || event.key === 'Backspace') &&
-          (session ||
-            (event.target instanceof Element && event.target.closest('.canvas-image-tools')))
+          event.target instanceof Element &&
+          event.target.closest('[data-shortcut-capture]')
         ) {
           event.preventDefault()
           event.stopPropagation()
@@ -145,19 +162,23 @@ export function CanvasImageEditor({
       <button
         ref={picture}
         type="button"
-        className={'canvas-image-object' + (session ? ' nodrag nopan' : '')}
+        className={'canvas-image-object' + (tool ? ' nodrag nopan' : '')}
         aria-label={t('canvas.image.edit')}
         aria-pressed={selected}
-        aria-description={
-          session
-            ? t(session.tool === 'crop' ? 'canvas.image.cropHint' : 'canvas.image.penHint')
-            : undefined
-        }
+        aria-expanded={!!tool}
+        title={tool ? undefined : t('canvas.image.openHint')}
+        aria-description={t(
+          tool === 'crop'
+            ? 'canvas.image.cropHint'
+            : tool === 'pen'
+              ? 'canvas.image.penHint'
+              : 'canvas.image.openHint'
+        )}
         onDoubleClick={() => {
-          if (!session) choose('pen')
+          if (!tool) choose('pen')
         }}
         onClick={(event) => {
-          if (event.detail === 0 && !session) choose('pen')
+          if (event.detail === 0 && !tool) choose('pen')
         }}
       >
         {bitmap ? (
@@ -178,19 +199,18 @@ export function CanvasImageEditor({
               onLostPointerCapture={abandon}
               onPointerCancel={abandon}
             />
-            {session?.tool === 'crop' &&
-              (crop.width !== full.width || crop.height !== full.height) && (
-                <span
-                  className="canvas-image-crop"
-                  aria-hidden="true"
-                  style={{
-                    left: (100 * crop.x) / full.width + '%',
-                    top: (100 * crop.y) / full.height + '%',
-                    width: (100 * crop.width) / full.width + '%',
-                    height: (100 * crop.height) / full.height + '%'
-                  }}
-                />
-              )}
+            {tool === 'crop' && (crop.width !== full.width || crop.height !== full.height) && (
+              <span
+                className="canvas-image-crop"
+                aria-hidden="true"
+                style={{
+                  left: (100 * crop.x) / full.width + '%',
+                  top: (100 * crop.y) / full.height + '%',
+                  width: (100 * crop.width) / full.width + '%',
+                  height: (100 * crop.height) / full.height + '%'
+                }}
+              />
+            )}
           </span>
         ) : (
           <span role="status">
@@ -198,9 +218,9 @@ export function CanvasImageEditor({
           </span>
         )}
       </button>
+      {children}
       <CanvasImageToolbar
-        tool={session?.tool}
-        ready={!!bitmap}
+        tool={tool}
         pending={pending}
         failed={failed}
         viewport={viewport}
@@ -209,8 +229,22 @@ export function CanvasImageEditor({
         choose={choose}
         save={commit}
         cancel={finish}
-        remove={remove}
       />
+      <button
+        type="button"
+        className="canvas-image-remove nodrag nopan"
+        data-shortcut-capture=""
+        style={{ width: Math.min(24 * controlScale, frame.width * 0.4, frame.height * 0.8) }}
+        aria-label={t('canvas.image.remove')}
+        title={t('canvas.image.remove')}
+        disabled={pending}
+        onClick={(event) => {
+          event.stopPropagation()
+          void remove()
+        }}
+      >
+        <XIcon aria-hidden="true" size="60%" weight="bold" />
+      </button>
     </div>
   )
 }
