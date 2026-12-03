@@ -51,6 +51,26 @@ async function toggle({ cap, reverse = false, expectDirectReversal }) {
   const opening = button.getAttribute('aria-expanded') === 'false'
   const target = opening !== reverse ? 'expanded' : 'collapsed'
   assert(width > 0, 'No sidebar surface')
+  const canvasSurfaces = [
+    '.react-flow',
+    '.react-flow__viewport',
+    '.workbench-canvas__center-motion-surface',
+    '.canvas-minimap-panel'
+  ].map((selector) => {
+    const element = document.querySelector(selector)
+    assert(element, 'Missing ' + selector)
+    return element
+  })
+  const bounds = () =>
+    canvasSurfaces.flatMap((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return [x, y, width, height]
+    })
+  const initialBounds = bounds()
+  const initialFooter = footer.getBoundingClientRect()
+  const leftGap = initialFooter.left - panel.getBoundingClientRect().right
+  let canvasDriftPx = 0
+  let footerErrorPx = 0
   const initialMaps = audit.maps.length
   audit.cap = cap
   audit.due = null
@@ -68,6 +88,16 @@ async function toggle({ cap, reverse = false, expectDirectReversal }) {
     const time = await frame()
     samples.push(time)
     const elapsed = performance.now() - start
+    const bar = footer.getBoundingClientRect()
+    canvasDriftPx = Math.max(
+      canvasDriftPx,
+      ...bounds().map((v, i) => Math.abs(v - initialBounds[i]))
+    )
+    footerErrorPx = Math.max(
+      footerErrorPx,
+      Math.abs(bar.right - initialFooter.right),
+      Math.abs(bar.left - panel.getBoundingClientRect().right - leftGap)
+    )
     const phase = panel.dataset.projectSidebarMotionState
     if (phase === target && (!reverse || reversed)) {
       done = elapsed
@@ -138,6 +168,8 @@ async function toggle({ cap, reverse = false, expectDirectReversal }) {
     direction: opening ? 'open' : 'close',
     reverse,
     t90,
+    canvasDriftPx,
+    footerErrorPx,
     thresholdFirstSeenAtEndpoint,
     done,
     final: target,

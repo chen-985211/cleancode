@@ -29,6 +29,23 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
+      - name: Restore Windows native terminal cache
+        id: windows-native
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/windows-node-pty-electron
+          key: windows-node-pty-electron-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'electron-builder.yml', 'scripts/prepare-native-dependencies.mjs', 'scripts/prepare-packaging.mjs', 'scripts/verify-node-pty-native.mjs', 'scripts/windows-node-pty-native-artifact.mjs') }}
+      - if: runner.os == 'Windows' && steps.windows-native.outputs.cache-hit == 'true'
+        run: pnpm native:artifact:restore
+      - if: runner.os == 'Windows' && steps.windows-native.outputs.cache-hit != 'true'
+        run: pnpm prepare:native
+      - name: Check real terminal and minimap geometry in the desktop app
+        if: runner.os != 'Linux'
+        run: pnpm test:e2e tests/e2e/project-workspaces.e2e.spec.ts -t "holds the canvas"
+      - name: Check real terminal and minimap geometry in the Linux desktop app
+        if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" pnpm test:e2e tests/e2e/project-workspaces.e2e.spec.ts -t "holds the canvas"
       - name: Check scheduler, projection, texture and motion invariants
         run: pnpm exec vitest run tests/unit/presentation/project-sidebar-motion.spec.ts tests/unit/presentation/spring-motion-timing.spec.ts tests/unit/presentation/canvas-statusbar-glass.spec.tsx tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts tests/unit/presentation/canvas-arrangement-selection.spec.ts
       - name: Compare two workbench revisions in Electron on Linux
