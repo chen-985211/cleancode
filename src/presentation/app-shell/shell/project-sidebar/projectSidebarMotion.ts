@@ -1,13 +1,9 @@
+import { cubicBezier } from 'motion'
+
 import {
   createSpringFrameLoop,
   type SpringFrameScheduler
 } from '../../../shared/motion/springFrameLoop'
-import {
-  advanceSpringAxis,
-  isSpringAxisSettled,
-  retargetSpringAxis,
-  type SpringAxis
-} from '../../../shared/motion/motionSpring'
 
 export interface ProjectSidebarMotionSurface {
   readonly style: Pick<CSSStyleDeclaration, 'removeProperty' | 'setProperty'>
@@ -48,8 +44,8 @@ export interface ProjectSidebarMotionController {
 
 const transformProperty = 'transform'
 const stateAttribute = 'data-project-sidebar-motion-state'
-const springDynamics = { dampingRatio: 1, response: 0.42 }
-const settlementThresholds = { speed: 0.001, value: 0.0001 }
+const fullTravelMs = 320
+const carbonStandardProductive = cubicBezier(0.2, 0, 0.38, 0.9)
 export const projectSidebarExpandedWidth = 280
 
 export function createProjectSidebarMotionController({
@@ -57,9 +53,12 @@ export function createProjectSidebarMotionController({
   scheduler
 }: ProjectSidebarMotionControllerOptions = {}): ProjectSidebarMotionController {
   let elements: ProjectSidebarMotionElements | null = null
-  let axis: SpringAxis = { value: 1, velocity: 0 }
+  let progress = 1
+  let startProgress = 1
   let target = 1
-  let expandedWidth = 280
+  let elapsedMs = 0
+  let durationMs = 0
+  let expandedWidth = projectSidebarExpandedWidth
   const frames = createSpringFrameLoop(advanceFrame, scheduler)
   let presentationState: 'collapsed' | 'closing' | 'expanded' | 'opening' | null = null
   let isMotionActive = false
@@ -72,15 +71,14 @@ export function createProjectSidebarMotionController({
 
   const present = (state: 'collapsed' | 'closing' | 'expanded' | 'opening'): void => {
     if (!elements) return
-    const layoutProgress = clamp(axis.value, 0, 1)
-    const spatialOffset = expandedWidth * layoutProgress
+    const spatialOffset = expandedWidth * progress
     // Only lightweight overlays reflow; canvas/terminal surfaces keep compositor motion.
     elements.taskArea?.style.setProperty('left', `${round(spatialOffset)}px`)
     if (state === 'collapsed' || state === 'expanded') {
       clearMotionStyles(elements)
     } else {
-      setTranslation(elements.sidebar, expandedWidth * (layoutProgress - 1))
-      setTranslation(elements.titlebar, expandedWidth * (layoutProgress - 1))
+      setTranslation(elements.sidebar, expandedWidth * (progress - 1))
+      setTranslation(elements.titlebar, expandedWidth * (progress - 1))
       setTranslation(elements.spatial, spatialOffset)
       setTranslation(elements.center, spatialOffset / 2)
       // Keep the statusbar's actual right boundary fixed, including its glass
@@ -96,15 +94,20 @@ export function createProjectSidebarMotionController({
     setMotionActive(state === 'opening' || state === 'closing')
   }
 
-  function advanceFrame(elapsedSeconds: number): boolean {
-    axis = advanceSpringAxis(axis, target, springDynamics, elapsedSeconds)
+  function settle(): void {
+    progress = target
+    present(target === 0 ? 'collapsed' : 'expanded')
+  }
 
-    if (isSpringAxisSettled(axis, target, settlementThresholds)) {
-      axis = { value: target, velocity: 0 }
-      present(target === 0 ? 'collapsed' : 'expanded')
+  function advanceFrame(elapsedSeconds: number): boolean {
+    elapsedMs += elapsedSeconds * 1000
+    if (elapsedMs >= durationMs) {
+      settle()
       return false
     }
 
+    progress =
+      startProgress + (target - startProgress) * carbonStandardProductive(elapsedMs / durationMs)
     present(target === 0 ? 'closing' : 'opening')
     return true
   }
@@ -130,36 +133,26 @@ export function createProjectSidebarMotionController({
     },
     intentChanged: (nextElements, intent) => {
       const nextTarget = intent.isCollapsed ? 0 : 1
-      const nextExpandedWidth = resolveExpandedWidth(intent.expandedWidth)
-
-      if (!hasSameElements(elements, nextElements)) {
-        frames.cancel()
+      const changedElements = !hasSameElements(elements, nextElements)
+      if (changedElements) {
         clearElements()
         elements = nextElements
-        expandedWidth = nextExpandedWidth
-        target = nextTarget
-        axis = { value: target, velocity: 0 }
-        present(target === 0 ? 'collapsed' : 'expanded')
-        return
       }
+      expandedWidth = resolveExpandedWidth(intent.expandedWidth)
 
-      expandedWidth = nextExpandedWidth
-
-      if (intent.reducedMotion) {
+      if (changedElements || intent.reducedMotion || progress === nextTarget) {
         frames.cancel()
         target = nextTarget
-        axis = { value: target, velocity: 0 }
-        present(target === 0 ? 'collapsed' : 'expanded')
+        settle()
         return
       }
+      if (nextTarget === target) return
 
-      if (nextTarget === target) {
-        if (!frames.pending) present(target === 0 ? 'collapsed' : 'expanded')
-        return
-      }
-
-      axis = retargetSpringAxis(axis, nextTarget, 'preserve')
+      startProgress = progress
       target = nextTarget
+      elapsedMs = 0
+      // A reversal covers only the distance back from the last painted position.
+      durationMs = fullTravelMs * Math.abs(target - startProgress)
       present(target === 0 ? 'closing' : 'opening')
       frames.startSegment()
     }
@@ -207,10 +200,6 @@ function setPresentationState(
 
 function resolveExpandedWidth(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : projectSidebarExpandedWidth
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value))
 }
 
 function round(value: number): number {
