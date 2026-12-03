@@ -74,7 +74,8 @@ export async function findVisibleBlankCanvasPoint(
   return page.locator('.react-flow__pane').evaluate((element) => {
     const bounds = element.getBoundingClientRect()
     const xRatios = [0.54, 0.7, 0.38, 0.86, 0.22]
-    const yRatios = [0.18, 0.32, 0.48, 0.64, 0.8]
+    // At a readable zoom a large node can leave only the top or bottom strip exposed.
+    const yRatios = [0.18, 0.32, 0.48, 0.64, 0.8, 0.07, 0.93]
 
     for (const yRatio of yRatios) {
       for (const xRatio of xRatios) {

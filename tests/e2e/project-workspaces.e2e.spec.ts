@@ -20,6 +20,7 @@ import {
 } from '../support/e2eWorkbench'
 import { waitForE2eBlockGraph } from '../support/e2eBlockGraph'
 import { pollUntilState } from '../support/e2ePolling'
+import { waitForCanvasViewportToSettle } from '../support/terminalSelectionE2e'
 
 describe('project workspaces e2e', () => {
   let workbench: E2eWorkbench
@@ -133,6 +134,77 @@ describe('project workspaces e2e', () => {
         navigation: { height: 36, x: 0, y: 0 },
         sidebar: { width: 280 }
       })
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
+    'holds the canvas, terminal and minimap still while the statusbar follows the sidebar',
+    async () => {
+      await expectDesktopRuntime(page)
+      await page.getByRole('button', { name: '打开项目' }).click()
+      await selectBlankCanvasAction(page, '新建终端')
+      await page.getByText('Terminal 1').waitFor()
+      await page.locator('.canvas-minimap__toggle').click()
+      await page.locator('.canvas-minimap[data-canvas-minimap-motion-state="expanded"]').waitFor()
+      await waitForCanvasViewportToSettle(page)
+
+      const samples = await page
+        .locator('.project-sidebar-toggle')
+        .evaluate(async (toggle: HTMLButtonElement) => {
+          const element = (selector: string) => {
+            const result = document.querySelector(selector)
+            if (!result) throw new Error('Missing sidebar test surface ' + selector)
+            return result
+          }
+          const sidebar = element('.project-sidebar__motion-surface')
+          const footer = element('.app-shell__statusbar')
+          const fixed = [
+            '.react-flow',
+            '.react-flow__viewport',
+            '.react-flow__node',
+            '.workbench-canvas__center-motion-surface',
+            '.canvas-minimap-panel',
+            '.canvas-minimap__viewport-frame'
+          ].map(element)
+          const measure = () =>
+            fixed.flatMap((surface) => {
+              const { x, y, width, height } = surface.getBoundingClientRect()
+              return [x, y, width, height]
+            })
+          const start = measure()
+          const leftGap =
+            footer.getBoundingClientRect().left - sidebar.getBoundingClientRect().right
+          const rightEdge = footer.getBoundingClientRect().right
+          const rest = [sidebar.getBoundingClientRect().right]
+          let canvasDrift = 0
+          let footerDrift = 0
+          for (const endpoint of ['collapsed', 'expanded']) {
+            toggle.click()
+            const deadline = performance.now() + 5000
+            do {
+              await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+              const panel = sidebar.getBoundingClientRect()
+              const bar = footer.getBoundingClientRect()
+              canvasDrift = Math.max(
+                canvasDrift,
+                ...measure().map((v, i) => Math.abs(v - start[i]!))
+              )
+              footerDrift = Math.max(
+                footerDrift,
+                Math.abs(bar.left - panel.right - leftGap),
+                Math.abs(bar.right - rightEdge)
+              )
+              if (performance.now() > deadline) throw new Error('Sidebar did not reach ' + endpoint)
+            } while (sidebar.getAttribute('data-project-sidebar-motion-state') !== endpoint)
+            rest.push(sidebar.getBoundingClientRect().right)
+          }
+          return { canvasDrift, footerDrift, rest }
+        })
+
+      expect(samples.rest).toEqual([280, 0, 280])
+      expect(samples.canvasDrift).toBeLessThan(0.1)
+      expect(samples.footerDrift).toBeLessThan(0.1)
     },
     electronScenarioTimeoutMs
   )
