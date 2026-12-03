@@ -48,8 +48,9 @@ export interface ProjectSidebarMotionController {
 
 const transformProperty = 'transform'
 const stateAttribute = 'data-project-sidebar-motion-state'
-const springDynamics = { dampingRatio: 1, response: 0.42 }
-const settlementThresholds = { speed: 0.001, value: 0.0001 }
+const springDynamics = { dampingRatio: 0.93, response: 0.45 }
+// On a 280 px sidebar these normalized limits are 5.6 px/s and 0.224 px.
+const settlementThresholds = { speed: 0.02, value: 0.0008 }
 export const projectSidebarExpandedWidth = 280
 
 export function createProjectSidebarMotionController({

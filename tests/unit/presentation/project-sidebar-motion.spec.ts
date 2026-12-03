@@ -110,49 +110,51 @@ describe('project sidebar motion', () => {
     }
   )
 
-  it.each([
-    {
-      initialIsCollapsed: true,
-      label: 'opening',
-      nextIsCollapsed: false,
-      progressesTowardTarget: (previous: number, current: number) => current >= previous
-    },
-    {
-      initialIsCollapsed: false,
-      label: 'closing',
-      nextIsCollapsed: true,
-      progressesTowardTarget: (previous: number, current: number) => current <= previous
-    }
-  ])(
-    'keeps sidebar content within its endpoints without reverse motion while $label',
-    ({ initialIsCollapsed, nextIsCollapsed, progressesTowardTarget }) => {
+  it.each([30, 60, 120, 144, 240])(
+    'lands in both directions without recoil or a long subpixel tail at %i Hz',
+    (hz) => {
       const scheduler = createFrameScheduler()
       const elements = createElements()
       const controller = createProjectSidebarMotionController({ scheduler })
+      const width = 280
+      const frameMs = 1000 / hz
+      const intent = (isCollapsed: boolean) =>
+        controller.intentChanged(elements, {
+          expandedWidth: width,
+          isCollapsed,
+          reducedMotion: false
+        })
+      intent(true)
 
-      controller.intentChanged(elements, {
-        expandedWidth: 280,
-        isCollapsed: initialIsCollapsed,
-        reducedMotion: false
-      })
-      controller.intentChanged(elements, {
-        expandedWidth: 280,
-        isCollapsed: nextIsCollapsed,
-        reducedMotion: false
-      })
+      for (const isCollapsed of [false, true]) {
+        intent(isCollapsed)
+        const endpoint = isCollapsed ? -width : 0
+        const offsets = advanceAndReadSidebarPresentation(
+          scheduler,
+          elements.sidebar,
+          width,
+          frameMs
+        )
+        const remaining = offsets.map((offset) => Math.abs(endpoint - offset))
+        expect(offsets.every((x) => x >= -width && x <= 0)).toBe(true)
+        expect(remaining[0]).toBe(width)
+        expect(remaining.at(-1)).toBe(0)
+        expect(remaining.slice(1).every((distance, i) => distance <= remaining[i]!)).toBe(true)
 
-      const sidebarOffsets = advanceAndReadSidebarPresentation(scheduler, elements.sidebar, 280)
-
-      expect(sidebarOffsets.every((offset) => offset >= -280 && offset <= 0)).toBe(true)
-      expect(
-        sidebarOffsets
-          .slice(1)
-          .every((offset, index) => progressesTowardTarget(sidebarOffsets[index] ?? offset, offset))
-      ).toBe(true)
+        const nearEndMs = frameMs * remaining.findIndex((distance) => distance <= 0.1 * width)
+        expect(nearEndMs).toBeGreaterThanOrEqual(235)
+        expect(nearEndMs).toBeLessThanOrEqual(270 + frameMs)
+        expect(frameMs * remaining.findIndex((distance) => distance <= 1)).toBeLessThanOrEqual(
+          460 + frameMs
+        )
+        expect(frameMs * (remaining.length - 1)).toBeLessThanOrEqual(550 + frameMs)
+        expect(remaining.at(-2)).toBeLessThan(0.5)
+        expect(scheduler.pendingFrames()).toBe(0)
+      }
     }
   )
 
-  it('moves compositor surfaces with a perceptible critically damped spring and settles at the expanded endpoint', () => {
+  it('keeps the compositor surfaces aligned through the spring and settles at the expanded endpoint', () => {
     const scheduler = createFrameScheduler()
     const elements = createElements()
     const controller = createProjectSidebarMotionController({ scheduler })
@@ -173,7 +175,10 @@ describe('project sidebar motion', () => {
     scheduler.advanceNextFrame(100)
     expect(readTranslation(elements.spatial)).toBeGreaterThan(100)
     expect(readTranslation(elements.spatial)).toBeLessThan(280)
-    expect(readTranslation(elements.center)).toBeCloseTo(readTranslation(elements.spatial) / 2, 4)
+    // Each transform is independently rounded to 0.0001 CSS px.
+    const centerOffsetError =
+      readTranslation(elements.center) - readTranslation(elements.spatial) / 2
+    expect(Math.abs(centerOffsetError)).toBeLessThan(0.0001)
     expect(readTranslation(elements.titlebar)).toBeCloseTo(readTranslation(elements.sidebar), 4)
 
     const sidebarOffsets = advanceAndReadTranslations(scheduler, elements.sidebar)
@@ -390,11 +395,12 @@ function advanceAndReadTranslations(
 function advanceAndReadSidebarPresentation(
   scheduler: ReturnType<typeof createFrameScheduler>,
   surface: ReturnType<typeof createSurface>,
-  expandedWidth: number
+  expandedWidth: number,
+  frameMs: number
 ): number[] {
   const values = [readSidebarPresentation(surface, expandedWidth)]
   for (let frame = 0; frame < 240 && scheduler.pendingFrames() > 0; frame += 1) {
-    scheduler.advanceNextFrame()
+    scheduler.advanceNextFrame(frameMs)
     values.push(readSidebarPresentation(surface, expandedWidth))
   }
   return values
