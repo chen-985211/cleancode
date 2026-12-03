@@ -163,6 +163,9 @@ async function runVersion(version, record) {
     )
     record.clocks = await page.evaluate(fixedClocks)
     record.graph = await page.evaluate(graphTiming)
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    )
     const cdp = await page.context().newCDPSession(page)
     const go = (cap = 0, reverse = false) => page.evaluate(toggle, { cap, reverse })
     record.firstClose = await go()

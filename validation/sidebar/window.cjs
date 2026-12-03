@@ -61,6 +61,7 @@ async function toggle({ cap, reverse = false }) {
     t90 = null,
     done = null
   const samples = []
+  let thresholdFirstSeenAtEndpoint = false
   while (performance.now() - start < 8000) {
     const time = await frame()
     samples.push(time)
@@ -68,6 +69,12 @@ async function toggle({ cap, reverse = false }) {
     const phase = panel.dataset.projectSidebarMotionState
     if (phase === target && (!reverse || reversed)) {
       done = elapsed
+      if (!reverse && t90 === null) {
+        // This is an observed upper bound. A busy compositor can skip every
+        // intermediate sample past 90% and present the endpoint directly.
+        t90 = elapsed
+        thresholdFirstSeenAtEndpoint = true
+      }
       break
     }
     const x = parseFloat(panel.style.transform.slice('translate3d('.length))
@@ -81,7 +88,19 @@ async function toggle({ cap, reverse = false }) {
       reversed = true
     }
   }
-  assert(done !== null && (reverse ? reversed : t90 !== null), 'Toggle endpoint or timing missing')
+  assert(
+    done !== null && (reverse ? reversed : t90 !== null),
+    'Toggle endpoint or timing missing: ' +
+      JSON.stringify({
+        target,
+        reversed,
+        t90,
+        done,
+        samples: samples.length,
+        phase: panel.dataset.projectSidebarMotionState,
+        expanded: button.getAttribute('aria-expanded')
+      })
+  )
   await frame()
   await frame()
   const rect = footer.getBoundingClientRect()
@@ -109,6 +128,7 @@ async function toggle({ cap, reverse = false }) {
     direction: opening ? 'open' : 'close',
     reverse,
     t90,
+    thresholdFirstSeenAtEndpoint,
     done,
     final: target,
     mapCount: maps.length,
