@@ -66,7 +66,7 @@ describe('project sidebar motion styles', () => {
     expect(shellStyles).not.toContain('transition: grid-template-columns')
   })
 
-  it('keeps all spring-owned transforms free from competing CSS transitions', () => {
+  it('keeps the sidebar controller’s transforms free from competing CSS transitions', () => {
     const sidebarRule = readRule(sidebarStyles, '.project-sidebar__motion-surface')
     const spatialRule = readRule(canvasStyles, '.workbench-canvas__spatial-motion-surface')
     const centerRule = readRule(canvasStyles, '.workbench-canvas__center-motion-surface')
