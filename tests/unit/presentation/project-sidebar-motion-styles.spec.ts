@@ -34,19 +34,11 @@ describe('project sidebar motion styles', () => {
     expect(taskStyles).not.toContain('.app-shell--sidebar-collapsed .project-issues__header')
   })
 
-  it('keeps the application layout stable while motion is running on compositor surfaces', () => {
+  it('keeps the spatial canvas, centered controls and minimap fixed through both sidebar endpoints', () => {
     const shellRule = readRule(shellStyles, '.app-shell')
     const sidebarColumnRule = readRule(sidebarLayoutStyles, '.project-sidebar-column')
     const spatialRule = readRule(canvasStyles, '.workbench-canvas__spatial-motion-surface')
-    const expandedSpatialRule = readRule(
-      canvasStyles,
-      ".workbench-canvas__spatial-motion-surface[data-project-sidebar-motion-state='expanded']"
-    )
     const centerRule = readRule(canvasStyles, '.workbench-canvas__center-motion-surface')
-    const expandedCenterRule = readRule(
-      canvasStyles,
-      ".workbench-canvas__center-motion-surface[data-project-sidebar-motion-state='expanded']"
-    )
     const canvasSurfaceRule = readRule(canvasStyles, '.canvas-surface')
 
     expect(shellRule).toContain('--cc-sidebar-expanded-width: 280px;')
@@ -56,12 +48,15 @@ describe('project sidebar motion styles', () => {
     expect(sidebarColumnRule).toContain('width: var(--cc-sidebar-expanded-width);')
     expect(spatialRule).toContain('position: absolute;')
     expect(spatialRule).toContain('inset: 0;')
-    expect(expandedSpatialRule).toContain('left: var(--cc-sidebar-expanded-width);')
-    expect(expandedSpatialRule).toContain('right: 0;')
+    expect(canvasStyles).not.toContain(
+      '.workbench-canvas__spatial-motion-surface[data-project-sidebar-motion-state'
+    )
     expect(centerRule).toContain('position: absolute;')
     expect(centerRule).toContain('inset: 0;')
-    expect(expandedCenterRule).toContain('left: var(--cc-sidebar-expanded-width);')
-    expect(expandedCenterRule).toContain('right: 0;')
+    expect(canvasStyles).not.toContain(
+      '.workbench-canvas__center-motion-surface[data-project-sidebar-motion-state'
+    )
+    expect(sidebarLayoutStyles).not.toContain('.app-shell--sidebar-collapsed .canvas-minimap-panel')
     expect(canvasSurfaceRule).toContain('overflow: clip;')
     expect(shellStyles).not.toContain('transition: grid-template-columns')
   })

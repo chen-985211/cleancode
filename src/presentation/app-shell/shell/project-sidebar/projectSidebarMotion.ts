@@ -14,11 +14,8 @@ export interface ProjectSidebarMotionSurface {
 export interface ProjectSidebarMotionElements {
   readonly sidebar: ProjectSidebarMotionSurface | null
   readonly titlebar: ProjectSidebarMotionSurface | null
-  readonly spatial: ProjectSidebarMotionSurface | null
-  readonly center: ProjectSidebarMotionSurface | null
   readonly statusbar?: ProjectSidebarMotionSurface | null
-  readonly minimap?: ProjectSidebarMotionSurface | null
-  readonly taskArea?: ProjectSidebarMotionSurface | null
+  readonly taskArea?: (ProjectSidebarMotionSurface & Pick<HTMLElement, 'hidden'>) | null
 }
 
 export type ProjectSidebarMotionFrameScheduler = SpringFrameScheduler
@@ -45,7 +42,7 @@ export interface ProjectSidebarMotionController {
 const transformProperty = 'transform'
 const stateAttribute = 'data-project-sidebar-motion-state'
 const fullTravelMs = 320
-const carbonStandardProductive = cubicBezier(0.2, 0, 0.38, 0.9)
+const fluentEasyEase = cubicBezier(0.33, 0, 0.67, 1)
 export const projectSidebarExpandedWidth = 280
 
 export function createProjectSidebarMotionController({
@@ -71,27 +68,26 @@ export function createProjectSidebarMotionController({
 
   const present = (state: 'collapsed' | 'closing' | 'expanded' | 'opening'): void => {
     if (!elements) return
-    const spatialOffset = expandedWidth * progress
-    // Only lightweight overlays reflow; canvas/terminal surfaces keep compositor motion.
-    elements.taskArea?.style.setProperty('left', `${round(spatialOffset)}px`)
-    if (state === 'collapsed' || state === 'expanded') {
+    const moving = state === 'opening' || state === 'closing'
+    const occupiedWidth = expandedWidth * progress
+    if (elements.taskArea && (!elements.taskArea.hidden || !moving)) {
+      elements.taskArea.style.setProperty('left', `${round(occupiedWidth)}px`)
+    }
+    if (!moving) {
       clearMotionStyles(elements)
     } else {
-      setTranslation(elements.sidebar, expandedWidth * (progress - 1))
-      setTranslation(elements.titlebar, expandedWidth * (progress - 1))
-      setTranslation(elements.spatial, spatialOffset)
-      setTranslation(elements.center, spatialOffset / 2)
+      const offset = occupiedWidth - expandedWidth
+      setTranslation(elements.sidebar, offset)
+      setTranslation(elements.titlebar, offset)
       // Keep the statusbar's actual right boundary fixed, including its glass
       // and outline. Its local flex layout handles the path and dock together.
-      elements.statusbar?.style.setProperty('margin-left', `${round(spatialOffset)}px`)
-      // The minimap stays anchored inside the translated full-width canvas.
-      setTranslation(elements.minimap ?? null, -spatialOffset)
+      elements.statusbar?.style.setProperty('margin-left', `${round(occupiedWidth)}px`)
     }
     if (presentationState !== state) {
       setPresentationState(elements, state)
       presentationState = state
     }
-    setMotionActive(state === 'opening' || state === 'closing')
+    setMotionActive(moving)
   }
 
   function settle(): void {
@@ -106,8 +102,7 @@ export function createProjectSidebarMotionController({
       return false
     }
 
-    progress =
-      startProgress + (target - startProgress) * carbonStandardProductive(elapsedMs / durationMs)
+    progress = startProgress + (target - startProgress) * fluentEasyEase(elapsedMs / durationMs)
     present(target === 0 ? 'closing' : 'opening')
     return true
   }
@@ -118,8 +113,6 @@ export function createProjectSidebarMotionController({
     elements.taskArea?.style.removeProperty('left')
     elements.sidebar?.removeAttribute(stateAttribute)
     elements.titlebar?.removeAttribute(stateAttribute)
-    elements.spatial?.removeAttribute(stateAttribute)
-    elements.center?.removeAttribute(stateAttribute)
     elements.statusbar?.removeAttribute(stateAttribute)
     presentationState = null
   }
@@ -166,10 +159,7 @@ function hasSameElements(
   return (
     current?.sidebar === next.sidebar &&
     current.titlebar === next.titlebar &&
-    current.spatial === next.spatial &&
-    current.center === next.center &&
     current.statusbar === next.statusbar &&
-    current.minimap === next.minimap &&
     current.taskArea === next.taskArea
   )
 }
@@ -181,10 +171,7 @@ function setTranslation(element: ProjectSidebarMotionSurface | null, offset: num
 function clearMotionStyles(elements: ProjectSidebarMotionElements): void {
   elements.sidebar?.style.removeProperty(transformProperty)
   elements.titlebar?.style.removeProperty(transformProperty)
-  elements.spatial?.style.removeProperty(transformProperty)
-  elements.center?.style.removeProperty(transformProperty)
   elements.statusbar?.style.removeProperty('margin-left')
-  elements.minimap?.style.removeProperty(transformProperty)
 }
 
 function setPresentationState(
@@ -193,8 +180,6 @@ function setPresentationState(
 ): void {
   elements.sidebar?.setAttribute(stateAttribute, state)
   elements.titlebar?.setAttribute(stateAttribute, state)
-  elements.spatial?.setAttribute(stateAttribute, state)
-  elements.center?.setAttribute(stateAttribute, state)
   elements.statusbar?.setAttribute(stateAttribute, state)
 }
 

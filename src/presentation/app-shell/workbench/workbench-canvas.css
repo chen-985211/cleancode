@@ -16,7 +16,7 @@
   right: var(--cc-shell-control-inset);
   z-index: 6;
   display: flex;
-  max-width: calc(100% - var(--cc-canvas-sidebar-inset, 0px) - 24px);
+  max-width: calc(100% - 24px);
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: flex-start;
@@ -141,22 +141,12 @@
   z-index: 0;
 }
 
-.workbench-canvas__spatial-motion-surface[data-project-sidebar-motion-state='expanded'] {
-  left: var(--cc-sidebar-expanded-width);
-  right: 0;
-}
-
 .workbench-canvas__center-motion-surface {
   position: absolute;
   inset: 0;
   bottom: calc(var(--cc-statusbar-height) + var(--cc-statusbar-bottom));
   z-index: 5;
   pointer-events: none;
-}
-
-.workbench-canvas__center-motion-surface[data-project-sidebar-motion-state='expanded'] {
-  left: var(--cc-sidebar-expanded-width);
-  right: 0;
 }
 
 .workbench-canvas__spatial-motion-surface > .react-flow {

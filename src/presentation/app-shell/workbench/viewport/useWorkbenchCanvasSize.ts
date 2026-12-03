@@ -3,7 +3,6 @@ import type { WorkbenchCanvasProps } from '../workbenchCanvasProps'
 
 export function useWorkbenchCanvasSize(
   surfaceRef: RefObject<HTMLDivElement | null>,
-  leftInset: number,
   sizeRef: WorkbenchCanvasProps['canvasSizeRef']
 ) {
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -12,7 +11,7 @@ export function useWorkbenchCanvasSize(
     if (!surface) return
     const measure = () => {
       const next = {
-        width: Math.max(0, surface.clientWidth - leftInset),
+        width: surface.clientWidth,
         height: surface.clientHeight
       }
       setSize((current) =>
@@ -25,6 +24,6 @@ export function useWorkbenchCanvasSize(
     const observer = new ResizeObserver(measure)
     observer.observe(surface)
     return () => observer.disconnect()
-  }, [leftInset, sizeRef, surfaceRef])
+  }, [sizeRef, surfaceRef])
   return size
 }

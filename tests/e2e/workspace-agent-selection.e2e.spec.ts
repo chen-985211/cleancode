@@ -11,6 +11,7 @@ import {
   type E2eScenarioResources,
   type E2eWorkbench
 } from '../support/e2eWorkbench'
+import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { asE2eTerminalInput, createE2ePrintCommand } from '../support/e2eTerminal'
 import { stopAgentLaunchForShellSetup, writeAgentTerminalInput } from '../support/e2eAgentRuntime'
 import {
@@ -100,7 +101,8 @@ describe('workspace Agent selection e2e', () => {
       await page.getByRole('button', { name: '新建 Agent' }).click()
       await waitForAgentCount(page, 2)
       await waitForAgentTerminals(page, 2)
-      await page.locator('.react-flow__pane').click({ force: true, position: { x: 8, y: 8 } })
+      const blank = await findVisibleBlankCanvasPoint(page)
+      await page.mouse.click(blank.x, blank.y)
       await waitForAllAgentsUnselected(page)
 
       const agents = page.locator('[data-agent-console-node]')
@@ -285,7 +287,8 @@ async function checkSelectionFeedback(
     borderStyle: 'solid',
     borderWidth: '2px'
   })
-  await page.locator('.react-flow__pane').click({ force: true, position: { x: 8, y: 8 } })
+  const blank = await findVisibleBlankCanvasPoint(page)
+  await page.mouse.click(blank.x, blank.y)
   await waitForAgentSelectionState(page, 'unselected')
   await agent.locator('.agent-console__header').click({ button: 'right' })
   await page.getByRole('menu').waitFor()

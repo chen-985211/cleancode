@@ -217,6 +217,9 @@ describe('app shell', () => {
     expect(sidebarColumn).not.toBeNull()
     expect(titlebarNavigation.parentElement).toBe(sidebarColumn)
     expect(sidebar.previousElementSibling).toBe(titlebarNavigation)
+    expect(sidebar.querySelector('.project-sidebar__motion-surface')).toHaveAttribute(
+      'data-workbench-canvas-obstruction'
+    )
     expect(
       titlebarNavigation.querySelector('.app-shell__titlebar-traffic-light-pad')
     ).toBeInTheDocument()
