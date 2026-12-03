@@ -46,8 +46,10 @@ export interface WorkbenchCanvasProps {
   readonly nodeStore: WorkbenchNodeStore
   readonly nodeTypes: NodeTypes
   readonly canvasSizeRef?: MutableRefObject<{ width: number; height: number }>
-  readonly sidebarWidth?: number
+  readonly canvasLeftInset?: number
+  readonly centerMotionRef?: Ref<HTMLDivElement>
   readonly reactFlowInstanceRef: MutableRefObject<ReactFlowInstance<WorkbenchFlowNode, Edge> | null>
+  readonly spatialMotionRef?: Ref<HTMLDivElement>
   readonly statusbarMotionRef?: Ref<HTMLElement>
   readonly minimapNodeInteraction: MinimapNodeInteractionContextValue
   readonly reduceVisualNoise?: boolean

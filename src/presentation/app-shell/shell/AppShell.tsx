@@ -627,8 +627,10 @@ export function AppShell({
           nodeStore={nodeStore}
           nodeTypes={workbenchNodeTypes}
           canvasSizeRef={canvasSizeRef}
-          sidebarWidth={isProjectSidebarCollapsed ? 0 : projectSidebarExpandedWidth}
+          canvasLeftInset={isProjectSidebarCollapsed ? 0 : projectSidebarExpandedWidth}
+          centerMotionRef={projectSidebarMotion.centerRef}
           reactFlowInstanceRef={reactFlowInstanceRef}
+          spatialMotionRef={projectSidebarMotion.spatialRef}
           statusbarMotionRef={projectSidebarMotion.statusbarRef}
           minimapNodeInteraction={minimapNodeInteraction}
           reduceVisualNoise={reduceVisualNoise}

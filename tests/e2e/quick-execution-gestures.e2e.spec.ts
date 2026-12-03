@@ -415,10 +415,7 @@ function readFocusGeometry(page: Page, ids: string[]) {
   return page.evaluate((ids) => {
     const canvas = document.querySelector('.react-flow')!.getBoundingClientRect()
     const surface = document.querySelector('.canvas-surface')!.getBoundingClientRect()
-    const sidebar = document
-      .querySelector('.project-sidebar__motion-surface')!
-      .getBoundingClientRect()
-    const left = Math.max(canvas.left, surface.left, sidebar.right),
+    const left = Math.max(canvas.left, surface.left),
       right = Math.min(canvas.right, surface.right)
     const top = Math.max(canvas.top, surface.top),
       bottom = Math.min(canvas.bottom, surface.bottom)

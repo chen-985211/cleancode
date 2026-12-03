@@ -118,11 +118,7 @@ export function ProjectSidebar<TWorkbench extends ProjectWorkbenchViewModel>({
       aria-label={t('sidebar.label')}
       inert={isCollapsed}
     >
-      <div
-        ref={motionSurfaceRef}
-        className="project-sidebar__motion-surface"
-        data-workbench-canvas-obstruction
-      >
+      <div ref={motionSurfaceRef} className="project-sidebar__motion-surface">
         {!isDesktopRuntime ? (
           <div className="runtime-warning" role="status">
             {t('sidebar.previewWarning')}

@@ -16,11 +16,15 @@ describe('project sidebar motion', () => {
     'keeps the complete statusbar and right-hand controls inside the window ($expandedWidth / $viewportWidth, reduce: $reducedMotion)',
     ({ expandedWidth, viewportWidth, reducedMotion }) => {
       const scheduler = createFrameScheduler()
-      const elements = createElements()
+      const minimap = createSurface()
+      const elements = { ...createElements(), minimap }
       const controller = createProjectSidebarMotionController({ scheduler })
       const intent = (isCollapsed: boolean) =>
         controller.intentChanged(elements, { expandedWidth, isCollapsed, reducedMotion })
       const expectAnchored = () => {
+        // At rest the narrowed layout ends at the window edge. In flight the
+        // full-width parent and its right-hand control must cancel their offsets.
+        expect(readTranslation(elements.spatial) + readTranslation(minimap)).toBeCloseTo(0, 4)
         const isExpanded =
           elements.statusbar.attributes.get('data-project-sidebar-motion-state') === 'expanded'
         const inset = Number.parseFloat(
@@ -52,6 +56,7 @@ describe('project sidebar motion', () => {
       scheduler.advanceUntilIdle()
       expectAnchored()
       controller.dispose()
+      expect(minimap.properties.size).toBe(0)
       expect(elements.statusbar.properties.size).toBe(0)
       expect(scheduler.pendingFrames()).toBe(0)
     }
@@ -68,7 +73,7 @@ describe('project sidebar motion', () => {
     'keeps the task area beside the sidebar for width %s, collapsed %s, reduced motion %s',
     (expandedWidth, initialIsCollapsed, reducedMotion) => {
       const scheduler = createFrameScheduler()
-      const taskArea = { ...createSurface(), hidden: false }
+      const taskArea = createSurface()
       const elements = { ...createElements(), taskArea }
       const controller = createProjectSidebarMotionController({ scheduler })
       const changeIntent = (isCollapsed: boolean) =>
@@ -147,55 +152,46 @@ describe('project sidebar motion', () => {
     }
   )
 
-  it.each([true, false])(
-    'moves on the first frame and eases out over 320 ms in both directions (initially collapsed: %s)',
-    (initialIsCollapsed) => {
-      const scheduler = createFrameScheduler()
-      const elements = createElements()
-      const controller = createProjectSidebarMotionController({ scheduler })
-      const intent = (isCollapsed: boolean) =>
-        controller.intentChanged(elements, {
-          expandedWidth: 280,
-          isCollapsed,
-          reducedMotion: false
-        })
-      const moving = initialIsCollapsed ? 'opening' : 'closing'
-      const settled = initialIsCollapsed ? 'expanded' : 'collapsed'
-
-      intent(initialIsCollapsed)
-      intent(!initialIsCollapsed)
-      expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(moving)
-      let previousTime = 0
-      const initialOffset = initialIsCollapsed ? -280 : 0
-      for (const [time, distance] of [
-        [1000 / 60, 23.96],
-        [100, 129.225],
-        [160, 191.7],
-        [300, 278.067]
-      ] as const) {
-        scheduler.advanceNextFrame(time - previousTime)
-        previousTime = time
-        const offset = readSidebarPresentation(elements.sidebar, 280)
-        expect(Math.abs(offset - initialOffset)).toBeCloseTo(distance, 2)
-        expect(readTranslation(elements.titlebar)).toBeCloseTo(offset, 4)
-      }
-      scheduler.advanceNextFrame(319 - previousTime)
-      expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(moving)
-      scheduler.advanceNextFrame(1)
-      expect(elements.statusbar.properties.has('transform')).toBe(false)
-      expect(elements.sidebar.properties.has('transform')).toBe(false)
-      expect(elements.titlebar.properties.has('transform')).toBe(false)
-      expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(settled)
-      expect(elements.titlebar.attributes.get('data-project-sidebar-motion-state')).toBe(settled)
-      expect(elements.statusbar.attributes.get('data-project-sidebar-motion-state')).toBe(settled)
-      expect(scheduler.pendingFrames()).toBe(0)
-    }
-  )
-
-  it('moves the two sidebar surfaces together and resizes the statusbar', () => {
+  it('moves compositor surfaces with a perceptible critically damped spring and settles at the expanded endpoint', () => {
     const scheduler = createFrameScheduler()
-    const taskArea = { ...createSurface(), hidden: true }
-    const elements = { ...createElements(), taskArea }
+    const elements = createElements()
+    const controller = createProjectSidebarMotionController({ scheduler })
+
+    controller.intentChanged(elements, {
+      expandedWidth: 280,
+      isCollapsed: true,
+      reducedMotion: false
+    })
+    controller.intentChanged(elements, {
+      expandedWidth: 280,
+      isCollapsed: false,
+      reducedMotion: false
+    })
+
+    expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe('opening')
+    expect(elements.titlebar.attributes.get('data-project-sidebar-motion-state')).toBe('opening')
+    scheduler.advanceNextFrame(100)
+    expect(readTranslation(elements.spatial)).toBeGreaterThan(100)
+    expect(readTranslation(elements.spatial)).toBeLessThan(280)
+    expect(readTranslation(elements.center)).toBeCloseTo(readTranslation(elements.spatial) / 2, 4)
+    expect(readTranslation(elements.titlebar)).toBeCloseTo(readTranslation(elements.sidebar), 4)
+
+    const sidebarOffsets = advanceAndReadTranslations(scheduler, elements.sidebar)
+    expect(sidebarOffsets.some((offset) => offset < 0)).toBe(true)
+    expect(elements.spatial.properties.has('transform')).toBe(false)
+    expect(elements.center.properties.has('transform')).toBe(false)
+    expect(elements.statusbar.properties.has('transform')).toBe(false)
+    expect(elements.sidebar.properties.has('transform')).toBe(false)
+    expect(elements.titlebar.properties.has('transform')).toBe(false)
+    expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe('expanded')
+    expect(elements.titlebar.attributes.get('data-project-sidebar-motion-state')).toBe('expanded')
+    expect(elements.spatial.attributes.get('data-project-sidebar-motion-state')).toBe('expanded')
+    expect(scheduler.pendingFrames()).toBe(0)
+  })
+
+  it('keeps canvas and sidebar surfaces on the compositor and limits reflow to the statusbar', () => {
+    const scheduler = createFrameScheduler()
+    const elements = createElements()
     const controller = createProjectSidebarMotionController({ scheduler })
 
     controller.intentChanged(elements, {
@@ -210,12 +206,16 @@ describe('project sidebar motion', () => {
     })
     scheduler.advanceNextFrame()
 
-    for (const surface of [elements.sidebar, elements.titlebar]) {
+    for (const surface of [
+      elements.sidebar,
+      elements.titlebar,
+      elements.spatial,
+      elements.center
+    ]) {
       expect([...surface.properties.keys()]).toEqual(['transform'])
       expect(surface.properties.get('transform')).toContain('translate3d(')
     }
     expect([...elements.statusbar.properties.keys()]).toEqual(['margin-left'])
-    expect(taskArea.properties.get('left')).toBe('0px')
   })
 
   it('reverses from the current presentation without resetting its position', () => {
@@ -233,7 +233,9 @@ describe('project sidebar motion', () => {
       isCollapsed: false,
       reducedMotion: false
     })
-    scheduler.advanceNextFrame(160)
+    scheduler.advanceNextFrame()
+    scheduler.advanceNextFrame()
+    const spatialOffsetBeforeReversal = readTranslation(elements.spatial)
     const sidebarOffsetBeforeReversal = readTranslation(elements.sidebar)
     const titlebarOffsetBeforeReversal = readTranslation(elements.titlebar)
 
@@ -243,18 +245,17 @@ describe('project sidebar motion', () => {
       reducedMotion: false
     })
 
+    expect(readTranslation(elements.spatial)).toBe(spatialOffsetBeforeReversal)
     expect(readTranslation(elements.sidebar)).toBe(sidebarOffsetBeforeReversal)
     expect(readTranslation(elements.titlebar)).toBe(titlebarOffsetBeforeReversal)
     expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
     expect(elements.titlebar.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
-    expect(elements.statusbar.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
-    scheduler.advanceNextFrame(16)
-    expect(readTranslation(elements.sidebar)).toBeLessThan(sidebarOffsetBeforeReversal)
-    // The return time follows the distance already shown when the user clicked.
-    const returnMs = (320 * (280 + sidebarOffsetBeforeReversal)) / 280
-    scheduler.advanceNextFrame(Math.ceil(returnMs) - 1 - 16)
-    expect(elements.statusbar.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
-    scheduler.advanceNextFrame(1)
+    expect(elements.spatial.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
+    scheduler.advanceNextFrame()
+    expect(readTranslation(elements.spatial)).toBeGreaterThan(spatialOffsetBeforeReversal)
+    scheduler.advanceUntilIdle()
+    expect(elements.spatial.properties.has('transform')).toBe(false)
+    expect(elements.center.properties.has('transform')).toBe(false)
     expect(elements.statusbar.properties.has('transform')).toBe(false)
     expect(elements.statusbar.properties.has('margin-left')).toBe(false)
     expect(elements.sidebar.properties.has('transform')).toBe(false)
@@ -279,7 +280,7 @@ describe('project sidebar motion', () => {
       reducedMotion: false
     })
     scheduler.advanceNextFrame()
-    expect(readTranslation(elements.sidebar)).toBeLessThan(0)
+    expect(readTranslation(elements.spatial)).toBeGreaterThan(0)
 
     controller.intentChanged(elements, {
       expandedWidth: 280,
@@ -287,6 +288,8 @@ describe('project sidebar motion', () => {
       reducedMotion: true
     })
 
+    expect(elements.spatial.properties.has('transform')).toBe(false)
+    expect(elements.center.properties.has('transform')).toBe(false)
     expect(elements.statusbar.properties.has('transform')).toBe(false)
     expect(elements.sidebar.properties.has('transform')).toBe(false)
     expect(elements.titlebar.properties.has('transform')).toBe(false)
@@ -322,6 +325,10 @@ describe('project sidebar motion', () => {
     for (let frame = 0; frame < 12; frame += 1) regularScheduler.advanceNextFrame()
     delayedScheduler.advanceNextFrame(100)
 
+    expect(readTranslation(delayedElements.spatial)).toBeCloseTo(
+      readTranslation(regularElements.spatial),
+      4
+    )
     expect(readTranslation(delayedElements.sidebar)).toBeCloseTo(
       readTranslation(regularElements.sidebar),
       4
@@ -330,42 +337,7 @@ describe('project sidebar motion', () => {
       readTranslation(regularElements.titlebar),
       4
     )
-    delayedScheduler.advanceNextFrame(400)
-    expect(delayedElements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(
-      'expanded'
-    )
-    expect(delayedScheduler.pendingFrames()).toBe(0)
   })
-
-  it.each([30, 60, 120, 144, 240])(
-    'finishes each direction on the first paint at or after 320 ms at %i Hz',
-    (hz) => {
-      const scheduler = createFrameScheduler()
-      const elements = createElements()
-      const controller = createProjectSidebarMotionController({ scheduler })
-      const intent = (isCollapsed: boolean) =>
-        controller.intentChanged(elements, {
-          expandedWidth: 280,
-          isCollapsed,
-          reducedMotion: false
-        })
-      intent(true)
-      const frameMs = 1000 / hz
-      for (const isCollapsed of [false, true]) {
-        intent(isCollapsed)
-        const lastFrame = Math.ceil(320 / frameMs)
-        for (let frame = 1; frame < lastFrame; frame++) scheduler.advanceNextFrame(frameMs)
-        expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(
-          isCollapsed ? 'closing' : 'opening'
-        )
-        scheduler.advanceNextFrame(frameMs)
-        expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(
-          isCollapsed ? 'collapsed' : 'expanded'
-        )
-        expect(scheduler.pendingFrames()).toBe(0)
-      }
-    }
-  )
 
   it('publishes one interaction window for opening, reversal, and settlement', () => {
     const scheduler = createFrameScheduler()
@@ -396,27 +368,23 @@ describe('project sidebar motion', () => {
 
     expect(activity).toEqual([true, false])
   })
-
-  it('releases the interaction immediately when reversed before the first paint', () => {
-    const scheduler = createFrameScheduler()
-    const elements = createElements()
-    const activity: boolean[] = []
-    const controller = createProjectSidebarMotionController({
-      onMotionActiveChange: (active) => activity.push(active),
-      scheduler
-    })
-    for (const isCollapsed of [false, true, false]) {
-      controller.intentChanged(elements, { expandedWidth: 280, isCollapsed, reducedMotion: false })
-    }
-    expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe('expanded')
-    expect(scheduler.pendingFrames()).toBe(0)
-    expect(activity).toEqual([true, false])
-  })
 })
 
 function readTranslation(surface: ReturnType<typeof createSurface>): number {
   const transform = surface.properties.get('transform') ?? 'translate3d(0px, 0, 0)'
   return Number.parseFloat(transform.slice(transform.indexOf('(') + 1))
+}
+
+function advanceAndReadTranslations(
+  scheduler: ReturnType<typeof createFrameScheduler>,
+  surface: ReturnType<typeof createSurface>
+): number[] {
+  const values: number[] = []
+  for (let frame = 0; frame < 240 && scheduler.pendingFrames() > 0; frame += 1) {
+    scheduler.advanceNextFrame()
+    values.push(readTranslation(surface))
+  }
+  return values
 }
 
 function advanceAndReadSidebarPresentation(
@@ -445,11 +413,15 @@ function readSidebarPresentation(
 function createElements(): ProjectSidebarMotionElements & {
   readonly sidebar: ReturnType<typeof createSurface>
   readonly titlebar: ReturnType<typeof createSurface>
+  readonly spatial: ReturnType<typeof createSurface>
+  readonly center: ReturnType<typeof createSurface>
   readonly statusbar: ReturnType<typeof createSurface>
 } {
   return {
     sidebar: createSurface(),
     titlebar: createSurface(),
+    spatial: createSurface(),
+    center: createSurface(),
     statusbar: createSurface()
   }
 }

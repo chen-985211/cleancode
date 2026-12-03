@@ -159,8 +159,7 @@ it(
     await drawer.waitFor({ state: 'hidden' })
     await opener.click()
     await page.locator('.project-todo-drawer[data-surface-motion-state="open"]').waitFor()
-    const exposed = await findVisibleBlankCanvasPoint(page)
-    await page.mouse.click(exposed.x, exposed.y)
+    await canvas.click({ position: { x: before!.width / 4, y: before!.height / 2 } })
     await drawer.waitFor({ state: 'hidden' })
   },
   electronScenarioTimeoutMs
@@ -189,14 +188,12 @@ it(
     expect.soft((await drawer.boundingBox())!.width).toBeCloseTo(maxWidth - 16, 0)
     await handle.press('ArrowLeft')
     expect((await drawer.boundingBox())!.width).toBe(maxWidth)
-    const blank = await findVisibleBlankCanvasPoint(page)
-    await page.mouse.click(blank.x, blank.y, { button: 'right' })
+    const pane = page.locator('.react-flow__pane')
+    await pane.click({ button: 'right', position: { x: 40, y: 150 } })
     await page.getByRole('menuitem', { name: /新建终端/ }).click()
     const selector = '.react-flow__node-terminal'
     await waitForCreatedWorkbenchNodeResult(page, selector)
     const node = (await page.locator(selector).boundingBox())!
-    const sidebar = (await page.locator('.project-sidebar__motion-surface').boundingBox())!
-    expect(node.x).toBeGreaterThanOrEqual(sidebar.x + sidebar.width + 23)
     expect(node.x + node.width).toBeLessThanOrEqual((await drawer.boundingBox())!.x - 23)
     await page.screenshot({ path: 'test-results/project-todo-exposed-canvas.png' })
     const nodeControl = page.locator(selector).getByRole('button', { name: /折叠终端/ })

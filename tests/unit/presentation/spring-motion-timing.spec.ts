@@ -21,7 +21,7 @@ const cssNumber = (element: HTMLElement, property: string) =>
 
 function startSidebar(element: HTMLDivElement, closing = false) {
   const controller = createProjectSidebarMotionController()
-  const elements = { sidebar: element, titlebar: null }
+  const elements = { sidebar: element, titlebar: null, spatial: null, center: null }
   const toggle = (isCollapsed: boolean) =>
     controller.intentChanged(elements, { isCollapsed, expandedWidth: 280, reducedMotion: false })
   toggle(!closing)

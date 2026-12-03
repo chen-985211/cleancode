@@ -5,7 +5,7 @@ import { useWorkbenchCanvasSize } from './viewport/useWorkbenchCanvasSize'
 import { useTerminalObjectMotionWorkload } from '../context-adapters/run/useTerminalObjectMotionWorkload'
 import { defaultReduceCanvasVisualNoise } from '../app-features/settings/canvasVisualNoisePreference'
 import { Panel, ReactFlow, type Edge, type Connection, type ReactFlowInstance } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 
 import {
   defaultCanvasViewport,
@@ -82,8 +82,10 @@ export function WorkbenchCanvas({
   nodeStore,
   nodeTypes,
   canvasSizeRef,
-  sidebarWidth = 0,
+  canvasLeftInset = 0,
+  centerMotionRef,
   reactFlowInstanceRef,
+  spatialMotionRef,
   statusbarMotionRef,
   minimapNodeInteraction,
   reduceVisualNoise = defaultReduceCanvasVisualNoise,
@@ -261,7 +263,7 @@ export function WorkbenchCanvas({
     Edge
   > | null>(null)
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null)
-  const canvasSize = useWorkbenchCanvasSize(canvasSurfaceRef, canvasSizeRef)
+  const canvasSize = useWorkbenchCanvasSize(canvasSurfaceRef, canvasLeftInset, canvasSizeRef)
   const nodeDragSession = useWorkbenchNodeDragSession({
     instanceRef: reactFlowInstanceRef,
     nodeStore,
@@ -305,7 +307,7 @@ export function WorkbenchCanvas({
   const paneInteraction = useWorkbenchPaneInteraction({
     onCreateBranchWorkspace,
     currentWorkbench,
-    canvasWidth: Math.max(0, canvasSize.width - sidebarWidth),
+    canvasWidth: canvasSize.width,
     objectContextMenu,
     paneContextMenu,
     editingTerminalGroupId,
@@ -392,7 +394,11 @@ export function WorkbenchCanvas({
   })
 
   return (
-    <section className="app-shell__workspace" aria-label={t('canvas.label')}>
+    <section
+      className="app-shell__workspace"
+      aria-label={t('canvas.label')}
+      style={{ '--cc-canvas-sidebar-inset': `${canvasLeftInset}px` } as CSSProperties}
+    >
       <CanvasMenuMotionProvider resetKey={graph?.id ?? null}>
         <div
           ref={canvasSurfaceRef}
@@ -438,7 +444,7 @@ export function WorkbenchCanvas({
             onSelectDefaultAgentProvider={onSelectDefaultAgentProvider}
             onCancelTerminalGroupSelection={onCancelTerminalGroupSelection}
           />
-          <div className="workbench-canvas__spatial-motion-surface">
+          <div ref={spatialMotionRef} className="workbench-canvas__spatial-motion-surface">
             <ReactFlow<WorkbenchFlowNode, Edge>
               nodes={projectCanvasArrangementSelectionOntoNodes(
                 objectContextMenu.nodes,
@@ -617,7 +623,7 @@ export function WorkbenchCanvas({
             ) : null}
             <CanvasArrangementSelectionOverlay selection={templateInteraction.canvasSelection} />
           </div>
-          <div className="workbench-canvas__center-motion-surface">
+          <div ref={centerMotionRef} className="workbench-canvas__center-motion-surface">
             <WorkbenchCanvasBottomControls
               quickExecutionContainer={quickExecutionContainer}
               arrangement={canvasArrangement.arrangement}
