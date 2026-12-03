@@ -16,8 +16,8 @@ import { addTerminals, sample } from './terminal.cjs'
 
 const root = process.cwd()
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd()
-const before = git('rev-parse', '2cb0ee2bd8830bb9a27466b458a5498911bc8286')
-const after = git('rev-parse', '85bd951a8335cfefbc55be81d314a0abfc14b1cf')
+const before = git('rev-parse', '85bd951a8335cfefbc55be81d314a0abfc14b1cf')
+const after = git('rev-parse', 'be1e62a4eaba012d7ce37e11603110f63ea38e67')
 const out = path.join(root, 'test-results', 'sidebar-platform-comparison')
 const changed = git('diff', '--name-only', before, after, '--', 'src').split('\n')
 const median = (arr) => {
@@ -170,12 +170,11 @@ async function runVersion(version, record) {
       'Expected isolated visible Electron window: ' + JSON.stringify(record.environment)
     )
     record.clocks = await page.evaluate(fixedClocks)
-    if (version === 'after') {
-      for (const clock of record.clocks) {
-        const firstPaint = (Math.ceil((320 * clock.hz) / 1000) * 1000) / clock.hz
-        assert.ok(Math.abs(clock.done - firstPaint) < 0.001, JSON.stringify(clock))
-        assert.ok(Math.abs(clock.at100 - 0.23297) < 0.0001, JSON.stringify(clock))
-      }
+    const distanceAt100Ms = version === 'after' ? 129.225 : 65.232
+    for (const clock of record.clocks) {
+      const firstPaint = (Math.ceil((320 * clock.hz) / 1000) * 1000) / clock.hz
+      assert.ok(Math.abs(clock.done - firstPaint) < 0.001, JSON.stringify(clock))
+      assert.ok(Math.abs(clock.at100 * 280 - distanceAt100Ms) < 0.01, JSON.stringify(clock))
     }
     record.graph = await page.evaluate(graphTiming)
     await page.evaluate(
