@@ -4,6 +4,7 @@ import {
   type CriticalSpringAxis
 } from '../viewport/workbenchViewportSpring'
 import { retargetSpringAxis } from '../../../shared/motion/motionSpring'
+import { SpringFrameClock } from '../../../shared/motion/springFrameLoop'
 
 type CanvasMenuMotionPhase = 'closed' | 'closing' | 'open' | 'opening'
 
@@ -61,7 +62,7 @@ export function createCanvasMenuMotionController({
   let activeRequest: ActiveMotionRequest | null = null
   let axis: CriticalSpringAxis = { value: 0, velocity: 0 }
   let frameId: number | null = null
-  let lastTimestamp = scheduler.now()
+  let clock = new SpringFrameClock(scheduler.now())
   let nextRequestId = 1
   let phase: CanvasMenuMotionPhase = 'closed'
   let prefersReducedMotion = reducedMotion
@@ -110,8 +111,7 @@ export function createCanvasMenuMotionController({
     const request = activeRequest
     if (!request) return
 
-    const deltaSeconds = Math.max(0, (timestamp - lastTimestamp) / 1_000)
-    lastTimestamp = timestamp
+    const deltaSeconds = clock.elapsedSecondsAt(timestamp)
     const target = request.open ? 1 : 0
     axis = advanceCriticalSpringAxis(axis, target, springResponse, deltaSeconds)
     present()
@@ -161,7 +161,7 @@ export function createCanvasMenuMotionController({
         resolveRequest = resolve
       })
       activeRequest = { open, promise, requestId, resolve: resolveRequest }
-      lastTimestamp = scheduler.now()
+      clock = new SpringFrameClock(scheduler.now())
       present()
       scheduleFrame()
       timeoutId = scheduler.requestTimeout(

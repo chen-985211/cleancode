@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onTestFinished } from 'vitest'
 
 import type { BlockGraphSnapshot } from '../../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import { QuickExecutionBar } from '../../../../src/contexts/block-graph/presentation/components/QuickExecutionBar'
@@ -292,6 +293,7 @@ describe('quick execution bar', () => {
   })
 
   it('clears a filled slot while its intact proxy springs into the black hole', async () => {
+    const finishAnimation = mockAnimationFrames()
     const onClear = vi.fn()
     render(
       <QuickExecutionBar
@@ -399,7 +401,8 @@ describe('quick execution bar', () => {
       blackHoleMotion
     )
 
-    await waitFor(() => expect(clearAnimation).not.toBeInTheDocument(), { timeout: 2_000 })
+    finishAnimation()
+    expect(clearAnimation).not.toBeInTheDocument()
     expectBlackHoleMediaAbsent()
   })
 
@@ -487,6 +490,7 @@ describe('quick execution bar', () => {
 
   it('animates a cancelled drag back to its slot with system reduced motion', async () => {
     const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue(createMediaQueryList(true))
+    const finishAnimation = mockAnimationFrames()
     try {
       render(
         <QuickExecutionBar
@@ -505,12 +509,29 @@ describe('quick execution bar', () => {
 
       expect(source).toHaveClass('quick-execution__slot--dragging')
       expect(document.querySelector('[data-quick-execution-return-animation]')).toBeInTheDocument()
-      await waitFor(() => expect(source).not.toHaveClass('quick-execution__slot--dragging'))
+      finishAnimation()
+      expect(source).not.toHaveClass('quick-execution__slot--dragging')
+      expect(
+        document.querySelector('[data-quick-execution-return-animation]')
+      ).not.toBeInTheDocument()
     } finally {
       matchMedia.mockRestore()
     }
   })
 })
+
+function mockAnimationFrames(): () => void {
+  // Keep performance.now() and RAF timestamps on the same origin, as in the renderer.
+  vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  return () => {
+    act(() => {
+      vi.runAllTimers()
+    })
+  }
+}
 
 async function startReorder(
   source: HTMLElement,

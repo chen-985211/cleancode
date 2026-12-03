@@ -1,3 +1,4 @@
+import { createSpringFrameLoop, type SpringFrameScheduler } from './springFrameLoop'
 import {
   advanceSpringAxis,
   isSpringAxisSettled,
@@ -11,11 +12,7 @@ export interface MenuOptionHighlightMotionRoot {
   readonly setAttribute: (name: string, value: string) => unknown
 }
 
-export interface MenuOptionHighlightMotionFrameScheduler {
-  readonly cancelFrame: (frameId: number) => void
-  readonly now: () => number
-  readonly requestFrame: (callback: FrameRequestCallback) => number
-}
+export type MenuOptionHighlightMotionFrameScheduler = SpringFrameScheduler
 
 interface MenuOptionHighlightMotionControllerOptions {
   readonly scheduler?: MenuOptionHighlightMotionFrameScheduler
@@ -44,22 +41,8 @@ const targetYAttribute = 'data-target-y'
 const springDynamics = { dampingRatio: 1, response: 0.22 }
 const settlementThresholds = { speed: 0.4, value: 0.05 }
 
-const browserFrameScheduler: MenuOptionHighlightMotionFrameScheduler = {
-  cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
-  },
-  now: () => window.performance.now(),
-  requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function') {
-      return window.requestAnimationFrame(callback)
-    }
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
-  }
-}
-
 export function createMenuOptionHighlightMotionController({
-  scheduler = browserFrameScheduler
+  scheduler
 }: MenuOptionHighlightMotionControllerOptions = {}): MenuOptionHighlightMotionController {
   let root: MenuOptionHighlightMotionRoot | null = null
   let axis: SpringAxis = { value: 0, velocity: 0 }
@@ -67,13 +50,7 @@ export function createMenuOptionHighlightMotionController({
   let initialized = false
   let visible = false
   let reducedMotion = false
-  let animationFrameId: number | null = null
-  let lastFrameTimestamp = scheduler.now()
-
-  const cancelFrame = (): void => {
-    if (animationFrameId !== null) scheduler.cancelFrame(animationFrameId)
-    animationFrameId = null
-  }
+  const frames = createSpringFrameLoop(advanceFrame, scheduler)
 
   const clearRoot = (): void => {
     if (!root) return
@@ -97,33 +74,24 @@ export function createMenuOptionHighlightMotionController({
     visible = true
   }
 
-  const scheduleFrame = (): void => {
-    if (animationFrameId !== null) return
-    lastFrameTimestamp = scheduler.now()
-    animationFrameId = scheduler.requestFrame(advanceFrame)
-  }
-
-  function advanceFrame(timestamp: number): void {
-    animationFrameId = null
-    const elapsedSeconds = Math.max(0, (timestamp - lastFrameTimestamp) / 1000)
-    lastFrameTimestamp = timestamp
+  function advanceFrame(elapsedSeconds: number): boolean {
     axis = advanceSpringAxis(axis, target, springDynamics, elapsedSeconds)
 
     if (isSpringAxisSettled(axis, target, settlementThresholds)) {
       axis = { value: target, velocity: 0 }
       if (visible) present('idle')
       else projectPosition()
-      return
+      return false
     }
 
     if (visible) present('moving')
     else projectPosition()
-    scheduleFrame()
+    return true
   }
 
   return {
     dispose: () => {
-      cancelFrame()
+      frames.cancel()
       clearRoot()
       root = null
       initialized = false
@@ -137,7 +105,7 @@ export function createMenuOptionHighlightMotionController({
     },
     moveTo: (nextRoot, geometry) => {
       if (nextRoot !== root) {
-        cancelFrame()
+        frames.cancel()
         clearRoot()
         root = nextRoot
         initialized = false
@@ -147,7 +115,7 @@ export function createMenuOptionHighlightMotionController({
       root.setAttribute(targetYAttribute, `${round(geometry.top)}`)
 
       if (!initialized || reducedMotion) {
-        cancelFrame()
+        frames.cancel()
         initialized = true
         target = geometry.top
         axis = { value: target, velocity: 0 }
@@ -163,19 +131,19 @@ export function createMenuOptionHighlightMotionController({
           return
         }
         present('moving')
-        scheduleFrame()
+        frames.ensureRunning()
         return
       }
 
       axis = retargetSpringAxis(axis, geometry.top, 'preserve')
       target = geometry.top
       present('moving')
-      scheduleFrame()
+      frames.startSegment()
     },
     setReducedMotion: (nextReducedMotion) => {
       reducedMotion = nextReducedMotion
       if (!reducedMotion || !initialized) return
-      cancelFrame()
+      frames.cancel()
       axis = { value: target, velocity: 0 }
       if (visible) present('idle')
       else projectPosition()

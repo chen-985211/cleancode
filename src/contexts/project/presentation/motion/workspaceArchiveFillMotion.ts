@@ -1,3 +1,4 @@
+import { createSpringFrameLoop } from '../../../../presentation/shared/motion/springFrameLoop'
 import {
   advanceSpringAxis,
   isSpringAxisSettled,
@@ -20,8 +21,7 @@ const completionThresholds = { value: 0.002, speed: 0.08 }
 export function createWorkspaceArchiveFillMotion() {
   let root: HTMLElement | null = null
   let axis: SpringAxis = { value: 0, velocity: 0 }
-  let frame: number | null = null
-  let lastTimestamp = 0
+  const frames = createSpringFrameLoop(advance)
   let phase: 'idle' | 'pending' | 'completing' | 'complete' = 'idle'
   let wasPending = false
   let onFilled = (): void => undefined
@@ -31,28 +31,15 @@ export function createWorkspaceArchiveFillMotion() {
     root?.setAttribute('data-workspace-fill-motion', phase)
   }
 
-  const cancel = (): void => {
-    if (frame !== null) window.cancelAnimationFrame(frame)
-    frame = null
-  }
-
   const complete = (): void => {
-    cancel()
+    frames.cancel()
     axis = { value: 1, velocity: 0 }
     phase = 'complete'
     paint()
     onFilled()
   }
 
-  const schedule = (): void => {
-    if (frame !== null) return
-    lastTimestamp = window.performance.now()
-    frame = window.requestAnimationFrame(advance)
-  }
-
-  function advance(timestamp: number): void {
-    frame = null
-    const elapsed = Math.max(0, (timestamp - lastTimestamp) / 1000)
+  function advance(elapsed: number): boolean {
     if (phase === 'pending') {
       const gap = Math.max(0, waitingLimit - axis.value)
       const remaining = gap * Math.exp(-elapsed / waitingResponseSeconds)
@@ -64,17 +51,17 @@ export function createWorkspaceArchiveFillMotion() {
       axis = advanceSpringAxis(axis, 1, completionDynamics, elapsed)
       if (isSpringAxisSettled(axis, 1, completionThresholds)) {
         complete()
-        return
+        return false
       }
     }
     paint()
-    if (phase === 'completing' || (phase === 'pending' && axis.value < waitingLimit)) schedule()
+    return phase === 'completing' || (phase === 'pending' && axis.value < waitingLimit)
   }
 
   return {
     intentChanged: (element: HTMLElement | null, intent: ArchiveFillIntent): void => {
       if (root !== element) {
-        cancel()
+        frames.cancel()
         root = element
         axis = { value: 0, velocity: 0 }
         phase = 'idle'
@@ -84,14 +71,14 @@ export function createWorkspaceArchiveFillMotion() {
       if (!intent.present) {
         if (!root || intent.reducedMotion || !wasPending || axis.value === 1) complete()
         else {
+          if (phase !== 'completing') frames.startSegment()
           phase = 'completing'
           paint()
-          schedule()
         }
         return
       }
       if (!intent.pending) {
-        cancel()
+        frames.cancel()
         wasPending = false
         phase = 'idle'
         return
@@ -99,14 +86,14 @@ export function createWorkspaceArchiveFillMotion() {
       wasPending = true
       phase = 'pending'
       if (intent.reducedMotion) {
-        cancel()
+        frames.cancel()
         axis = { value: waitingLimit, velocity: 0 }
       }
       paint()
-      if (!intent.reducedMotion && axis.value < waitingLimit) schedule()
+      if (!intent.reducedMotion && axis.value < waitingLimit) frames.ensureRunning()
     },
     dispose: (): void => {
-      cancel()
+      frames.cancel()
       root = null
       onFilled = (): void => undefined
     }

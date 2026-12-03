@@ -1,3 +1,4 @@
+import { createSpringFrameLoop, type SpringFrameScheduler } from './springFrameLoop'
 import {
   advanceSpringAxis,
   isSpringAxisSettled,
@@ -14,11 +15,7 @@ export interface SpringProgressMotionRoot {
   readonly setAttribute: (name: string, value: string) => unknown
 }
 
-export interface SpringProgressMotionFrameScheduler {
-  readonly cancelFrame: (frameId: number) => void
-  readonly now: () => number
-  readonly requestFrame: (callback: FrameRequestCallback) => number
-}
+export type SpringProgressMotionFrameScheduler = SpringFrameScheduler
 
 type SpringProgressMotionState = 'closed' | 'closing' | 'open' | 'opening'
 
@@ -52,25 +49,11 @@ export interface SpringProgressMotionController {
 
 const defaultSettlementThresholds = { speed: 0.002, value: 0.0002 }
 
-const browserFrameScheduler: SpringProgressMotionFrameScheduler = {
-  cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
-  },
-  now: () => window.performance.now(),
-  requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function') {
-      return window.requestAnimationFrame(callback)
-    }
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
-  }
-}
-
 export function createSpringProgressMotionController({
   clear,
   dynamics,
   retargetPolicy = 'toward-target-only',
-  scheduler = browserFrameScheduler,
+  scheduler,
   settlementThresholds = defaultSettlementThresholds,
   stateAttribute
 }: SpringProgressMotionControllerOptions): SpringProgressMotionController {
@@ -79,13 +62,7 @@ export function createSpringProgressMotionController({
   let target = 0
   let onSettled = (): void => undefined
   let present: SpringProgressMotionIntent['present'] = (): void => undefined
-  let animationFrameId: number | null = null
-  let lastFrameTimestamp = scheduler.now()
-
-  const cancelFrame = (): void => {
-    if (animationFrameId !== null) scheduler.cancelFrame(animationFrameId)
-    animationFrameId = null
-  }
+  const frames = createSpringFrameLoop(advanceFrame, scheduler)
 
   const clearRoot = (): void => {
     if (!root) return
@@ -100,32 +77,23 @@ export function createSpringProgressMotionController({
     root.setAttribute(stateAttribute, state)
   }
 
-  const scheduleFrame = (): void => {
-    if (animationFrameId !== null) return
-    lastFrameTimestamp = scheduler.now()
-    animationFrameId = scheduler.requestFrame(advanceFrame)
-  }
-
-  function advanceFrame(timestamp: number): void {
-    animationFrameId = null
-    const elapsedSeconds = Math.max(0, (timestamp - lastFrameTimestamp) / 1000)
-    lastFrameTimestamp = timestamp
+  function advanceFrame(elapsedSeconds: number): boolean {
     axis = advanceSpringAxis(axis, target, dynamics, elapsedSeconds)
 
     if (isSpringAxisSettled(axis, target, settlementThresholds)) {
       axis = { value: target, velocity: 0 }
       presentState(target === 0 ? 'closed' : 'open')
       onSettled()
-      return
+      return false
     }
 
     presentState(target === 0 ? 'closing' : 'opening')
-    scheduleFrame()
+    return true
   }
 
   return {
     dispose: () => {
-      cancelFrame()
+      frames.cancel()
       clearRoot()
       root = null
     },
@@ -135,7 +103,7 @@ export function createSpringProgressMotionController({
       present = intent.present
 
       if (nextRoot !== root) {
-        cancelFrame()
+        frames.cancel()
         clearRoot()
         root = nextRoot
         target = nextTarget
@@ -147,7 +115,7 @@ export function createSpringProgressMotionController({
 
         if (intent.visible && !intent.reducedMotion) {
           presentState('opening')
-          scheduleFrame()
+          frames.startSegment()
         } else {
           presentState(nextTarget === 0 ? 'closed' : 'open')
           if (intent.reducedMotion) onSettled()
@@ -158,7 +126,7 @@ export function createSpringProgressMotionController({
       if (!root) return
 
       if (intent.reducedMotion) {
-        cancelFrame()
+        frames.cancel()
         target = nextTarget
         axis = { value: target, velocity: 0 }
         presentState(target === 0 ? 'closed' : 'open')
@@ -168,7 +136,7 @@ export function createSpringProgressMotionController({
 
       if (nextTarget === target) {
         presentState(
-          animationFrameId === null
+          !frames.pending
             ? target === 0
               ? 'closed'
               : 'open'
@@ -182,7 +150,7 @@ export function createSpringProgressMotionController({
       axis = retargetSpringAxis(axis, nextTarget, retargetPolicy)
       target = nextTarget
       presentState(target === 0 ? 'closing' : 'opening')
-      scheduleFrame()
+      frames.startSegment()
     }
   }
 }

@@ -4,6 +4,7 @@ import {
   retargetSpringAxis,
   type SpringAxis
 } from '../../../shared/motion/motionSpring'
+import { SpringFrameClock } from '../../../shared/motion/springFrameLoop'
 import type { WorkbenchObjectMotion } from '../../types/workbenchObjectMotion'
 
 export interface WorkbenchObjectSpringSurface {
@@ -109,7 +110,7 @@ export function createWorkbenchObjectSpringController({
   let contentDelayRemainingSeconds = 0
   let isDropFalling = false
   let animationFrameId: number | null = null
-  let lastFrameTimestamp = scheduler.now()
+  let clock = new SpringFrameClock(scheduler.now())
   let creationElapsedSeconds = 0
 
   const cancelFrame = (): void => {
@@ -170,8 +171,7 @@ export function createWorkbenchObjectSpringController({
 
   function advanceFrame(timestamp: number): void {
     animationFrameId = null
-    const elapsedSeconds = Math.max(0, (timestamp - lastFrameTimestamp) / 1000)
-    lastFrameTimestamp = timestamp
+    const elapsedSeconds = clock.elapsedSecondsAt(timestamp)
     const activeElapsedSeconds = Math.max(0, elapsedSeconds - delayRemainingSeconds)
     delayRemainingSeconds = Math.max(0, delayRemainingSeconds - elapsedSeconds)
     if (activeElapsedSeconds === 0) {
@@ -469,7 +469,7 @@ export function createWorkbenchObjectSpringController({
         // the new layout at the same frame time. Otherwise the moving shell can
         // spend time from the previous frame advancing toward the new target.
         if (nextMotion.kind === 'group-reflow' && nextMotion.shellRect) {
-          lastFrameTimestamp = scheduler.now()
+          clock = new SpringFrameClock(scheduler.now())
         }
       }
 
@@ -493,7 +493,7 @@ export function createWorkbenchObjectSpringController({
       present()
       // Start a new animation on RAF's shared clock. Keep the timestamp across
       // renders of the same motion so they cannot pause or desynchronize it.
-      if (animationFrameId === null) lastFrameTimestamp = scheduler.now()
+      if (animationFrameId === null) clock = new SpringFrameClock(scheduler.now())
       scheduleFrame()
     }
   }
