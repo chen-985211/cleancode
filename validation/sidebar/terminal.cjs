@@ -80,12 +80,18 @@ async function sample({ moving, number }) {
   const expectedEnd = moving ? (opening ? 'expanded' : 'collapsed') : prior
   const start = performance.now()
   if (moving) toggle.click()
-  while (performance.now() - start < 300) await frame()
+  const readProgress = () => {
+    const x = parseFloat(panel.style.transform.slice('translate3d('.length))
+    return opening ? 1 + x / panel.clientWidth : -x / panel.clientWidth
+  }
+  while (performance.now() - start < 300 || (moving && readProgress() < 0.9)) {
+    if (performance.now() - start > 4000) throw Error('Timed out before the log sample')
+    await frame()
+  }
   const phase = panel.dataset.projectSidebarMotionState
   if (moving ? phase !== (opening ? 'opening' : 'closing') : phase !== prior)
     throw Error('Wrong start phase: ' + phase)
-  const x = parseFloat(panel.style.transform.slice('translate3d('.length))
-  const progress = moving ? (opening ? 1 + x / panel.clientWidth : -x / panel.clientWidth) : null
+  const progress = moving ? readProgress() : null
   const promises = []
   const markers = audit.terms.map((_, i) => 'audit-' + number + '-' + i)
   const time = performance.now()

@@ -121,11 +121,26 @@ async function runVersion(version, record) {
     })
     page = await app.firstWindow()
     page.on('pageerror', (err) => record.errors.push(err.message))
+    const cdp = await page.context().newCDPSession(page)
+    record.systemPreferences = await page.evaluate(() => ({
+      reducedTransparency: matchMedia('(prefers-reduced-transparency: reduce)').matches,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches
+    }))
+    const normal = {
+      features: [
+        { name: 'prefers-reduced-transparency', value: 'no-preference' },
+        { name: 'prefers-reduced-motion', value: 'no-preference' }
+      ]
+    }
+    await cdp.send('Emulation.setEmulatedMedia', normal)
     await page.addInitScript(initialize)
     await page.goto(pathToFileURL(path.join(bundle, 'index.html')).href)
     await page.waitForFunction(
       () =>
         window.__workbenchAudit.registry &&
+        document.querySelector('.canvas-statusbar-glass') &&
+        getComputedStyle(document.querySelector('.canvas-statusbar-glass')).backdropFilter !==
+          'none' &&
         document.querySelector('.project-sidebar__motion-surface')?.dataset
           .projectSidebarMotionState === 'expanded'
     )
@@ -166,7 +181,6 @@ async function runVersion(version, record) {
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     )
-    const cdp = await page.context().newCDPSession(page)
     const go = (cap = 0, reverse = false) => page.evaluate(toggle, { cap, reverse })
     record.firstClose = await go()
     record.firstOpen = await go()
@@ -190,11 +204,18 @@ async function runVersion(version, record) {
       .screenshot({ path: path.join(out, version + '-footer.png') })
     await page.screenshot({ path: path.join(out, version + '-workbench.png') })
     await cdp.send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }]
+      features: [
+        { name: 'prefers-reduced-transparency', value: 'reduce' },
+        { name: 'prefers-reduced-motion', value: 'no-preference' }
+      ]
     })
     for (let i = 0; i < 2; i++) record.reduced.push(await go())
     assert.ok(record.reduced.every((row) => row.filter === 'off'))
-    await cdp.send('Emulation.setEmulatedMedia', { features: [] })
+    await cdp.send('Emulation.setEmulatedMedia', normal)
+    assert.ok(
+      record.toggles.every((row) => row.filter === 'on'),
+      'Primary comparison needs identical visible glass'
+    )
     if (version === 'after') {
       assert.ok(record.firstClose.mapCount <= 1 && record.firstOpen.mapCount <= 1)
       assert.ok(
