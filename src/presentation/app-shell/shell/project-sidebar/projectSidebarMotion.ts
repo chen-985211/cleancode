@@ -1,4 +1,4 @@
-import { cubicBezier } from 'motion'
+import { easeOut } from 'motion'
 
 import {
   createSpringFrameLoop,
@@ -42,7 +42,6 @@ export interface ProjectSidebarMotionController {
 const transformProperty = 'transform'
 const stateAttribute = 'data-project-sidebar-motion-state'
 const fullTravelMs = 320
-const fluentEasyEase = cubicBezier(0.33, 0, 0.67, 1)
 export const projectSidebarExpandedWidth = 280
 
 export function createProjectSidebarMotionController({
@@ -102,7 +101,7 @@ export function createProjectSidebarMotionController({
       return false
     }
 
-    progress = startProgress + (target - startProgress) * fluentEasyEase(elapsedMs / durationMs)
+    progress = startProgress + (target - startProgress) * easeOut(elapsedMs / durationMs)
     present(target === 0 ? 'closing' : 'opening')
     return true
   }

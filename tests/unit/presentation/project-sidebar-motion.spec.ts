@@ -148,7 +148,7 @@ describe('project sidebar motion', () => {
   )
 
   it.each([true, false])(
-    'follows the 320 ms Fluent Easy Ease curve in both directions (initially collapsed: %s)',
+    'moves on the first frame and eases out over 320 ms in both directions (initially collapsed: %s)',
     (initialIsCollapsed) => {
       const scheduler = createFrameScheduler()
       const elements = createElements()
@@ -165,17 +165,21 @@ describe('project sidebar motion', () => {
       intent(initialIsCollapsed)
       intent(!initialIsCollapsed)
       expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(moving)
-      scheduler.advanceNextFrame(100)
-      // Fluent's cubic-bezier(0.33, 0, 0.67, 1) travels 65.23 of 280 px at 100 ms.
-      expect(280 + readSidebarPresentation(elements.sidebar, 280)).toBeCloseTo(
-        initialIsCollapsed ? 65.23 : 214.77,
-        2
-      )
-      expect(readTranslation(elements.titlebar)).toBeCloseTo(readTranslation(elements.sidebar), 4)
-
-      scheduler.advanceNextFrame(60)
-      expect(readTranslation(elements.sidebar)).toBe(-140)
-      scheduler.advanceNextFrame(159)
+      let previousTime = 0
+      const initialOffset = initialIsCollapsed ? -280 : 0
+      for (const [time, distance] of [
+        [1000 / 60, 23.96],
+        [100, 129.225],
+        [160, 191.7],
+        [300, 278.067]
+      ] as const) {
+        scheduler.advanceNextFrame(time - previousTime)
+        previousTime = time
+        const offset = readSidebarPresentation(elements.sidebar, 280)
+        expect(Math.abs(offset - initialOffset)).toBeCloseTo(distance, 2)
+        expect(readTranslation(elements.titlebar)).toBeCloseTo(offset, 4)
+      }
+      scheduler.advanceNextFrame(319 - previousTime)
       expect(elements.sidebar.attributes.get('data-project-sidebar-motion-state')).toBe(moving)
       scheduler.advanceNextFrame(1)
       expect(elements.statusbar.properties.has('transform')).toBe(false)
@@ -246,8 +250,9 @@ describe('project sidebar motion', () => {
     expect(elements.statusbar.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
     scheduler.advanceNextFrame(16)
     expect(readTranslation(elements.sidebar)).toBeLessThan(sidebarOffsetBeforeReversal)
-    // Returning from halfway takes 160 ms.
-    scheduler.advanceNextFrame(143)
+    // The return time follows the distance already shown when the user clicked.
+    const returnMs = (320 * (280 + sidebarOffsetBeforeReversal)) / 280
+    scheduler.advanceNextFrame(Math.ceil(returnMs) - 1 - 16)
     expect(elements.statusbar.attributes.get('data-project-sidebar-motion-state')).toBe('closing')
     scheduler.advanceNextFrame(1)
     expect(elements.statusbar.properties.has('transform')).toBe(false)
