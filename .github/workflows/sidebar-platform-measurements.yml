@@ -30,13 +30,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node node_modules/electron/install.js
       - name: Check scheduler, projection, texture and motion invariants
-        run: pnpm exec vitest run tests/unit/presentation/spring-motion-timing.spec.ts tests/unit/presentation/canvas-statusbar-glass.spec.tsx tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts tests/unit/presentation/canvas-arrangement-selection.spec.ts
+        run: pnpm exec vitest run tests/unit/presentation/project-sidebar-motion.spec.ts tests/unit/presentation/spring-motion-timing.spec.ts tests/unit/presentation/canvas-statusbar-glass.spec.tsx tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts tests/unit/presentation/canvas-arrangement-selection.spec.ts
       - name: Compare two workbench revisions in Electron on Linux
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" node validation/sidebar/run.cjs
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" node validation/sidebar/run.mjs
       - name: Compare two workbench revisions in Electron
         if: runner.os != 'Linux'
-        run: node validation/sidebar/run.cjs
+        run: node validation/sidebar/run.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:

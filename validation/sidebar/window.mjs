@@ -1,3 +1,4 @@
+/* global window, performance, requestAnimationFrame, cancelAnimationFrame, document, innerWidth, getComputedStyle, atob */
 function initialize() {
   const audit = (window.__workbenchAudit = {
     terms: [],
@@ -36,7 +37,7 @@ function initialize() {
   }
 }
 
-async function toggle({ cap, reverse = false }) {
+async function toggle({ cap, reverse = false, expectDirectReversal }) {
   const audit = window.__workbenchAudit
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve))
   const button = document.querySelector('.project-sidebar-toggle')
@@ -60,6 +61,7 @@ async function toggle({ cap, reverse = false }) {
   let reversed = false,
     t90 = null,
     done = null
+  let previousReversalProgress = null
   const samples = []
   let thresholdFirstSeenAtEndpoint = false
   while (performance.now() - start < 8000) {
@@ -81,7 +83,15 @@ async function toggle({ cap, reverse = false }) {
     if (!Number.isFinite(x)) continue
     const progress = opening ? 1 + x / width : -x / width
     if (t90 === null && progress >= 0.9) t90 = elapsed
+    if (expectDirectReversal && previousReversalProgress !== null) {
+      assert(
+        progress <= previousReversalProgress + 0.00001,
+        'Advanced in the old direction after reversal'
+      )
+      previousReversalProgress = progress
+    }
     if (reverse && !reversed && progress >= 0.3) {
+      previousReversalProgress = progress
       const before = panel.style.transform
       button.click()
       assert(panel.style.transform === before, 'Jump at reversal')
@@ -233,4 +243,4 @@ function graphTiming() {
   return runs
 }
 
-module.exports = { initialize, toggle, fixedClocks, graphTiming }
+export { initialize, toggle, fixedClocks, graphTiming }

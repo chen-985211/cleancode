@@ -1,19 +1,23 @@
-const assert = require('node:assert/strict')
-const fs = require('node:fs/promises')
-const os = require('node:os')
-const path = require('node:path')
-const { execFileSync } = require('node:child_process')
-const { pathToFileURL } = require('node:url')
-const { build } = require('vite')
-const react = require('@vitejs/plugin-react').default
-const { _electron } = require('playwright')
-const { initialize, toggle, fixedClocks, graphTiming } = require('./window.cjs')
-const { addTerminals, sample } = require('./terminal.cjs')
+/* global document, getComputedStyle, matchMedia, requestAnimationFrame, window */
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import console from 'node:console'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import { pathToFileURL } from 'node:url'
+import react from '@vitejs/plugin-react'
+import electronPath from 'electron'
+import { _electron } from 'playwright'
+import { build } from 'vite'
+import { initialize, toggle, fixedClocks, graphTiming } from './window.mjs'
+import { addTerminals, sample } from './terminal.cjs'
 
 const root = process.cwd()
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd()
-const before = git('rev-parse', '2a933807')
-const after = git('rev-parse', '3ad5a918')
+const before = git('rev-parse', '3ad5a918')
+const after = git('rev-parse', '2cb0ee2b')
 const out = path.join(root, 'test-results', 'sidebar-platform-comparison')
 const changed = git('diff', '--name-only', before, after, '--', 'src').split('\n')
 const median = (arr) => {
@@ -39,10 +43,7 @@ function instrument(version) {
     transform(code, id) {
       const name = id.replaceAll('\\', '/')
       if (name.endsWith('/workbench/CanvasStatusbarGlass.tsx')) {
-        const line =
-          version === 'before'
-            ? "map.setAttribute('href', canvas.toDataURL())"
-            : 'texture = { size, url: canvas.toDataURL() }'
+        const line = 'texture = { size, url: canvas.toDataURL() }'
         let result = replaceOnce(
           code,
           "const canvas = document.createElement('canvas')",
@@ -68,20 +69,12 @@ function instrument(version) {
           '  globalThis.__workbenchAudit.registry=terminalSurfaceRegistry\n  const projectSidebarMotion = useProjectSidebarMotion('
         )
       if (name.endsWith('/renderer-bootstrap/main.tsx')) {
-        const graph =
-          version === 'before'
-            ? 'listCanvasArrangementItems as projectItems'
-            : 'createCanvasArrangementItemProjector'
         return (
           code +
-          '\nimport {' +
-          graph +
-          '} from "../../presentation/app-shell/projections/workbenchCanvasArrangementSelection"\n' +
+          '\nimport {createCanvasArrangementItemProjector} from "../../presentation/app-shell/projections/workbenchCanvasArrangementSelection"\n' +
           'import {createProjectSidebarMotionController} from "../../presentation/app-shell/shell/project-sidebar/projectSidebarMotion"\n' +
           'import {createTerminalXtermSurface} from "../../contexts/run/presentation/terminal-surface/terminalXtermSurface"\n' +
-          'Object.assign(globalThis.__workbenchAudit,{createProjectSidebarMotionController,createTerminalXtermSurface,projectItems:' +
-          (version === 'before' ? 'projectItems' : 'createCanvasArrangementItemProjector()') +
-          '})'
+          'Object.assign(globalThis.__workbenchAudit,{createProjectSidebarMotionController,createTerminalXtermSurface,projectItems:createCanvasArrangementItemProjector()})'
         )
       }
     }
@@ -111,7 +104,7 @@ async function runVersion(version, record) {
     for (const key of Object.keys(env))
       if (key.toLowerCase() === 'electron_run_as_node') delete env[key]
     app = await _electron.launch({
-      executablePath: require('electron'),
+      executablePath: electronPath,
       args: [
         path.join(root, 'tests', 'fixtures', 'terminalRasterBrowser.mjs'),
         '--user-data-dir=' + path.join(scratch, 'profile')
@@ -177,11 +170,19 @@ async function runVersion(version, record) {
       'Expected isolated visible Electron window: ' + JSON.stringify(record.environment)
     )
     record.clocks = await page.evaluate(fixedClocks)
+    if (version === 'after') {
+      for (const clock of record.clocks) {
+        const firstPaint = (Math.ceil((320 * clock.hz) / 1000) * 1000) / clock.hz
+        assert.ok(Math.abs(clock.done - firstPaint) < 0.001, JSON.stringify(clock))
+        assert.ok(Math.abs(clock.at100 - 0.41325) < 0.0001, JSON.stringify(clock))
+      }
+    }
     record.graph = await page.evaluate(graphTiming)
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     )
-    const go = (cap = 0, reverse = false) => page.evaluate(toggle, { cap, reverse })
+    const go = (cap = 0, reverse = false) =>
+      page.evaluate(toggle, { cap, reverse, expectDirectReversal: version === 'after' })
     record.firstClose = await go()
     record.firstOpen = await go()
     for (const cpu of [1, 4]) {
