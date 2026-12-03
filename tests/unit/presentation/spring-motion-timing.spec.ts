@@ -204,7 +204,7 @@ function sample(start: StartMotion, times: readonly number[], lag: number, start
 }
 
 describe.each(cases)('$name frame timing', ({ start }) => {
-  it.each([60, 120, 144, 240])(
+  it.each([30, 60, 120, 144, 240])(
     'reaches the same position at 100 ms on a %i Hz clock with late callbacks',
     (hz) => {
       const frames: number[] = []

@@ -53,6 +53,7 @@ interface PendingIdleWork {
 }
 
 const frameOutputBudgetRatio = 0.25
+const maxSidebarOutputBudgetMs = 2
 const idleWorkStarvationTimeoutMs = 250
 const throughputSmoothingRatio = 0.25
 
@@ -272,6 +273,19 @@ export class TerminalWorkloadScheduler {
     }
     const isInteractionActive = this.isInteractionActive()
     if (isInteractionActive && !deadline.didTimeout) {
+      // A sidebar transition leaves terminal geometry stable. Use spare idle time
+      // for visible text, yielding to typing, canvas gestures and pending focus.
+      if (!this.isInputActive && this.interactions.size === 1 && this.interactions.has('sidebar')) {
+        const budget = Math.min(
+          maxSidebarOutputBudgetMs,
+          deadline.timeRemaining() * frameOutputBudgetRatio
+        )
+        const visible = budget > 0 ? this.selectOutputTarget('visible') : null
+        if (visible) {
+          await this.drainOutput(visible, budget)
+          return
+        }
+      }
       this.lastDeferReason = 'interaction'
       this.scheduleWork()
       return

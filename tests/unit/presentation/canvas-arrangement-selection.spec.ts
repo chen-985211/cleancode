@@ -1,4 +1,9 @@
+import { renderHook } from '@testing-library/react'
 import { BlockGraph } from '../../../src/contexts/block-graph/domain/aggregates/BlockGraph'
+import * as executionSemantics from '../../../src/shared-kernel/domain/policies/CanvasExecutionSemantics'
+import { useWorkbenchCanvasArrangement } from '../../../src/presentation/app-shell/context-adapters/canvas-arrangement/useWorkbenchCanvasArrangement'
+import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
+import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
 import type { CanvasArrangementSnapshot } from '../../../src/contexts/canvas-arrangement/application/dto/CanvasArrangementSnapshot'
 import { canvasArrangementItemKey } from '../../../src/contexts/canvas-arrangement/presentation/view-models/canvasArrangementSelection'
 import {
@@ -8,6 +13,50 @@ import {
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 
 describe('canvas arrangement selection', () => {
+  it('reuses workflow membership while dragging and refreshes it when the graph changes', () => {
+    const snapshot = createGraph().toSnapshot()
+    const workbench = createWorkbenchSnapshot('/project', 'project-1')
+    const nodes = snapshot.blocks.map((block, i) => terminalNode(block.id, i * 100, 0, 40, 30))
+    const nodeStore = createWorkbenchNodeStore(nodes)
+    const analyze = vi.spyOn(executionSemantics, 'analyzeCanvasExecutionSelection')
+    try {
+      const { result, rerender } = renderHook(
+        ({ graph, nodes }) =>
+          useWorkbenchCanvasArrangement({
+            currentWorkbench: { ...workbench, graph },
+            currentWorkspace: undefined,
+            nodeStore,
+            nodes,
+            onNodeDragStart: vi.fn()
+          }),
+        { initialProps: { graph: snapshot, nodes } }
+      )
+      expect(analyze).toHaveBeenCalledTimes(1)
+      const moved = nodes.map((node) => ({ ...node, position: { x: node.position.x + 5, y: 20 } }))
+      rerender({ graph: snapshot, nodes: moved })
+      const geometryOnly = {
+        ...snapshot,
+        blocks: snapshot.blocks.map((block) => ({ ...block, position: { x: 5, y: 20 } }))
+      }
+      rerender({ graph: geometryOnly, nodes: moved })
+      expect(
+        result.current.items.find((item) => item.reference.kind === 'workflow')?.position
+      ).toEqual({ x: 105, y: 20 })
+      expect(analyze).toHaveBeenCalledTimes(1)
+
+      rerender({ graph: { ...snapshot, connections: [] }, nodes: moved })
+      expect(result.current.items.map((item) => item.reference.kind)).toEqual([
+        'terminal',
+        'terminal',
+        'terminal'
+      ])
+      rerender({ graph: { ...snapshot, connections: [], terminalGroups: [] }, nodes: moved })
+      expect(result.current.items).toHaveLength(5)
+      expect(analyze).toHaveBeenCalledTimes(3)
+    } finally {
+      analyze.mockRestore()
+    }
+  })
   it('selects independent terminals, complete workflows, combinations, and agents as whole objects', () => {
     const graph = createGraph()
     const selection = resolveCanvasArrangementSelectionItems({

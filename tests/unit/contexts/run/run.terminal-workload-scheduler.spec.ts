@@ -107,6 +107,63 @@ describe('terminal output scheduler', () => {
     expect(focused.requestedBatchBytes[1]).toBe(2_000)
   })
 
+  it('uses spare sidebar frames for visible logs while hidden output and initialization wait', async () => {
+    const host = createHost()
+    const scheduler = new TerminalWorkloadScheduler({ host })
+    const visible = createTarget(
+      'visible',
+      'visible',
+      { bytesWritten: 1000, durationMs: 1 },
+      host.drainOrder
+    )
+    const hidden = createTarget('hidden', 'hidden', undefined, host.drainOrder)
+    scheduler.register(hidden.target)
+    scheduler.register(visible.target)
+    scheduler.beginInteraction('sidebar')
+    hidden.enqueue()
+    hidden.enqueueInitialization()
+    visible.enqueue(3)
+
+    await host.flushIdle({ didTimeout: false, timeRemaining: () => 0 })
+    expect(host.drainOrder).toEqual([])
+    for (const idleMs of [8, 2, 48, 8]) {
+      await host.flushIdle({ didTimeout: false, timeRemaining: () => idleMs })
+    }
+    expect(host.drainOrder).toEqual(['visible', 'visible', 'visible'])
+    expect(visible.requestedBatchBytes[1]).toBeGreaterThan(0)
+    expect(visible.requestedBatchBytes[1]).toBeLessThan(2000)
+    expect(visible.requestedBatchBytes[2]).toBeLessThan(8000)
+
+    host.advanceNow(250)
+    await host.flushIdle({ didTimeout: true, timeRemaining: () => 0 })
+    expect(host.drainOrder.at(-1)).toBe('hidden')
+    scheduler.endInteraction('sidebar')
+    await host.flushIdle({ didTimeout: false, timeRemaining: () => 8 })
+    expect(host.drainOrder.at(-1)).toBe('initialize:hidden')
+    scheduler.dispose()
+  })
+
+  it.each(['canvas', 'object-motion', 'input'])(
+    'protects %s when it overlaps sidebar motion',
+    async (interaction) => {
+      const host = createHost()
+      const scheduler = new TerminalWorkloadScheduler({ host })
+      const visible = createTarget('visible', 'visible', undefined, host.drainOrder)
+      scheduler.register(visible.target)
+      scheduler.beginInteraction('sidebar')
+      visible.enqueue()
+      if (interaction === 'input') visible.emitInput()
+      else scheduler.beginInteraction(interaction)
+      await host.flushIdle({ didTimeout: false, timeRemaining: () => 8 })
+      expect(host.drainOrder).toEqual([])
+      if (interaction === 'input') await host.flushFrame(8)
+      else scheduler.endInteraction(interaction)
+      await host.flushIdle({ didTimeout: false, timeRemaining: () => 8 })
+      expect(host.drainOrder).toEqual(['visible'])
+      scheduler.dispose()
+    }
+  )
+
   it('treats terminal input as interaction until the next painted frame', async () => {
     const host = createHost()
     const scheduler = new TerminalWorkloadScheduler({ host })

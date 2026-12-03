@@ -19,7 +19,6 @@ import {
   type CanvasArrangementSelectionItem
 } from '../../../../contexts/canvas-arrangement/presentation/view-models/canvasArrangementSelection'
 import type { ShortcutPlatform } from '../../app-features/shortcuts/applicationShortcuts'
-import { listCanvasArrangementItems } from '../../projections/workbenchCanvasArrangementSelection'
 import { resolveBlockTemplatePlacement } from './blockTemplatePlacement'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import { createWorkbenchNodeOccupancy } from '../../projections/workbenchNodeOccupancy'
@@ -27,6 +26,7 @@ import { createWorkbenchNodeOccupancy } from '../../projections/workbenchNodeOcc
 export function useBlockTemplateCanvasInteraction({
   arrangement,
   graph,
+  items,
   nodes,
   onCancelPlacement,
   onPlace,
@@ -36,6 +36,7 @@ export function useBlockTemplateCanvasInteraction({
 }: {
   readonly arrangement: CanvasArrangementSnapshot
   readonly graph: BlockGraphSnapshot | null
+  readonly items: readonly CanvasArrangementSelectionItem[]
   readonly nodes: readonly WorkbenchFlowNode[]
   readonly onCancelPlacement?: () => void
   readonly onPlace?: (origin: { readonly x: number; readonly y: number }) => Promise<void> | void
@@ -69,9 +70,7 @@ export function useBlockTemplateCanvasInteraction({
     if (!graph) return
     setCanvasSelection((selection) => {
       if (!selection || selection.rect !== null) return selection
-      const currentItemsByKey = new Map(
-        listCanvasArrangementItems(graph, nodes).map((item) => [item.key, item])
-      )
+      const currentItemsByKey = new Map(items.map((item) => [item.key, item]))
       const currentItems = selection.items.map((item) => currentItemsByKey.get(item.key))
       if (currentItems.some((item) => item === undefined)) return null
       const nextItems = currentItems as CanvasArrangementSelectionItem[]
@@ -79,7 +78,7 @@ export function useBlockTemplateCanvasInteraction({
         ? selection
         : { items: nextItems, rect: null }
     })
-  }, [graph, nodes])
+  }, [graph, items])
 
   useEffect(() => {
     if (!placementTemplate || !onCancelPlacement) return undefined
@@ -105,7 +104,7 @@ export function useBlockTemplateCanvasInteraction({
     const bounds = surface.getBoundingClientRect()
     selectionDragRef.current = {
       pointerId: event.pointerId,
-      candidates: listCanvasArrangementItems(graph, nodes),
+      candidates: items,
       surface,
       startClient: { x: event.clientX, y: event.clientY },
       startLocal: { x: event.clientX - bounds.left, y: event.clientY - bounds.top }

@@ -7,7 +7,7 @@ import {
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../../types/workbenchSnapshot'
 import type { WorkbenchNodeStore } from '../../workbench/nodes/workbenchNodeStore'
-import { listCanvasArrangementItems } from '../../projections/workbenchCanvasArrangementSelection'
+import { createCanvasArrangementItemProjector } from '../../projections/workbenchCanvasArrangementSelection'
 import { toCanvasArrangementProjectionNodes } from '../../projections/workbenchCanvasArrangementStackingProjection'
 
 export type { MoveCanvasStackHandler }
@@ -42,9 +42,11 @@ export function useWorkbenchCanvasArrangement({
       },
     [currentWorkbench?.canvasArrangement, currentWorkbench?.project, currentWorkspace?.workspaceId]
   )
+  const projectItems = useMemo(createCanvasArrangementItemProjector, [])
+  const graph = currentWorkbench?.graph
   const items = useMemo(
-    () => (currentWorkbench ? listCanvasArrangementItems(currentWorkbench.graph, nodes) : []),
-    [currentWorkbench, nodes]
+    () => (graph ? projectItems(graph, nodes) : []),
+    [graph, nodes, projectItems]
   )
   const dragging = useCanvasStackDragging({
     arrangement,
