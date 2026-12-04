@@ -48,7 +48,12 @@ export interface ProjectSidebarMotionController {
 
 const transformProperty = 'transform'
 const stateAttribute = 'data-project-sidebar-motion-state'
-const springDynamics = { dampingRatio: 0.93, response: 0.45 }
+const closingSpring = { dampingRatio: 0.93, response: 0.45 }
+const openingSpring = { dampingRatio: 0.93, response: 0.15 }
+const openingAnchorSpeed = 1 / 0.2 // One sidebar width in 200 ms.
+// In the moving anchor's coordinates, damping shifts equilibrium by −2ζv/ω.
+const openingDragOffset =
+  (openingSpring.dampingRatio * openingSpring.response * openingAnchorSpeed) / Math.PI
 // On a 280 px sidebar these normalized limits are 5.6 px/s and 0.224 px.
 const settlementThresholds = { speed: 0.02, value: 0.0008 }
 export const projectSidebarExpandedWidth = 280
@@ -60,6 +65,7 @@ export function createProjectSidebarMotionController({
   let elements: ProjectSidebarMotionElements | null = null
   let axis: SpringAxis = { value: 1, velocity: 0 }
   let target = 1
+  let openingAnchor = 1
   let expandedWidth = 280
   const frames = createSpringFrameLoop(advanceFrame, scheduler)
   let presentationState: 'collapsed' | 'closing' | 'expanded' | 'opening' | null = null
@@ -98,7 +104,28 @@ export function createProjectSidebarMotionController({
   }
 
   function advanceFrame(elapsedSeconds: number): boolean {
-    axis = advanceSpringAxis(axis, target, springDynamics, elapsedSeconds)
+    if (target === 1 && openingAnchor < 1) {
+      // Follow a moving equilibrium to build speed without delaying the first frame.
+      const movingSeconds = Math.min(elapsedSeconds, (1 - openingAnchor) / openingAnchorSpeed)
+      const relative = advanceSpringAxis(
+        { value: axis.value - openingAnchor, velocity: axis.velocity - openingAnchorSpeed },
+        -openingDragOffset,
+        openingSpring,
+        movingSeconds
+      )
+      openingAnchor = Math.min(1, openingAnchor + openingAnchorSpeed * movingSeconds)
+      axis = {
+        value: openingAnchor + relative.value,
+        velocity: openingAnchorSpeed + relative.velocity
+      }
+      elapsedSeconds -= movingSeconds
+    }
+    axis = advanceSpringAxis(
+      axis,
+      target,
+      target === 1 ? openingSpring : closingSpring,
+      elapsedSeconds
+    )
 
     if (isSpringAxisSettled(axis, target, settlementThresholds)) {
       axis = { value: target, velocity: 0 }
@@ -160,6 +187,7 @@ export function createProjectSidebarMotionController({
       }
 
       axis = retargetSpringAxis(axis, nextTarget, 'preserve')
+      if (nextTarget === 1) openingAnchor = clamp(axis.value, 0, 1)
       target = nextTarget
       present(target === 0 ? 'closing' : 'opening')
       frames.startSegment()
