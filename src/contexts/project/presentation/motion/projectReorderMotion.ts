@@ -210,18 +210,27 @@ export function createProjectReorderSpringController({
       const now = scheduler.now()
       entries.forEach((entry, id) => {
         const target = targets.get(id) ?? 0
-        if (entry.target !== target || (id === directProjectId && id !== direct?.id)) {
-          entry.clock = new SpringFrameClock(now)
-        }
-        entry.target = target
         if (direct?.id === id) {
           const elapsedSeconds = Math.max((now - directTimestamp) / 1000, 1 / 240)
           const velocity =
             directProjectId === id ? (direct.offset - entry.axis.value) / elapsedSeconds : 0
           entry.axis = { value: direct.offset, velocity }
         } else {
-          entry.axis = retargetSpringAxis(entry.axis, entry.target, 'preserve')
+          if (id === directProjectId) {
+            entry.clock = new SpringFrameClock(now)
+          } else if (Math.abs(entry.target - target) > settlementThresholds.value) {
+            // DOM measurement noise keeps the same clock. A new slot inherits the
+            // position and velocity reached at the instant the pointer changed it.
+            entry.axis = advanceSpringAxis(
+              entry.axis,
+              entry.target,
+              springDynamics,
+              entry.clock.elapsedSecondsAt(now)
+            )
+          }
+          entry.axis = retargetSpringAxis(entry.axis, target, 'preserve')
         }
+        entry.target = target
         present(entry)
       })
       directProjectId = direct?.id ?? null

@@ -74,19 +74,18 @@ export function createMenuOptionHighlightMotionController({
     visible = true
   }
 
-  function advanceFrame(elapsedSeconds: number): boolean {
+  function advanceAxis(elapsedSeconds: number): boolean {
     axis = advanceSpringAxis(axis, target, springDynamics, elapsedSeconds)
+    if (!isSpringAxisSettled(axis, target, settlementThresholds)) return true
+    axis = { value: target, velocity: 0 }
+    return false
+  }
 
-    if (isSpringAxisSettled(axis, target, settlementThresholds)) {
-      axis = { value: target, velocity: 0 }
-      if (visible) present('idle')
-      else projectPosition()
-      return false
-    }
-
-    if (visible) present('moving')
+  function advanceFrame(elapsedSeconds: number): boolean {
+    const moving = advanceAxis(elapsedSeconds)
+    if (visible) present(moving ? 'moving' : 'idle')
     else projectPosition()
-    return true
+    return moving
   }
 
   return {
@@ -135,10 +134,11 @@ export function createMenuOptionHighlightMotionController({
         return
       }
 
+      advanceAxis(frames.takeElapsedSeconds())
       axis = retargetSpringAxis(axis, geometry.top, 'preserve')
       target = geometry.top
       present('moving')
-      frames.startSegment()
+      frames.ensureRunning()
     },
     setReducedMotion: (nextReducedMotion) => {
       reducedMotion = nextReducedMotion

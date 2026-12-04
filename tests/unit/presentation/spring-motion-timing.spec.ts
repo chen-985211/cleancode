@@ -219,6 +219,67 @@ describe.each(cases)('$name frame timing', ({ start }) => {
   })
 })
 
+it.each([30, 60, 120])(
+  'keeps a neighboring card moving through subpixel drag measurements at %i Hz',
+  (hz) => {
+    withFrameClock((clock) => {
+      const controller = createProjectReorderSpringController()
+      const ids = ['grabbed', 'measured', 'reference']
+      controller.layoutChanged(
+        ids.map((id, i) => ({ id, top: i * 60, surface: document.createElement('div') })),
+        false
+      )
+      const drag = (pointer: number, measuredSpan: number) =>
+        controller.targetsChanged(
+          new Map([
+            ['measured', measuredSpan],
+            ['reference', 60]
+          ]),
+          { id: 'grabbed', offset: pointer },
+          false,
+          noop
+        )
+      drag(0, 60)
+      for (let frame = 1; frame <= hz / 5; frame++) {
+        const timestamp = (frame * 1000) / hz
+        clock.at(timestamp - 1)
+        drag(timestamp, 60 + (frame % 2 ? 0.001 : -0.001))
+        clock.paint(timestamp)
+        expect(controller.offsetFor('grabbed')).toBe(timestamp)
+      }
+      expect(controller.offsetFor('reference')).toBeGreaterThan(50)
+      expect(controller.offsetFor('measured')).toBeCloseTo(controller.offsetFor('reference'), 2)
+      controller.dispose()
+    })
+  }
+)
+
+it.each([30, 60, 120])(
+  'preserves menu highlight travel when rows change just before each frame at %i Hz',
+  (hz) => {
+    const sweep = (paintAtInput: boolean) =>
+      withFrameClock((clock) => {
+        const root = document.createElement('div')
+        const controller = createMenuOptionHighlightMotionController()
+        const move = (top: number) => controller.moveTo(root, { height: 28, top })
+        move(0)
+        for (let row = 1; row <= 8; row++) {
+          const timestamp = (row * 1000) / hz
+          clock.at(timestamp - 1)
+          if (paintAtInput) clock.paint(timestamp - 1)
+          move(row * 28)
+          clock.paint(timestamp)
+        }
+        const position = cssNumber(root, '--cc-menu-option-highlight-y')
+        controller.dispose()
+        return position
+      })
+    const withIntermediateFrames = sweep(true)
+    expect(withIntermediateFrames).toBeGreaterThan(28)
+    expect(sweep(false)).toBeCloseTo(withIntermediateFrames, 3)
+  }
+)
+
 it('starts a sidebar reversal at the time of the new intent, including between two delayed frames', () => {
   const reverse = (intentTime: number) =>
     withFrameClock((clock) => {

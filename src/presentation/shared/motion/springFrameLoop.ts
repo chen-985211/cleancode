@@ -56,6 +56,10 @@ export function createSpringFrameLoop(
     get pending() {
       return frameId !== null
     },
+    // Consume the part of an active frame before an input changes its target.
+    takeElapsedSeconds(): number {
+      return frameId !== null && clock ? clock.elapsedSecondsAt(scheduler.now()) : 0
+    },
     startSegment,
     ensureRunning(): void {
       if (frameId === null) startSegment()
