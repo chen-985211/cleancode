@@ -203,7 +203,7 @@ const fixture = {
     stopContinuousOutput = scheduler.register({
       id: 'continuous-output',
       getOutputPriority: () => priority,
-      hasPendingOutput: () => true,
+      hasPendingOutput: (maximumBatchBytes = Infinity) => maximumBatchBytes >= 4096,
       drainOutput: async () => {
         continuousOutputBatches += 1
         return { bytesWritten: 4096, durationMs: 1 }

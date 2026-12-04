@@ -126,13 +126,15 @@ describe('terminal output scheduler', () => {
 
     await host.flushIdle({ didTimeout: false, timeRemaining: () => 0 })
     expect(host.drainOrder).toEqual([])
-    for (const idleMs of [8, 2, 48, 8]) {
+    for (const idleMs of [8, 2]) {
+      await host.flushIdle({ didTimeout: false, timeRemaining: () => idleMs })
+    }
+    expect(host.drainOrder).toEqual(['visible'])
+    for (const idleMs of [4, 48]) {
       await host.flushIdle({ didTimeout: false, timeRemaining: () => idleMs })
     }
     expect(host.drainOrder).toEqual(['visible', 'visible', 'visible'])
-    expect(visible.requestedBatchBytes[1]).toBeGreaterThan(0)
-    expect(visible.requestedBatchBytes[1]).toBeLessThan(2000)
-    expect(visible.requestedBatchBytes[2]).toBeLessThan(8000)
+    expect(visible.requestedBatchBytes.slice(1)).toEqual([1000, 2000])
 
     host.advanceNow(250)
     await host.flushIdle({ didTimeout: true, timeRemaining: () => 0 })
@@ -142,6 +144,49 @@ describe('terminal output scheduler', () => {
     expect(host.drainOrder.at(-1)).toBe('initialize:hidden')
     scheduler.dispose()
   })
+
+  it.each([
+    { measured: false, release: 'deadline' },
+    { measured: true, release: 'deadline' },
+    { measured: true, release: 'end' }
+  ])(
+    'defers an oversized sidebar fragment while other terminals progress (measured: $measured, release: $release)',
+    async ({ measured, release }) => {
+      const host = createHost()
+      const scheduler = new TerminalWorkloadScheduler({ host })
+      const fragment = { bytesWritten: 1024, durationMs: 1 }
+      const large = createTarget('large', 'visible', fragment, host.drainOrder)
+      const small = createTarget('small', 'visible', undefined, host.drainOrder)
+      const focused = createTarget('focused', 'focused', undefined, host.drainOrder)
+      for (const { target } of [large, small, focused]) scheduler.register(target)
+      const idle = () => host.flushIdle({ didTimeout: false, timeRemaining: () => 8 })
+      if (measured) {
+        large.enqueue()
+        await idle()
+        expect(host.drainOrder.pop()).toBe('large')
+      }
+      scheduler.beginInteraction('sidebar')
+      fragment.bytesWritten = 256 * 1024
+      large.enqueue()
+      await idle()
+      expect(host.drainOrder).toEqual([])
+      small.enqueue()
+      await idle()
+      expect(host.drainOrder).toEqual(['small'])
+      focused.enqueue()
+      await host.flushFrame(16)
+      expect(host.drainOrder).toEqual(['small', 'focused'])
+      host.advanceNow(233)
+      await idle()
+      expect(large.target.hasPendingOutput()).toBe(true)
+      if (release === 'end') scheduler.endInteraction('sidebar')
+      else host.advanceNow(1)
+      await idle()
+      expect(host.drainOrder).toEqual(['small', 'focused', 'large'])
+      expect(large.target.hasPendingOutput()).toBe(false)
+      scheduler.dispose()
+    }
+  )
 
   it.each(['canvas', 'object-motion', 'input'])(
     'protects %s when it overlaps sidebar motion',
@@ -511,7 +556,8 @@ function createTarget(
     },
     getOutputPriority: () => priority,
     hasPendingInitialization: () => hasPendingInitialization,
-    hasPendingOutput: () => pendingCount > 0,
+    hasPendingOutput: (maximumBatchBytes = Infinity) =>
+      pendingCount > 0 && result.bytesWritten <= maximumBatchBytes,
     id,
     onOutputPendingChange: (listener) => {
       pendingListeners.add(listener)
