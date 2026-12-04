@@ -6,6 +6,7 @@ import {
 } from '../../../../contexts/block-graph/application/dto/BlockGraphSnapshot'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import { applyWorkbenchViewport } from './workbenchViewportAdapter'
+import { SpringFrameClock } from '../../../shared/motion/springFrameLoop'
 import {
   browserViewportMotionFrameScheduler,
   type WorkbenchViewportMotionFrameScheduler
@@ -67,7 +68,7 @@ interface ActiveDirectZoom {
   idle: boolean
   idleTimeoutId: number | null
   instance: ReactFlowInstance<WorkbenchFlowNode, Edge>
-  lastTimestamp: number
+  clock: SpringFrameClock
   presentation: Viewport
   reducedMotion: boolean
   requestId: number
@@ -200,8 +201,7 @@ export function createWorkbenchDirectZoomController(
     if (!motion) return
 
     motion.frameId = null
-    const deltaSeconds = Math.max(0, (timestamp - motion.lastTimestamp) / 1_000)
-    motion.lastTimestamp = timestamp
+    const deltaSeconds = motion.clock.elapsedSecondsAt(timestamp)
     motion.zoomStops = advanceCriticalSpringAxis(
       motion.zoomStops,
       motion.targetZoomStops,
@@ -245,7 +245,6 @@ export function createWorkbenchDirectZoomController(
   ): boolean => {
     const continuingMotion = activeMotion?.instance === instance ? activeMotion : null
     const started = !continuingMotion
-    const restartFrameClock = !continuingMotion || continuingMotion.frameId === null
     const now = scheduler.now()
     const currentViewport = continuingMotion?.presentation ?? instance.getViewport()
     const currentZoomStops = Math.log2(currentViewport.zoom)
@@ -265,7 +264,7 @@ export function createWorkbenchDirectZoomController(
       idle: false,
       idleTimeoutId: null,
       instance,
-      lastTimestamp: now,
+      clock: new SpringFrameClock(now),
       presentation: currentViewport,
       reducedMotion: input.reducedMotion,
       requestId,
@@ -276,7 +275,8 @@ export function createWorkbenchDirectZoomController(
 
     motion.anchor = anchor
     motion.idle = false
-    if (restartFrameClock) motion.lastTimestamp = now
+    if (continuingMotion && continuingMotion.frameId === null)
+      motion.clock = new SpringFrameClock(now)
     motion.presentation = currentViewport
     motion.reducedMotion = input.reducedMotion
     motion.requestId = requestId

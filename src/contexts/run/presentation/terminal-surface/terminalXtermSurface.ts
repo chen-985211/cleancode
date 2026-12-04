@@ -71,7 +71,7 @@ class XtermTerminalSurface implements TerminalSurface {
     drainOutput: (maximumBatchBytes) => this.drainOutput(maximumBatchBytes),
     getOutputPriority: () => this.xtermRasterTarget.target.getRasterPriority(),
     hasPendingInitialization: () => this.hasPendingRendererInitialization(),
-    hasPendingOutput: () => this.hasPendingOutput(),
+    hasPendingOutput: (maximumBatchBytes) => this.hasPendingOutput(maximumBatchBytes),
     onNonCriticalWorkChange: (listener) => this.subscribeNonCriticalWork(listener),
     onOutputPendingChange: (listener) => this.subscribePendingOutput(listener),
     onOutputPriorityChange: (listener) =>
@@ -504,12 +504,14 @@ class XtermTerminalSurface implements TerminalSurface {
     })
   }
 
-  private hasPendingOutput(): boolean {
+  private hasPendingOutput(maximumBatchBytes = Infinity): boolean {
+    const first = this.pendingOutputs[0]
     return (
       !this.isDisposed &&
       !this.isRestoring &&
       !this.isWriteInFlight &&
-      this.pendingOutputs.length > 0
+      first !== undefined &&
+      first.byteLength <= maximumBatchBytes
     )
   }
 

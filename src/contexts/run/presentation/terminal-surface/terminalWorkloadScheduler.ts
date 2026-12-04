@@ -11,7 +11,8 @@ export interface TerminalWorkloadTarget {
   readonly id: string
   drainOutput(maximumBatchBytes: number | null): Promise<TerminalOutputDrainResult | null>
   getOutputPriority(): TerminalWorkloadPriority
-  hasPendingOutput(): boolean
+  /** With a budget, the first whole queued event must fit. */
+  hasPendingOutput(maximumBatchBytes?: number): boolean
   onOutputPendingChange(listener: () => void): () => void
   onOutputPriorityChange(listener: () => void): () => void
   onTerminalInput(listener: () => void): () => void
@@ -53,6 +54,8 @@ interface PendingIdleWork {
 }
 
 const frameOutputBudgetRatio = 0.25
+const maxSidebarOutputBudgetMs = 2
+const initialSidebarBytesPerMillisecond = 1024
 const idleWorkStarvationTimeoutMs = 250
 const throughputSmoothingRatio = 0.25
 
@@ -248,7 +251,10 @@ export class TerminalWorkloadScheduler {
     }
 
     const durationBudget = frameInterval === null ? null : frameInterval * frameOutputBudgetRatio
-    await this.drainOutput(registered, durationBudget)
+    await this.drainOutput(
+      registered,
+      deriveMaximumBatchBytes(registered.bytesPerMillisecond, durationBudget)
+    )
   }
 
   private async drainIdleWork(deadline: IdleDeadline): Promise<void> {
@@ -272,6 +278,22 @@ export class TerminalWorkloadScheduler {
     }
     const isInteractionActive = this.isInteractionActive()
     if (isInteractionActive && !deadline.didTimeout) {
+      // A sidebar transition leaves terminal geometry stable. Use spare idle time
+      // for visible text, yielding to typing, canvas gestures and pending focus.
+      if (!this.isInputActive && this.interactions.size === 1 && this.interactions.has('sidebar')) {
+        const budget = Math.min(
+          maxSidebarOutputBudgetMs,
+          deadline.timeRemaining() * frameOutputBudgetRatio
+        )
+        const byteBudget = (registered: RegisteredTarget) =>
+          deriveMaximumBatchBytes(registered.bytesPerMillisecond, budget) ??
+          Math.max(1, Math.floor(initialSidebarBytesPerMillisecond * budget))
+        const visible = budget > 0 ? this.selectOutputTarget('visible', byteBudget) : null
+        if (visible) {
+          await this.drainOutput(visible, byteBudget(visible))
+          return
+        }
+      }
       this.lastDeferReason = 'interaction'
       this.scheduleWork()
       return
@@ -285,7 +307,10 @@ export class TerminalWorkloadScheduler {
     const output = this.selectBackgroundOutputTarget()
     if (output) {
       const durationBudget = deadline.didTimeout ? null : Math.max(0, deadline.timeRemaining())
-      await this.drainOutput(output, durationBudget)
+      await this.drainOutput(
+        output,
+        deriveMaximumBatchBytes(output.bytesPerMillisecond, durationBudget)
+      )
       return
     }
 
@@ -323,15 +348,11 @@ export class TerminalWorkloadScheduler {
 
   private async drainOutput(
     registered: RegisteredTarget,
-    durationBudgetMs: number | null
+    maximumBatchBytes: number | null
   ): Promise<void> {
     this.isDraining = true
     registered.lastOutputServedAt = this.host.now()
     registered.lastServedOrder = ++this.servedOrder
-    const maximumBatchBytes = deriveMaximumBatchBytes(
-      registered.bytesPerMillisecond,
-      durationBudgetMs
-    )
     try {
       const result = await registered.target.drainOutput(maximumBatchBytes)
       if (result) {
@@ -353,28 +374,33 @@ export class TerminalWorkloadScheduler {
     }
   }
 
-  private selectOutputTarget(priority: TerminalWorkloadPriority): RegisteredTarget | null {
+  private selectOutputTarget(
+    priority: TerminalWorkloadPriority,
+    byteBudget?: (registered: RegisteredTarget) => number
+  ): RegisteredTarget | null {
     return this.selectTarget(
-      (target) => target.hasPendingOutput() && target.getOutputPriority() === priority
+      (entry) =>
+        entry.target.getOutputPriority() === priority &&
+        entry.target.hasPendingOutput(byteBudget?.(entry))
     )
   }
 
   private selectBackgroundOutputTarget(): RegisteredTarget | null {
     return this.selectTarget(
-      (target) => target.hasPendingOutput() && target.getOutputPriority() !== 'focused'
+      ({ target }) => target.hasPendingOutput() && target.getOutputPriority() !== 'focused'
     )
   }
 
   private selectInitializationTarget(): RegisteredTarget | null {
-    return this.selectTarget((target) => target.hasPendingInitialization?.() ?? false)
+    return this.selectTarget(({ target }) => target.hasPendingInitialization?.() ?? false)
   }
 
   private selectTarget(
-    predicate: (target: TerminalWorkloadTarget) => boolean
+    predicate: (registered: RegisteredTarget) => boolean
   ): RegisteredTarget | null {
     return (
       [...this.targets.values()]
-        .filter(({ target }) => predicate(target))
+        .filter(predicate)
         .sort(
           (left, right) =>
             priorityRank(left.target.getOutputPriority()) -

@@ -7,6 +7,7 @@ import {
   retargetSpringAxis,
   type SpringAxis
 } from '../../../../presentation/shared/motion/motionSpring'
+import { SpringFrameClock } from '../../../../presentation/shared/motion/springFrameLoop'
 
 interface EntryPresentation {
   readonly layoutX: number
@@ -24,7 +25,6 @@ export function useQuickExecutionLayoutMotion(
   const entriesRef = useRef(new Map<HTMLElement, EntryPresentation>())
   const scopeRef = useRef(scope)
   const frameRef = useRef<number | null>(null)
-  const timestampRef = useRef(0)
   const naturalWidthRef = useRef(0)
 
   useLayoutEffect(() => {
@@ -79,11 +79,10 @@ export function useQuickExecutionLayoutMotion(
       frameRef.current = null
     }
     if (!hasMotion() || frameRef.current !== null) return
-    timestampRef.current = window.performance.now()
+    const clock = new SpringFrameClock(window.performance.now())
     const advance = (timestamp: number): void => {
       frameRef.current = null
-      const elapsed = Math.max(0, (timestamp - timestampRef.current) / 1000)
-      timestampRef.current = timestamp
+      const elapsed = clock.elapsedSecondsAt(timestamp)
       for (const [element, entry] of entriesRef.current) {
         entry.axis = advanceSpringAxis(entry.axis, 0, { dampingRatio: 1, response: 0.32 }, elapsed)
         if (isSpringAxisSettled(entry.axis, 0, { value: 0.01, speed: 0.1 })) {

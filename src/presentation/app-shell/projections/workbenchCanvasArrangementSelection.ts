@@ -28,7 +28,7 @@ export function resolveCanvasArrangementSelectionItems({
 }): CanvasArrangementSelectionItem[] {
   return resolveCanvasArrangementSelectionFromCandidates({
     arrangement,
-    candidates: listCanvasArrangementItems(graph, nodes),
+    candidates: projectArrangementItems(analyzeMembers(readTopology(graph)), nodes),
     selection
   })
 }
@@ -59,57 +59,69 @@ export function projectCanvasArrangementSelectionOntoNodes(
   )
 }
 
-export function listCanvasArrangementItems(
-  graph: BlockGraphSnapshot,
+type ArrangementMember = Pick<CanvasArrangementSelectionItem, 'reference' | 'nodeIds'>
+
+export function createCanvasArrangementItemProjector() {
+  let previousGraph: BlockGraphSnapshot | undefined
+  let previousTopology: string | undefined
+  let members: ArrangementMember[] = []
+  return (graph: BlockGraphSnapshot, nodes: readonly WorkbenchFlowNode[]) => {
+    if (previousGraph !== graph) {
+      const topology = readTopology(graph)
+      // A committed position change can also replace the immutable graph snapshot.
+      const key = JSON.stringify(topology)
+      if (key !== previousTopology) {
+        members = analyzeMembers(topology)
+        previousTopology = key
+      }
+      previousGraph = graph
+    }
+    return projectArrangementItems(members, nodes)
+  }
+}
+
+function readTopology(graph: BlockGraphSnapshot) {
+  const groups = graph.terminalGroups.map(({ id, memberBlockIds }) => ({ id, memberBlockIds }))
+  const groupedIds = new Set(groups.flatMap((group) => group.memberBlockIds))
+  const terminalIds = graph.blocks.map((block) => block.id).filter((id) => !groupedIds.has(id))
+  const rootIds = new Set(terminalIds)
+  const dependencies = (graph.connections ?? [])
+    .filter((edge) => rootIds.has(edge.sourceBlockId) && rootIds.has(edge.targetBlockId))
+    .map((edge) => ({ sourceTerminalId: edge.sourceBlockId, targetTerminalId: edge.targetBlockId }))
+  return { terminalIds, dependencies, groups }
+}
+
+function analyzeMembers({
+  terminalIds,
+  dependencies,
+  groups
+}: ReturnType<typeof readTopology>): ArrangementMember[] {
+  const { topLevelExecutionUnits } = analyzeCanvasExecutionSelection({
+    terminals: terminalIds.map((terminalId) => ({ terminalId })),
+    dependencies,
+    selectedTerminalIds: terminalIds
+  })
+  const members = topLevelExecutionUnits.map(({ type, terminalIds }): ArrangementMember => ({
+    nodeIds: terminalIds,
+    reference:
+      type === 'terminal'
+        ? { kind: 'terminal', terminalId: terminalIds[0]! }
+        : { kind: 'workflow', terminalIds }
+  }))
+  for (const { id } of groups) {
+    members.push({ nodeIds: [id], reference: { kind: 'combination', terminalGroupId: id } })
+  }
+  return members
+}
+
+function projectArrangementItems(
+  members: readonly ArrangementMember[],
   nodes: readonly WorkbenchFlowNode[]
 ): CanvasArrangementSelectionItem[] {
-  const nodesById = new Map(nodes.map((node) => [node.id, node]))
-  const groupedTerminalIds = new Set(
-    graph.terminalGroups.flatMap((group) => [...group.memberBlockIds])
-  )
-  const rootTerminalIds = graph.blocks
-    .map((block) => block.id)
-    .filter((blockId) => !groupedTerminalIds.has(blockId))
-  const rootTerminalIdSet = new Set(rootTerminalIds)
-  const unitsByKey = new Map<string, readonly string[]>()
-
-  for (const terminalId of rootTerminalIds) {
-    const analysis = analyzeCanvasExecutionSelection({
-      terminals: rootTerminalIds.map((id) => ({ terminalId: id })),
-      dependencies: (graph.connections ?? [])
-        .filter(
-          (connection) =>
-            rootTerminalIdSet.has(connection.sourceBlockId) &&
-            rootTerminalIdSet.has(connection.targetBlockId)
-        )
-        .map((connection) => ({
-          sourceTerminalId: connection.sourceBlockId,
-          targetTerminalId: connection.targetBlockId
-        })),
-      selectedTerminalIds: [terminalId]
-    })
-    if (analysis.classification !== 'terminal' && analysis.classification !== 'workflow') continue
-    const terminalIds = analysis.expandedTerminalIds
-    const reference: CanvasArrangementItemReference =
-      analysis.classification === 'terminal'
-        ? { kind: 'terminal', terminalId: terminalIds[0]! }
-        : { kind: 'workflow', terminalIds }
-    unitsByKey.set(canvasArrangementItemKey(reference), terminalIds)
-  }
-
   const items: CanvasArrangementSelectionItem[] = []
-  for (const terminalIds of unitsByKey.values()) {
-    const reference: CanvasArrangementItemReference =
-      terminalIds.length === 1
-        ? { kind: 'terminal', terminalId: terminalIds[0]! }
-        : { kind: 'workflow', terminalIds }
-    const item = createItem(reference, terminalIds, nodesById)
-    if (item) items.push(item)
-  }
-
-  for (const group of graph.terminalGroups) {
-    const reference = { kind: 'combination', terminalGroupId: group.id } as const
-    const item = createItem(reference, [group.id], nodesById)
+  const nodesById = new Map(nodes.map((node) => [node.id, node]))
+  for (const { reference, nodeIds } of members) {
+    const item = createItem(reference, nodeIds, nodesById)
     if (item) items.push(item)
   }
 
@@ -151,7 +163,7 @@ function createItem(
 
   return {
     key: canvasArrangementItemKey(reference),
-    nodeIds: [...nodeIds],
+    nodeIds,
     position: { x: left, y: top },
     reference,
     size: { width: right - left, height: bottom - top }

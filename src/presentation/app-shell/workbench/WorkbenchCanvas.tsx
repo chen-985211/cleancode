@@ -295,6 +295,7 @@ export function WorkbenchCanvas({
   const unsubscribeViewportMotionRef = useRef<(() => void) | null>(null)
   const templateInteraction = useBlockTemplateCanvasInteraction({
     arrangement: canvasArrangement.arrangement,
+    items: canvasArrangement.items,
     graph,
     nodes,
     onCancelPlacement: onCancelBlockTemplatePlacement,

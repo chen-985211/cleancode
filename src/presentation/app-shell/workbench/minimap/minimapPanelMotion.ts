@@ -1,4 +1,8 @@
 import {
+  createSpringFrameLoop,
+  type SpringFrameScheduler
+} from '../../../shared/motion/springFrameLoop'
+import {
   advanceSpringAxis,
   isSpringAxisSettled,
   retargetSpringAxis,
@@ -11,11 +15,7 @@ export interface MinimapPanelMotionRoot {
   readonly setAttribute: (name: string, value: string) => unknown
 }
 
-export interface MinimapPanelMotionFrameScheduler {
-  readonly cancelFrame: (frameId: number) => void
-  readonly now: () => number
-  readonly requestFrame: (callback: FrameRequestCallback) => number
-}
+export type MinimapPanelMotionFrameScheduler = SpringFrameScheduler
 
 interface MinimapPanelMotionIntent {
   readonly expanded: boolean
@@ -45,34 +45,14 @@ const panelGap = 6
 const springDynamics = { dampingRatio: 1, response: 0.32 }
 const settlementThresholds = { speed: 0.002, value: 0.0002 }
 
-const browserFrameScheduler: MinimapPanelMotionFrameScheduler = {
-  cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
-  },
-  now: () => window.performance.now(),
-  requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function') {
-      return window.requestAnimationFrame(callback)
-    }
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
-  }
-}
-
 export function createMinimapPanelMotionController({
-  scheduler = browserFrameScheduler
+  scheduler
 }: MinimapPanelMotionControllerOptions = {}): MinimapPanelMotionController {
   let root: MinimapPanelMotionRoot | null = null
   let axis: SpringAxis = { value: 0, velocity: 0 }
   let target = 0
   let onSettled = (): void => undefined
-  let animationFrameId: number | null = null
-  let lastFrameTimestamp = scheduler.now()
-
-  const cancelFrame = (): void => {
-    if (animationFrameId !== null) scheduler.cancelFrame(animationFrameId)
-    animationFrameId = null
-  }
+  const frames = createSpringFrameLoop(advanceFrame, scheduler)
 
   const clearRoot = (): void => {
     if (!root) return
@@ -93,32 +73,23 @@ export function createMinimapPanelMotionController({
     root.setAttribute(stateAttribute, state)
   }
 
-  const scheduleFrame = (): void => {
-    if (animationFrameId !== null) return
-    lastFrameTimestamp = scheduler.now()
-    animationFrameId = scheduler.requestFrame(advanceFrame)
-  }
-
-  function advanceFrame(timestamp: number): void {
-    animationFrameId = null
-    const elapsedSeconds = Math.max(0, (timestamp - lastFrameTimestamp) / 1000)
-    lastFrameTimestamp = timestamp
+  function advanceFrame(elapsedSeconds: number): boolean {
     axis = advanceSpringAxis(axis, target, springDynamics, elapsedSeconds)
 
     if (isSpringAxisSettled(axis, target, settlementThresholds)) {
       axis = { value: target, velocity: 0 }
       present(target === 0 ? 'collapsed' : 'expanded')
       onSettled()
-      return
+      return false
     }
 
     present(target === 0 ? 'closing' : 'opening')
-    scheduleFrame()
+    return true
   }
 
   return {
     dispose: () => {
-      cancelFrame()
+      frames.cancel()
       clearRoot()
       root = null
     },
@@ -127,7 +98,7 @@ export function createMinimapPanelMotionController({
       onSettled = intent.onSettled
 
       if (nextRoot !== root) {
-        cancelFrame()
+        frames.cancel()
         clearRoot()
         root = nextRoot
         target = nextTarget
@@ -135,7 +106,7 @@ export function createMinimapPanelMotionController({
         present(axis.value === 0 ? 'collapsed' : 'expanded')
         if (intent.expanded && !intent.reducedMotion) {
           present('opening')
-          scheduleFrame()
+          frames.startSegment()
         } else if (intent.reducedMotion) {
           onSettled()
         }
@@ -145,7 +116,7 @@ export function createMinimapPanelMotionController({
       if (!root) return
 
       if (intent.reducedMotion) {
-        cancelFrame()
+        frames.cancel()
         target = nextTarget
         axis = { value: target, velocity: 0 }
         present(target === 0 ? 'collapsed' : 'expanded')
@@ -158,7 +129,7 @@ export function createMinimapPanelMotionController({
       axis = retargetSpringAxis(axis, nextTarget, 'toward-target-only')
       target = nextTarget
       present(target === 0 ? 'closing' : 'opening')
-      scheduleFrame()
+      frames.startSegment()
     }
   }
 }

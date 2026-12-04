@@ -1,4 +1,10 @@
 import {
+  browserSpringFrameScheduler,
+  createSpringFrameLoop,
+  SpringFrameClock,
+  type SpringFrameScheduler
+} from '../../../../presentation/shared/motion/springFrameLoop'
+import {
   advanceSpringAxis,
   isSpringAxisSettled,
   retargetSpringAxis,
@@ -21,11 +27,7 @@ interface ProjectReorderLayoutCard {
   readonly surface: ProjectReorderSpringSurface
 }
 
-export interface ProjectReorderFrameScheduler {
-  readonly cancelFrame: (frameId: number) => void
-  readonly now: () => number
-  readonly requestFrame: (callback: FrameRequestCallback) => number
-}
+export type ProjectReorderFrameScheduler = SpringFrameScheduler
 
 interface ProjectReorderSpringControllerOptions {
   readonly scheduler?: ProjectReorderFrameScheduler
@@ -61,6 +63,7 @@ export interface ProjectReorderSpringController {
 interface ProjectEntry {
   axis: SpringAxis
   baseTop: number
+  clock: SpringFrameClock
   surface: ProjectReorderSpringSurface
   target: number
 }
@@ -68,19 +71,6 @@ interface ProjectEntry {
 const offsetProperty = '--project-reorder-y'
 const springDynamics = { dampingRatio: 1, response: 0.34 }
 const settlementThresholds = { speed: 0.02, value: 0.01 }
-
-const browserFrameScheduler: ProjectReorderFrameScheduler = {
-  cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
-  },
-  now: () => window.performance.now(),
-  requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function')
-      return window.requestAnimationFrame(callback)
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
-  }
-}
 
 export function resolveProjectReorderPreviewOffsets(
   rects: readonly ProjectReorderCardRect[],
@@ -132,22 +122,16 @@ export function resolveDirectProjectOffset({
 }
 
 export function createProjectReorderSpringController({
-  scheduler = browserFrameScheduler
+  scheduler = browserSpringFrameScheduler
 }: ProjectReorderSpringControllerOptions = {}): ProjectReorderSpringController {
   let entries = new Map<string, ProjectEntry>()
   let directProjectId: string | null = null
   let directTimestamp = scheduler.now()
-  let animationFrameId: number | null = null
-  let lastFrameTimestamp = scheduler.now()
+  const frames = createSpringFrameLoop(advanceFrame, scheduler)
   let pendingCompletion: (() => void) | null = null
 
   const present = (entry: ProjectEntry): void => {
     entry.surface.style.setProperty(offsetProperty, `${round(entry.axis.value)}px`)
-  }
-
-  const cancelFrame = (): void => {
-    if (animationFrameId !== null) scheduler.cancelFrame(animationFrameId)
-    animationFrameId = null
   }
 
   const finish = (): void => {
@@ -163,35 +147,24 @@ export function createProjectReorderSpringController({
         !isSpringAxisSettled(entry.axis, entry.target, settlementThresholds)
     )
 
-  const scheduleFrame = (): void => {
-    if (animationFrameId !== null) return
-    if (!hasUnsettledSpring()) {
-      finish()
-      return
-    }
-    lastFrameTimestamp = scheduler.now()
-    animationFrameId = scheduler.requestFrame(advanceFrame)
-  }
-
-  function advanceFrame(timestamp: number): void {
-    animationFrameId = null
-    const elapsedSeconds = Math.max(0, (timestamp - lastFrameTimestamp) / 1000)
-    lastFrameTimestamp = timestamp
-
+  function advanceFrame(_elapsedSeconds: number, timestamp: number): boolean {
     entries.forEach((entry, id) => {
       if (id === directProjectId) return
+      const elapsedSeconds = entry.clock.elapsedSecondsAt(timestamp)
       entry.axis = advanceSpringAxis(entry.axis, entry.target, springDynamics, elapsedSeconds)
       if (isSpringAxisSettled(entry.axis, entry.target, settlementThresholds)) {
         entry.axis = { value: entry.target, velocity: 0 }
       }
       present(entry)
     })
-    scheduleFrame()
+    if (hasUnsettledSpring()) return true
+    finish()
+    return false
   }
 
   return {
     dispose: () => {
-      cancelFrame()
+      frames.cancel()
       entries.forEach((entry) => entry.surface.style.removeProperty(offsetProperty))
       entries.clear()
       pendingCompletion = null
@@ -199,6 +172,7 @@ export function createProjectReorderSpringController({
     layoutChanged: (cards, preservePresentation) => {
       const previousEntries = entries
       const nextEntries = new Map<string, ProjectEntry>()
+      const now = scheduler.now()
       cards.forEach((card) => {
         const previous = previousEntries.get(card.id)
         const axis = previous
@@ -215,6 +189,10 @@ export function createProjectReorderSpringController({
         const entry = {
           axis,
           baseTop: card.top,
+          clock:
+            previous && axis.value === previous.axis.value
+              ? previous.clock
+              : new SpringFrameClock(now),
           surface: card.surface,
           target: previous?.target ?? 0
         }
@@ -231,22 +209,35 @@ export function createProjectReorderSpringController({
       pendingCompletion = onComplete
       const now = scheduler.now()
       entries.forEach((entry, id) => {
-        entry.target = targets.get(id) ?? 0
+        const target = targets.get(id) ?? 0
         if (direct?.id === id) {
           const elapsedSeconds = Math.max((now - directTimestamp) / 1000, 1 / 240)
           const velocity =
             directProjectId === id ? (direct.offset - entry.axis.value) / elapsedSeconds : 0
           entry.axis = { value: direct.offset, velocity }
         } else {
-          entry.axis = retargetSpringAxis(entry.axis, entry.target, 'preserve')
+          if (id === directProjectId) {
+            entry.clock = new SpringFrameClock(now)
+          } else if (Math.abs(entry.target - target) > settlementThresholds.value) {
+            // DOM measurement noise keeps the same clock. A new slot inherits the
+            // position and velocity reached at the instant the pointer changed it.
+            entry.axis = advanceSpringAxis(
+              entry.axis,
+              entry.target,
+              springDynamics,
+              entry.clock.elapsedSecondsAt(now)
+            )
+          }
+          entry.axis = retargetSpringAxis(entry.axis, target, 'preserve')
         }
+        entry.target = target
         present(entry)
       })
       directProjectId = direct?.id ?? null
       directTimestamp = now
 
       if (reducedMotion) {
-        cancelFrame()
+        frames.cancel()
         entries.forEach((entry, id) => {
           entry.axis = {
             value: direct?.id === id ? direct.offset : entry.target,
@@ -258,7 +249,11 @@ export function createProjectReorderSpringController({
         return
       }
 
-      scheduleFrame()
+      if (hasUnsettledSpring()) frames.ensureRunning()
+      else {
+        frames.cancel()
+        finish()
+      }
     }
   }
 }

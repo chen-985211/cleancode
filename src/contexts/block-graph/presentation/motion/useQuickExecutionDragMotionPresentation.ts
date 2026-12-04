@@ -14,6 +14,7 @@ import {
   isSpringAxisSettled,
   type SpringAxis
 } from '../../../../presentation/shared/motion/motionSpring'
+import { SpringFrameClock } from '../../../../presentation/shared/motion/springFrameLoop'
 import type { QuickExecutionDragMotion } from '../view-models/quickExecutionDrag'
 
 interface QuickExecutionDragMotionPresentation {
@@ -40,7 +41,7 @@ export function useQuickExecutionDragMotionPresentation(
     if (!surface || !motion) return undefined
 
     let frameId: number | null = null
-    let previousTimestamp = window.performance.now()
+    const clock = new SpringFrameClock(window.performance.now())
     let xAxis: SpringAxis = { value: motion.offset.x, velocity: 0 }
     let yAxis: SpringAxis = { value: motion.offset.y, velocity: 0 }
     let scaleAxis: SpringAxis = { value: motion.scale?.from ?? 1, velocity: 0 }
@@ -76,8 +77,7 @@ export function useQuickExecutionDragMotionPresentation(
     present()
     const advance = (timestamp: number): void => {
       frameId = null
-      const elapsedSeconds = Math.max(0, (timestamp - previousTimestamp) / 1000)
-      previousTimestamp = timestamp
+      const elapsedSeconds = clock.elapsedSecondsAt(timestamp)
       xAxis = advanceSpringAxis(xAxis, 0, positionDynamics, elapsedSeconds)
       yAxis = advanceSpringAxis(yAxis, 0, positionDynamics, elapsedSeconds)
       scaleAxis = advanceSpringAxis(scaleAxis, scaleTarget, deleteScaleDynamics, elapsedSeconds)

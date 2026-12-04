@@ -409,6 +409,26 @@ describe('terminal xterm workload target', () => {
     surface.dispose()
   })
 
+  it('checks the UTF-8 byte length of the queue head without consuming or skipping it', async () => {
+    const surface = createTerminalXtermSurface('dark')
+    await surface.restore(createSnapshot())
+    const target = surface.workloadTarget!
+    const data = '界'.repeat(2048)
+    surface.write({ sequence: 1, data })
+    surface.write({ sequence: 2, data: 'ok' })
+    expect(target.hasPendingOutput(2048)).toBe(false)
+    expect(target.hasPendingOutput(6144)).toBe(true)
+    await target.drainOutput(null)
+    expect(target.hasPendingOutput(2)).toBe(true)
+    await target.drainOutput(2)
+    expect(xtermState.terminals[0]!.write.mock.calls.slice(-2).map(([output]) => output)).toEqual([
+      data,
+      'ok'
+    ])
+    expect(target.hasPendingOutput()).toBe(false)
+    surface.dispose()
+  })
+
   it('reports output as settled only after xterm consumes the final queued write', async () => {
     const surface = createTerminalXtermSurface('dark')
     await surface.restore(createSnapshot())

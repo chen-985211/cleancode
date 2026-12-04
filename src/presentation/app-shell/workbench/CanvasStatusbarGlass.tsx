@@ -14,41 +14,59 @@ export function CanvasStatusbarGlass() {
       return undefined
     }
 
+    const statusbar = surface.closest<HTMLElement>('.app-shell__statusbar')
+    const transparency = window.matchMedia?.('(prefers-reduced-transparency: reduce)')
+    const textures = new Map<'expanded' | 'collapsed', { size: string; url: string }>()
+    const endpoint = () => {
+      const state = statusbar?.dataset.projectSidebarMotionState
+      if (transparency?.matches || state === 'opening' || state === 'closing') return null
+      return state === 'collapsed' ? 'collapsed' : 'expanded'
+    }
     let frame: number | null = null
-    let lastSize = ''
     const update = (): void => {
       frame = null
+      const state = endpoint()
+      if (!state) return
       const width = Math.round(surface.clientWidth)
       const height = Math.round(surface.clientHeight)
       if (width <= 0 || height <= 0) return
 
       const radius = Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 0
       const size = `${width}:${height}:${radius}`
-      if (size === lastSize) return
-
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-      const context = canvas.getContext('2d')
-      if (!context) return
-
-      const image = context.createImageData(width, height)
-      image.data.set(createCanvasStatusbarLensMap(width, height, radius))
-      context.putImageData(image, 0, 0)
-      map.setAttribute('href', canvas.toDataURL())
+      let texture = textures.get(state)
+      if (texture?.size !== size) {
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const context = canvas.getContext('2d')
+        if (!context) return
+        const image = context.createImageData(width, height)
+        image.data.set(createCanvasStatusbarLensMap(width, height, radius))
+        context.putImageData(image, 0, 0)
+        texture = { size, url: canvas.toDataURL() }
+        textures.set(state, texture)
+      }
+      if (map.getAttribute('href') === texture.url) return
+      map.setAttribute('href', texture.url)
       const filterUrl = new URL(`#${filterId}`, document.baseURI).href
       surface.style.setProperty('--cc-statusbar-glass-filter', `url("${filterUrl}")`)
-      lastSize = size
     }
-
+    const scheduleUpdate = (): void => {
+      if (frame === null && endpoint()) frame = requestAnimationFrame(update)
+    }
     update()
-    const observer = new ResizeObserver(() => {
-      if (frame === null) frame = requestAnimationFrame(update)
-    })
+    const observer = new ResizeObserver(scheduleUpdate)
     observer.observe(surface)
+    // The spring can settle after the last integer width change.
+    const motion = new MutationObserver(scheduleUpdate)
+    if (statusbar)
+      motion.observe(statusbar, { attributeFilter: ['data-project-sidebar-motion-state'] })
+    transparency?.addEventListener('change', scheduleUpdate)
 
     return () => {
       observer.disconnect()
+      motion.disconnect()
+      transparency?.removeEventListener('change', scheduleUpdate)
       if (frame !== null) cancelAnimationFrame(frame)
     }
   }, [filterId])

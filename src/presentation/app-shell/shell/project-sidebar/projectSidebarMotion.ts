@@ -1,4 +1,8 @@
 import {
+  createSpringFrameLoop,
+  type SpringFrameScheduler
+} from '../../../shared/motion/springFrameLoop'
+import {
   advanceSpringAxis,
   isSpringAxisSettled,
   retargetSpringAxis,
@@ -21,11 +25,7 @@ export interface ProjectSidebarMotionElements {
   readonly taskArea?: ProjectSidebarMotionSurface | null
 }
 
-export interface ProjectSidebarMotionFrameScheduler {
-  readonly cancelFrame: (frameId: number) => void
-  readonly now: () => number
-  readonly requestFrame: (callback: FrameRequestCallback) => number
-}
+export type ProjectSidebarMotionFrameScheduler = SpringFrameScheduler
 
 interface ProjectSidebarMotionIntent {
   readonly expandedWidth: number
@@ -48,34 +48,26 @@ export interface ProjectSidebarMotionController {
 
 const transformProperty = 'transform'
 const stateAttribute = 'data-project-sidebar-motion-state'
-const springDynamics = { dampingRatio: 1, response: 0.42 }
-const settlementThresholds = { speed: 0.001, value: 0.0001 }
+const closingSpring = { dampingRatio: 0.93, response: 0.45 }
+const openingSpring = { dampingRatio: 0.93, response: 0.15 }
+const openingAnchorSpeed = 1 / 0.2 // One sidebar width in 200 ms.
+// In the moving anchor's coordinates, damping shifts equilibrium by −2ζv/ω.
+const openingDragOffset =
+  (openingSpring.dampingRatio * openingSpring.response * openingAnchorSpeed) / Math.PI
+// On a 280 px sidebar these normalized limits are 5.6 px/s and 0.224 px.
+const settlementThresholds = { speed: 0.02, value: 0.0008 }
 export const projectSidebarExpandedWidth = 280
-
-const browserFrameScheduler: ProjectSidebarMotionFrameScheduler = {
-  cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
-  },
-  now: () => window.performance.now(),
-  requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function') {
-      return window.requestAnimationFrame(callback)
-    }
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
-  }
-}
 
 export function createProjectSidebarMotionController({
   onMotionActiveChange = () => undefined,
-  scheduler = browserFrameScheduler
+  scheduler
 }: ProjectSidebarMotionControllerOptions = {}): ProjectSidebarMotionController {
   let elements: ProjectSidebarMotionElements | null = null
   let axis: SpringAxis = { value: 1, velocity: 0 }
   let target = 1
+  let openingAnchor = 1
   let expandedWidth = 280
-  let animationFrameId: number | null = null
-  let lastFrameTimestamp = scheduler.now()
+  const frames = createSpringFrameLoop(advanceFrame, scheduler)
   let presentationState: 'collapsed' | 'closing' | 'expanded' | 'opening' | null = null
   let isMotionActive = false
 
@@ -83,11 +75,6 @@ export function createProjectSidebarMotionController({
     if (nextIsActive === isMotionActive) return
     isMotionActive = nextIsActive
     onMotionActiveChange(nextIsActive)
-  }
-
-  const cancelFrame = (): void => {
-    if (animationFrameId !== null) scheduler.cancelFrame(animationFrameId)
-    animationFrameId = null
   }
 
   const present = (state: 'collapsed' | 'closing' | 'expanded' | 'opening'): void => {
@@ -116,26 +103,38 @@ export function createProjectSidebarMotionController({
     setMotionActive(state === 'opening' || state === 'closing')
   }
 
-  const scheduleFrame = (): void => {
-    if (animationFrameId !== null) return
-    lastFrameTimestamp = scheduler.now()
-    animationFrameId = scheduler.requestFrame(advanceFrame)
-  }
-
-  function advanceFrame(timestamp: number): void {
-    animationFrameId = null
-    const elapsedSeconds = Math.max(0, (timestamp - lastFrameTimestamp) / 1000)
-    lastFrameTimestamp = timestamp
-    axis = advanceSpringAxis(axis, target, springDynamics, elapsedSeconds)
+  function advanceFrame(elapsedSeconds: number): boolean {
+    if (target === 1 && openingAnchor < 1) {
+      // Follow a moving equilibrium to build speed without delaying the first frame.
+      const movingSeconds = Math.min(elapsedSeconds, (1 - openingAnchor) / openingAnchorSpeed)
+      const relative = advanceSpringAxis(
+        { value: axis.value - openingAnchor, velocity: axis.velocity - openingAnchorSpeed },
+        -openingDragOffset,
+        openingSpring,
+        movingSeconds
+      )
+      openingAnchor = Math.min(1, openingAnchor + openingAnchorSpeed * movingSeconds)
+      axis = {
+        value: openingAnchor + relative.value,
+        velocity: openingAnchorSpeed + relative.velocity
+      }
+      elapsedSeconds -= movingSeconds
+    }
+    axis = advanceSpringAxis(
+      axis,
+      target,
+      target === 1 ? openingSpring : closingSpring,
+      elapsedSeconds
+    )
 
     if (isSpringAxisSettled(axis, target, settlementThresholds)) {
       axis = { value: target, velocity: 0 }
       present(target === 0 ? 'collapsed' : 'expanded')
-      return
+      return false
     }
 
     present(target === 0 ? 'closing' : 'opening')
-    scheduleFrame()
+    return true
   }
 
   const clearElements = (): void => {
@@ -152,7 +151,7 @@ export function createProjectSidebarMotionController({
 
   return {
     dispose: () => {
-      cancelFrame()
+      frames.cancel()
       setMotionActive(false)
       clearElements()
       elements = null
@@ -162,7 +161,7 @@ export function createProjectSidebarMotionController({
       const nextExpandedWidth = resolveExpandedWidth(intent.expandedWidth)
 
       if (!hasSameElements(elements, nextElements)) {
-        cancelFrame()
+        frames.cancel()
         clearElements()
         elements = nextElements
         expandedWidth = nextExpandedWidth
@@ -175,7 +174,7 @@ export function createProjectSidebarMotionController({
       expandedWidth = nextExpandedWidth
 
       if (intent.reducedMotion) {
-        cancelFrame()
+        frames.cancel()
         target = nextTarget
         axis = { value: target, velocity: 0 }
         present(target === 0 ? 'collapsed' : 'expanded')
@@ -183,14 +182,15 @@ export function createProjectSidebarMotionController({
       }
 
       if (nextTarget === target) {
-        if (animationFrameId === null) present(target === 0 ? 'collapsed' : 'expanded')
+        if (!frames.pending) present(target === 0 ? 'collapsed' : 'expanded')
         return
       }
 
       axis = retargetSpringAxis(axis, nextTarget, 'preserve')
+      if (nextTarget === 1) openingAnchor = clamp(axis.value, 0, 1)
       target = nextTarget
       present(target === 0 ? 'closing' : 'opening')
-      scheduleFrame()
+      frames.startSegment()
     }
   }
 }

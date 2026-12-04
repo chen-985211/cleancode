@@ -38,6 +38,7 @@ import {
   type WorkbenchViewportMotionFrameScheduler
 } from './workbenchViewportMotionEnvironment'
 import { cancelWorkbenchDirectZoom } from './workbenchDirectZoom'
+import { SpringFrameClock } from '../../../shared/motion/springFrameLoop'
 import { applyWorkbenchViewport } from './workbenchViewportAdapter'
 import {
   areWorkbenchViewportsEqual,
@@ -260,7 +261,7 @@ interface ActiveViewportMotion {
   frameId: number | null
   instance: ReactFlowInstance<WorkbenchFlowNode, Edge>
   intent: WorkbenchViewportMotionIntent
-  lastTimestamp: number
+  clock: SpringFrameClock
   presentation: Viewport
   presentationVelocity: Viewport
   requestId: number
@@ -427,9 +428,8 @@ export function createWorkbenchViewportMotionController(
       return
     }
     motion.frameId = null
-    const elapsedSinceFrame = Math.max(0, (timestamp - motion.lastTimestamp) / 1_000)
+    const elapsedSinceFrame = motion.clock.elapsedSecondsAt(timestamp)
     motion.elapsedMilliseconds += elapsedSinceFrame * 1_000
-    motion.lastTimestamp = timestamp
     motion.centerX = advanceCriticalSpringAxis(
       motion.centerX,
       motion.targetCamera.centerX,
@@ -527,7 +527,7 @@ export function createWorkbenchViewportMotionController(
         )
         activeMotion.flightProgress = { value: 0, velocity: 0 }
         activeMotion.intent = command.intent
-        activeMotion.lastTimestamp = scheduler.now()
+        activeMotion.clock = new SpringFrameClock(scheduler.now())
         activeMotion.requestId = requestId
         activeMotion.resolve = resolve
         activeMotion.response = springResponse
@@ -556,7 +556,7 @@ export function createWorkbenchViewportMotionController(
         frameId: null,
         instance,
         intent: command.intent,
-        lastTimestamp: scheduler.now(),
+        clock: new SpringFrameClock(scheduler.now()),
         presentation: currentViewport,
         presentationVelocity: { x: 0, y: 0, zoom: 0 },
         requestId,

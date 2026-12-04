@@ -4,6 +4,7 @@ import {
   retargetSpringAxis,
   type SpringAxis
 } from './motionSpring'
+import { browserSpringFrameScheduler, SpringFrameClock } from './springFrameLoop'
 import {
   createSpringProgressMotionController,
   type SpringProgressMotionFrameScheduler,
@@ -80,19 +81,6 @@ const stateAttribute = 'data-selection-motion-state'
 const positionThresholds = { speed: 0.02, value: 0.01 }
 const compositorSampleSeconds = 1 / 120
 const maximumCompositorSampleCount = 240
-const browserFrameScheduler: SpringProgressMotionFrameScheduler = {
-  cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
-  },
-  now: () => window.performance.now(),
-  requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function') {
-      return window.requestAnimationFrame(callback)
-    }
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
-  }
-}
 const browserAnimationDriver: SelectionIndicatorAnimationDriver = {
   animate: (root, frames, options) => {
     if (!root.animate) return null
@@ -103,7 +91,7 @@ const browserAnimationDriver: SelectionIndicatorAnimationDriver = {
 
 export function createSelectionIndicatorMotionController({
   animationDriver = browserAnimationDriver,
-  scheduler = browserFrameScheduler
+  scheduler = browserSpringFrameScheduler
 }: SelectionIndicatorMotionControllerOptions = {}): SelectionIndicatorMotionController {
   let root: SelectionIndicatorMotionRoot | null = null
   let target: SelectionMotionTarget | null = null
@@ -112,7 +100,7 @@ export function createSelectionIndicatorMotionController({
   let activeAnimation: SelectionIndicatorAnimation | null = null
   let animationRevision = 0
   let animationFrameId: number | null = null
-  let lastPresentationTimestamp = scheduler.now()
+  let clock = new SpringFrameClock(scheduler.now())
 
   const cancelFrame = (): void => {
     if (animationFrameId !== null) scheduler.cancelFrame(animationFrameId)
@@ -143,8 +131,7 @@ export function createSelectionIndicatorMotionController({
 
   const advancePresentation = (timestamp: number): void => {
     if (!target) return
-    const elapsedSeconds = Math.max(0, (timestamp - lastPresentationTimestamp) / 1000)
-    lastPresentationTimestamp = timestamp
+    const elapsedSeconds = clock.elapsedSecondsAt(timestamp)
     x = advanceSpringAxis(x, target.x, selectionMotionDynamics, elapsedSeconds)
     y = advanceSpringAxis(y, target.y, selectionMotionDynamics, elapsedSeconds)
 
@@ -183,7 +170,7 @@ export function createSelectionIndicatorMotionController({
       animation = null
     }
 
-    lastPresentationTimestamp = scheduler.now()
+    clock = new SpringFrameClock(scheduler.now())
     if (!animation) {
       scheduleFrame()
       return
@@ -242,7 +229,7 @@ export function createSelectionIndicatorMotionController({
         target = nextTarget
         x = { value: nextTarget.x, velocity: 0 }
         y = { value: nextTarget.y, velocity: 0 }
-        lastPresentationTimestamp = scheduler.now()
+        clock = new SpringFrameClock(scheduler.now())
         presentIndicator(root, target, x, y, 'settled')
         return
       }
@@ -263,7 +250,7 @@ export function createSelectionIndicatorMotionController({
       x = retargetSpringAxis(x, nextTarget.x, 'toward-target-only')
       y = retargetSpringAxis(y, nextTarget.y, 'toward-target-only')
       target = nextTarget
-      lastPresentationTimestamp = retargetTimestamp
+      clock = new SpringFrameClock(retargetTimestamp)
 
       if (settled()) {
         x = { value: nextTarget.x, velocity: 0 }
