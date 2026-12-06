@@ -1,4 +1,4 @@
-import { useCallback, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import type {
   WorkspaceFileEntry,
@@ -15,7 +15,9 @@ interface TreeProps {
   readonly onSelect: (path: string) => void
 }
 
-export function WorkspaceFileTree(props: TreeProps & { readonly query: string }) {
+export const WorkspaceFileTree = memo(function WorkspaceFileTree(
+  props: TreeProps & { readonly query: string }
+) {
   const { t } = useI18n()
   const { api, scope, query } = props
   const search = useCallback(() => api.search({ ...scope, query }), [api, scope, query])
@@ -51,7 +53,7 @@ export function WorkspaceFileTree(props: TreeProps & { readonly query: string })
       )}
     </nav>
   )
-}
+})
 
 function DirectoryContents(props: TreeProps & { readonly path: string }) {
   const { api, scope, path } = props

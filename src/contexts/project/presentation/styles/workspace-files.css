@@ -68,7 +68,9 @@
   --cc-file-icon-yml: var(--cc-pierre-red);
   --cc-file-icon-zig: var(--cc-pierre-orange);
   --cc-file-icon-zip: var(--cc-pierre-orange);
+  position: relative;
   display: flex;
+  box-sizing: border-box;
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
@@ -79,6 +81,25 @@
   color: var(--cc-foreground);
   font-size: 13px;
   -webkit-app-region: no-drag;
+}
+.workspace-files__resize {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 -6px;
+  width: 10px;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.workspace-files__resize:is(:hover, :focus-visible, :active)::after {
+  position: absolute;
+  inset: 0 auto 0 4px;
+  width: 2px;
+  background: var(--cc-ring);
+  content: '';
+}
+.workspace-files__resize:focus-visible {
+  outline: none;
 }
 .workspace-files-panel [hidden] {
   display: none;

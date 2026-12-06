@@ -5,6 +5,7 @@ import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import type { ProjectSnapshot } from '../../../application/dto/ProjectSnapshot'
 import type { WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
 import { WorkspaceFilesPanel } from './WorkspaceFilesPanel'
+import { useWorkspaceFilesSize } from './useWorkspaceFilesSize'
 import '../../styles/workspace-files.css'
 
 export function WorkspaceFilesControl({
@@ -19,6 +20,7 @@ export function WorkspaceFilesControl({
   const { t } = useI18n()
   const trigger = useRef<HTMLButtonElement>(null)
   const [host, setHost] = useState<Element | null>(null)
+  const size = useWorkspaceFilesSize(host)
   const scope = useMemo(
     () => ({ projectDirectory: project.directory, workspaceId: workspace.workspaceId }),
     [project.directory, workspace.workspaceId]
@@ -53,6 +55,7 @@ export function WorkspaceFilesControl({
             ])}
             api={api}
             scope={scope}
+            size={size}
             workspaceName={
               workspace.directory.split(/[/\\]/).filter(Boolean).at(-1) ?? project.name
             }

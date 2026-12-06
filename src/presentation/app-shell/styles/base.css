@@ -23,20 +23,11 @@
 }
 
 .app-shell:has(> .workspace-files-panel) {
-  --cc-files-width: min(
-    52vw,
-    1040px,
-    calc(100vw - var(--cc-files-left-inset, var(--cc-sidebar-expanded-width)) - 336px)
-  );
-  grid-template-columns: minmax(0, 1fr) var(--cc-files-width);
-}
-
-.app-shell--sidebar-collapsed {
-  --cc-files-left-inset: 0px;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .app-shell:has(> .workspace-files-panel) > .app-shell__settings {
-  right: calc(var(--cc-files-width) + var(--cc-shell-control-inset));
+  grid-column: 1 / 2;
 }
 
 .app-shell:has(.task-surface-host:not([hidden])) > .workspace-files-panel {

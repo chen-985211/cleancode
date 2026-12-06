@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
@@ -6,6 +6,10 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
+import {
+  RightPanelResizeHandle,
+  type RightPanelSize
+} from '../../../../../presentation/shared/components/RightPanelResizeHandle'
 import type { WorkspaceFileScope, WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
 import { WorkspaceFileTree } from './WorkspaceFileTree'
 import { WorkspaceFileContent } from './WorkspaceFileContent'
@@ -15,11 +19,13 @@ import { WorkspaceFileUpdateListeners, useWorkspaceFileUpdates } from './useWork
 export function WorkspaceFilesPanel({
   api,
   scope,
+  size,
   workspaceName,
   onClose
 }: {
   readonly api: WorkspaceFilesApi
   readonly scope: WorkspaceFileScope
+  readonly size: RightPanelSize
   readonly workspaceName: string
   readonly onClose: () => void
 }) {
@@ -69,12 +75,15 @@ export function WorkspaceFilesPanel({
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [active])
 
-  function select(path: string) {
-    focusPreview.current = compact
-    setTabs((current) => (current.includes(path) ? current : [...current, path]))
-    setActive(path)
-    setTreeOpen(null)
-  }
+  const select = useCallback(
+    (path: string) => {
+      focusPreview.current = compact
+      setTabs((current) => (current.includes(path) ? current : [...current, path]))
+      setActive(path)
+      setTreeOpen(null)
+    },
+    [compact]
+  )
 
   function activateTab(path: string) {
     setActive(path)
@@ -123,6 +132,7 @@ export function WorkspaceFilesPanel({
     <aside
       ref={panel}
       className="workspace-files-panel"
+      style={{ width: size.width }}
       id="workspace-files-panel"
       aria-label={t('workspaceFiles.title')}
       data-shortcut-capture=""
@@ -134,6 +144,12 @@ export function WorkspaceFilesPanel({
         }
       }}
     >
+      <RightPanelResizeHandle
+        {...size}
+        className="workspace-files__resize"
+        controls="workspace-files-panel"
+        label={t('workspaceFiles.resize')}
+      />
       <WorkspaceFileIconSprite />
       <header className="workspace-files__header">
         {tabs.length ? (
