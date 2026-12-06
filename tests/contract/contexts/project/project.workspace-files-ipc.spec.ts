@@ -1,12 +1,17 @@
 import { FakeIpcMain } from '../../../support/fakeIpcMain'
+import { EventEmitter } from 'node:events'
+import type { WorkspaceFileChangeListener } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
+import { workspaceFileChannels } from '../../../../src/platform/ipc/workspaceFileChannels'
 
 const bridge = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(),
-  invoke: vi.fn()
+  invoke: vi.fn(),
+  on: vi.fn(),
+  removeListener: vi.fn()
 }))
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: bridge.exposeInMainWorld },
-  ipcRenderer: { invoke: bridge.invoke, on: vi.fn(), removeListener: vi.fn() },
+  ipcRenderer: { invoke: bridge.invoke, on: bridge.on, removeListener: bridge.removeListener },
   webUtils: { getPathForFile: vi.fn() }
 }))
 import '../../../../src/platform/electron-preload/preload'
@@ -20,6 +25,7 @@ it('exposes only scoped listing, filename search and preview through the preload
     await import('../../../../src/platform/electron-main/workspaceFileIpcHandlers')
   const ipc = new FakeIpcMain()
   const files = {
+    watch: vi.fn(),
     list: vi.fn(async () => [{ path: 'hello.ts', kind: 'file' as const }]),
     search: vi.fn(async () => ({ paths: ['hello.ts'], truncated: false })),
     read: vi.fn(async () => ({ kind: 'text' as const, text: 'hello' }))
@@ -55,4 +61,59 @@ it('exposes only scoped listing, filename search and preview through the preload
     code: 'INVALID_IPC_COMMAND'
   })
   expect(files.read).toHaveBeenCalledTimes(1)
+})
+
+it('routes file notifications to their owning subscription and releases replaced, stopped and reloaded watches', async () => {
+  const events = new EventEmitter()
+  bridge.on.mockImplementation((name, fn) => events.on(name, fn))
+  bridge.removeListener.mockImplementation((name, fn) => events.off(name, fn))
+  const sender = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    send: (name: string, payload: unknown) => events.emit(name, {}, payload)
+  })
+  const ipc = new FakeIpcMain(() => ({ sender }))
+  const subscriptions: WorkspaceFileChangeListener[] = []
+  const releases = [vi.fn(), vi.fn(), vi.fn()]
+  let finishFirst!: (stop: () => void) => void
+  const watch = vi.fn(async (_scope, notify: WorkspaceFileChangeListener) => {
+    subscriptions.push(notify)
+    return subscriptions.length === 1
+      ? new Promise<() => void>((resolve) => {
+          finishFirst = resolve
+        })
+      : releases[subscriptions.length - 1]!
+  })
+  const { registerWorkspaceFileHandlers } =
+    await import('../../../../src/platform/electron-main/workspaceFileIpcHandlers')
+  registerWorkspaceFileHandlers(
+    ipc,
+    { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    { list: vi.fn(), search: vi.fn(), read: vi.fn(), watch }
+  )
+  bridge.invoke.mockImplementation((channel, command) => ipc.invoke(channel, command))
+  const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceFiles
+  const oldListener = vi.fn(),
+    currentListener = vi.fn()
+  const first = api.watch(scope, oldListener)
+  await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(1))
+  const stopCurrent = await api.watch(scope, currentListener)
+  finishFirst(releases[0]!)
+  const stopOld = await first
+  await stopOld()
+  const changes = [{ path: 'file.ts', kind: 'content' }] as const
+  subscriptions[0]!(changes)
+  subscriptions[1]!(changes)
+  expect(oldListener).not.toHaveBeenCalled()
+  expect(currentListener).toHaveBeenCalledExactlyOnceWith(changes)
+  expect(releases[0]).toHaveBeenCalledOnce()
+  expect(releases[1]).not.toHaveBeenCalled()
+  await stopCurrent()
+  expect(releases[1]).toHaveBeenCalledOnce()
+  expect(events.listenerCount(workspaceFileChannels.changed)).toBe(0)
+  await api.watch(scope, vi.fn())
+  sender.emit('did-navigate')
+  expect(releases[2]).toHaveBeenCalledOnce()
+  await expect(
+    ipc.invoke(workspaceFileChannels.watch, { id: '', ...scope })
+  ).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_IPC_COMMAND' } })
 })

@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowseWorkspaceFiles } from '../../../../src/contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { FileSystemWorkspaceFiles } from '../../../../src/contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
+import type { WorkspaceFileChange } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 
 describe('read-only workspace files', () => {
   let root: string
@@ -61,6 +62,55 @@ describe('read-only workspace files', () => {
   })
   afterEach(async () => {
     await rm(root, { recursive: true, force: true })
+  })
+
+  it('observes changes under searched directories and follows atomic saves in a linked workspace', async () => {
+    const observed: (readonly WorkspaceFileChange[] | null)[] = []
+    const stop = await files.watch(scope, (changes) => {
+      observed.push(changes)
+    })
+    const waitForNewFileChange = async () => {
+      await vi.waitFor(
+        () => {
+          expect(
+            observed.some(
+              (batch) =>
+                !batch ||
+                batch.some(
+                  (change) =>
+                    change.path === 'src/new.ts' ||
+                    (change.kind === 'entries' && change.path === 'src')
+                )
+            )
+          ).toBe(true)
+        },
+        { timeout: 4000 }
+      )
+      observed.length = 0
+    }
+    try {
+      await files.search({ ...scope, query: 'new' })
+      await writeFile(join(linked, 'src', 'new.ts'), 'first')
+      await waitForNewFileChange()
+      await expect(files.search({ ...scope, query: 'new' })).resolves.toMatchObject({
+        paths: ['src/new.ts']
+      })
+      await writeFile(join(linked, 'src', 'temp.ts'), 'replacement')
+      await rename(join(linked, 'src', 'temp.ts'), join(linked, 'src', 'new.ts'))
+      await waitForNewFileChange()
+      await expect(files.read({ ...scope, path: 'src/new.ts' })).resolves.toMatchObject({
+        text: 'replacement'
+      })
+      await rm(join(linked, 'src', 'new.ts'))
+      await waitForNewFileChange()
+      await expect(files.search({ ...scope, query: 'new' })).resolves.toMatchObject({ paths: [] })
+    } finally {
+      stop()
+    }
+    selected = 'main'
+    await expect(files.watch(scope, vi.fn())).rejects.toMatchObject({
+      code: 'BRANCH_WORKSPACE_NOT_FOUND'
+    })
   })
 
   it('lists one directory, finds unopened descendants and reads the selected physical workspace', async () => {

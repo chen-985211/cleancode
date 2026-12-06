@@ -1,5 +1,4 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
@@ -11,6 +10,7 @@ import type { WorkspaceFileScope, WorkspaceFilesApi } from '../../../application
 import { WorkspaceFileTree } from './WorkspaceFileTree'
 import { WorkspaceFileContent } from './WorkspaceFileContent'
 import { WorkspaceFileIcon, WorkspaceFileIconSprite } from './WorkspaceFileIcon'
+import { WorkspaceFileUpdateListeners, useWorkspaceFileUpdates } from './useWorkspaceFileUpdates'
 
 export function WorkspaceFilesPanel({
   api,
@@ -24,6 +24,7 @@ export function WorkspaceFilesPanel({
   readonly onClose: () => void
 }) {
   const { t } = useI18n()
+  const updates = useWorkspaceFileUpdates(api, scope)
   const [tabs, setTabs] = useState<string[]>([])
   const [active, setActive] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -32,7 +33,6 @@ export function WorkspaceFilesPanel({
   const panel = useRef<HTMLElement>(null)
   const preview = useRef<HTMLElement>(null)
   const focusPreview = useRef(false)
-  const [revision, setRevision] = useState(0)
   const filter = useRef<HTMLInputElement>(null)
   const tabList = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -199,15 +199,6 @@ export function WorkspaceFilesPanel({
             </>
           )}
         </div>
-        <button
-          className="icon-button icon-button--small"
-          type="button"
-          title={t('workspaceFiles.refresh')}
-          aria-label={t('workspaceFiles.refresh')}
-          onClick={() => setRevision((current) => current + 1)}
-        >
-          <ArrowClockwiseIcon size={15} />
-        </button>
         {active && (
           <button
             className="icon-button icon-button--small"
@@ -222,51 +213,52 @@ export function WorkspaceFilesPanel({
           </button>
         )}
       </div>
-      <div className="workspace-files__body" data-compact={compact}>
-        {active ? (
-          <section
-            key={active}
-            ref={preview}
-            hidden={compact && showTree}
-            className="workspace-files__preview"
-            role="tabpanel"
-            id={id + '-preview'}
-            aria-labelledby={id + '-tab-' + activeIndex}
-            tabIndex={0}
-          >
-            <WorkspaceFileContent key={revision} api={api} scope={scope} path={active} />
-          </section>
-        ) : (
-          <div hidden={compact} className="workspace-files__empty">
-            <FileTextIcon size={32} weight="light" aria-hidden="true" />
-            {t('workspaceFiles.select')}
-          </div>
-        )}
-        <div className="workspace-files__browser" id={id + '-tree'} hidden={!showTree}>
-          <label className="workspace-files__filter">
-            <MagnifyingGlassIcon size={15} aria-hidden="true" />
-            <input
-              type="search"
-              ref={filter}
-              aria-label={t('workspaceFiles.filter')}
-              placeholder={t('workspaceFiles.filter')}
-              maxLength={256}
-              autoComplete="off"
-              spellCheck={false}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+      <WorkspaceFileUpdateListeners.Provider value={updates}>
+        <div className="workspace-files__body" data-compact={compact}>
+          {active ? (
+            <section
+              key={active}
+              ref={preview}
+              hidden={compact && showTree}
+              className="workspace-files__preview"
+              role="tabpanel"
+              id={id + '-preview'}
+              aria-labelledby={id + '-tab-' + activeIndex}
+              tabIndex={0}
+            >
+              <WorkspaceFileContent api={api} scope={scope} path={active} />
+            </section>
+          ) : (
+            <div hidden={compact} className="workspace-files__empty">
+              <FileTextIcon size={32} weight="light" aria-hidden="true" />
+              {t('workspaceFiles.select')}
+            </div>
+          )}
+          <div className="workspace-files__browser" id={id + '-tree'} hidden={!showTree}>
+            <label className="workspace-files__filter">
+              <MagnifyingGlassIcon size={15} aria-hidden="true" />
+              <input
+                type="search"
+                ref={filter}
+                aria-label={t('workspaceFiles.filter')}
+                placeholder={t('workspaceFiles.filter')}
+                maxLength={256}
+                autoComplete="off"
+                spellCheck={false}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            <WorkspaceFileTree
+              api={api}
+              scope={scope}
+              query={query.trim()}
+              selected={active}
+              onSelect={select}
             />
-          </label>
-          <WorkspaceFileTree
-            key={revision}
-            api={api}
-            scope={scope}
-            query={query.trim()}
-            selected={active}
-            onSelect={select}
-          />
+          </div>
         </div>
-      </div>
+      </WorkspaceFileUpdateListeners.Provider>
     </aside>
   )
 }

@@ -26,7 +26,7 @@ export function WorkspaceFileTree(props: TreeProps & { readonly query: string })
       onKeyDown={navigateEntries}
     >
       {query ? (
-        <FileRequest key={query} load={search} delay={150}>
+        <FileRequest key={query} kind="search" load={search} delay={150}>
           {(matches) => (
             <>
               {matches.paths.length ? (
@@ -57,7 +57,7 @@ function DirectoryContents(props: TreeProps & { readonly path: string }) {
   const { api, scope, path } = props
   const load = useCallback(() => api.list({ ...scope, path }), [api, scope, path])
   return (
-    <FileRequest load={load}>
+    <FileRequest kind="directory" path={path} load={load}>
       {(entries) => <DirectoryRows {...props} entries={entries} />}
     </FileRequest>
   )

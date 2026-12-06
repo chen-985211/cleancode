@@ -7,7 +7,6 @@ export const enProjectMessages = {
   'workspaceFiles.tabs': 'Open files',
   'workspaceFiles.closeTab': 'Close {path}',
   'workspaceFiles.list': 'File list',
-  'workspaceFiles.refresh': 'Refresh files',
   'workspaceFiles.filter': 'Filter files…',
   'workspaceFiles.loading': 'Reading…',
   'workspaceFiles.retry': 'Retry',

@@ -1,40 +1,85 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import {
+  isWorkspacePathAtOrBelow,
+  workspaceFileParentPath,
+  type WorkspaceFileChange,
+  type WorkspaceFileChangeListener
+} from '../../../application/dto/WorkspaceFiles'
+import { WorkspaceFileUpdateListeners } from './useWorkspaceFileUpdates'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import { resolveUserFacingErrorMessage } from '../../../../../presentation/shared/errors/appErrorMessages'
 
 type Result<T> = { value: T } | { error: unknown } | null
+type QueryKind = 'directory' | 'search' | 'file'
+
+function affectsQuery(change: WorkspaceFileChange, kind: QueryKind, path: string): boolean {
+  const atOrAbovePath = isWorkspacePathAtOrBelow(path, change.path)
+  if (kind === 'file') return atOrAbovePath
+  if (change.kind === 'content') return false
+  return kind === 'search' || atOrAbovePath || workspaceFileParentPath(change.path) === path
+}
 
 export function FileRequest<T>({
   load,
+  kind,
+  path = '',
   delay = 0,
   children
 }: {
   readonly load: () => Promise<T>
+  readonly kind: QueryKind
+  readonly path?: string
   readonly delay?: number
   readonly children: (value: T) => ReactNode
 }) {
   const { t } = useI18n()
   const [result, setResult] = useState<Result<T>>(null)
   const [attempt, setAttempt] = useState(0)
+  const listeners = useContext(WorkspaceFileUpdateListeners)
   useEffect(() => {
     let active = true
+    let loading = false
+    let pending = false
+    let timer: number | undefined
     const run = () => {
-      void load().then(
-        (value) => {
-          if (active) setResult({ value })
-        },
-        (error) => {
-          if (active) setResult({ error })
-        }
-      )
+      timer = undefined
+      if (loading) {
+        pending = true
+        return
+      }
+      loading = true
+      void load()
+        .then(
+          (value) => {
+            if (active) setResult({ value })
+          },
+          (error) => {
+            if (active) setResult({ error })
+          }
+        )
+        .finally(() => {
+          loading = false
+          if (active && pending) {
+            pending = false
+            schedule()
+          }
+        })
     }
-    const timer = delay ? window.setTimeout(run, delay) : undefined
-    if (!delay) run()
+    const schedule = () => {
+      if (delay) timer ??= window.setTimeout(run, delay)
+      else run()
+    }
+    const onChange: WorkspaceFileChangeListener = (changes) => {
+      if (!changes || changes.some((change) => affectsQuery(change, kind, path))) schedule()
+    }
+    listeners?.add(onChange)
+    schedule()
     return () => {
       active = false
+      listeners?.delete(onChange)
       window.clearTimeout(timer)
     }
-  }, [load, delay, attempt])
+  }, [load, kind, path, delay, attempt, listeners])
   if (!result)
     return (
       <p className="workspace-files__notice" role="status">

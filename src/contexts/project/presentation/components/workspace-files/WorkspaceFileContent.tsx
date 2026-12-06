@@ -23,7 +23,7 @@ export const WorkspaceFileContent = memo(function WorkspaceFileContent({
   const { t } = useI18n()
   const load = useCallback(() => api.read({ ...scope, path }), [api, scope, path])
   return (
-    <FileRequest load={load}>
+    <FileRequest kind="file" path={path} load={load}>
       {(preview) => {
         if (preview.kind !== 'text' || !preview.text)
           return (

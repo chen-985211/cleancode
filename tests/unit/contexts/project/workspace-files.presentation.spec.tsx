@@ -5,14 +5,24 @@ import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShell
 import { I18nProvider } from '../../../../src/presentation/i18n/I18nProvider'
 import type {
   WorkspaceFilesApi,
+  WorkspaceFileChangeListener,
   WorkspaceFilePreview
 } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 
 const scope = { projectDirectory: '/work/project', workspaceId: 'main' }
-function show(api: WorkspaceFilesApi, onClose = vi.fn()) {
+const idleWatch: WorkspaceFilesApi['watch'] = async () => () => undefined
+function show(
+  api: Omit<WorkspaceFilesApi, 'watch'> & Partial<Pick<WorkspaceFilesApi, 'watch'>>,
+  onClose = vi.fn()
+) {
   return render(
     <I18nProvider initialLocale="en">
-      <WorkspaceFilesPanel api={api} scope={scope} workspaceName="demo" onClose={onClose} />
+      <WorkspaceFilesPanel
+        api={{ watch: idleWatch, ...api }}
+        scope={scope}
+        workspaceName="demo"
+        onClose={onClose}
+      />
     </I18nProvider>
   )
 }
@@ -53,6 +63,7 @@ it.each([
 
 it('opens nested and filtered files into distinct, closable tabs with line numbers', async () => {
   const api: WorkspaceFilesApi = {
+    watch: idleWatch,
     list: async ({ path }) =>
       path === '' ? [{ path: 'src', kind: 'directory' }] : [{ path: 'src/main.ts', kind: 'file' }],
     search: vi.fn(async () => ({ paths: ['tests/main.ts'], truncated: false })),
@@ -96,6 +107,7 @@ it('discards late previews and keeps file markup inert', async () => {
     finish = resolve
   })
   const api: WorkspaceFilesApi = {
+    watch: idleWatch,
     list: async () => [
       { path: 'slow.txt', kind: 'file' },
       { path: 'new.html', kind: 'file' }
@@ -137,13 +149,135 @@ it('recovers from a failed read and refreshes an already open file', async () =>
     .mockRejectedValueOnce({ code: 'WORKSPACE_FILE_UNAVAILABLE' })
     .mockResolvedValueOnce({ kind: 'binary' })
     .mockResolvedValueOnce({ kind: 'text', text: 'new contents' })
-  show({ list: async () => [{ path: 'notes', kind: 'file' }], search: vi.fn(), read })
+  let notify!: WorkspaceFileChangeListener
+  const stop = vi.fn()
+  const view = show({
+    list: async () => [{ path: 'notes', kind: 'file' }],
+    search: vi.fn(),
+    read,
+    watch: async (_, listener) => {
+      notify = listener
+      return stop
+    }
+  })
   fireEvent.click(await screen.findByRole('button', { name: 'notes' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
   await screen.findByText('Text preview is unavailable for this file format.')
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh files' }))
+  expect(screen.queryByRole('button', { name: 'Refresh files' })).toBeNull()
+  act(() => notify([{ path: 'notes', kind: 'content' }]))
   await screen.findByText('new contents')
   expect(screen.getAllByRole('tab')).toHaveLength(1)
+  view.unmount()
+  expect(stop).toHaveBeenCalledOnce()
+})
+
+it('updates expanded directories and filtered matches without disturbing the active file or focus', async () => {
+  let notify!: WorkspaceFileChangeListener
+  let names = ['src/visible.txt']
+  const read = vi
+    .fn<WorkspaceFilesApi['read']>()
+    .mockResolvedValue({ kind: 'text', text: 'original' })
+  const list = vi.fn<WorkspaceFilesApi['list']>(async ({ path }) =>
+    path ? names.map((path) => ({ path, kind: 'file' })) : [{ path: 'src', kind: 'directory' }]
+  )
+  show({
+    list,
+    read,
+    search: async () => ({ paths: names, truncated: false }),
+    watch: async (_, listener) => {
+      notify = listener
+      return () => undefined
+    }
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'src' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'visible.txt' }))
+  await screen.findByText('original')
+  const first = screen.getByRole('button', { name: 'visible.txt' })
+  first.focus()
+  const initialReads = read.mock.calls.length
+  const initialLists = list.mock.calls.length
+  act(() => notify([{ path: 'src/unrelated.txt', kind: 'content' }]))
+  expect(read).toHaveBeenCalledTimes(initialReads)
+  expect(list).toHaveBeenCalledTimes(initialLists)
+  names.push('src/second.txt')
+  act(() => notify([{ path: 'src/second.txt', kind: 'entries' }]))
+  await screen.findByRole('button', { name: 'second.txt' })
+  expect(screen.getByRole('button', { name: 'src' })).toHaveAttribute('aria-expanded', 'true')
+  expect(document.activeElement).toBe(first)
+  expect(read).toHaveBeenCalledTimes(initialReads)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '.txt' } })
+  await screen.findByRole('button', { name: 'src/visible.txt' })
+  names = ['src/visible.txt', 'nested/renamed.txt']
+  act(() => notify([{ path: 'nested/renamed.txt', kind: 'entries' }]))
+  await screen.findByRole('button', { name: 'nested/renamed.txt' })
+  expect(screen.queryByRole('button', { name: 'src/second.txt' })).toBeNull()
+  expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('src/visible.txt')
+})
+
+it('reconciles a burst of saves that arrives during an active read', async () => {
+  let notify!: WorkspaceFileChangeListener
+  let finishRead!: (preview: WorkspaceFilePreview) => void
+  const read = vi
+    .fn<WorkspaceFilesApi['read']>()
+    .mockResolvedValueOnce({ kind: 'text', text: 'first' })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = resolve
+        })
+    )
+    .mockResolvedValue({ kind: 'text', text: 'last save' })
+  show({
+    list: async () => [{ path: 'notes.txt', kind: 'file' }],
+    search: vi.fn(),
+    read,
+    watch: async (_, listener) => {
+      notify = listener
+      return () => undefined
+    }
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.txt' }))
+  await screen.findByText('first')
+  const change = [{ path: 'notes.txt', kind: 'content' }] as const
+  act(() => {
+    notify(change)
+    notify(change)
+    notify(change)
+  })
+  expect(read).toHaveBeenCalledTimes(2)
+  await act(async () => finishRead({ kind: 'text', text: 'intermediate' }))
+  await screen.findByText('last save')
+  expect(read).toHaveBeenCalledTimes(3)
+  expect(screen.getAllByRole('tab')).toHaveLength(1)
+})
+
+it('continues updating when native observation is unavailable and stops when the panel closes', async () => {
+  vi.useFakeTimers()
+  try {
+    let name = 'first.txt'
+    const list = vi.fn<WorkspaceFilesApi['list']>(async () => [{ path: name, kind: 'file' }])
+    const view = show({
+      list,
+      read: vi.fn(),
+      search: vi.fn(),
+      watch: async () => {
+        throw new Error('Unavailable')
+      }
+    })
+    await act(async () => {})
+    expect(screen.getByRole('button', { name })).toBeVisible()
+    name = 'next.txt'
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(screen.getByRole('button', { name })).toBeVisible()
+    view.unmount()
+    const reads = list.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(list).toHaveBeenCalledTimes(reads)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('clears the previous selection on workspace changes even if its preview is still being read', async () => {
@@ -154,6 +288,7 @@ it('clears the previous selection on workspace changes even if its preview is st
     finish = resolve
   })
   const api: WorkspaceFilesApi = {
+    watch: idleWatch,
     list: async () => [{ path: 'notes.txt', kind: 'file' }],
     search: vi.fn(),
     read: async ({ workspaceId }) =>

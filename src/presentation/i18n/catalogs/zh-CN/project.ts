@@ -5,7 +5,6 @@ export const zhCNProjectMessages = {
   'workspaceFiles.tabs': '已打开的文件',
   'workspaceFiles.closeTab': '关闭 {path}',
   'workspaceFiles.list': '文件列表',
-  'workspaceFiles.refresh': '刷新文件',
   'workspaceFiles.filter': '筛选文件…',
   'workspaceFiles.loading': '正在读取…',
   'workspaceFiles.retry': '重试',

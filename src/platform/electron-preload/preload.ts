@@ -29,7 +29,7 @@ import {
 import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
 import { canvasImageChannels } from '../ipc/canvasImageChannels'
 import type { WorkspaceFilesApi } from '../../contexts/project/application/dto/WorkspaceFiles'
-import { workspaceFileChannels } from '../ipc/workspaceFileChannels'
+import { workspaceFileChannels, type WorkspaceFileWatchEvent } from '../ipc/workspaceFileChannels'
 import { todoChannels } from '../ipc/todoChannels'
 import type {
   TodoAgentPreparation,
@@ -66,6 +66,25 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 const cleancodeApi = {
   desktopWindowControls,
   workspaceFiles: {
+    watch: async (scope, notify) => {
+      const id = crypto.randomUUID()
+      const unsubscribe = subscribeRendererEvent<WorkspaceFileWatchEvent>(
+        workspaceFileChannels.changed,
+        (event) => {
+          if (event.id === id) notify(event.changes)
+        }
+      )
+      try {
+        await invokeCleancode<void>(workspaceFileChannels.watch, { ...scope, id })
+      } catch (error) {
+        unsubscribe()
+        throw error
+      }
+      return () => {
+        unsubscribe()
+        return invokeCleancode<void>(workspaceFileChannels.unwatch, id)
+      }
+    },
     list: (target) => invokeCleancode(workspaceFileChannels.list, target),
     search: (target) => invokeCleancode(workspaceFileChannels.search, target),
     read: (target) => invokeCleancode(workspaceFileChannels.read, target)

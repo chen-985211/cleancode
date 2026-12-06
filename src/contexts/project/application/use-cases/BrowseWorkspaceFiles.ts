@@ -1,4 +1,5 @@
 import type {
+  WorkspaceFileChangeListener,
   WorkspaceFilesApi,
   WorkspaceFileScope,
   WorkspaceFileSearch,
@@ -15,6 +16,10 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
     private readonly registry: ProjectRegistryRepository,
     private readonly files: WorkspaceFilesPort
   ) {}
+
+  async watch(scope: WorkspaceFileScope, notify: WorkspaceFileChangeListener) {
+    return this.files.watch(await this.workspaceDirectory(scope), notify)
+  }
 
   async list(target: WorkspaceFileTarget) {
     return this.files.list(await this.workspaceDirectory(target), target.path)
