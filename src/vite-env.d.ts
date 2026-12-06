@@ -60,6 +60,7 @@ import type {
   GitWorktreeNavigationItemSnapshot
 } from './contexts/project/application/dto/GitBranchNavigationSnapshot'
 import type { ProjectSnapshot } from './contexts/project/application/dto/ProjectSnapshot'
+import type { WorkspaceFilesApi } from './contexts/project/application/dto/WorkspaceFiles'
 import type {
   WorkspaceDefaults,
   WorkspaceDefaultsResolution,
@@ -129,6 +130,7 @@ declare global {
   interface Window {
     cleancode?: TodoApi & {
       readonly canvasImages?: CanvasImageApi
+      readonly workspaceFiles?: WorkspaceFilesApi
       prepareTodoForAgent(command: TodoAgentSource): Promise<TodoAgentContent>
       appName: 'cleancode'
       getApplicationUpdate(): Promise<ApplicationUpdateSnapshot>

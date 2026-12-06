@@ -59,6 +59,7 @@ export const zhCNErrorsMessages = {
   'error.PROJECT_NOT_FOUND': '项目不存在，请重新添加项目。',
   'error.PROJECT_NOT_REMEMBERED': '项目不在最近项目列表中，请重新添加项目。',
   'error.WORKSPACE_EXTERNAL_OPEN_FAILED': '系统未能打开当前工作区，请检查目录后重试。',
+  'error.WORKSPACE_FILE_UNAVAILABLE': '此文件或文件夹已无法访问。',
   'error.WORKSPACE_OPEN_TARGET_UNAVAILABLE': 'VS Code 当前不可用，请改用打开所在文件夹。',
   'error.QUICK_EXECUTION_SLOT_INVALID': '快捷位编号无效。',
   'error.QUICK_EXECUTION_BAR_FULL': '快捷执行栏已满，请先清空一个快捷位。',

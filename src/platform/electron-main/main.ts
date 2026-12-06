@@ -7,6 +7,7 @@ import { todoChannels } from '../ipc/todoChannels'
 import { registerCanvasImageRuntime } from './canvasImageIpcHandlers'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
+import { registerWorkspaceFiles } from './workspaceFileIpcHandlers'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -401,7 +402,7 @@ registerProjectIpcHandlers({
   selectCurrentProject,
   selectProjectDirectory
 })
-
+registerWorkspaceFiles(ipcMain, consoleLogger, projectRepository, getProjectRegistryRepository())
 registerProjectIssuesRuntime({
   projects: projectRepository,
   registry: getProjectRegistryRepository(),

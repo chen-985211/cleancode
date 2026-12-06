@@ -1,0 +1,50 @@
+import type {
+  WorkspaceFilesApi,
+  WorkspaceFileScope,
+  WorkspaceFileSearch,
+  WorkspaceFileTarget
+} from '../dto/WorkspaceFiles'
+import { createProjectError } from '../errors/ProjectErrors'
+import type { ProjectRegistryRepository } from '../ports/ProjectRegistryRepository'
+import type { ProjectRepository } from '../ports/ProjectRepository'
+import type { WorkspaceFilesPort } from '../ports/WorkspaceFilesPort'
+
+export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
+  constructor(
+    private readonly projects: ProjectRepository,
+    private readonly registry: ProjectRegistryRepository,
+    private readonly files: WorkspaceFilesPort
+  ) {}
+
+  async list(target: WorkspaceFileTarget) {
+    return this.files.list(await this.workspaceDirectory(target), target.path)
+  }
+
+  async search(target: WorkspaceFileSearch) {
+    return this.files.search(await this.workspaceDirectory(target), target.query)
+  }
+
+  async read(target: WorkspaceFileTarget) {
+    return this.files.read(await this.workspaceDirectory(target), target.path)
+  }
+
+  private async workspaceDirectory({ projectDirectory, workspaceId }: WorkspaceFileScope) {
+    const registry = await this.registry.get()
+    if (
+      registry.currentProjectDirectory !== projectDirectory ||
+      !registry.projectDirectories.includes(projectDirectory)
+    ) {
+      throw createProjectError('PROJECT_NOT_REMEMBERED', 'The selected project is unavailable.')
+    }
+    const project = await this.projects.findByDirectory(projectDirectory)
+    const workspace = project?.workspaces.find(
+      (item) => item.isCurrent && item.workspaceId === workspaceId
+    )
+    if (!workspace)
+      throw createProjectError(
+        'BRANCH_WORKSPACE_NOT_FOUND',
+        'The selected workspace is unavailable.'
+      )
+    return workspace.directory
+  }
+}

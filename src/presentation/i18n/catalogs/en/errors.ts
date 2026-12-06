@@ -82,6 +82,7 @@ export const enErrorsMessages = {
   'error.PROJECT_NOT_FOUND': 'The project does not exist. Add it again.',
   'error.PROJECT_NOT_REMEMBERED': 'The project is not in the recent projects list. Add it again.',
   'error.WORKSPACE_EXTERNAL_OPEN_FAILED': 'The system could not open this workspace.',
+  'error.WORKSPACE_FILE_UNAVAILABLE': 'This file or folder is no longer accessible.',
   'error.WORKSPACE_OPEN_TARGET_UNAVAILABLE': 'VS Code is unavailable. Open the folder instead.',
   'error.QUICK_EXECUTION_SLOT_INVALID': 'The quick slot number is invalid.',
   'error.QUICK_EXECUTION_BAR_FULL': 'The quick execution bar is full. Clear a slot first.',

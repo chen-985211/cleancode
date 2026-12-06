@@ -28,6 +28,8 @@ import {
 
 import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
 import { canvasImageChannels } from '../ipc/canvasImageChannels'
+import type { WorkspaceFilesApi } from '../../contexts/project/application/dto/WorkspaceFiles'
+import { workspaceFileChannels } from '../ipc/workspaceFileChannels'
 import { todoChannels } from '../ipc/todoChannels'
 import type {
   TodoAgentPreparation,
@@ -63,6 +65,11 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 
 const cleancodeApi = {
   desktopWindowControls,
+  workspaceFiles: {
+    list: (target) => invokeCleancode(workspaceFileChannels.list, target),
+    search: (target) => invokeCleancode(workspaceFileChannels.search, target),
+    read: (target) => invokeCleancode(workspaceFileChannels.read, target)
+  } satisfies WorkspaceFilesApi,
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
     restore: (scope) => invokeCleancode(canvasImageChannels.restore, scope),

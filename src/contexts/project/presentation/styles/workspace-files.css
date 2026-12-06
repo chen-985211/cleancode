@@ -1,0 +1,415 @@
+.workspace-files-trigger {
+  display: inline-flex;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0 6px;
+  color: var(--cc-statusbar-foreground);
+  font: inherit;
+}
+.workspace-files-trigger:is(:hover, [aria-expanded='true']) {
+  border-color: var(--cc-border);
+  background: var(--cc-surface);
+  color: var(--cc-foreground);
+}
+.workspace-files-panel {
+  /* Pierre complete assigns a color to the resolved file type, independent of row selection. */
+  --cc-file-icon-default: var(--cc-pierre-gray);
+  --cc-file-icon-astro: var(--cc-pierre-purple);
+  --cc-file-icon-babel: var(--cc-pierre-yellow);
+  --cc-file-icon-bash: var(--cc-pierre-green);
+  --cc-file-icon-biome: var(--cc-pierre-blue);
+  --cc-file-icon-bootstrap: var(--cc-pierre-indigo);
+  --cc-file-icon-browserslist: var(--cc-pierre-yellow);
+  --cc-file-icon-bun: var(--cc-pierre-mauve);
+  --cc-file-icon-c: var(--cc-pierre-blue);
+  --cc-file-icon-cpp: var(--cc-pierre-blue);
+  --cc-file-icon-claude: var(--cc-pierre-orange);
+  --cc-file-icon-css: var(--cc-pierre-indigo);
+  --cc-file-icon-database: var(--cc-pierre-purple);
+  --cc-file-icon-docker: var(--cc-pierre-blue);
+  --cc-file-icon-eslint: var(--cc-pierre-indigo);
+  --cc-file-icon-git: var(--cc-pierre-vermilion);
+  --cc-file-icon-go: var(--cc-pierre-cyan);
+  --cc-file-icon-graphql: var(--cc-pierre-pink);
+  --cc-file-icon-html: var(--cc-pierre-orange);
+  --cc-file-icon-image: var(--cc-pierre-pink);
+  --cc-file-icon-javascript: var(--cc-pierre-yellow);
+  --cc-file-icon-json: var(--cc-pierre-orange);
+  --cc-file-icon-markdown: var(--cc-pierre-green);
+  --cc-file-icon-mcp: var(--cc-pierre-teal);
+  --cc-file-icon-npm: var(--cc-pierre-red);
+  --cc-file-icon-oxc: var(--cc-pierre-cyan);
+  --cc-file-icon-postcss: var(--cc-pierre-red);
+  --cc-file-icon-prettier: var(--cc-pierre-teal);
+  --cc-file-icon-python: var(--cc-pierre-blue);
+  --cc-file-icon-react: var(--cc-pierre-cyan);
+  --cc-file-icon-ruby: var(--cc-pierre-red);
+  --cc-file-icon-rust: var(--cc-pierre-orange);
+  --cc-file-icon-sass: var(--cc-pierre-pink);
+  --cc-file-icon-svg: var(--cc-pierre-orange);
+  --cc-file-icon-svelte: var(--cc-pierre-red);
+  --cc-file-icon-svgo: var(--cc-pierre-green);
+  --cc-file-icon-swift: var(--cc-pierre-orange);
+  --cc-file-icon-table: var(--cc-pierre-teal);
+  --cc-file-icon-text: var(--cc-pierre-gray);
+  --cc-file-icon-tailwind: var(--cc-pierre-cyan);
+  --cc-file-icon-terraform: var(--cc-pierre-indigo);
+  --cc-file-icon-typescript: var(--cc-pierre-blue);
+  --cc-file-icon-vite: var(--cc-pierre-purple);
+  --cc-file-icon-vscode: var(--cc-pierre-blue);
+  --cc-file-icon-vue: var(--cc-pierre-green);
+  --cc-file-icon-wasm: var(--cc-pierre-indigo);
+  --cc-file-icon-webpack: var(--cc-pierre-blue);
+  --cc-file-icon-yml: var(--cc-pierre-red);
+  --cc-file-icon-zig: var(--cc-pierre-orange);
+  --cc-file-icon-zip: var(--cc-pierre-orange);
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--cc-divider);
+  background: var(--cc-surface);
+  color: var(--cc-foreground);
+  font-size: 13px;
+  -webkit-app-region: no-drag;
+}
+.workspace-files-panel [hidden] {
+  display: none;
+}
+.workspace-files__header,
+.workspace-files__bar {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--cc-border);
+  padding: 0 10px;
+}
+.workspace-files__header {
+  height: 46px;
+  justify-content: space-between;
+}
+.workspace-files__header h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 4px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.workspace-files__tabs {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.workspace-files__tab {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  border-radius: 7px;
+  padding: 2px 4px;
+  color: var(--cc-muted-strong);
+}
+.workspace-files__tab[data-active='true'] {
+  color: var(--cc-foreground);
+  background: var(--cc-surface-subtle);
+}
+.workspace-files__tab button {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.workspace-files__tab [role='tab'] {
+  max-width: 185px;
+  padding: 0 5px;
+}
+.workspace-files__tab [role='tab'] > span:last-child,
+.workspace-files__path span,
+.workspace-files__path strong,
+.workspace-file-row > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-files__close-tab {
+  width: 21px;
+  padding: 0;
+}
+.workspace-files__tab button:hover,
+.workspace-files__bar [aria-pressed='true'] {
+  background: var(--cc-sidebar-hover);
+}
+.workspace-files__bar {
+  height: 44px;
+}
+.workspace-files__path {
+  display: flex;
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  height: 27px;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.workspace-files__ancestors {
+  color: var(--cc-muted-strong);
+}
+.workspace-files__path strong {
+  min-width: 0;
+  flex: 0 1 auto;
+  font-weight: 550;
+}
+.workspace-files-panel svg {
+  flex-shrink: 0;
+}
+.workspace-files__body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+.workspace-files__empty {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  color: var(--cc-muted);
+  text-align: center;
+}
+.workspace-files__preview {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-color: var(--cc-scrollbar) transparent;
+}
+.workspace-files__preview:focus-visible {
+  outline: 1px solid var(--cc-ring);
+  outline-offset: -1px;
+}
+.workspace-files__browser {
+  display: flex;
+  min-width: 0;
+  width: clamp(155px, 28%, 255px);
+  flex: 0 0 auto;
+  flex-direction: column;
+  border-left: 1px solid var(--cc-border);
+  padding: 9px 5px 0;
+}
+.workspace-files__body[data-compact='true'] .workspace-files__browser {
+  width: 100%;
+  border-left: 0;
+}
+.workspace-files__filter {
+  display: flex;
+  height: 29px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0 4px 8px;
+  border: 1px solid var(--cc-border-strong);
+  border-radius: 999px;
+  padding: 0 8px;
+  color: var(--cc-muted);
+}
+.workspace-files__filter:focus-within {
+  border-color: var(--cc-ring);
+}
+.workspace-files__filter input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--cc-foreground);
+  font: inherit;
+  font-size: 12px;
+}
+.workspace-files__filter input::placeholder {
+  color: var(--cc-muted);
+  opacity: 1;
+}
+.workspace-files__entries {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-scrollbar) transparent;
+}
+.workspace-files__entries ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.workspace-file-children {
+  margin-left: 12px;
+  border-left: 1px solid var(--cc-border);
+}
+.workspace-file-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 0 5px;
+  color: var(--cc-foreground);
+  font: inherit;
+  text-align: left;
+}
+.workspace-file-row:hover {
+  background: var(--cc-surface-subtle);
+}
+.workspace-file-row[aria-current='true'] {
+  background: var(--cc-primary-soft);
+  color: var(--cc-foreground);
+  font-weight: 600;
+}
+.workspace-file-row:focus-visible {
+  outline-offset: -2px;
+}
+.workspace-file-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.workspace-file-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+.workspace-file-row__caret {
+  color: var(--cc-pierre-muted);
+}
+.workspace-file-row[aria-expanded='false'] .workspace-file-row__caret {
+  transform: rotate(-90deg);
+}
+.workspace-files__notice {
+  align-self: flex-start;
+  margin: 8px;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+}
+.workspace-files__notice button {
+  display: block;
+  margin-top: 6px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--cc-link);
+  font: inherit;
+  text-decoration: underline;
+}
+.workspace-file-code {
+  display: flex;
+  align-items: flex-start;
+  min-width: 100%;
+  width: max-content;
+  min-height: 100%;
+  height: max-content;
+  font:
+    13px/1.7 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  tab-size: 4;
+}
+.workspace-file-code pre,
+.workspace-file-code code {
+  margin: 0;
+  font: inherit;
+  white-space: pre;
+}
+.workspace-file-code__numbers {
+  position: sticky;
+  left: 0;
+  min-width: 3.5ch;
+  align-self: stretch;
+  background: var(--cc-surface);
+  padding: 10px 9px 18px 12px;
+  color: var(--cc-muted);
+  text-align: right;
+  user-select: none;
+}
+.workspace-file-code__source {
+  padding: 10px 18px 18px 8px;
+  user-select: text;
+}
+.workspace-file-code--wrapped {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px 16px 4px;
+}
+.workspace-file-code--wrapped code {
+  white-space: normal;
+}
+.workspace-file-line {
+  display: grid;
+  grid-template-columns: 4.3ch minmax(0, 1fr);
+  column-gap: 1.3ch;
+}
+.workspace-file-line [data-line] {
+  color: var(--cc-muted);
+  text-align: right;
+  user-select: none;
+}
+.workspace-file-line [data-line]::before {
+  content: attr(data-line);
+}
+.workspace-file-line__text {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.workspace-file-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-tag, .hljs-literal) {
+  color: var(--cc-file-ink-violet);
+}
+.workspace-file-code :is(.hljs-string, .hljs-regexp) {
+  color: var(--cc-file-ink-green);
+}
+.workspace-file-code :is(.hljs-title, .hljs-type, .hljs-built_in, .hljs-section, .hljs-attr) {
+  color: var(--cc-file-ink-blue);
+}
+.workspace-file-code :is(.hljs-number, .hljs-symbol, .hljs-meta) {
+  color: var(--cc-file-ink-amber);
+}
+.workspace-file-code .hljs-comment {
+  color: var(--cc-muted);
+}
