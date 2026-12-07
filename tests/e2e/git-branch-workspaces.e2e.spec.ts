@@ -114,6 +114,7 @@ describe('git branch workspaces e2e', () => {
       await waitForCurrentWorkspace(linked)
       await page.getByRole('button', { name: '文件', exact: true }).click()
       await page.getByRole('button', { name: 'README.md', exact: true }).click()
+      await page.getByRole('button', { name: '源码', exact: true }).click()
       const editor = page.getByRole('textbox', { name: '编辑 README.md' })
       await editor.fill('my unsaved text')
       const main = project.locator('.default-branch-selector__select')
@@ -135,6 +136,7 @@ describe('git branch workspaces e2e', () => {
       if (!(await page.getByRole('complementary', { name: '工作区文件' }).count()))
         await page.getByRole('button', { name: '文件', exact: true }).click()
       await page.getByRole('button', { name: 'README.md', exact: true }).click()
+      await page.getByRole('button', { name: '源码', exact: true }).click()
       expect(await editor.inputValue()).toBe('my unsaved text')
       await editor.fill('hello\n')
     },

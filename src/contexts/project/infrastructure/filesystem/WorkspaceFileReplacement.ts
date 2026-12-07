@@ -107,13 +107,18 @@ function macAccess(errno: () => number, lib: IKoffiLib) {
 async function windowsReplacement(): Promise<FileReplacement> {
   const { default: koffi } = await import('koffi')
   const security = koffi.load('advapi32.dll')
+  const kernel = koffi.load('kernel32.dll')
   const read = syscall(
     security,
     'int __stdcall GetFileSecurityW(str16, uint32_t, void *, uint32_t, void *)'
   )
   const write = syscall(security, 'int __stdcall SetFileSecurityW(str16, uint32_t, const void *)')
+  const toStringDescriptor = security.func(
+    'int __stdcall ConvertSecurityDescriptorToStringSecurityDescriptorW(const void *, uint32_t, uint32_t, _Out_ void **, void *)'
+  )
+  const free = kernel.func('void * __stdcall LocalFree(void *)')
   const replace = syscall(
-    koffi.load('kernel32.dll'),
+    kernel,
     'int __stdcall ReplaceFileW(str16, str16, str16, uint32_t, void *, void *)'
   )
   async function descriptor(path: string, field: number) {
@@ -125,9 +130,19 @@ async function windowsReplacement(): Promise<FileReplacement> {
     checked((await read(path, field, buffer, length, needed)) !== 0)
     return buffer
   }
+  // Relative descriptors may arrange the same SIDs and ACL at different offsets.
+  function signature(buffer: Buffer, fields: number): string {
+    const pointer = [null]
+    checked(toStringDescriptor(buffer, 1, fields, pointer, null) !== 0)
+    try {
+      return koffi.decode(pointer[0], 'char16_t', -1)
+    } finally {
+      free(pointer[0])
+    }
+  }
   return {
     async accessSignature(_file, path) {
-      return (await descriptor(toNamespacedPath(path), 7)).toString('base64')
+      return signature(await descriptor(toNamespacedPath(path), 7), 7)
     },
     async copyAccess(_source, _destination, sourcePath, destinationPath) {
       const source = toNamespacedPath(sourcePath),
@@ -135,11 +150,14 @@ async function windowsReplacement(): Promise<FileReplacement> {
       // OWNER, GROUP and DACL. Set only differing fields so ordinary owners need no extra privilege.
       for (const field of [1, 2, 4]) {
         const original = await descriptor(source, field)
-        if (original.equals(await descriptor(destination, field))) continue
-        const protection =
-          field === 4 ? (original.readUInt16LE(2) & 0x1000 ? 0x80000000 : 0x20000000) : 0
+        const expected = signature(original, field)
+        if (expected === signature(await descriptor(destination, field), field)) continue
+        const control = original.readUInt16LE(2)
+        const protection = field === 4 ? (control & 0x1000 ? 0x80000000 : 0x20000000) : 0
+        // NTFS retains AUTO_INHERITED on a DACL write when AUTO_INHERIT_REQ accompanies it.
+        if (field === 4 && control & 0x0400) original.writeUInt16LE(control | 0x0100, 2)
         checked((await write(destination, (field | protection) >>> 0, original)) !== 0)
-        checked(original.equals(await descriptor(destination, field)))
+        checked(expected === signature(await descriptor(destination, field), field))
       }
     },
     async exchange(target, replacement, backup) {

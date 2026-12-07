@@ -142,21 +142,26 @@ it.runIf(process.platform === 'linux')('preserves an explicit Linux POSIX ACL', 
   expect(savedTag).toEqual(tag)
 })
 
-it.runIf(process.platform === 'win32')(
-  'preserves a protected Windows DACL and its explicit grant',
-  async () => {
-    await exec('icacls.exe', [target, '/inheritance:d'])
-    await exec('icacls.exe', [target, '/grant', '*S-1-5-32-546:(R)'])
+it.runIf(process.platform === 'win32').each(['inherited', 'protected'])(
+  'preserves the %s Windows DACL across consecutive saves',
+  async (inheritance) => {
+    if (inheritance === 'protected') {
+      await exec('icacls.exe', [target, '/inheritance:d'])
+      await exec('icacls.exe', [target, '/grant', '*S-1-5-32-546:(R)'])
+    }
     const savedAclPath = join(root, 'permissions.txt')
     const acl = async () => {
       await exec('icacls.exe', [target, '/save', savedAclPath, '/q'])
       return readFile(savedAclPath, 'utf16le')
     }
     const original = await acl()
-    expect(original).toContain('D:P')
-    expect(
-      (await saveWorkspaceFile(root, 'notes', { text: 'edited', expectedRevision: revision })).kind
-    ).toBe('saved')
-    expect(await acl()).toBe(original)
+    if (inheritance === 'protected') expect(original).toContain('D:P')
+    for (const text of ['first edit', 'second edit']) {
+      const result = await saveWorkspaceFile(root, 'notes', { text, expectedRevision: revision })
+      expect(result.kind).toBe('saved')
+      expect(await readFile(target, 'utf8')).toBe(text)
+      expect(await acl()).toBe(original)
+      if (result.kind === 'saved') revision = result.revision
+    }
   }
 )
