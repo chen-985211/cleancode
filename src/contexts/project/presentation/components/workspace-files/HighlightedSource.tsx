@@ -14,6 +14,16 @@ const extensions: Record<string, string> = {
   svg: 'xml'
 }
 type SyntaxNode = ReturnType<typeof highlighter.highlight>['children'][number]
+const codeSeparators = /^[\s()[\]{}.,;:?!&|=<>+*/%^~\\-]+$/u
+
+function tokenClass(classes: string, text: string) {
+  // Some grammars leave separators as text directly inside the source or tag.
+  if ((!classes || classes === 'hljs-tag') && text.trim() && codeSeparators.test(text))
+    return 'hljs-punctuation'
+  if (classes.includes('hljs-literal') && /^(true|false)$/i.test(text))
+    return classes + ' workspace-file-boolean'
+  return classes
+}
 
 function sourceLines(nodes: readonly SyntaxNode[]): ReactNode[][] {
   const lines: ReactNode[][] = [[]]
@@ -25,17 +35,18 @@ function sourceLines(nodes: readonly SyntaxNode[]): ReactNode[][] {
     } else if (node.type === 'text') {
       node.value.split('\n').forEach((part, index) => {
         if (index) lines.push([])
+        if (!part) return
         const line = lines[lines.length - 1]
-        if (part)
-          line.push(
-            classes ? (
-              <span key={line.length} className={classes}>
-                {part}
-              </span>
-            ) : (
-              part
-            )
+        const className = tokenClass(classes, part)
+        line.push(
+          className ? (
+            <span key={line.length} className={className}>
+              {part}
+            </span>
+          ) : (
+            part
           )
+        )
       })
     }
   }
@@ -50,13 +61,13 @@ export default function HighlightedSource({
   readonly path: string
   readonly text: string
 }) {
+  const name = path.split('/').at(-1)!.toLowerCase()
+  const extension = name.split('.').at(-1)!
+  const language = Object.hasOwn(extensions, extension) ? extensions[extension] : extension
   const tokens = useMemo(() => {
-    const name = path.split('/').at(-1)!.toLowerCase()
-    const extension = name.split('.').at(-1)!
-    const language = Object.hasOwn(extensions, extension) ? extensions[extension] : extension
     return highlighter.registered(language)
       ? sourceLines(highlighter.highlight(language, text).children)
       : text.split('\n')
-  }, [path, text])
-  return <FileSourceLines lines={tokens} />
+  }, [language, text])
+  return <FileSourceLines lines={tokens} language={language} />
 }

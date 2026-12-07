@@ -362,6 +362,7 @@
   width: max-content;
   min-height: 100%;
   height: max-content;
+  color: var(--cc-file-code-foreground);
   font:
     13px/1.7 ui-monospace,
     SFMono-Regular,
@@ -420,20 +421,33 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
-.workspace-file-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-tag, .hljs-literal) {
-  color: var(--cc-file-ink-violet);
+.workspace-file-code .hljs-params {
+  color: var(--cc-file-code-neutral);
 }
-.workspace-file-code :is(.hljs-string, .hljs-regexp) {
-  color: var(--cc-file-ink-green);
+.workspace-file-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-name, .hljs-tag, .hljs-meta) {
+  color: var(--cc-file-code-keyword);
 }
-.workspace-file-code :is(.hljs-title, .hljs-type, .hljs-built_in, .hljs-section, .hljs-attr) {
-  color: var(--cc-file-ink-blue);
+.workspace-file-code :is(.hljs-attr, .hljs-property, .hljs-variable, .hljs-literal, .hljs-symbol) {
+  color: var(--cc-file-code-property);
 }
-.workspace-file-code :is(.hljs-number, .hljs-symbol, .hljs-meta) {
-  color: var(--cc-file-ink-amber);
+.workspace-file-code:is([data-language='json'], [data-language='jsonc']) .hljs-attr {
+  color: var(--cc-file-code-keyword);
 }
-.workspace-file-code .hljs-comment {
-  color: var(--cc-muted);
+.workspace-file-code :is(.hljs-title, .hljs-type, .hljs-built_in, .hljs-section) {
+  color: var(--cc-file-code-type);
+}
+.workspace-file-code :is(.hljs-number, .workspace-file-boolean),
+.workspace-file-code .hljs-tag.hljs-attr {
+  color: var(--cc-file-code-number);
+}
+.workspace-file-code .hljs-string {
+  color: var(--cc-file-code-string);
+}
+.workspace-file-code .hljs-regexp {
+  color: var(--cc-file-code-regexp);
+}
+.workspace-file-code :is(.hljs-punctuation, .hljs-operator, .hljs-comment) {
+  color: var(--cc-file-code-neutral);
 }
 
 .workspace-files__dirty {
@@ -444,7 +458,7 @@
   background: var(--cc-muted-strong);
 }
 .workspace-files__dirty[data-issue='true'] {
-  background: var(--cc-file-ink-amber);
+  background: var(--cc-file-save-issue);
 }
 .workspace-files__save-issue {
   display: flex;

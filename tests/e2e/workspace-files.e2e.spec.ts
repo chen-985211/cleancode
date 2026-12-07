@@ -413,6 +413,61 @@ it(
 )
 
 it(
+  'distinguishes fields from types in the file editor in light and dark mode',
+  async () => {
+    const { page, files, directory } = await openWorkspaceFiles()
+    const initial = `export interface Scope {
+  readonly blockId: string | null
+}
+// agent
+export const label = 'agent'
+export const count = 42
+export const ready = true
+`
+    await writeFile(join(directory, 'hello.ts'), initial)
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'hello.ts' }).click()
+    const editor = files.getByRole('textbox', { name: '编辑 src/hello.ts' })
+    const code = files.getByRole('tabpanel').locator('code')
+    for (const theme of ['light', 'dark'] as const) {
+      const field = theme === 'light' ? 'blockId' : 'sessionId'
+      if (theme === 'dark') await editor.fill(initial.replace('blockId', field))
+      await page.emulateMedia({ colorScheme: theme })
+      await page.locator(`html[data-theme="${theme}"]`).waitFor()
+      await code.getByText(field, { exact: true }).waitFor()
+      const color = (light: string, dark: string) => (theme === 'light' ? light : dark)
+      const neutral = color('rgb(102, 102, 102)', 'rgb(153, 153, 153)')
+      const orange = color('rgb(189, 88, 0)', 'rgb(250, 153, 76)')
+      const blue = color('rgb(0, 113, 234)', 'rgb(109, 203, 244)')
+      const expected = {
+        readonly: color('rgb(213, 53, 56)', 'rgb(246, 117, 118)'),
+        [field]: orange,
+        ':': neutral,
+        string: color('rgb(117, 30, 217)', 'rgb(176, 109, 255)'),
+        null: orange,
+        '// agent': neutral,
+        "'agent'": color('rgb(0, 136, 9)', 'rgb(133, 223, 123)'),
+        '42': blue,
+        true: blue
+      }
+      const colors = await code.evaluate((element, words) => {
+        const found: Record<string, string> = {}
+        const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        for (let node = text.nextNode(); node; node = text.nextNode()) {
+          const word = node.textContent?.trim()
+          if (word && words.includes(word))
+            found[word] = getComputedStyle(node.parentElement!).color
+        }
+        return found
+      }, Object.keys(expected))
+      expect(colors).toEqual(expected)
+      expect(await code.textContent()).toBe(await editor.inputValue())
+    }
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
   'places edits at the clicked character after scrolling and wrapping long lines',
   async () => {
     const { page, files, directory } = await openWorkspaceFiles()

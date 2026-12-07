@@ -1,8 +1,14 @@
 import { Fragment, type ReactNode } from 'react'
 
-export function FileSourceLines({ lines }: { readonly lines: readonly ReactNode[] }) {
+export function FileSourceLines({
+  lines,
+  language
+}: {
+  readonly lines: readonly ReactNode[]
+  readonly language?: string
+}) {
   return (
-    <pre className="workspace-file-code workspace-file-code--wrapped">
+    <pre className="workspace-file-code workspace-file-code--wrapped" data-language={language}>
       <code>
         {lines.map((line, index) => (
           <Fragment key={index}>
