@@ -97,6 +97,8 @@ cleancode 需要深度集成本地 CLI、伪终端、文件系统和多进程运
 
 Electron 只是平台技术。领域模型和应用层不得依赖 Electron API；IPC 注册、窗口生命周期和依赖装配留在 Platform。
 
+Project 的文件系统适配器通过 Koffi 调用本机文件替换和访问控制 API。macOS 和 Linux 原子交换两个文件，Windows 使用带备份的 `ReplaceFileW`。Electron 构建将对应平台的 Node-API 二进制放在 ASAR 外，macOS Universal 包同时携带 Intel 和 Apple Silicon 两个版本。
+
 ## 前端与画布
 
 React 负责应用外壳和界面组件，React Flow 负责节点式画布。当前状态通过组件状态、hooks 和应用层/IPC 快照协作，没有引入 Zustand 等集中式状态库。

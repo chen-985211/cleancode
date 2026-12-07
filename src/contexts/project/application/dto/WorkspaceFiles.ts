@@ -12,6 +12,7 @@ export interface WorkspaceFileTarget extends WorkspaceFileScope {
 
 export interface WorkspaceFileSearch extends WorkspaceFileScope {
   readonly query: string
+  readonly requestId?: string
 }
 
 export interface WorkspaceFileEntry {
@@ -54,6 +55,7 @@ export interface WorkspaceFilesApi {
   watch(scope: WorkspaceFileScope, notify: WorkspaceFileChangeListener): Promise<() => void>
   list(target: WorkspaceFileTarget): Promise<readonly WorkspaceFileEntry[]>
   search(target: WorkspaceFileSearch): Promise<WorkspaceFileMatches>
+  cancelSearch?(requestId: string): Promise<void>
   read(target: WorkspaceFileTarget): Promise<WorkspaceFilePreview>
   save(target: WorkspaceFileTarget & WorkspaceFileEdit): Promise<WorkspaceFileSaveResult>
 }

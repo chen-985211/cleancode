@@ -10,7 +10,7 @@ import { createProjectError } from '../errors/ProjectErrors'
 import type { ProjectRegistryRepository } from '../ports/ProjectRegistryRepository'
 import type { ProjectRepository } from '../ports/ProjectRepository'
 import type { WorkspaceFilesPort } from '../ports/WorkspaceFilesPort'
-import type { GitWorkspacePort } from '../ports/GitWorkspacePort'
+import type { CurrentGitBranchPort } from '../ports/GitWorkspacePort'
 import type { ProjectWorkspaceTransactionCoordinator } from './ProjectWorkspaceTransactionCoordinator'
 
 export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
@@ -18,7 +18,7 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
     private readonly projects: ProjectRepository,
     private readonly registry: ProjectRegistryRepository,
     private readonly files: WorkspaceFilesPort,
-    private readonly git: Pick<GitWorkspacePort, 'inspectRepository'>,
+    private readonly git: CurrentGitBranchPort,
     private readonly transactions: ProjectWorkspaceTransactionCoordinator
   ) {}
 
@@ -30,8 +30,8 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
     return this.files.list(await this.workspaceDirectory(target), target.path)
   }
 
-  async search(target: WorkspaceFileSearch) {
-    return this.files.search(await this.workspaceDirectory(target), target.query)
+  async search(target: WorkspaceFileSearch, signal?: AbortSignal) {
+    return this.files.search(await this.workspaceDirectory(target), target.query, signal)
   }
 
   async read(target: WorkspaceFileTarget) {
@@ -41,16 +41,26 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
   async save(target: WorkspaceFileTarget & WorkspaceFileEdit) {
     return this.transactions.run(target.projectDirectory, async () => {
       const directory = await this.workspaceDirectory(target)
-      const actual = await this.git.inspectRepository(directory)
-      if (actual.currentBranch !== target.gitBranch)
-        throw createProjectError(
-          'BRANCH_WORKSPACE_NOT_FOUND',
-          'The checked out branch has changed.'
+      const assertCurrentBranch = async (activeDirectory: string) => {
+        if (
+          activeDirectory !== directory ||
+          (await this.git.readCurrentBranch(directory)) !== target.gitBranch
         )
-      return this.files.save(directory, target.path, {
-        expectedRevision: target.expectedRevision,
-        text: target.text
-      })
+          throw createProjectError(
+            'BRANCH_WORKSPACE_NOT_FOUND',
+            'The checked out branch has changed.'
+          )
+      }
+      await assertCurrentBranch(directory)
+      return this.files.save(
+        directory,
+        target.path,
+        {
+          expectedRevision: target.expectedRevision,
+          text: target.text
+        },
+        async () => assertCurrentBranch(await this.workspaceDirectory(target))
+      )
     })
   }
 

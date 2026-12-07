@@ -53,7 +53,7 @@ export default function HighlightedSource({
   const tokens = useMemo(() => {
     const name = path.split('/').at(-1)!.toLowerCase()
     const extension = name.split('.').at(-1)!
-    const language = extensions[extension] ?? extension
+    const language = Object.hasOwn(extensions, extension) ? extensions[extension] : extension
     return highlighter.registered(language)
       ? sourceLines(highlighter.highlight(language, text).children)
       : text.split('\n')

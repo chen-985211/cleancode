@@ -98,7 +98,12 @@ const cleancodeApi = {
       }
     },
     list: (target) => invokeCleancode(workspaceFileChannels.list, target),
-    search: (target) => invokeCleancode(workspaceFileChannels.search, target),
+    search: (target) =>
+      invokeCleancode(workspaceFileChannels.search, {
+        ...target,
+        requestId: target.requestId ?? crypto.randomUUID()
+      }),
+    cancelSearch: (id) => invokeCleancode<void>(workspaceFileChannels.cancelSearch, id),
     read: (target) => invokeCleancode(workspaceFileChannels.read, target),
     save: (target) => invokeCleancode(workspaceFileChannels.save, target)
   } satisfies WorkspaceFilesApi,

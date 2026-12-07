@@ -87,6 +87,7 @@
     "@xterm/xterm": "6.0.0",
     "@xyflow/react": "12.11.1",
     "electron-updater": "6.8.12",
+    "koffi": "2.16.4",
     "lowlight": "3.3.0",
     "motion": "14.6.0",
     "node-pty": "1.1.0",

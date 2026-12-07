@@ -2,6 +2,8 @@ import { FakeIpcMain } from '../../../support/fakeIpcMain'
 import { EventEmitter } from 'node:events'
 import type { WorkspaceFileChangeListener } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 import { workspaceFileChannels } from '../../../../src/platform/ipc/workspaceFileChannels'
+import type { WorkspaceFileSearch } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
+import { createDeferred } from '../../../fixtures/deferred'
 
 const bridge = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(),
@@ -23,7 +25,8 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
   expect(api).toBeDefined()
   const { registerWorkspaceFileHandlers } =
     await import('../../../../src/platform/electron-main/workspaceFileIpcHandlers')
-  const ipc = new FakeIpcMain()
+  const sender = new EventEmitter()
+  const ipc = new FakeIpcMain(() => ({ sender }))
   const files = {
     watch: vi.fn(),
     list: vi.fn(async () => [{ path: 'hello.ts', kind: 'file' as const }]),
@@ -77,6 +80,47 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
     code: 'INVALID_IPC_COMMAND'
   })
   expect(files.read).toHaveBeenCalledTimes(1)
+})
+
+it('stops only the owning window search on replacement, cancellation or navigation', async () => {
+  const { registerWorkspaceFileHandlers } =
+    await import('../../../../src/platform/electron-main/workspaceFileIpcHandlers')
+  const first = new EventEmitter(),
+    second = new EventEmitter()
+  const ipc = new FakeIpcMain()
+  const gate = createDeferred<void>()
+  const signals = new Map<string, AbortSignal>()
+  const search = async (target: WorkspaceFileSearch, signal?: AbortSignal) => {
+    signals.set(target.query, signal!)
+    await gate.promise
+    return { paths: [], truncated: false }
+  }
+  registerWorkspaceFileHandlers(
+    ipc,
+    { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    { search, list: vi.fn(), watch: vi.fn(), read: vi.fn(), save: vi.fn() }
+  )
+  const start = (query: string, sender: EventEmitter) =>
+    ipc.invoke(workspaceFileChannels.search, { ...scope, query, requestId: query }, { sender })
+  const cancel = (id: string, sender: EventEmitter) =>
+    ipc.invoke(workspaceFileChannels.cancelSearch, id, { sender })
+  const messages = [start('first', first), start('other window', second), start('second', first)]
+  try {
+    expect(signals.get('first')?.aborted).toBe(true)
+    await cancel('first', first)
+    await cancel('second', second)
+    expect(signals.get('second')?.aborted).toBe(false)
+    await cancel('second', first)
+    expect(signals.get('second')?.aborted).toBe(true)
+    expect(signals.get('other window')?.aborted).toBe(false)
+    second.emit('did-navigate')
+    expect(signals.get('other window')?.aborted).toBe(true)
+  } finally {
+    gate.resolve()
+    await Promise.all(messages)
+  }
+  expect(first.listenerCount('destroyed')).toBe(0)
+  expect(second.listenerCount('did-navigate')).toBe(0)
 })
 
 it('routes file notifications to their owning subscription and releases replaced, stopped and reloaded watches', async () => {

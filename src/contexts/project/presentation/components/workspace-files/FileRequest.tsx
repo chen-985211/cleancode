@@ -25,7 +25,7 @@ export function FileRequest<T>({
   delay = 0,
   children
 }: {
-  readonly load: () => Promise<T>
+  readonly load: (signal: AbortSignal) => Promise<T>
   readonly kind: QueryKind
   readonly path?: string
   readonly delay?: number
@@ -36,7 +36,7 @@ export function FileRequest<T>({
   const [attempt, setAttempt] = useState(0)
   const listeners = useContext(WorkspaceFileUpdateListeners)
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
     let loading = false
     let pending = false
     let timer: number | undefined
@@ -47,18 +47,18 @@ export function FileRequest<T>({
         return
       }
       loading = true
-      void load()
+      void load(controller.signal)
         .then(
           (value) => {
-            if (active) setResult({ value })
+            if (!controller.signal.aborted) setResult({ value })
           },
           (error) => {
-            if (active) setResult({ error })
+            if (!controller.signal.aborted) setResult({ error })
           }
         )
         .finally(() => {
           loading = false
-          if (active && pending) {
+          if (!controller.signal.aborted && pending) {
             pending = false
             schedule()
           }
@@ -74,7 +74,7 @@ export function FileRequest<T>({
     listeners?.add(onChange)
     schedule()
     return () => {
-      active = false
+      controller.abort()
       listeners?.delete(onChange)
       window.clearTimeout(timer)
     }

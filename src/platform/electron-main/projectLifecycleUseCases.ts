@@ -1,5 +1,8 @@
 import type { BranchWorkspaceDirectoryPort } from '../../contexts/project/application/ports/BranchWorkspaceDirectoryPort'
-import type { GitWorkspacePort } from '../../contexts/project/application/ports/GitWorkspacePort'
+import type {
+  CurrentGitBranchPort,
+  GitWorkspacePort
+} from '../../contexts/project/application/ports/GitWorkspacePort'
 import type { ProjectRegistryRepository } from '../../contexts/project/application/ports/ProjectRegistryRepository'
 import type { ProjectRepository } from '../../contexts/project/application/ports/ProjectRepository'
 import type { WorkspaceAgentLifecyclePort } from '../../contexts/project/application/ports/WorkspaceAgentLifecyclePort'
@@ -25,7 +28,7 @@ export function createProjectLifecycleUseCases(input: {
   readonly agentLifecycle: WorkspaceAgentLifecyclePort
   readonly runLifecycle: WorkspaceRunLifecyclePort
   readonly branchDirectories: BranchWorkspaceDirectoryPort
-  readonly gitWorkspace: GitWorkspacePort
+  readonly gitWorkspace: GitWorkspacePort & CurrentGitBranchPort
   readonly projectRegistry: ProjectRegistryRepository
   readonly projects: ProjectRepository
   readonly workspaceTransactions?: ProjectWorkspaceTransactionCoordinator

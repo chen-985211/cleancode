@@ -44,11 +44,16 @@ export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
     }
   }
 
-  private async *directoryEntries(root: string, path: string): AsyncGenerator<WorkspaceFileEntry> {
+  private async *directoryEntries(
+    root: string,
+    path: string,
+    signal?: AbortSignal
+  ): AsyncGenerator<WorkspaceFileEntry> {
     const target = await checkedPath(root, path, true)
     const directory = await opendir(target)
     for (const observer of this.observers.get(root) ?? []) observer.track(path)
     for await (const entry of directory) {
+      if (signal?.aborted) return
       if (!entry.isFile() && !entry.isDirectory()) continue
       const child = posix.join(path, entry.name)
       if (isWorkspaceFilePath(child))
@@ -67,7 +72,11 @@ export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
     }
   }
 
-  async search(directory: string, query: string): Promise<WorkspaceFileMatches> {
+  async search(
+    directory: string,
+    query: string,
+    signal?: AbortSignal
+  ): Promise<WorkspaceFileMatches> {
     const root = await realpath(directory).catch(() => {
       throw unavailable()
     })
@@ -77,8 +86,10 @@ export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
     let scanned = 0
     let truncated = false
     for (const path of directories) {
+      if (signal?.aborted) return { paths: [], truncated: false }
       try {
-        for await (const entry of this.directoryEntries(root, path)) {
+        for await (const entry of this.directoryEntries(root, path, signal)) {
+          if (signal?.aborted) return { paths: [], truncated: false }
           if (++scanned > searchEntryLimit) return { paths: paths.sort(), truncated: true }
           if (entry.kind === 'directory') {
             if (!dependencyDirectories.has(entry.path.split('/').at(-1)!))
@@ -125,14 +136,19 @@ export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
     }
   }
 
-  async save(directory: string, path: string, edit: WorkspaceFileEdit) {
+  async save(
+    directory: string,
+    path: string,
+    edit: WorkspaceFileEdit,
+    verifyWorkspace: () => Promise<void>
+  ) {
     const root = await realpath(directory).catch(() => {
       throw unavailable()
     })
     const target = await checkedPath(root, path).catch(() => {
       throw unavailable()
     })
-    const write = () => saveWorkspaceFile(root, path, edit)
+    const write = () => saveWorkspaceFile(root, path, edit, verifyWorkspace)
     const previous = this.writes.get(target)
     const pending = previous ? previous.then(write, write) : write()
     this.writes.set(target, pending)

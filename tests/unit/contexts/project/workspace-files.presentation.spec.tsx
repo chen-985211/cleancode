@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { WorkspaceFilesPanel } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import { WorkspaceFilesControl } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
+import HighlightedSource from '../../../../src/contexts/project/presentation/components/workspace-files/HighlightedSource'
+import { createDeferred } from '../../../fixtures/deferred'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 import { I18nProvider } from '../../../../src/presentation/i18n/I18nProvider'
 import type {
@@ -11,6 +13,29 @@ import type {
 
 const scope = { projectDirectory: '/work/project', workspaceId: 'main' }
 const idleWatch: WorkspaceFilesApi['watch'] = async () => () => undefined
+
+it.each(['constructor', 'file.__proto__'])('opens %s as plain text', (path) => {
+  const { container } = render(<HighlightedSource path={path} text="plain source" />)
+  expect(container.querySelector('code')).toHaveTextContent('plain source')
+  expect(container.querySelector('[class^="hljs-"]')).toBeNull()
+})
+
+it('cancels an in-flight search when the filter changes and when the panel closes', async () => {
+  const awaiting = createDeferred<{ paths: string[]; truncated: boolean }>()
+  const search = vi.fn<WorkspaceFilesApi['search']>(() => awaiting.promise)
+  const cancelSearch = vi.fn(async () => undefined)
+  const view = show({ list: async () => [], read: vi.fn(), search, cancelSearch })
+  const filter = screen.getByRole('searchbox')
+  fireEvent.change(filter, { target: { value: 'first' } })
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(1))
+  fireEvent.change(filter, { target: { value: 'second' } })
+  expect(cancelSearch).toHaveBeenCalledExactlyOnceWith(search.mock.calls[0]![0].requestId)
+  await waitFor(() => expect(search).toHaveBeenCalledTimes(2))
+  view.unmount()
+  expect(cancelSearch.mock.lastCall).toEqual([search.mock.calls[1]![0].requestId])
+  expect(search.mock.calls[1]![0].requestId).not.toBe(search.mock.calls[0]![0].requestId)
+  awaiting.resolve({ paths: [], truncated: false })
+})
 function show(
   api: Omit<WorkspaceFilesApi, 'watch' | 'save'> &
     Partial<Pick<WorkspaceFilesApi, 'watch' | 'save'>>,
@@ -89,7 +114,11 @@ it('opens nested and filtered files into distinct, closable tabs with line numbe
   ).toEqual(['1', '2'])
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'test' } })
   fireEvent.click(await screen.findByRole('button', { name: 'tests/main.ts' }))
-  expect(api.search).toHaveBeenCalledWith({ ...scope, query: 'test' })
+  expect(api.search).toHaveBeenCalledWith({
+    ...scope,
+    query: 'test',
+    requestId: expect.any(String)
+  })
   expect(screen.getAllByRole('tab')).toHaveLength(2)
   await waitFor(() =>
     expect(screen.getByRole('tabpanel').querySelector('code')?.textContent).toBe('const second = 2')

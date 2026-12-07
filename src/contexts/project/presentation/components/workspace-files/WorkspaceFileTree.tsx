@@ -20,7 +20,21 @@ export const WorkspaceFileTree = memo(function WorkspaceFileTree(
 ) {
   const { t } = useI18n()
   const { api, scope, query } = props
-  const search = useCallback(() => api.search({ ...scope, query }), [api, scope, query])
+  const search = useCallback(
+    async (signal: AbortSignal) => {
+      const requestId = crypto.randomUUID()
+      const cancel = () => {
+        void api.cancelSearch?.(requestId).catch(() => undefined)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      try {
+        return await api.search({ ...scope, query, requestId })
+      } finally {
+        signal.removeEventListener('abort', cancel)
+      }
+    },
+    [api, scope, query]
+  )
   return (
     <nav
       className="workspace-files__entries"

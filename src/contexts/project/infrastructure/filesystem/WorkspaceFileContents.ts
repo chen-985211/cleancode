@@ -1,7 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
-import { open, realpath, rename, rm, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { constants, type Stats } from 'node:fs'
+import {
+  lstat,
+  mkdtemp,
+  open,
+  readdir,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+  type FileHandle
+} from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import {
   isWorkspaceFilePath,
   workspaceFilePreviewLimitKiB,
@@ -9,7 +19,8 @@ import {
   type WorkspaceFilePreview,
   type WorkspaceFileSaveResult
 } from '../../application/dto/WorkspaceFiles'
-import { createProjectError } from '../../application/errors/ProjectErrors'
+import { createProjectError, ProjectApplicationError } from '../../application/errors/ProjectErrors'
+import { workspaceFileReplacement } from './WorkspaceFileReplacement'
 
 const limit = workspaceFilePreviewLimitKiB * 1024
 const bom = Buffer.from([0xef, 0xbb, 0xbf])
@@ -59,7 +70,12 @@ function classify(bytes: Buffer): WorkspaceFilePreview {
   }
 }
 
-export async function readWorkspaceFile(root: string, path: string, writable = false) {
+export async function readWorkspaceFile(
+  root: string,
+  path: string,
+  writable = false,
+  readAccess?: (file: FileHandle, path: string) => Promise<string>
+) {
   const target = await checkedPath(root, path)
   const file = await open(
     target,
@@ -81,7 +97,12 @@ export async function readWorkspaceFile(root: string, path: string, writable = f
       length += bytesRead
     }
     const bytes = buffer.subarray(0, length)
-    return { preview: classify(bytes), info, hasBom: bytes.subarray(0, bom.length).equals(bom) }
+    return {
+      preview: classify(bytes),
+      info,
+      hasBom: bytes.subarray(0, bom.length).equals(bom),
+      access: await readAccess?.(file, target)
+    }
   } finally {
     await file.close()
   }
@@ -90,7 +111,8 @@ export async function readWorkspaceFile(root: string, path: string, writable = f
 export async function saveWorkspaceFile(
   root: string,
   path: string,
-  edit: WorkspaceFileEdit
+  edit: WorkspaceFileEdit,
+  verifyWorkspace?: () => Promise<void>
 ): Promise<WorkspaceFileSaveResult> {
   if (Buffer.byteLength(edit.text, 'utf8') > limit) throw tooLarge()
   const snapshot = await readWorkspaceFile(root, path, true).catch(
@@ -106,26 +128,126 @@ export async function saveWorkspaceFile(
   const bytes = snapshot.hasBom ? Buffer.concat([bom, utf8]) : utf8
   if (bytes.length > limit) throw tooLarge()
   const target = join(root, path)
-  const temporary = join(dirname(target), '.cleancode-save-' + randomUUID())
-  const staged = await open(temporary, 'wx', 0o600).catch(() => {
+  const staging = await mkdtemp(join(dirname(target), '.cleancode-save-')).catch(() => {
     throw saveFailed()
   })
+  const temporary = join(staging, 'draft')
+  // After an exchange, the private directory can contain someone else's version.
+  // Clean it only once that version has been verified or restored.
+  let canRemove = true
+  let stagedVersion: Stats | undefined
   try {
+    const native = await workspaceFileReplacement()
+    const staged = await open(temporary, 'wx', 0o600)
+    let stagedAccess: string
     try {
+      const original = await open(
+        await checkedPath(root, path),
+        constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+      )
+      try {
+        if (!sameFileVersion(snapshot.info, await original.stat()))
+          return { kind: 'conflict', current: (await readWorkspaceFile(root, path)).preview }
+        await native.copyAccess(original, staged, target, temporary)
+        stagedAccess = await native.accessSignature(staged, temporary)
+        if (stagedAccess !== (await native.accessSignature(original, target))) throw saveFailed()
+      } finally {
+        await original.close()
+      }
       await staged.writeFile(bytes)
-      await staged.chmod(snapshot.info.mode & 0o777)
+      await staged.sync()
     } finally {
       await staged.close()
     }
-    // Recheck after staging so an external save during the write is visible before replacement.
+    stagedVersion = await lstat(temporary)
     const latest = await readWorkspaceFile(root, path, true)
-    if (latest.preview.kind !== 'text' || latest.preview.revision !== edit.expectedRevision)
+    if (
+      latest.preview.kind !== 'text' ||
+      latest.preview.revision !== edit.expectedRevision ||
+      !sameFileVersion(snapshot.info, latest.info) ||
+      snapshot.info.ctimeMs !== latest.info.ctimeMs
+    )
       return { kind: 'conflict', current: latest.preview }
-    await rename(temporary, target)
-    return { kind: 'saved', revision: revision(bytes) }
-  } catch {
+    canRemove = false
+    const displaced = await native.exchange(target, temporary, join(staging, randomUUID()))
+    const previous = await readWorkspaceFile(
+      staging,
+      basename(displaced),
+      false,
+      native.accessSignature
+    ).catch(() => null)
+    if (
+      previous?.preview.kind === 'text' &&
+      previous.preview.revision === edit.expectedRevision &&
+      sameFileVersion(latest.info, previous.info) &&
+      previous.access === stagedAccess
+    ) {
+      // An external checkout is independent of the application's project transaction.
+      // Keep the displaced version until the workspace also confirms this publication.
+      try {
+        await verifyWorkspace?.()
+      } catch (error) {
+        await restoreDisplacedFile(target, displaced, stagedVersion)
+        canRemove = true
+        throw error
+      }
+      canRemove = true
+      return { kind: 'saved', revision: revision(bytes) }
+    }
+    await restoreDisplacedFile(target, displaced, stagedVersion)
+    canRemove = true
+    return { kind: 'conflict', current: (await readWorkspaceFile(root, path)).preview }
+  } catch (error) {
+    if (error instanceof ProjectApplicationError) throw error
     throw saveFailed()
   } finally {
-    await rm(temporary, { force: true })
+    if (canRemove) {
+      for (const entry of await readdir(staging, { withFileTypes: true })) {
+        if (!entry.isDirectory()) await rm(join(staging, entry.name), { force: true })
+      }
+    } else {
+      // A failed system call may already have moved the original (notably ReplaceFileW).
+      // Remove only our own draft by name if it never moved, and keep all recovery copies.
+      const leftover = await lstat(temporary).catch(() => null)
+      if (stagedVersion && leftover && sameFileVersion(leftover, stagedVersion)) await rm(temporary)
+    }
+    await rmdir(staging).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error
+    })
+  }
+}
+
+function sameFileVersion(a: Stats, b: Stats) {
+  // A rename can change ctime. The inode, contents' modification time and access bits survive it.
+  return (
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.size === b.size &&
+    a.mtimeMs === b.mtimeMs &&
+    a.mode === b.mode &&
+    a.uid === b.uid &&
+    a.gid === b.gid
+  )
+}
+
+async function restoreDisplacedFile(target: string, displaced: string, installed: Stats) {
+  const native = await workspaceFileReplacement()
+  for (;;) {
+    const current = await lstat(target).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    // An external save (or deletion) after our exchange already owns the path.
+    if (!current || !sameFileVersion(installed, current)) return
+    const restoring = await lstat(displaced)
+    const previous = await native.exchange(
+      target,
+      displaced,
+      join(dirname(displaced), randomUUID())
+    )
+    if (sameFileVersion(installed, await lstat(previous))) return
+    // A second editor won the race during rollback. Put its newer version back.
+    installed = restoring
+    displaced = previous
   }
 }

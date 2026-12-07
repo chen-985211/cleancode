@@ -1,7 +1,5 @@
-import {
-  isWorkspaceFilePath,
-  type WorkspaceFilesApi
-} from '../../contexts/project/application/dto/WorkspaceFiles'
+import { isWorkspaceFilePath } from '../../contexts/project/application/dto/WorkspaceFiles'
+import type { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
 import { workspaceFileChannels } from '../ipc/workspaceFileChannels'
@@ -35,10 +33,21 @@ function watchId(value: unknown): string {
   return value
 }
 
+function onWindowGone(sender: WebContents, release: () => void) {
+  sender.once('destroyed', release)
+  sender.once('did-navigate', release)
+  sender.once('render-process-gone', release)
+  return () => {
+    sender.removeListener('destroyed', release)
+    sender.removeListener('did-navigate', release)
+    sender.removeListener('render-process-gone', release)
+  }
+}
+
 export function registerWorkspaceFileHandlers(
   ipcMain: IpcMainLike,
   logger: Logger,
-  files: WorkspaceFilesApi
+  files: Pick<BrowseWorkspaceFiles, 'watch' | 'list' | 'search' | 'read' | 'save'>
 ) {
   registerIpcHandler({
     ipcMain,
@@ -51,7 +60,47 @@ export function registerWorkspaceFileHandlers(
       finishWorkspaceFileUnload((event as IpcMainInvokeEvent).sender, allow)
     }
   })
-  for (const operation of ['list', 'search', 'read', 'save'] as const) {
+  const searches = new Map<WebContents, { id: string; cancel: () => void }>()
+  registerIpcHandler({
+    ipcMain,
+    logger,
+    scope: 'project.files',
+    operation: 'search',
+    channel: workspaceFileChannels.search,
+    handler: async (command, event) => {
+      if (!command || typeof command !== 'object') return invalid()
+      const input = command as Record<string, unknown>
+      const scope = parseScope(input)
+      const id = watchId(input.requestId)
+      const { query } = input
+      if (typeof query !== 'string' || !query.trim() || query.length > 256) return invalid()
+      const { sender } = event as IpcMainInvokeEvent
+      searches.get(sender)?.cancel()
+      const controller = new AbortController()
+      const cancel = () => controller.abort()
+      searches.set(sender, { id, cancel })
+      const unsubscribe = onWindowGone(sender, cancel)
+      try {
+        return await files.search({ ...scope, query }, controller.signal)
+      } finally {
+        unsubscribe()
+        if (searches.get(sender)?.cancel === cancel) searches.delete(sender)
+      }
+    }
+  })
+  registerIpcHandler({
+    ipcMain,
+    logger,
+    scope: 'project.files',
+    operation: 'cancelSearch',
+    channel: workspaceFileChannels.cancelSearch,
+    handler: (command, event) => {
+      const id = watchId(command)
+      const search = searches.get((event as IpcMainInvokeEvent).sender)
+      if (search?.id === id) search.cancel()
+    }
+  })
+  for (const operation of ['list', 'read', 'save'] as const) {
     registerIpcHandler<unknown, unknown>({
       ipcMain,
       logger,
@@ -62,11 +111,7 @@ export function registerWorkspaceFileHandlers(
         if (!command || typeof command !== 'object') return invalid()
         const input = command as Record<string, unknown>
         const scope = parseScope(input)
-        const { path, query } = input
-        if (operation === 'search') {
-          if (typeof query !== 'string' || !query.trim() || query.length > 256) return invalid()
-          return files.search({ ...scope, query })
-        }
+        const { path } = input
         if (!isWorkspaceFilePath(path, operation === 'list')) return invalid()
         if (operation === 'save') {
           const { text, expectedRevision } = input
@@ -103,15 +148,11 @@ export function registerWorkspaceFileHandlers(
       const dispose = () => {
         if (watches.get(sender)?.dispose !== dispose) return
         watches.delete(sender)
-        sender.removeListener('destroyed', dispose)
-        sender.removeListener('did-navigate', dispose)
-        sender.removeListener('render-process-gone', dispose)
+        unsubscribe()
         stop?.()
       }
       watches.set(sender, { id, dispose })
-      sender.once('destroyed', dispose)
-      sender.once('did-navigate', dispose)
-      sender.once('render-process-gone', dispose)
+      const unsubscribe = onWindowGone(sender, dispose)
       try {
         stop = await files.watch(scope, (changes) => {
           if (watches.get(sender)?.dispose === dispose && !sender.isDestroyed())

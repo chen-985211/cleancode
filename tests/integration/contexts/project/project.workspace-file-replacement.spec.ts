@@ -1,0 +1,126 @@
+// @vitest-environment node
+import { execFile } from 'node:child_process'
+import { constants } from 'node:fs'
+import type * as FileSystem from 'node:fs/promises'
+import { mkdtemp, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import {
+  readWorkspaceFile,
+  saveWorkspaceFile
+} from '../../../../src/contexts/project/infrastructure/filesystem/WorkspaceFileContents'
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof FileSystem>()
+  return { ...fs, open: vi.fn(fs.open) }
+})
+
+const exec = promisify(execFile)
+let root: string
+let target: string
+let revision: string
+beforeEach(async () => {
+  root = await mkdtemp(join(await realpath(tmpdir()), 'cleancode-replace-'))
+  target = join(root, 'notes')
+  await writeFile(target, 'original')
+  const { preview } = await readWorkspaceFile(root, 'notes')
+  if (preview.kind !== 'text') throw new Error('Expected text')
+  revision = preview.revision
+})
+afterEach(async () => {
+  vi.mocked(open).mockReset()
+  await rm(root, { recursive: true, force: true })
+})
+
+it('retains an external atomic save after the final version read', async () => {
+  const external = join(root, 'external')
+  await writeFile(external, 'external version')
+  const fs = await vi.importActual<typeof FileSystem>('node:fs/promises')
+  let reads = 0
+  vi.mocked(open).mockImplementation(async (path, flags, mode) => {
+    const handle = await fs.open(path, flags, mode)
+    if (path === target && typeof flags === 'number' && flags & constants.O_RDWR && ++reads === 2) {
+      const close = handle.close.bind(handle)
+      handle.close = async () => {
+        await close()
+        await rename(external, target)
+      }
+    }
+    return handle
+  })
+  const result = await saveWorkspaceFile(root, 'notes', {
+    text: 'local draft',
+    expectedRevision: revision
+  })
+  expect(reads).toBe(2)
+  expect(result).toMatchObject({
+    kind: 'conflict',
+    current: { kind: 'text', text: 'external version' }
+  })
+  expect(await readFile(target, 'utf8')).toBe('external version')
+})
+
+it.runIf(process.platform === 'darwin')(
+  'preserves an explicit macOS access control entry',
+  async () => {
+    await exec('chmod', ['+a', 'everyone allow readattr', target])
+    const acl = async () => (await exec('ls', ['-le', target])).stdout.split('\n').slice(1)
+    const original = await acl()
+    expect(original.join(' ')).toContain('everyone allow readattr')
+    expect(
+      (await saveWorkspaceFile(root, 'notes', { text: 'edited', expectedRevision: revision })).kind
+    ).toBe('saved')
+    expect(await acl()).toEqual(original)
+  }
+)
+
+it.runIf(process.platform === 'linux')('preserves an explicit Linux POSIX ACL', async () => {
+  const { default: koffi } = await import('koffi')
+  const libc = koffi.load(null)
+  const set = libc.func('int setxattr(const char *, const char *, const void *, size_t, int)')
+  const get = libc.func('intptr_t getxattr(const char *, const char *, void *, size_t)')
+  // Linux's POSIX ACL xattr contains a version followed by (tag, access bits, id) entries.
+  const entries = [
+    [1, 6],
+    [2, 4, 65534],
+    [4, 0],
+    [16, 4],
+    [32, 0]
+  ]
+  const acl = Buffer.alloc(4 + entries.length * 8)
+  acl.writeUInt32LE(2)
+  entries.forEach(([tag, permissions, id], index) => {
+    const offset = 4 + index * 8
+    acl.writeUInt16LE(tag!, offset)
+    acl.writeUInt16LE(permissions!, offset + 2)
+    acl.writeUInt32LE(id ?? 0xffffffff, offset + 4)
+  })
+  const key = 'system.posix_acl_access'
+  expect(set(target, key, acl, acl.length, 0)).toBe(0)
+  expect(
+    (await saveWorkspaceFile(root, 'notes', { text: 'edited', expectedRevision: revision })).kind
+  ).toBe('saved')
+  const saved = Buffer.alloc(acl.length)
+  expect(get(target, key, saved, saved.length)).toBe(acl.length)
+  expect(saved).toEqual(acl)
+})
+
+it.runIf(process.platform === 'win32')(
+  'preserves a protected Windows DACL and its explicit grant',
+  async () => {
+    await exec('icacls.exe', [target, '/inheritance:d'])
+    await exec('icacls.exe', [target, '/grant', '*S-1-5-32-546:(R)'])
+    const savedAclPath = join(root, 'permissions.txt')
+    const acl = async () => {
+      await exec('icacls.exe', [target, '/save', savedAclPath, '/q'])
+      return readFile(savedAclPath, 'utf16le')
+    }
+    const original = await acl()
+    expect(original).toContain('D:P')
+    expect(
+      (await saveWorkspaceFile(root, 'notes', { text: 'edited', expectedRevision: revision })).kind
+    ).toBe('saved')
+    expect(await acl()).toBe(original)
+  }
+)

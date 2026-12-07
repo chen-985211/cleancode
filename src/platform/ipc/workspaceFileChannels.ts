@@ -6,6 +6,7 @@ export const workspaceFileChannels = {
   changed: 'cleancode:workspace-files-changed',
   list: 'cleancode:list-workspace-files',
   search: 'cleancode:search-workspace-files',
+  cancelSearch: 'cleancode:cancel-workspace-file-search',
   read: 'cleancode:read-workspace-file',
   save: 'cleancode:save-workspace-file',
   finishUnload: 'cleancode:finish-workspace-file-unload'

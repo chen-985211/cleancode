@@ -124,6 +124,22 @@ describe('workspace files', () => {
     expect(await readFile(join(linked, target.path), 'utf8')).toBe('linked')
   })
 
+  it('keeps the disk version if an external checkout happens during the save', async () => {
+    const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
+    const preview = await files.read(target)
+    if (preview.kind !== 'text') throw new Error('Expected text')
+    const save = FileSystemWorkspaceFiles.prototype.save
+    using duringWrite = vi.spyOn(FileSystemWorkspaceFiles.prototype, 'save')
+    duringWrite.mockImplementationOnce(async function (this: FileSystemWorkspaceFiles, ...args) {
+      await runGit(linked, ['checkout', '-b', 'other'])
+      return save.apply(this, args)
+    })
+    await expect(
+      files.save({ ...target, text: 'draft for feature', expectedRevision: preview.revision })
+    ).rejects.toMatchObject({ code: 'BRANCH_WORKSPACE_NOT_FOUND' })
+    expect(await readFile(join(linked, target.path), 'utf8')).toBe('linked')
+  })
+
   it('saves only the observed version in the selected worktree and preserves BOM and permissions', async () => {
     const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
     const path = join(linked, target.path)
@@ -276,6 +292,15 @@ describe('workspace files', () => {
     await expect(files.read({ ...scope, path: 'large' })).resolves.toEqual({ kind: 'too-large' })
     await expect(files.read({ ...scope, path: 'removed' })).rejects.toMatchObject({
       code: 'WORKSPACE_FILE_UNAVAILABLE'
+    })
+  })
+
+  it('stops directory traversal when a search is cancelled', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    await expect(files.search({ ...scope, query: 'entry' }, controller.signal)).resolves.toEqual({
+      paths: [],
+      truncated: false
     })
   })
 
