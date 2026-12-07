@@ -227,7 +227,16 @@ export async function saveWorkspaceFile(
     )
       return { kind: 'conflict', current: latest.preview }
     canRemove = false
-    const displaced = await native.exchange(target, temporary, join(staging, randomUUID()))
+    const { displaced, accessPreserved } = await native.exchange(
+      target,
+      temporary,
+      join(staging, randomUUID())
+    )
+    if (!accessPreserved) {
+      await restoreDisplacedFile(target, displaced, stagedVersion)
+      canRemove = true
+      throw saveFailed()
+    }
     const previous = await readWorkspaceFile(
       staging,
       basename(displaced),
@@ -300,12 +309,15 @@ async function restoreDisplacedFile(target: string, displaced: string, installed
     // An external save (or deletion) after our exchange already owns the path.
     if (!current || !sameFileVersion(installed, current)) return
     const restoring = await lstat(displaced)
-    const previous = await native.exchange(
+    const { displaced: previous, accessPreserved } = await native.exchange(
       target,
       displaced,
       join(dirname(displaced), randomUUID())
     )
-    if (sameFileVersion(installed, await lstat(previous))) return
+    if (sameFileVersion(installed, await lstat(previous))) {
+      if (!accessPreserved) throw saveFailed()
+      return
+    }
     // A second editor won the race during rollback. Put its newer version back.
     installed = restoring
     displaced = previous

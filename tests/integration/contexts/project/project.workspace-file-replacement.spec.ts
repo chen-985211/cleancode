@@ -10,6 +10,7 @@ import {
   readWorkspaceFile,
   saveWorkspaceFile
 } from '../../../../src/contexts/project/infrastructure/filesystem/WorkspaceFileContents'
+import { workspaceFileReplacement } from '../../../../src/contexts/project/infrastructure/filesystem/WorkspaceFileReplacement'
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FileSystem>()
@@ -59,6 +60,23 @@ it('retains an external atomic save after the final version read', async () => {
     current: { kind: 'text', text: 'external version' }
   })
   expect(await readFile(target, 'utf8')).toBe('external version')
+})
+
+it('restores the displaced file when its replacement permissions cannot be verified', async () => {
+  const native = await workspaceFileReplacement()
+  const exchange = native.exchange.bind(native)
+  const publication = vi.spyOn(native, 'exchange').mockImplementationOnce(async (...args) => ({
+    ...(await exchange(...args)),
+    accessPreserved: false
+  }))
+  try {
+    await expect(
+      saveWorkspaceFile(root, 'notes', { text: 'draft', expectedRevision: revision })
+    ).rejects.toMatchObject({ code: 'WORKSPACE_FILE_SAVE_FAILED' })
+    expect(await readFile(target, 'utf8')).toBe('original')
+  } finally {
+    publication.mockRestore()
+  }
 })
 
 it('keeps ignored file contents out of the Git index throughout replacement', async () => {
@@ -142,9 +160,10 @@ it.runIf(process.platform === 'linux')('preserves an explicit Linux POSIX ACL', 
   expect(savedTag).toEqual(tag)
 })
 
-it.runIf(process.platform === 'win32').each(['inherited', 'protected'])(
+it.runIf(process.platform === 'win32').each(['default', 'inherited', 'protected'])(
   'preserves the %s Windows DACL across consecutive saves',
   async (inheritance) => {
+    if (inheritance === 'inherited') await exec('icacls.exe', [target, '/reset'])
     if (inheritance === 'protected') {
       await exec('icacls.exe', [target, '/inheritance:d'])
       await exec('icacls.exe', [target, '/grant', '*S-1-5-32-546:(R)'])
@@ -155,12 +174,15 @@ it.runIf(process.platform === 'win32').each(['inherited', 'protected'])(
       return readFile(savedAclPath, 'utf16le')
     }
     const original = await acl()
+    if (inheritance === 'inherited') expect(original).toContain(';ID;')
     if (inheritance === 'protected') expect(original).toContain('D:P')
+    await writeFile(target + ':project-metadata', 'metadata')
     for (const text of ['first edit', 'second edit']) {
       const result = await saveWorkspaceFile(root, 'notes', { text, expectedRevision: revision })
       expect(result.kind).toBe('saved')
       expect(await readFile(target, 'utf8')).toBe(text)
       expect(await acl()).toBe(original)
+      expect(await readFile(target + ':project-metadata', 'utf8')).toBe('metadata')
       if (result.kind === 'saved') revision = result.revision
     }
   }

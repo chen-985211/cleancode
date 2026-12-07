@@ -12,7 +12,11 @@ interface FileReplacement {
   ): Promise<void>
   accessSignature(file: FileHandle, path: string): Promise<string>
   // Returns the name which now holds the actual displaced file.
-  exchange(target: string, replacement: string, backup: string): Promise<string>
+  exchange(
+    target: string,
+    replacement: string,
+    backup: string
+  ): Promise<{ displaced: string; accessPreserved: boolean }>
 }
 
 function checked(condition: boolean): asserts condition {
@@ -112,7 +116,20 @@ async function windowsReplacement(): Promise<FileReplacement> {
     security,
     'int __stdcall GetFileSecurityW(str16, uint32_t, void *, uint32_t, void *)'
   )
+  const readHandle = syscall(
+    security,
+    'int __stdcall GetKernelObjectSecurity(intptr_t, uint32_t, void *, uint32_t, void *)'
+  )
   const write = syscall(security, 'int __stdcall SetFileSecurityW(str16, uint32_t, const void *)')
+  const writeHandle = syscall(
+    security,
+    'int __stdcall SetKernelObjectSecurity(intptr_t, uint32_t, const void *)'
+  )
+  const openHandle = syscall(
+    kernel,
+    'intptr_t __stdcall CreateFileW(str16, uint32_t, uint32_t, void *, uint32_t, uint32_t, void *)'
+  )
+  const closeHandle = kernel.func('int __stdcall CloseHandle(intptr_t)')
   const toStringDescriptor = security.func(
     'int __stdcall ConvertSecurityDescriptorToStringSecurityDescriptorW(const void *, uint32_t, uint32_t, _Out_ void **, void *)'
   )
@@ -121,13 +138,14 @@ async function windowsReplacement(): Promise<FileReplacement> {
     kernel,
     'int __stdcall ReplaceFileW(str16, str16, str16, uint32_t, void *, void *)'
   )
-  async function descriptor(path: string, field: number) {
+  async function descriptor(file: string | number, field: number) {
+    const get = typeof file === 'number' ? readHandle : read
     const needed = Buffer.alloc(4)
-    await read(path, field, null, 0, needed)
+    await get(file, field, null, 0, needed)
     const length = needed.readUInt32LE()
     checked(length > 0)
     const buffer = Buffer.alloc(length)
-    checked((await read(path, field, buffer, length, needed)) !== 0)
+    checked((await get(file, field, buffer, length, needed)) !== 0)
     return buffer
   }
   // Relative descriptors may arrange the same SIDs and ACL at different offsets.
@@ -140,6 +158,18 @@ async function windowsReplacement(): Promise<FileReplacement> {
       free(pointer[0])
     }
   }
+  async function applyField(file: string | number, field: number, original: Buffer) {
+    const expected = signature(original, field)
+    if (expected === signature(await descriptor(file, field), field)) return
+    const value = Buffer.from(original)
+    const control = value.readUInt16LE(2)
+    const protection = field === 4 ? (control & 0x1000 ? 0x80000000 : 0x20000000) : 0
+    // NTFS retains AUTO_INHERITED on a DACL write when AUTO_INHERIT_REQ accompanies it.
+    if (field === 4 && control & 0x0400) value.writeUInt16LE(control | 0x0100, 2)
+    const set = typeof file === 'number' ? writeHandle : write
+    checked((await set(file, (field | protection) >>> 0, value)) !== 0)
+    checked(expected === signature(await descriptor(file, field), field))
+  }
   return {
     async accessSignature(_file, path) {
       return signature(await descriptor(toNamespacedPath(path), 7), 7)
@@ -148,36 +178,57 @@ async function windowsReplacement(): Promise<FileReplacement> {
       const source = toNamespacedPath(sourcePath),
         destination = toNamespacedPath(destinationPath)
       // OWNER, GROUP and DACL. Set only differing fields so ordinary owners need no extra privilege.
-      for (const field of [1, 2, 4]) {
-        const original = await descriptor(source, field)
-        const expected = signature(original, field)
-        if (expected === signature(await descriptor(destination, field), field)) continue
-        const control = original.readUInt16LE(2)
-        const protection = field === 4 ? (control & 0x1000 ? 0x80000000 : 0x20000000) : 0
-        // NTFS retains AUTO_INHERITED on a DACL write when AUTO_INHERIT_REQ accompanies it.
-        if (field === 4 && control & 0x0400) original.writeUInt16LE(control | 0x0100, 2)
-        checked((await write(destination, (field | protection) >>> 0, original)) !== 0)
-        checked(expected === signature(await descriptor(destination, field), field))
-      }
+      for (const field of [1, 2, 4])
+        await applyField(destination, field, await descriptor(source, field))
     },
     async exchange(target, replacement, backup) {
-      // Flags zero requires the OS to preserve permissions and streams or report failure.
-      if (
-        !(await replace(
-          toNamespacedPath(target),
-          toNamespacedPath(replacement),
-          toNamespacedPath(backup),
-          0,
-          null,
-          null
-        ))
-      ) {
-        // ERROR_UNABLE_TO_MOVE_REPLACEMENT_2 can leave the original in the backup.
-        // An exclusive link repairs a missing target without overwriting a later external save.
-        await link(backup, target).catch(() => undefined)
-        throw new Error('Windows could not replace the workspace file.')
+      const staged = toNamespacedPath(replacement)
+      // A metadata-only handle pins this file across the rename without competing with
+      // ReplaceFileW's exclusive data handle. Never repair permissions through the public name.
+      const handle = await openHandle(
+        staged,
+        0x60000 /* READ_CONTROL | WRITE_DAC */,
+        7,
+        null,
+        3,
+        0x00200000,
+        null
+      )
+      checked(handle !== -1)
+      try {
+        const original = await descriptor(handle, 4)
+        const protectedDacl = Buffer.from(original)
+        protectedDacl.writeUInt16LE(original.readUInt16LE(2) | 0x1000, 2)
+        try {
+          await applyField(handle, 4, protectedDacl)
+          if (
+            !(await replace(
+              toNamespacedPath(target),
+              staged,
+              toNamespacedPath(backup),
+              0,
+              null,
+              null
+            ))
+          ) {
+            // A failed ReplaceFileW can leave the original in the backup.
+            await link(backup, target).catch(() => undefined)
+            throw new Error('Windows could not replace the workspace file.')
+          }
+        } catch (error) {
+          await applyField(handle, 4, original)
+          throw error
+        }
+        // ReplaceFileW can merge parent ACEs into an unprotected DACL. Reinstate
+        // and verify the exact original policy before the caller releases the backup.
+        const accessPreserved = await applyField(handle, 4, original).then(
+          () => true,
+          () => false
+        )
+        return { displaced: backup, accessPreserved }
+      } finally {
+        closeHandle(handle)
       }
-      return backup
     }
   }
 }
@@ -228,7 +279,7 @@ async function loadReplacement(): Promise<FileReplacement> {
     },
     async exchange(target, replacement) {
       checked((await swap(target, replacement)) === 0)
-      return replacement
+      return { displaced: replacement, accessPreserved: true }
     }
   }
 }
