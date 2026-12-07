@@ -89,6 +89,7 @@
     "electron-updater": "6.8.12",
     "koffi": "2.16.4",
     "lowlight": "3.3.0",
+    "micromark": "4.0.2",
     "motion": "14.6.0",
     "node-pty": "1.1.0",
     "radix-ui": "1.8.1",

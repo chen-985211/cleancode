@@ -15,7 +15,8 @@ import { resolveUserFacingErrorMessage } from '../../../../../presentation/share
 import {
   isWorkspacePathAtOrBelow,
   workspaceFilePreviewLimitKiB,
-  type WorkspaceFileChangeListener
+  type WorkspaceFileChangeListener,
+  type WorkspaceFilesApi
 } from '../../../application/dto/WorkspaceFiles'
 import { FileSourceLines } from './FileSourceLines'
 import {
@@ -24,8 +25,10 @@ import {
   type WorkspaceFileDocument
 } from './WorkspaceFileDocument'
 import { WorkspaceFileUpdateListeners } from './useWorkspaceFileUpdates'
+import { WorkspaceMediaView } from './WorkspaceMediaView'
 
 const HighlightedSource = lazy(() => import('./HighlightedSource'))
+const WorkspaceMarkdown = lazy(() => import('./WorkspaceMarkdown'))
 
 const FileEditor = memo(function FileEditor({
   model,
@@ -105,10 +108,20 @@ const FileEditor = memo(function FileEditor({
 
 export function WorkspaceFileContent({
   model,
-  path
+  path,
+  api,
+  documentFormat,
+  showSource,
+  onSourceChange,
+  onOpenFile
 }: {
   readonly model: WorkspaceFileDocument
   readonly path: string
+  readonly api: WorkspaceFilesApi
+  readonly documentFormat?: 'markdown' | 'svg'
+  readonly showSource: boolean
+  readonly onSourceChange: (source: boolean) => void
+  readonly onOpenFile: (path: string) => void
 }) {
   const { t } = useI18n()
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot)
@@ -122,6 +135,7 @@ export function WorkspaceFileContent({
     model.activate()
     return () => {
       listeners?.delete(changed)
+      model.leavePreview()
     }
   }, [listeners, model, path])
   const { preview, draft, conflict, saveError, readError } = state
@@ -140,15 +154,20 @@ export function WorkspaceFileContent({
         {t('workspaceFiles.loading')}
       </p>
     )
+  if (preview.kind === 'media')
+    return <WorkspaceMediaView mimeType={preview.mimeType} content={preview.bytes} label={path} />
   if (preview.kind !== 'text')
     return (
       <div className="workspace-files__empty">
         <FileTextIcon size={28} aria-hidden="true" />
-        {t(preview.kind === 'binary' ? 'workspaceFiles.binary' : 'workspaceFiles.tooLarge', {
-          limit: workspaceFilePreviewLimitKiB
-        })}
+        {preview.kind === 'binary'
+          ? t('workspaceFiles.binary')
+          : preview.limitMiB
+            ? t('workspaceFiles.mediaTooLarge', { limit: preview.limitMiB })
+            : t('workspaceFiles.tooLarge', { limit: workspaceFilePreviewLimitKiB })}
       </div>
     )
+  const text = editorText(draft ?? preview.text)
   return (
     <>
       {conflict || saveError || readError ? (
@@ -181,7 +200,35 @@ export function WorkspaceFileContent({
           </div>
         </div>
       ) : null}
-      <FileEditor model={model} path={path} text={editorText(draft ?? preview.text)} />
+      {documentFormat && (
+        <div
+          className="workspace-file-modes"
+          role="group"
+          aria-label={t('workspaceFiles.viewMode')}
+        >
+          <button type="button" aria-pressed={!showSource} onClick={() => onSourceChange(false)}>
+            {t('workspaceFiles.preview')}
+          </button>
+          <button type="button" aria-pressed={showSource} onClick={() => onSourceChange(true)}>
+            {t('workspaceFiles.source')}
+          </button>
+        </div>
+      )}
+      {showSource || !documentFormat ? (
+        <FileEditor model={model} path={path} text={text} />
+      ) : documentFormat === 'svg' ? (
+        <WorkspaceMediaView content={text} mimeType="image/svg+xml" label={path} />
+      ) : (
+        <Suspense
+          fallback={
+            <p className="workspace-files__notice" role="status">
+              {t('workspaceFiles.loading')}
+            </p>
+          }
+        >
+          <WorkspaceMarkdown api={api} target={model.target} text={text} onOpenFile={onOpenFile} />
+        </Suspense>
+      )}
     </>
   )
 }

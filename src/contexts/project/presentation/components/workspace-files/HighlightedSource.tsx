@@ -1,18 +1,10 @@
 import { useMemo, type ReactNode } from 'react'
 import { common, createLowlight } from 'lowlight'
 import { FileSourceLines } from './FileSourceLines'
+import { workspaceFileLanguage } from './workspaceFileLanguage'
+import { markdownSource } from './markdownSource'
 
 const highlighter = createLowlight(common)
-const extensions: Record<string, string> = {
-  mjs: 'js',
-  cjs: 'js',
-  jsx: 'js',
-  mts: 'ts',
-  cts: 'ts',
-  tsx: 'ts',
-  zsh: 'bash',
-  svg: 'xml'
-}
 type SyntaxNode = ReturnType<typeof highlighter.highlight>['children'][number]
 const codeSeparators = /^[\s()[\]{}.,;:?!&|=<>+*/%^~\\-]+$/u
 
@@ -61,11 +53,10 @@ export default function HighlightedSource({
   readonly path: string
   readonly text: string
 }) {
-  const name = path.split('/').at(-1)!.toLowerCase()
-  const extension = name.split('.').at(-1)!
-  const language = Object.hasOwn(extensions, extension) ? extensions[extension] : extension
+  const language = workspaceFileLanguage(path)
   const tokens = useMemo(() => {
-    return highlighter.registered(language)
+    if (language === 'markdown') return sourceLines(markdownSource(text, highlighter))
+    return language !== 'plaintext' && highlighter.registered(language)
       ? sourceLines(highlighter.highlight(language, text).children)
       : text.split('\n')
   }, [language, text])

@@ -2,6 +2,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
+import { workspaceFilePdf } from '../fixtures/workspaceFilePdf'
 import { pollUntilState } from '../support/e2ePolling'
 import { setElectronContentSize } from '../support/e2eWindow'
 import {
@@ -463,6 +464,123 @@ export const ready = true
       expect(colors).toEqual(expected)
       expect(await code.textContent()).toBe(await editor.inputValue())
     }
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
+  'renders documents, linked workspace images and both pages of a local PDF',
+  async () => {
+    const { app, page, files, directory } = await openWorkspaceFiles()
+    await setElectronContentSize(app, { width: 1680, height: 900 })
+    await writeFile(
+      join(directory, 'guide.md'),
+      '# 发布指南\n\n工作区中的文档可以在侧栏直接阅读。\n\n| 文件 | 用途 |\n| --- | --- |\n| logo.png | 项目标志 |\n| manual.pdf | 两页说明 |\n\n[阅读 PDF](./manual.pdf)\n\n![项目标志](./logo.png)'
+    )
+    await writeFile(
+      join(directory, 'logo.png'),
+      await readFile('public/app-icons/signature-cl.png')
+    )
+    await writeFile(join(directory, 'manual.pdf'), workspaceFilePdf())
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"><rect width="48" height="24" fill="teal"/></svg>'
+    await writeFile(join(directory, 'art.svg'), svg)
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'guide.md', exact: true }).click()
+    await files.getByRole('heading', { name: '发布指南' }).waitFor()
+    const image = files.getByRole('img', { name: '项目标志' })
+    await pollUntilState({
+      description: 'the linked image to decode from the workspace',
+      observe: () => image.evaluate((node) => (node as HTMLImageElement).naturalWidth),
+      accept: (width) => width > 0,
+      timeoutMs: 5000
+    })
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme })
+      await page.locator('html[data-theme="' + theme + '"]').waitFor()
+      await files.screenshot({
+        path: 'test-results/workspace-file-previews/markdown-' + theme + '.png'
+      })
+    }
+    await files.getByRole('button', { name: '源码', exact: true }).click()
+    expect(await files.getByRole('textbox', { name: '编辑 src/guide.md' }).inputValue()).toContain(
+      '# 发布指南'
+    )
+    await files.getByRole('button', { name: '预览', exact: true }).click()
+    await files.getByRole('link', { name: '阅读 PDF' }).click()
+    const frame = files.locator('iframe[title="src/manual.pdf"]')
+    await frame.waitFor()
+    const rect = (await frame.boundingBox())!
+    const bounds = {
+      x: Math.ceil(rect.x),
+      y: Math.ceil(rect.y),
+      width: Math.floor(rect.width),
+      height: Math.floor(rect.height)
+    }
+    async function seesPage(color: 'red' | 'blue') {
+      await pollUntilState({
+        description: 'the native PDF viewer to paint its ' + color + ' page',
+        observe: () =>
+          app.evaluate(
+            async ({ BrowserWindow }, { bounds, color }) => {
+              const bitmap = (
+                await BrowserWindow.getAllWindows()[0]!.webContents.capturePage(bounds)
+              ).toBitmap()
+              let matches = 0
+              for (let offset = 0; offset < bitmap.length; offset += 32) {
+                const [blue, green, red] = bitmap.subarray(offset, offset + 3)
+                if (
+                  color === 'red'
+                    ? red > 175 && green < 80 && blue < 80
+                    : blue > 175 && green < 125 && red < 65
+                )
+                  matches++
+              }
+              return matches
+            },
+            { bounds, color }
+          ),
+        accept: (count) => count > 450,
+        timeoutMs: 10000
+      })
+    }
+    await seesPage('red')
+    await page.mouse.move(rect.x + rect.width * 0.65, rect.y + rect.height / 2)
+    await page.mouse.wheel(0, rect.height)
+    await seesPage('blue')
+    await files.screenshot({ path: 'test-results/workspace-file-previews/pdf-page-2.png' })
+    await files.getByRole('button', { name: 'logo.png', exact: true }).click()
+    const artwork = files.getByRole('img', { name: 'src/logo.png' })
+    await pollUntilState({
+      description: 'the PNG to decode in its own tab',
+      observe: () => artwork.evaluate((node) => (node as HTMLImageElement).naturalWidth),
+      accept: (width) => width > 2,
+      timeoutMs: 5000
+    })
+    await files.screenshot({ path: 'test-results/workspace-file-previews/image.png' })
+    const replacement = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 2
+      canvas.height = 1
+      return canvas.toDataURL('image/png').split(',')[1]!
+    })
+    await writeFile(join(directory, 'logo.png'), Buffer.from(replacement, 'base64'))
+    await pollUntilState({
+      description: 'the replaced PNG to repaint without reopening',
+      observe: () => artwork.evaluate((node) => (node as HTMLImageElement).naturalWidth),
+      accept: (width) => width === 2,
+      timeoutMs: 5000
+    })
+    await files.getByRole('button', { name: 'art.svg', exact: true }).click()
+    const vector = files.getByRole('img', { name: 'src/art.svg' })
+    await pollUntilState({
+      description: 'the SVG to decode as an image',
+      observe: () => vector.evaluate((node) => (node as HTMLImageElement).naturalWidth),
+      accept: (width) => width === 48,
+      timeoutMs: 5000
+    })
+    await files.getByRole('button', { name: '源码', exact: true }).click()
+    expect(await files.getByRole('textbox', { name: '编辑 src/art.svg' }).inputValue()).toBe(svg)
   },
   electronScenarioTimeoutMs
 )

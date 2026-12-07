@@ -14,10 +14,23 @@ import type {
 const scope = { projectDirectory: '/work/project', workspaceId: 'main' }
 const idleWatch: WorkspaceFilesApi['watch'] = async () => () => undefined
 
-it.each(['constructor', 'file.__proto__'])('opens %s as plain text', (path) => {
-  const { container } = render(<HighlightedSource path={path} text="plain source" />)
-  expect(container.querySelector('code')).toHaveTextContent('plain source')
-  expect(container.querySelector('[class^="hljs-"]')).toBeNull()
+it.each(['notes.txt', 'notes.text', 'events.log', 'LICENSE', 'constructor', 'file.__proto__'])(
+  'preserves prose and separators as plain text in %s',
+  (path) => {
+    const text = '工作记录 · Notes\n---\n[ ]\n**ordinary text**'
+    const { container } = render(<HighlightedSource path={path} text={text} />)
+    expect(container.querySelector('code')?.textContent).toBe(text)
+    expect(container.querySelector('[class^="hljs-"]')).toBeNull()
+  }
+)
+
+it('keeps a Markdown list followed by a thematic break out of the heading highlight', () => {
+  const text = '# Guide\n\n- Open notes\n---'
+  const { container } = render(<HighlightedSource path="README.md" text={text} />)
+  expect(container.querySelector('code')?.textContent).toBe(text)
+  expect(
+    Array.from(container.querySelectorAll('.hljs-section'), (node) => node.textContent)
+  ).toEqual(['# Guide'])
 })
 
 it('cancels an in-flight search when the filter changes and when the panel closes', async () => {
@@ -53,6 +66,85 @@ function show(
     </I18nProvider>
   )
 }
+
+it('renders Markdown, previews the current draft and follows relative workspace links', async () => {
+  const source = '# 指南\n\n| Name | Value |\n| --- | --- |\n| Size | 40 |\n\n[Notes](./notes.txt)'
+  const save = vi
+    .fn<WorkspaceFilesApi['save']>()
+    .mockResolvedValue({ kind: 'saved', revision: 'next' })
+  show({
+    list: async () => [{ path: 'README.md', kind: 'file' }],
+    search: vi.fn(),
+    read: async ({ path }) => ({
+      kind: 'text',
+      text: path === 'README.md' ? source : 'Notes',
+      revision: 'disk'
+    }),
+    save
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'README.md' }))
+  expect(await screen.findByRole('heading', { name: '指南' })).toBeVisible()
+  expect(screen.getByRole('table')).toHaveTextContent('Size40')
+  fireEvent.click(screen.getByRole('button', { name: 'Source' }))
+  const editor = screen.getByRole('textbox', { name: 'Edit README.md' })
+  expect(editor).toHaveValue(source)
+  fireEvent.change(editor, { target: { value: source.replace('指南', 'Draft') } })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  expect(await screen.findByRole('heading', { name: 'Draft' })).toBeVisible()
+  fireEvent.keyDown(screen.getByRole('tabpanel'), { key: 's', ctrlKey: true })
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ text: source.replace('指南', 'Draft') })
+    )
+  )
+  fireEvent.click(screen.getByRole('link', { name: 'Notes' }))
+  expect(await screen.findByRole('textbox', { name: 'Edit notes.txt' })).toHaveValue('Notes')
+})
+
+it('replaces image previews on disk changes and releases the URL when leaving the file', async () => {
+  let notify!: WorkspaceFileChangeListener
+  let revision = 'first'
+  const createObjectURL = vi.fn(() => 'blob:' + revision)
+  const revokeObjectURL = vi.fn()
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = createObjectURL
+      static revokeObjectURL = revokeObjectURL
+    }
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  show({
+    list: async () => [
+      { path: 'picture.png', kind: 'file' },
+      { path: 'notes.txt', kind: 'file' }
+    ],
+    search: vi.fn(),
+    read: async ({ path }) =>
+      path === 'picture.png'
+        ? { kind: 'media', mimeType: 'image/png', bytes: new ArrayBuffer(8), revision }
+        : { kind: 'text', text: 'Notes', revision },
+    watch: async (_, listener) => {
+      notify = listener
+      return () => undefined
+    }
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'picture.png' }))
+  expect(await screen.findByRole('img', { name: 'picture.png' })).toHaveAttribute(
+    'src',
+    'blob:first'
+  )
+  expect(screen.queryByRole('textbox')).toBeNull()
+  revision = 'second'
+  act(() => notify([{ kind: 'content', path: 'picture.png' }]))
+  await waitFor(() => expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:second'))
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:first')
+  fireEvent.click(screen.getByRole('button', { name: 'notes.txt' }))
+  await screen.findByRole('textbox', { name: 'Edit notes.txt' })
+  expect(revokeObjectURL).toHaveBeenCalledWith('blob:second')
+})
 
 it.each([
   { name: 'entry.d.ts', path: 'src/entry.d.ts', token: 'typescript' },

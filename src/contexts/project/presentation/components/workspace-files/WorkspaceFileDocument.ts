@@ -13,6 +13,11 @@ interface FileState {
   readonly saveError: unknown
 }
 
+// A draft only needs to know that its disk version is read-only. Reload reads the current media bytes.
+function conflictPreview(file: WorkspaceFilePreview): WorkspaceFilePreview {
+  return file.kind === 'media' ? { kind: 'binary' } : file
+}
+
 const autosaveDelayMs = 3000
 let editingPaused = false
 const pauseListeners = new Set<() => void>()
@@ -81,6 +86,7 @@ export class WorkspaceFileDocument {
   private generation = 0
   private composing = false
   private suspended = false
+  private visible = false
 
   constructor(
     private readonly api: WorkspaceFilesApi,
@@ -139,8 +145,14 @@ export class WorkspaceFileDocument {
   }
 
   activate() {
+    this.visible = true
     this.suspended = false
     void this.refresh()
+  }
+
+  leavePreview() {
+    this.visible = false
+    if (this.state.preview?.kind === 'media') this.update({ preview: null })
   }
 
   async refresh() {
@@ -156,6 +168,15 @@ export class WorkspaceFileDocument {
       const current = await this.api.read(this.target)
       if (generation !== this.generation || this.suspended) return
       const { preview, draft } = this.state
+      if (
+        current.kind === 'media' &&
+        draft === null &&
+        (!this.visible ||
+          (preview?.kind === 'media' &&
+            preview.revision === current.revision &&
+            !this.state.readError))
+      )
+        return
       if (
         draft !== null &&
         preview?.kind === 'text' &&
@@ -179,7 +200,7 @@ export class WorkspaceFileDocument {
         current.revision !== preview.revision
       ) {
         this.cancelTimer()
-        this.update({ conflict: current, readError: null, saveError: null })
+        this.update({ conflict: conflictPreview(current), readError: null, saveError: null })
       } else {
         this.update({ conflict: null, readError: null })
         if (this.timer === undefined) this.schedule()
@@ -262,7 +283,11 @@ export class WorkspaceFileDocument {
         (result) => {
           if (result.kind === 'conflict') {
             this.cancelTimer()
-            this.update({ conflict: result.current, saving: false, readError: null })
+            this.update({
+              conflict: conflictPreview(result.current),
+              saving: false,
+              readError: null
+            })
             return false
           }
           this.update({

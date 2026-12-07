@@ -82,6 +82,9 @@ importers:
       lowlight:
         specifier: 3.3.0
         version: 3.3.0
+      micromark:
+        specifier: 4.0.2
+        version: 4.0.2
       motion:
         specifier: 14.6.0
         version: 14.6.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

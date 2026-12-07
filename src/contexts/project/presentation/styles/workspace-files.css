@@ -1,3 +1,5 @@
+@import './workspace-file-preview.css';
+
 .workspace-files-trigger {
   display: inline-flex;
   height: 24px;
@@ -448,6 +450,28 @@
 }
 .workspace-file-code :is(.hljs-punctuation, .hljs-operator, .hljs-comment) {
   color: var(--cc-file-code-neutral);
+}
+
+.workspace-file-code[data-language='markdown'] :is(.hljs-section, .hljs-emphasis) {
+  color: var(--cc-file-code-keyword);
+}
+.workspace-file-code[data-language='markdown'] .hljs-emphasis {
+  font-style: italic;
+}
+.workspace-file-code[data-language='markdown'] .hljs-strong,
+.workspace-file-code[data-language='toml'] .workspace-file-boolean {
+  color: var(--cc-file-code-property);
+}
+.workspace-file-code[data-language='markdown'] .hljs-link {
+  color: var(--cc-file-code-string);
+}
+.workspace-file-code:is([data-language='markdown'], [data-language='yaml']) .hljs-bullet,
+.workspace-file-code:is([data-language='yaml'], [data-language='toml'], [data-language='ini'])
+  :is(.hljs-attr, .hljs-section) {
+  color: var(--cc-file-code-neutral);
+}
+.workspace-file-code[data-language='yaml'] .hljs-meta {
+  color: var(--cc-file-code-type);
 }
 
 .workspace-files__dirty {

@@ -1,4 +1,5 @@
 export const workspaceFilePreviewLimitKiB = 512
+export const workspaceMediaPreviewLimitMiB = 32
 
 export interface WorkspaceFileScope {
   readonly projectDirectory: string
@@ -42,8 +43,29 @@ export type WorkspaceFileSaveResult =
   | { readonly kind: 'saved'; readonly revision: string }
   | { readonly kind: 'conflict'; readonly current: WorkspaceFilePreview }
 
+export type WorkspaceMediaType =
+  | 'image/png'
+  | 'image/jpeg'
+  | 'image/gif'
+  | 'image/webp'
+  | 'image/avif'
+  | 'image/bmp'
+  | 'image/x-icon'
+  | 'image/svg+xml'
+  | 'application/pdf'
+
+interface WorkspaceFileMedia {
+  readonly kind: 'media'
+  readonly mimeType: WorkspaceMediaType
+  readonly bytes: ArrayBuffer
+  readonly revision: string
+}
+
 export type WorkspaceFilePreview =
-  WorkspaceFileText | { readonly kind: 'binary' } | { readonly kind: 'too-large' }
+  | WorkspaceFileText
+  | WorkspaceFileMedia
+  | { readonly kind: 'binary' }
+  | { readonly kind: 'too-large'; readonly limitMiB?: number }
 
 export interface WorkspaceFileChange {
   readonly path: string

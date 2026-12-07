@@ -7,6 +7,7 @@ import {
   rm,
   stat,
   symlink,
+  truncate,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -336,6 +337,61 @@ describe('workspace files', () => {
     await expect(files.read({ ...scope, path: 'removed' })).rejects.toMatchObject({
       code: 'WORKSPACE_FILE_UNAVAILABLE'
     })
+  })
+
+  it.each([
+    ['photo.png', 'image/png', '89504e470d0a1a0a'],
+    ['photo.jpeg', 'image/jpeg', 'ffd8ffe0'],
+    ['motion.gif', 'image/gif', '474946383961'],
+    ['photo.webp', 'image/webp', '524946460c00000057454250'],
+    ['photo.avif', 'image/avif', '000000186674797061766966'],
+    ['compatible.avif', 'image/avif', '00000018667479706d6966310000000061766966'],
+    ['icon.ico', 'image/x-icon', '000001000100'],
+    ['photo.bmp', 'image/bmp', '424d360000000000000036000000'],
+    ['renamed.txt', 'application/pdf', '255044462d312e370a']
+  ])('previews the exact bytes of %s and keeps them read-only', async (path, mimeType, hex) => {
+    const content = Buffer.concat([Buffer.from(hex, 'hex'), Buffer.alloc(540 * 1024, 65)])
+    await writeFile(join(linked, path), content)
+    const target = { ...scope, gitBranch: 'feature', path }
+    const media = await files.read(target)
+    expect(media.kind).toBe('media')
+    if (media.kind !== 'media') throw new Error('Expected media')
+    expect(media.mimeType).toBe(mimeType)
+    expect(Buffer.from(media.bytes).equals(content)).toBe(true)
+    expect(
+      await files.save({ ...target, text: 'replace', expectedRevision: media.revision })
+    ).toMatchObject({ kind: 'conflict' })
+    expect((await readFile(join(linked, path))).equals(content)).toBe(true)
+  })
+
+  it('applies the media limit separately and keeps small SVG files editable', async () => {
+    const target = { ...scope, path: 'art.svg' }
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>'
+    await writeFile(join(linked, target.path), svg)
+    await expect(files.read(target)).resolves.toMatchObject({ kind: 'text', text: svg })
+    await writeFile(join(linked, target.path), svg.padEnd(513 * 1024))
+    await expect(files.read(target)).resolves.toMatchObject({
+      kind: 'media',
+      mimeType: 'image/svg+xml'
+    })
+    await truncate(join(linked, target.path), 32 * 1024 * 1024 + 1)
+    await expect(files.read(target)).resolves.toEqual({ kind: 'too-large', limitMiB: 32 })
+  })
+
+  it('keeps a small ASCII PDF intact when it replaces an open text draft', async () => {
+    const target = { ...scope, gitBranch: 'feature', path: 'readme.txt' }
+    const old = await files.read(target)
+    if (old.kind !== 'text') throw new Error('Expected the original text')
+    const pdf = '%PDF-1.4\n%%EOF\n'
+    await writeFile(join(linked, target.path), pdf)
+    await expect(files.read(target)).resolves.toMatchObject({
+      kind: 'media',
+      mimeType: 'application/pdf'
+    })
+    await expect(
+      files.save({ ...target, expectedRevision: old.revision, text: 'my draft' })
+    ).resolves.toMatchObject({ kind: 'conflict' })
+    expect(await readFile(join(linked, target.path), 'utf8')).toBe(pdf)
   })
 
   it('stops directory traversal when a search is cancelled', async () => {

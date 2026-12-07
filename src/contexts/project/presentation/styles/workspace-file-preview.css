@@ -1,0 +1,143 @@
+.workspace-file-modes {
+  display: inline-flex;
+  align-self: flex-end;
+  flex: none;
+  gap: 2px;
+  margin: 8px 12px 4px;
+  padding: 2px;
+  border: 1px solid var(--cc-border);
+  border-radius: 7px;
+}
+.workspace-file-modes button {
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 10px;
+  background: transparent;
+  color: var(--cc-muted-strong);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.workspace-file-modes button:is(:hover, [aria-pressed='true']) {
+  background: var(--cc-settings-selection-surface);
+  color: var(--cc-foreground);
+}
+.workspace-file-modes button:focus-visible {
+  outline: 1px solid var(--cc-ring);
+}
+.workspace-file-image {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  padding: 16px;
+  overflow: hidden;
+}
+.workspace-file-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  min-width: 0;
+  object-fit: contain;
+}
+.workspace-file-pdf {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+}
+.workspace-file-markdown {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 4px clamp(16px, 4%, 36px) 32px;
+  color: var(--cc-foreground);
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.workspace-file-markdown > * {
+  max-width: 76ch;
+  margin-inline: auto;
+}
+.workspace-file-markdown > :first-child {
+  margin-top: 4px;
+}
+.workspace-file-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  line-height: 1.35;
+  margin-block: 1.2em 0.4em;
+}
+.workspace-file-markdown h1 {
+  font-size: 1.8em;
+}
+.workspace-file-markdown h2 {
+  font-size: 1.45em;
+}
+.workspace-file-markdown h3 {
+  font-size: 1.2em;
+}
+.workspace-file-markdown a {
+  color: var(--cc-link);
+  text-decoration: underline;
+}
+.workspace-file-markdown :is(p, ul, ol, blockquote, pre, table) {
+  margin-block: 0.75em;
+}
+.workspace-file-markdown blockquote {
+  border-inline-start: 3px solid var(--cc-border);
+  padding-inline-start: 1em;
+  color: var(--cc-muted-strong);
+}
+.workspace-file-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--cc-border);
+}
+.workspace-file-markdown pre,
+.workspace-file-markdown :not(pre) > code {
+  background: var(--cc-surface-subtle);
+  border-radius: 5px;
+}
+.workspace-file-markdown :not(pre) > code {
+  padding: 0.1em 0.3em;
+}
+.workspace-file-markdown pre {
+  padding: 10px 14px;
+  overflow: auto;
+}
+.workspace-file-markdown .workspace-file-code {
+  min-width: 0;
+  min-height: 0;
+}
+.workspace-file-markdown .workspace-file-line {
+  display: block;
+}
+.workspace-file-markdown [data-line] {
+  display: none;
+}
+.workspace-file-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.workspace-file-markdown :is(th, td) {
+  border: 1px solid var(--cc-border);
+  padding: 0.35em 0.7em;
+  text-align: start;
+}
+.workspace-file-linked-image {
+  display: inline-block;
+  min-height: 1em;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.workspace-file-linked-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}

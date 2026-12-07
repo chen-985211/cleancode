@@ -103,7 +103,7 @@ Project 的文件系统适配器通过 Koffi 调用本机文件替换和访问�
 
 React 负责应用外壳和界面组件，React Flow 负责节点式画布。当前状态通过组件状态、hooks 和应用层/IPC 快照协作，没有引入 Zustand 等集中式状态库。
 
-工作区文件侧栏使用 `@pierre/trees` 的 `complete` 图集。文件树、搜索结果和预览标签页共用文件名解析器，一份随应用打包的 SVG 图集提供全部文件标记。源码预览按需加载 lowlight，将常见源码的语法标记渲染为 React 文本和 span。普通文本直接按行显示。
+工作区文件侧栏使用 `@pierre/trees` 的 `complete` 图集。文件树、搜索结果和预览标签页共用文件名解析器，一份随应用打包的 SVG 图集提供全部文件标记。源码预览按需加载 lowlight。Markdown 源码按 micromark 的源位置着色，排版预览复用 react-markdown 和 remark-gfm，普通文本直接按行显示。工作区内的图片和 PDF 通过有界 IPC 读取，以本地 Blob URL 交给 Chromium 图片解码器和原生 PDF 阅读器。切换或关闭预览时释放 URL。
 
 第一方通用界面图标统一使用 Phosphor Icons。主画布、顶部工具栏、小地图、节点、节点菜单、快捷执行栏和 Agent 局部状态通过表现层 `WorkbenchIcons` 选择语义角色；Provider 品牌图标和产品专属几何保留为显式例外。
 

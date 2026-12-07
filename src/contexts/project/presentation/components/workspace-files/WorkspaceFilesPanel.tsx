@@ -24,6 +24,7 @@ import type { WorkspaceFileScope, WorkspaceFilesApi } from '../../../application
 import { WorkspaceFileTree } from './WorkspaceFileTree'
 import { openWorkspaceFileDocument, type WorkspaceFileDocument } from './WorkspaceFileDocument'
 import { WorkspaceFileContent } from './WorkspaceFileContent'
+import { workspaceFileLanguage } from './workspaceFileLanguage'
 import { WorkspaceFileIcon, WorkspaceFileIconSprite } from './WorkspaceFileIcon'
 import { WorkspaceFileUpdateListeners, useWorkspaceFileUpdates } from './useWorkspaceFileUpdates'
 
@@ -53,6 +54,13 @@ export function WorkspaceFilesPanel({
   )
   const [tabs, setTabs] = useState<string[]>([])
   const [active, setActive] = useState<string | null>(null)
+  const [sourceModes, setSourceModes] = useState({ markdown: false, svg: false })
+  const documentFormat =
+    active && workspaceFileLanguage(active) === 'markdown'
+      ? 'markdown'
+      : active && /\.svg$/i.test(active)
+        ? 'svg'
+        : undefined
   const [query, setQuery] = useState('')
   const [treeOpen, setTreeOpen] = useState<boolean | null>(null)
   const [compact, setCompact] = useState(false)
@@ -304,7 +312,18 @@ export function WorkspaceFilesPanel({
               aria-labelledby={id + '-tab-' + activeIndex}
               tabIndex={0}
             >
-              <WorkspaceFileContent model={documents.get(active)!} path={active} />
+              <WorkspaceFileContent
+                model={documents.get(active)!}
+                path={active}
+                api={api}
+                documentFormat={documentFormat}
+                showSource={documentFormat ? sourceModes[documentFormat] : true}
+                onSourceChange={(source) => {
+                  if (documentFormat)
+                    setSourceModes((current) => ({ ...current, [documentFormat]: source }))
+                }}
+                onOpenFile={select}
+              />
             </section>
           ) : (
             <div hidden={compact} className="workspace-files__empty">

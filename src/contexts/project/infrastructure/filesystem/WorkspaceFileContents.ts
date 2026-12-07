@@ -16,12 +16,15 @@ import { basename, dirname, join } from 'node:path'
 import {
   isWorkspaceFilePath,
   workspaceFilePreviewLimitKiB,
+  workspaceMediaPreviewLimitMiB,
   type WorkspaceFileEdit,
   type WorkspaceFilePreview,
-  type WorkspaceFileSaveResult
+  type WorkspaceFileSaveResult,
+  type WorkspaceMediaType
 } from '../../application/dto/WorkspaceFiles'
 import { createProjectError, ProjectApplicationError } from '../../application/errors/ProjectErrors'
 import { workspaceFileReplacement } from './WorkspaceFileReplacement'
+import { workspaceMediaType } from './WorkspaceMediaFormat'
 
 const limit = workspaceFilePreviewLimitKiB * 1024
 const bom = Buffer.from([0xef, 0xbb, 0xbf])
@@ -52,7 +55,7 @@ export async function checkedPath(root: string, path: string, allowRoot = false)
   return target
 }
 
-function revision(bytes: Buffer) {
+function revision(bytes: Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
@@ -60,8 +63,15 @@ function hasBinaryControls(bytes: Buffer) {
   return bytes.some((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13)
 }
 
-function classify(bytes: Buffer): WorkspaceFilePreview {
+function mediaPreview(mimeType: WorkspaceMediaType, bytes: ArrayBuffer): WorkspaceFilePreview {
+  return { kind: 'media', mimeType, bytes, revision: revision(new Uint8Array(bytes)) }
+}
+
+function classify(bytes: Buffer, path: string, includeMedia: boolean): WorkspaceFilePreview {
   if (bytes.length > limit) return { kind: 'too-large' }
+  const mimeType = workspaceMediaType(bytes.subarray(0, 64), path)
+  if (mimeType)
+    return includeMedia ? mediaPreview(mimeType, Uint8Array.from(bytes).buffer) : { kind: 'binary' }
   if (hasBinaryControls(bytes)) return { kind: 'binary' }
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -69,6 +79,38 @@ function classify(bytes: Buffer): WorkspaceFilePreview {
   } catch {
     return { kind: 'binary' }
   }
+}
+
+async function readLargePreview(
+  file: FileHandle,
+  size: number,
+  path: string,
+  includeMedia: boolean
+): Promise<WorkspaceFilePreview> {
+  const header = Buffer.alloc(64)
+  const { bytesRead } = await file.read(header, 0, header.length, 0)
+  const mimeType =
+    workspaceMediaType(header.subarray(0, bytesRead), path) ??
+    (/\.svg$/i.test(path) ? 'image/svg+xml' : undefined)
+  if (!mimeType) return { kind: 'too-large' }
+  if (size > workspaceMediaPreviewLimitMiB * 1024 * 1024)
+    return { kind: 'too-large', limitMiB: workspaceMediaPreviewLimitMiB }
+  if (!includeMedia) return { kind: 'binary' }
+  // Allocate only the measured size. A racing write must not expand the IPC payload.
+  const bytes = new ArrayBuffer(size)
+  const buffer = Buffer.from(bytes)
+  let position = 0
+  while (position < size) {
+    const next = await file.read(buffer, position, size - position, position)
+    if (!next.bytesRead) throw unavailable()
+    position += next.bytesRead
+  }
+  if (
+    (await file.stat()).size !== size ||
+    !buffer.subarray(0, bytesRead).equals(header.subarray(0, bytesRead))
+  )
+    throw unavailable()
+  return mediaPreview(mimeType, bytes)
 }
 
 export async function readWorkspaceFile(
@@ -88,7 +130,13 @@ export async function readWorkspaceFile(
     const info = await file.stat()
     const current = await stat(await checkedPath(root, path))
     if (!info.isFile() || info.dev !== current.dev || info.ino !== current.ino) throw unavailable()
-    if (info.size > limit) return { preview: { kind: 'too-large' } as const, info, hasBom: false }
+    const includeMedia = !writable && !readAccess
+    if (info.size > limit)
+      return {
+        preview: await readLargePreview(file, info.size, path, includeMedia),
+        info,
+        hasBom: false
+      }
     // The file can grow between stat and read. Keep the read bounded on the handle itself.
     const buffer = Buffer.allocUnsafe(limit + 1)
     let length = 0
@@ -99,7 +147,7 @@ export async function readWorkspaceFile(
     }
     const bytes = buffer.subarray(0, length)
     return {
-      preview: classify(bytes),
+      preview: classify(bytes, path, includeMedia),
       info,
       hasBom: bytes.subarray(0, bom.length).equals(bom),
       access: await readAccess?.(file, target)

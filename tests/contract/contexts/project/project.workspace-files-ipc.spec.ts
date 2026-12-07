@@ -1,6 +1,9 @@
 import { FakeIpcMain } from '../../../support/fakeIpcMain'
 import { EventEmitter } from 'node:events'
-import type { WorkspaceFileChangeListener } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
+import type {
+  WorkspaceFileChangeListener,
+  WorkspaceFilesApi
+} from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 import { workspaceFileChannels } from '../../../../src/platform/ipc/workspaceFileChannels'
 import type { WorkspaceFileSearch } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 import { createDeferred } from '../../../fixtures/deferred'
@@ -37,7 +40,11 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
     watch: vi.fn(),
     list: vi.fn(async () => [{ path: 'hello.ts', kind: 'file' as const }]),
     search: vi.fn(async () => ({ paths: ['hello.ts'], truncated: false })),
-    read: vi.fn(async () => ({ kind: 'text' as const, text: 'hello', revision: 'a'.repeat(64) })),
+    read: vi.fn<WorkspaceFilesApi['read']>(async () => ({
+      kind: 'text',
+      text: 'hello',
+      revision: 'a'.repeat(64)
+    })),
     save: vi.fn(async () => ({ kind: 'saved' as const, revision: 'b'.repeat(64) }))
   }
   registerWorkspaceFileHandlers(
@@ -91,6 +98,16 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
     code: 'INVALID_IPC_COMMAND'
   })
   expect(files.read).toHaveBeenCalledTimes(1)
+  const bytes = new TextEncoder().encode('%PDF-1.7').buffer
+  files.read.mockResolvedValueOnce({
+    kind: 'media',
+    bytes,
+    mimeType: 'application/pdf',
+    revision: 'b'.repeat(64)
+  })
+  const media = await api.read({ ...scope, path: 'report.pdf' })
+  expect(media).toMatchObject({ kind: 'media', mimeType: 'application/pdf' })
+  expect(new Uint8Array(media.bytes)).toEqual(new Uint8Array(bytes))
 })
 
 it('registers draft transitions synchronously and acknowledges each exit request with its original id', async () => {
