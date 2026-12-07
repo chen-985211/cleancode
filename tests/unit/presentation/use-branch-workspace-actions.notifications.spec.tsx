@@ -519,8 +519,7 @@ describe('branch workspace action notifications', () => {
           notifications,
           replaceWorkbench,
           setHoveredTerminalBlockId: vi.fn(),
-          setSelectedTerminalBlockId: vi.fn(),
-          terminateWorkspaceTerminalSessions: vi.fn(async () => undefined)
+          setSelectedTerminalBlockId: vi.fn()
         })
 
         return actions
@@ -617,8 +616,7 @@ function renderBranchWorkspaceActions(
         notifications,
         replaceWorkbench: overrides.replaceWorkbench ?? vi.fn(),
         setHoveredTerminalBlockId: vi.fn(),
-        setSelectedTerminalBlockId: vi.fn(),
-        terminateWorkspaceTerminalSessions: vi.fn(async () => undefined)
+        setSelectedTerminalBlockId: vi.fn()
       })
       const { selectLocale } = useI18n()
 

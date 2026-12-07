@@ -35,13 +35,24 @@ export class ArchiveBranchWorkspaceUseCase {
     private readonly gitWorkspacePort: GitWorkspacePort,
     private readonly workspaceAgentLifecyclePort: WorkspaceAgentLifecyclePort = noopWorkspaceAgentLifecyclePort,
     private readonly transactionCoordinator = new ProjectWorkspaceTransactionCoordinator(),
-    private readonly workspaceRunLifecyclePort: WorkspaceRunLifecyclePort = noopWorkspaceRunLifecyclePort
+    private readonly workspaceRunLifecyclePort: WorkspaceRunLifecyclePort = noopWorkspaceRunLifecyclePort,
+    private readonly guardFileDrafts?: (
+      scope: ArchiveBranchWorkspaceCommand
+    ) => (archived: boolean) => void
   ) {}
 
   async execute(command: ArchiveBranchWorkspaceCommand): Promise<ProjectSnapshot> {
-    return this.transactionCoordinator.run(command.projectDirectory, () =>
-      this.executeTransaction(command)
-    )
+    return this.transactionCoordinator.run(command.projectDirectory, async () => {
+      const release = this.guardFileDrafts?.(command)
+      let archived = false
+      try {
+        const project = await this.executeTransaction(command)
+        archived = true
+        return project
+      } finally {
+        release?.(archived)
+      }
+    })
   }
 
   private async executeTransaction(

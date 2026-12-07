@@ -87,7 +87,6 @@ describe('issue creation while defaults are saving', () => {
           reactFlowInstanceRef: { current: null },
           setHoveredTerminalBlockId: vi.fn(),
           setSelectedTerminalBlockId: vi.fn(),
-          terminateWorkspaceTerminalSessions: vi.fn(),
           forgetWorkspaceTerminalStates: vi.fn()
         })
         return { ...controller, current, workbenches }

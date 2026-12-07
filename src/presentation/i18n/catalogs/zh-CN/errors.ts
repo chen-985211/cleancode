@@ -59,6 +59,11 @@ export const zhCNErrorsMessages = {
   'error.PROJECT_NOT_FOUND': '项目不存在，请重新添加项目。',
   'error.PROJECT_NOT_REMEMBERED': '项目不在最近项目列表中，请重新添加项目。',
   'error.WORKSPACE_EXTERNAL_OPEN_FAILED': '系统未能打开当前工作区，请检查目录后重试。',
+  'error.WORKSPACE_FILE_UNAVAILABLE': '此文件或文件夹已无法访问。',
+  'error.WORKSPACE_FILE_EDIT_TOO_LARGE': '编辑后的文件超过 512 KiB。缩短内容后即可保存。',
+  'error.WORKSPACE_FILE_SAVE_FAILED': '写入文件失败，你的编辑内容已保留。',
+  'error.WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE':
+    '「{path}」还有未保存的编辑。请回到该工作区保存或放弃更改，再试一次。',
   'error.WORKSPACE_OPEN_TARGET_UNAVAILABLE': 'VS Code 当前不可用，请改用打开所在文件夹。',
   'error.QUICK_EXECUTION_SLOT_INVALID': '快捷位编号无效。',
   'error.QUICK_EXECUTION_BAR_FULL': '快捷执行栏已满，请先清空一个快捷位。',

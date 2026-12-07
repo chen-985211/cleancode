@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Packager } from 'electron-builder'
 import { _electron as electron, type ElectronApplication } from 'playwright'
 import { createElectronTestEnvironment } from '../../support/electronTestEnvironment'
 
@@ -97,12 +98,10 @@ describe('platform app icon', () => {
     ).toBeUndefined()
   })
 
-  it('ships generic and Windows assets with platform-specific packaging', () => {
+  it('ships generic and Windows assets with platform-specific packaging', async () => {
     const projectDirectory = process.cwd()
-    const electronBuilderConfig = readFileSync(
-      join(projectDirectory, 'electron-builder.yml'),
-      'utf8'
-    )
+    const packager = new Packager({ projectDir: projectDirectory })
+    await packager.validateConfig()
     const indexHtml = readFileSync(join(projectDirectory, 'index.html'), 'utf8')
 
     expect(existsSync(join(projectDirectory, 'public', 'app-icon.svg'))).toBe(true)
@@ -110,7 +109,7 @@ describe('platform app icon', () => {
     expect(existsSync(join(projectDirectory, 'public', 'app-icon-windows.svg'))).toBe(true)
     expect(existsSync(join(projectDirectory, 'public', 'app-icon-windows.png'))).toBe(true)
     expect(indexHtml).toContain('<link rel="icon" type="image/svg+xml" href="/app-icon.svg" />')
-    expect(electronBuilderConfig).toMatch(/win:\n\s+icon: public\/app-icon-windows\.png/)
+    expect(packager.config.win?.icon).toBe('public/app-icon-windows.png')
   })
 
   it.each([

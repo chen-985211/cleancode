@@ -1,0 +1,161 @@
+import { opendir, realpath, stat } from 'node:fs/promises'
+import { posix } from 'node:path'
+import {
+  isWorkspaceFilePath,
+  workspaceFileParentPath,
+  type WorkspaceFileChangeListener,
+  type WorkspaceFileEdit,
+  type WorkspaceFileSaveResult,
+  type WorkspaceFileEntry,
+  type WorkspaceFileMatches,
+  type WorkspaceFilePreview
+} from '../../application/dto/WorkspaceFiles'
+import type { WorkspaceFilesPort } from '../../application/ports/WorkspaceFilesPort'
+import { WorkspaceFileObserver } from './WorkspaceFileObserver'
+
+import {
+  checkedPath,
+  unavailable,
+  readWorkspaceFile,
+  saveWorkspaceFile
+} from './WorkspaceFileContents'
+
+const searchResultLimit = 150
+const searchEntryLimit = 20000
+const dependencyDirectories = new Set(['node_modules', '.pnpm-store', '.venv'])
+
+export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
+  private readonly writes = new Map<string, Promise<WorkspaceFileSaveResult>>()
+  private readonly observers = new Map<string, Set<WorkspaceFileObserver>>()
+
+  async watch(directory: string, notify: WorkspaceFileChangeListener): Promise<() => void> {
+    const root = await realpath(directory).catch(() => {
+      throw unavailable()
+    })
+    const active = this.observers.get(root) ?? new Set<WorkspaceFileObserver>()
+    this.observers.set(root, active)
+    const observer = new WorkspaceFileObserver(root, notify)
+    active.add(observer)
+    observer.track('')
+    return () => {
+      if (!active.delete(observer)) return
+      observer.close()
+      if (!active.size) this.observers.delete(root)
+    }
+  }
+
+  private async *directoryEntries(
+    root: string,
+    path: string,
+    signal?: AbortSignal
+  ): AsyncGenerator<WorkspaceFileEntry> {
+    const target = await checkedPath(root, path, true)
+    const directory = await opendir(target)
+    for (const observer of this.observers.get(root) ?? []) observer.track(path)
+    for await (const entry of directory) {
+      if (signal?.aborted) return
+      if (!entry.isFile() && !entry.isDirectory()) continue
+      const child = posix.join(path, entry.name)
+      if (isWorkspaceFilePath(child))
+        yield { path: child, kind: entry.isDirectory() ? 'directory' : 'file' }
+    }
+  }
+
+  async list(directory: string, path: string): Promise<WorkspaceFileEntry[]> {
+    try {
+      const entries: WorkspaceFileEntry[] = []
+      for await (const entry of this.directoryEntries(await realpath(directory), path))
+        entries.push(entry)
+      return entries.sort((a, b) => a.kind.localeCompare(b.kind) || a.path.localeCompare(b.path))
+    } catch {
+      throw unavailable()
+    }
+  }
+
+  async search(
+    directory: string,
+    query: string,
+    signal?: AbortSignal
+  ): Promise<WorkspaceFileMatches> {
+    const root = await realpath(directory).catch(() => {
+      throw unavailable()
+    })
+    const needle = query.trim().toLowerCase()
+    const paths: string[] = []
+    const directories = ['']
+    let scanned = 0
+    let truncated = false
+    for (const path of directories) {
+      if (signal?.aborted) return { paths: [], truncated: false }
+      try {
+        for await (const entry of this.directoryEntries(root, path, signal)) {
+          if (signal?.aborted) return { paths: [], truncated: false }
+          if (++scanned > searchEntryLimit) return { paths: paths.sort(), truncated: true }
+          if (entry.kind === 'directory') {
+            if (!dependencyDirectories.has(entry.path.split('/').at(-1)!))
+              directories.push(entry.path)
+          } else if (entry.path.toLowerCase().includes(needle)) {
+            if (paths.length === searchResultLimit) return { paths: paths.sort(), truncated: true }
+            paths.push(entry.path)
+          }
+        }
+      } catch {
+        if (!path) throw unavailable()
+        truncated = true
+      }
+    }
+    return { paths: paths.sort(), truncated }
+  }
+
+  private async observeFileParent(root: string, path: string): Promise<void> {
+    const observers = this.observers.get(root)
+    if (!observers || !isWorkspaceFilePath(path)) return
+    // A missing preview may regain its parent one directory at a time.
+    for (
+      let parent = workspaceFileParentPath(path);
+      parent;
+      parent = workspaceFileParentPath(parent)
+    ) {
+      const info = await checkedPath(root, parent)
+        .then((target) => stat(target))
+        .catch(() => undefined)
+      if (info?.isDirectory()) {
+        for (const observer of observers) observer.track(parent)
+        return
+      }
+    }
+  }
+
+  async read(directory: string, path: string): Promise<WorkspaceFilePreview> {
+    try {
+      const root = await realpath(directory)
+      await this.observeFileParent(root, path)
+      return (await readWorkspaceFile(root, path)).preview
+    } catch {
+      throw unavailable()
+    }
+  }
+
+  async save(
+    directory: string,
+    path: string,
+    edit: WorkspaceFileEdit,
+    verifyWorkspace: () => Promise<void>
+  ) {
+    const root = await realpath(directory).catch(() => {
+      throw unavailable()
+    })
+    const target = await checkedPath(root, path).catch(() => {
+      throw unavailable()
+    })
+    const write = () => saveWorkspaceFile(root, path, edit, verifyWorkspace)
+    const previous = this.writes.get(target)
+    const pending = previous ? previous.then(write, write) : write()
+    this.writes.set(target, pending)
+    try {
+      return await pending
+    } finally {
+      if (this.writes.get(target) === pending) this.writes.delete(target)
+    }
+  }
+}

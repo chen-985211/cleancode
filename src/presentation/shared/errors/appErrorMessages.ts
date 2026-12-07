@@ -1,5 +1,6 @@
 import {
   getAppErrorCode,
+  isSerializedAppError,
   type AppErrorCode
 } from '../../../shared-kernel/application/errors/AppError'
 import { translate, type MessageKey, type Translate } from '../../i18n/messages'
@@ -78,6 +79,9 @@ const userFacingMessageKeys: Partial<Record<AppErrorCode, MessageKey>> = {
   TODO_CHANGED: 'error.TODO_CHANGED',
   UNEXPECTED_ERROR: 'error.UNEXPECTED_ERROR',
   WORKSPACE_EXTERNAL_OPEN_FAILED: 'error.WORKSPACE_EXTERNAL_OPEN_FAILED',
+  WORKSPACE_FILE_UNAVAILABLE: 'error.WORKSPACE_FILE_UNAVAILABLE',
+  WORKSPACE_FILE_EDIT_TOO_LARGE: 'error.WORKSPACE_FILE_EDIT_TOO_LARGE',
+  WORKSPACE_FILE_SAVE_FAILED: 'error.WORKSPACE_FILE_SAVE_FAILED',
   WORKSPACE_OPEN_TARGET_UNAVAILABLE: 'error.WORKSPACE_OPEN_TARGET_UNAVAILABLE'
 }
 
@@ -87,6 +91,12 @@ export function resolveUserFacingErrorMessage(
   t: Translate = defaultTranslate
 ): string {
   const code = getAppErrorCode(error)
+  if (
+    code === 'WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE' &&
+    isSerializedAppError(error) &&
+    typeof error.details?.path === 'string'
+  )
+    return t('error.WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE', { path: error.details.path })
   const messageKey = code ? userFacingMessageKeys[code] : null
 
   return t(messageKey ?? fallbackKey)

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { CanvasImageApi } from './contexts/canvas-image/application/CanvasImages'
 import type { DesktopWindowControlsApi } from './platform/ipc/desktopWindowControls'
+import type { WorkspaceFileExitApi } from './platform/ipc/workspaceFileChannels'
 
 import type {
   AgentTurnCompletedEvent,
@@ -60,6 +61,7 @@ import type {
   GitWorktreeNavigationItemSnapshot
 } from './contexts/project/application/dto/GitBranchNavigationSnapshot'
 import type { ProjectSnapshot } from './contexts/project/application/dto/ProjectSnapshot'
+import type { WorkspaceFilesApi } from './contexts/project/application/dto/WorkspaceFiles'
 import type {
   WorkspaceDefaults,
   WorkspaceDefaultsResolution,
@@ -129,6 +131,8 @@ declare global {
   interface Window {
     cleancode?: TodoApi & {
       readonly canvasImages?: CanvasImageApi
+      readonly workspaceFiles?: WorkspaceFilesApi
+      readonly workspaceFileExit?: WorkspaceFileExitApi
       prepareTodoForAgent(command: TodoAgentSource): Promise<TodoAgentContent>
       appName: 'cleancode'
       getApplicationUpdate(): Promise<ApplicationUpdateSnapshot>

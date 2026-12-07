@@ -9,6 +9,7 @@ import {
 } from './applicationUpdateAvailability'
 import { registerApplicationUpdateIpc } from './applicationUpdateIpc'
 import { createApplicationUpdateRestart } from './applicationUpdateRestart'
+import { prepareWorkspaceFileWindowsToQuit } from './workspaceFileWindowLifecycle'
 
 export async function configureApplicationUpdates(input: {
   readonly prepareRestart: () => Promise<void>
@@ -50,6 +51,7 @@ export async function configureApplicationUpdates(input: {
   })
   const service = createApplicationUpdateService({
     updater,
+    guardFileEdits: () => prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows()),
     unavailableReason,
     prepareRestart: restart.prepareRestart,
     restartAfterFailedInstall: restart.restartAfterFailedInstall,

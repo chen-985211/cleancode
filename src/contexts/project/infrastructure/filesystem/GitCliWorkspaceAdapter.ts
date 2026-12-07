@@ -4,6 +4,7 @@ import { isGitRepository, runGit } from './GitProcess'
 
 import type {
   CheckoutBranchCommand,
+  CurrentGitBranchPort,
   CreateBranchWorktreeCommand,
   GitBranchInspection,
   GitRepositoryInspection,
@@ -15,7 +16,18 @@ import type {
   UnlockBranchWorktreeCommand
 } from '../../application/ports/GitWorkspacePort'
 
-export class GitCliWorkspaceAdapter implements GitWorkspacePort {
+export class GitCliWorkspaceAdapter implements GitWorkspacePort, CurrentGitBranchPort {
+  async readCheckout(directory: string) {
+    if (!(await isGitRepository(directory))) return { branch: null }
+    const branch = await getCurrentBranch(directory)
+    return branch
+      ? { branch }
+      : {
+          branch: null,
+          detachedHead: (await runGit(directory, ['rev-parse', '--verify', 'HEAD'])).trim()
+        }
+  }
+
   async inspectRepository(directory: string): Promise<GitRepositoryInspection> {
     if (!(await isGitRepository(directory))) {
       return {

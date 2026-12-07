@@ -84,30 +84,25 @@ export function useTerminalSessionRetention({
     [terminalStatesRef, terminateTerminalStateKeys]
   )
 
-  const terminateWorkspaceTerminalSessions = useCallback(
-    async (workbench: WorkbenchSnapshot, workspaceId: string) => {
-      const terminalStateKeys = Object.keys(terminalStatesRef.current).filter(
-        (terminalStateKey) =>
-          getProjectIdFromTerminalStateKey(terminalStateKey) === workbench.project.id &&
-          getWorkspaceIdFromTerminalStateKey(terminalStateKey) === workspaceId
-      )
-
-      await terminateTerminalStateKeys(terminalStateKeys)
-    },
-    [terminalStatesRef, terminateTerminalStateKeys]
-  )
-
   const forgetWorkspaceTerminalStates = useCallback(
-    (projectId: string, workspaceId: string) =>
+    (projectId: string, workspaceId: string) => {
+      // Run has already disposed the worktree's sessions in the archive transaction.
+      for (const key of Object.keys(terminalStatesRef.current)) {
+        if (
+          getProjectIdFromTerminalStateKey(key) === projectId &&
+          getWorkspaceIdFromTerminalStateKey(key) === workspaceId
+        )
+          clearPendingTerminalInput(key)
+      }
       updateTerminalStates((states) =>
         removeWorkspaceTerminalStates(states, projectId, workspaceId)
-      ),
-    [updateTerminalStates]
+      )
+    },
+    [clearPendingTerminalInput, terminalStatesRef, updateTerminalStates]
   )
 
   return {
     forgetWorkspaceTerminalStates,
-    terminateWorkbenchTerminalSessions,
-    terminateWorkspaceTerminalSessions
+    terminateWorkbenchTerminalSessions
   }
 }

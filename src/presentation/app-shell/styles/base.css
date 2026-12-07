@@ -22,6 +22,18 @@
   /* cc-motion-owner: project-sidebar-motion */
 }
 
+.app-shell:has(> .workspace-files-panel) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.app-shell:has(> .workspace-files-panel) > .app-shell__settings {
+  grid-column: 1 / 2;
+}
+
+.app-shell:has(.task-surface-host:not([hidden])) > .workspace-files-panel {
+  visibility: hidden;
+}
+
 button {
   cursor: pointer;
 }

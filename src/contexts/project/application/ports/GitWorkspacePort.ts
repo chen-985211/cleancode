@@ -56,6 +56,12 @@ export interface PruneWorktreesCommand {
   readonly repositoryDirectory: string
 }
 
+export interface CurrentGitBranchPort {
+  readCheckout(
+    directory: string
+  ): Promise<{ readonly branch: string | null; readonly detachedHead?: string }>
+}
+
 export interface GitWorkspacePort {
   inspectRepository(directory: string): Promise<GitRepositoryInspection>
   createBranchWorktree(command: CreateBranchWorktreeCommand): Promise<void>

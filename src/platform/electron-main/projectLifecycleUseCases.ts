@@ -1,5 +1,8 @@
 import type { BranchWorkspaceDirectoryPort } from '../../contexts/project/application/ports/BranchWorkspaceDirectoryPort'
-import type { GitWorkspacePort } from '../../contexts/project/application/ports/GitWorkspacePort'
+import type {
+  CurrentGitBranchPort,
+  GitWorkspacePort
+} from '../../contexts/project/application/ports/GitWorkspacePort'
 import type { ProjectRegistryRepository } from '../../contexts/project/application/ports/ProjectRegistryRepository'
 import type { ProjectRepository } from '../../contexts/project/application/ports/ProjectRepository'
 import type { WorkspaceAgentLifecyclePort } from '../../contexts/project/application/ports/WorkspaceAgentLifecyclePort'
@@ -18,12 +21,15 @@ import { SwitchBranchWorkspaceUseCase } from '../../contexts/project/application
 import { SynchronizeProjectGitStateUseCase } from '../../contexts/project/application/use-cases/SynchronizeProjectGitStateUseCase'
 import type { ProjectIpcHandlersInput } from './projectIpcHandlers'
 import { createWorkspaceExternalOpenRuntime } from './workspaceExternalOpenRuntimeComposition'
+import { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
+import { FileSystemWorkspaceFiles } from '../../contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
+import { guardWorkspaceFileArchive } from './workspaceFileWindowLifecycle'
 
 export function createProjectLifecycleUseCases(input: {
   readonly agentLifecycle: WorkspaceAgentLifecyclePort
   readonly runLifecycle: WorkspaceRunLifecyclePort
   readonly branchDirectories: BranchWorkspaceDirectoryPort
-  readonly gitWorkspace: GitWorkspacePort
+  readonly gitWorkspace: GitWorkspacePort & CurrentGitBranchPort
   readonly projectRegistry: ProjectRegistryRepository
   readonly projects: ProjectRepository
   readonly workspaceTransactions?: ProjectWorkspaceTransactionCoordinator
@@ -36,7 +42,8 @@ export function createProjectLifecycleUseCases(input: {
     input.gitWorkspace,
     input.agentLifecycle,
     workspaceTransactions,
-    input.runLifecycle
+    input.runLifecycle,
+    guardWorkspaceFileArchive
   )
   const checkoutMainWorkspaceBranch = new CheckoutMainWorkspaceBranchUseCase(
     input.projects,
@@ -108,6 +115,13 @@ export function createProjectLifecycleUseCases(input: {
   >
 
   return {
+    workspaceFiles: new BrowseWorkspaceFiles(
+      input.projects,
+      input.projectRegistry,
+      new FileSystemWorkspaceFiles(),
+      input.gitWorkspace,
+      workspaceTransactions
+    ),
     createBranchWorkspaceUseCase: createBranchWorkspace,
     createOrOpenProjectUseCase,
     projectIpcHandlers,

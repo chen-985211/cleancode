@@ -1,0 +1,42 @@
+import { useLayoutEffect, useState } from 'react'
+import type { RightPanelSize } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
+
+const defaultFilePanelRatio = 0.4
+
+export function useWorkspaceFilesSize(shell: Element | null): RightPanelSize {
+  const [preferredRatio, setPreferredRatio] = useState(defaultFilePanelRatio)
+  const [bounds, setBounds] = useState({ windowWidth: 0, maxWidth: 0 })
+
+  useLayoutEffect(() => {
+    if (!shell) return
+    const navigation = shell.querySelector<HTMLElement>('.project-sidebar-column')
+    const measure = () => {
+      const windowWidth = shell.clientWidth
+      const navigationWidth = Math.ceil(navigation?.getBoundingClientRect().width ?? 0)
+      const maxWidth = Math.max(0, windowWidth - navigationWidth - 336)
+      setBounds((previous) =>
+        previous.windowWidth === windowWidth && previous.maxWidth === maxWidth
+          ? previous
+          : { windowWidth, maxWidth }
+      )
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(shell)
+    if (navigation) observer.observe(navigation)
+    return () => observer.disconnect()
+  }, [shell])
+
+  const minWidth = Math.min(280, bounds.maxWidth)
+  const preferredWidth = Math.round(bounds.windowWidth * preferredRatio)
+  return {
+    width: Math.min(bounds.maxWidth, Math.max(minWidth, preferredWidth)),
+    minWidth,
+    maxWidth: bounds.maxWidth,
+    onResize: (width) => {
+      if (bounds.windowWidth > 0) setPreferredRatio(width / bounds.windowWidth)
+    },
+    onReset: () => setPreferredRatio(defaultFilePanelRatio)
+  }
+}

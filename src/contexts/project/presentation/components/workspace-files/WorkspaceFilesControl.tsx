@@ -1,0 +1,76 @@
+import { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
+import { useI18n } from '../../../../../presentation/i18n/useI18n'
+import type { ProjectSnapshot } from '../../../application/dto/ProjectSnapshot'
+import type { WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
+import { WorkspaceFilesPanel } from './WorkspaceFilesPanel'
+import { useWorkspaceFilesSize } from './useWorkspaceFilesSize'
+import '../../styles/workspace-files.css'
+
+export function WorkspaceFilesControl({
+  api,
+  project,
+  workspace
+}: {
+  readonly api: WorkspaceFilesApi
+  readonly project: ProjectSnapshot
+  readonly workspace: ProjectSnapshot['workspaces'][number]
+}) {
+  const { t } = useI18n()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useRef<{ close: () => void }>(null)
+  const [host, setHost] = useState<Element | null>(null)
+  const size = useWorkspaceFilesSize(host)
+  const scope = useMemo(
+    () => ({
+      projectDirectory: project.directory,
+      workspaceId: workspace.workspaceId,
+      gitBranch: workspace.gitBranch
+    }),
+    [project.directory, workspace.workspaceId, workspace.gitBranch]
+  )
+  const close = () => {
+    setHost(null)
+    trigger.current?.focus({ preventScroll: true })
+  }
+  return (
+    <>
+      <button
+        type="button"
+        ref={trigger}
+        className="workspace-files-trigger"
+        aria-expanded={Boolean(host)}
+        aria-controls={host ? 'workspace-files-panel' : undefined}
+        title={t('workspaceFiles.title')}
+        onClick={(event) =>
+          host ? panel.current?.close() : setHost(event.currentTarget.closest('.app-shell'))
+        }
+      >
+        <FilesIcon size={15} aria-hidden="true" />
+        {t('workspaceFiles.button')}
+      </button>
+      {host &&
+        createPortal(
+          <WorkspaceFilesPanel
+            ref={panel}
+            key={JSON.stringify([
+              project.id,
+              project.directory,
+              workspace.workspaceId,
+              workspace.directory,
+              workspace.gitBranch
+            ])}
+            api={api}
+            scope={scope}
+            size={size}
+            workspaceName={
+              workspace.directory.split(/[/\\]/).filter(Boolean).at(-1) ?? project.name
+            }
+            onClose={close}
+          />,
+          host
+        )}
+    </>
+  )
+}

@@ -83,6 +83,15 @@
   --cc-primary-hover: #2458bd;
   --cc-link: #2b60cc;
   --cc-link-hover: #2458bd;
+  --cc-file-code-foreground: #0d0d0d;
+  --cc-file-code-keyword: #d53538;
+  --cc-file-code-property: #bd5800;
+  --cc-file-code-type: #751ed9;
+  --cc-file-code-string: #008809;
+  --cc-file-code-number: #0071ea;
+  --cc-file-code-regexp: #001bcb;
+  --cc-file-code-neutral: #666666;
+  --cc-file-save-issue: #805b18;
   --cc-primary-soft: #e9f0ff;
   --cc-primary-contrast: #ffffff;
   --cc-primary-border: rgb(47 103 216 / 46%);
@@ -211,6 +220,15 @@
   --cc-primary-hover: #91b3f8;
   --cc-link: #75a0f5;
   --cc-link-hover: #91b3f8;
+  --cc-file-code-foreground: #fcfcfc;
+  --cc-file-code-keyword: #f67576;
+  --cc-file-code-property: #fa994c;
+  --cc-file-code-type: #b06dff;
+  --cc-file-code-string: #85df7b;
+  --cc-file-code-number: #6dcbf4;
+  --cc-file-code-regexp: #3d8dff;
+  --cc-file-code-neutral: #999999;
+  --cc-file-save-issue: #e3c17c;
   --cc-primary-soft: #1c3156;
   --cc-primary-contrast: #0d1522;
   --cc-primary-border: rgb(117 160 245 / 54%);
@@ -256,12 +274,31 @@
   --cc-shadow-node: 0 12px 32px rgb(0 0 0 / 38%);
 }
 
+/* Pierre Trees complete file icon palette. light-dark follows the app's selected color scheme. */
+.workspace-files-panel {
+  --cc-pierre-muted: #84848a;
+  --cc-pierre-gray: light-dark(#84848a, #adadb1);
+  --cc-pierre-red: light-dark(#d52c36, #ff6762);
+  --cc-pierre-vermilion: light-dark(#ff8c5b, #d5512f);
+  --cc-pierre-orange: light-dark(#d47628, #ffa359);
+  --cc-pierre-yellow: light-dark(#d5a910, #ffd452);
+  --cc-pierre-green: light-dark(#199f43, #5ecc71);
+  --cc-pierre-teal: light-dark(#17a5af, #64d1db);
+  --cc-pierre-cyan: light-dark(#1ca1c7, #68cdf2);
+  --cc-pierre-blue: light-dark(#1a85d4, #69b1ff);
+  --cc-pierre-indigo: light-dark(#693acf, #9d6afb);
+  --cc-pierre-purple: light-dark(#a631be, #d568ea);
+  --cc-pierre-pink: light-dark(#d32a61, #ff678d);
+  --cc-pierre-mauve: light-dark(#594c5b, #79697b);
+}
+
 /* Shell surfaces, canvas controls and their portals own local neutral palettes. */
 :root:not([data-theme='dark'])
   :is(
     .app-shell__settings,
     .task-navigation-owner,
     .project-sidebar-column,
+    .workspace-files-panel,
     .application-settings-surface,
     .theme-settings-backdrop,
     .block-template-library-backdrop,
@@ -298,6 +335,7 @@
     .app-shell__settings,
     .task-navigation-owner,
     .project-sidebar-column,
+    .workspace-files-panel,
     .application-settings-surface,
     .theme-settings-backdrop,
     .block-template-library-backdrop,

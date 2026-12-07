@@ -9,6 +9,7 @@ buildDependenciesFromSource: true
 
 files:
   - out/**/*
+  - '!node_modules/koffi/{src,vendor,doc}/**/*'
 
 asar: true
 publish:
@@ -18,6 +19,7 @@ publish:
   releaseType: release
 asarUnpack:
   - node_modules/node-pty/**/*
+  - node_modules/koffi/build/koffi/**/koffi.node
   - out/main/windows-snap-layout.node
 
 mac:
@@ -25,7 +27,10 @@ mac:
   hardenedRuntime: false
   icon: public/app-icon.png
   identity: '-'
-  x64ArchFiles: '**/node-pty/prebuilds/darwin-*/**/*'
+  x64ArchFiles: '**/{node-pty/prebuilds/darwin-*/**/*,koffi/build/koffi/darwin_*/koffi.node}'
+  files:
+    - out/**/*
+    - '!node_modules/koffi/build/koffi/!(darwin_arm64|darwin_x64)/**/*'
   target:
     - target: dmg
       arch:
@@ -35,6 +40,9 @@ mac:
         - universal
 
 win:
+  files:
+    - out/**/*
+    - '!node_modules/koffi/build/koffi/!(win32_x64)/**/*'
   icon: public/app-icon-windows.png
   target:
     - target: nsis
@@ -42,6 +50,9 @@ win:
         - x64
 
 linux:
+  files:
+    - out/**/*
+    - '!node_modules/koffi/build/koffi/!(linux_x64|musl_x64)/**/*'
   category: Development
   executableName: cleancode
   icon: public/app-icon.png

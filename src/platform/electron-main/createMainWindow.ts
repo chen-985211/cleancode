@@ -21,6 +21,7 @@ import {
 import { resolveWindowFrameOptions, shouldRemoveDefaultWindowMenu } from './windowFrameOptions'
 import { bindDesktopWindowState } from './desktopWindowControls'
 import { bindWindowsSnapLayout } from './windowsSnapLayout'
+import { trackWorkspaceFileWindow } from './workspaceFileWindowLifecycle'
 
 const mainModuleDirectory = dirname(fileURLToPath(import.meta.url))
 
@@ -92,6 +93,7 @@ export function createMainWindow(input: {
     target: mainWindow
   })
   bindElectronPageZoomStartup(mainWindow.webContents)
+  trackWorkspaceFileWindow(mainWindow)
   bindElectronExternalNavigationPolicy({
     rendererUrl,
     onOpenError: logExternalNavigationError,

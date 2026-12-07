@@ -15,6 +15,7 @@ import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../presentation/shared/components/SurfaceMotion'
+import { RightPanelResizeHandle } from '../../../presentation/shared/components/RightPanelResizeHandle'
 import { useOutsidePointerDismiss } from '../../../presentation/shared/hooks/useOutsidePointerDismiss'
 import { TooltipLabel } from '../../../presentation/shared/components/Tooltip'
 import type { TodoApi, TodoImage } from '../application/ProjectTodos'
@@ -73,6 +74,10 @@ export function ProjectTodoDrawer({
     Math.floor(Math.min(canvasWidth * 0.64, canvasWidth - reservedCanvasWidth))
   )
   const width = Math.min(Math.max(minDrawerWidth, preferredWidth), maxWidth)
+  function saveWidth(value: number) {
+    setWidth(value)
+    window.localStorage.setItem(widthKey, String(value))
+  }
   const [sessions] = useState(() => new Map<string, TodoSession>())
   const session = useMemo(() => {
     let found = sessions.get(projectId)
@@ -206,7 +211,16 @@ export function ProjectTodoDrawer({
               <ArrowRightIcon aria-hidden="true" size={16} weight="bold" />
             </button>
           </div>
-          <ResizeHandle width={width} maxWidth={maxWidth} onWidth={setWidth} />
+          <RightPanelResizeHandle
+            className="todo-resize"
+            controls="project-todo-drawer"
+            label={t('todo.resize')}
+            width={width}
+            minWidth={Math.min(minDrawerWidth, maxWidth)}
+            maxWidth={maxWidth}
+            onResize={saveWidth}
+            onReset={() => saveWidth(Math.min(defaultDrawerWidth, maxWidth))}
+          />
           {state.loading && !state.loadFailed ? (
             <span role="status" className="todo-feedback">
               {t('todo.loading')}
@@ -234,58 +248,6 @@ export function ProjectTodoDrawer({
     </>
   )
 }
-function ResizeHandle({
-  width,
-  maxWidth,
-  onWidth
-}: {
-  width: number
-  maxWidth: number
-  onWidth: (n: number) => void
-}) {
-  const { t } = useI18n()
-  const start = useRef<{ x: number; width: number } | null>(null)
-  function resize(value: number) {
-    const next = Math.round(Math.min(maxWidth, Math.max(minDrawerWidth, value)))
-    onWidth(next)
-    window.localStorage.setItem(widthKey, String(next))
-  }
-  return (
-    <div
-      role="separator"
-      className="todo-resize"
-      tabIndex={0}
-      aria-orientation="vertical"
-      aria-label={t('todo.resize')}
-      aria-valuemin={Math.min(minDrawerWidth, maxWidth)}
-      aria-valuemax={maxWidth}
-      aria-valuenow={width}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return
-        e.preventDefault()
-        start.current = {
-          x: e.clientX,
-          width: e.currentTarget.parentElement!.getBoundingClientRect().width
-        }
-        e.currentTarget.setPointerCapture(e.pointerId)
-      }}
-      onPointerMove={(e) => {
-        if (start.current) resize(start.current.width + start.current.x - e.clientX)
-      }}
-      onLostPointerCapture={() => {
-        start.current = null
-      }}
-      onDoubleClick={() => resize(defaultDrawerWidth)}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-          e.preventDefault()
-          resize(width + (e.key === 'ArrowLeft' ? 16 : -16))
-        }
-      }}
-    />
-  )
-}
-
 function TodoRows({
   session,
   renderWorkspaceAction,

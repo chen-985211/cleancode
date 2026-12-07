@@ -1,6 +1,7 @@
 import type { CSSProperties, Ref } from 'react'
 
 import { WorkspaceExternalOpenControl } from '../../../contexts/project/presentation/components/WorkspaceExternalOpenControl'
+import { WorkspaceFilesControl } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
 import { useWorkspaceExternalOpen } from '../../../contexts/project/presentation/view-models/useWorkspaceExternalOpen'
 import type { TerminalRuntimeAvailabilitySnapshot } from '../../../contexts/run/application/dto/TerminalRuntimeAvailability'
 import type { AppNotificationController } from '../../shared/notifications/appNotifications'
@@ -176,6 +177,16 @@ export function CanvasStatusbar({
           <span>{statusLabel}</span>
         </>
       ) : null}
+      {isDesktopRuntime &&
+        currentWorkbench &&
+        currentWorkspace &&
+        window.cleancode?.workspaceFiles && (
+          <WorkspaceFilesControl
+            api={window.cleancode.workspaceFiles}
+            project={currentWorkbench.project}
+            workspace={currentWorkspace}
+          />
+        )}
       {currentWorkspace ? <span className="status-path">{currentWorkspace.directory}</span> : null}
       <div ref={quickExecutionRef} className="app-shell__statusbar-quick-execution" />
       <CanvasStatusbarGlass />

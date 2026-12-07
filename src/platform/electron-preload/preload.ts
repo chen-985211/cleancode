@@ -28,6 +28,12 @@ import {
 
 import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
 import { canvasImageChannels } from '../ipc/canvasImageChannels'
+import type { WorkspaceFilesApi } from '../../contexts/project/application/dto/WorkspaceFiles'
+import {
+  workspaceFileChannels,
+  type WorkspaceFileWatchEvent,
+  type WorkspaceFileEditingState
+} from '../ipc/workspaceFileChannels'
 import { todoChannels } from '../ipc/todoChannels'
 import type {
   TodoAgentPreparation,
@@ -36,6 +42,7 @@ import type {
 } from '../../contexts/todo/application/ProjectTodos'
 
 const todoFlushers = new Set<() => void>()
+let prepareWorkspaceFileExit: (() => Promise<boolean>) | undefined
 let pendingTodoWrites = 0
 globalThis.window?.addEventListener('pagehide', () => {
   for (const flush of todoFlushers) flush()
@@ -63,6 +70,62 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 
 const cleancodeApi = {
   desktopWindowControls,
+  workspaceFileExit: {
+    onEditingState: (listener: (state: WorkspaceFileEditingState) => void) =>
+      subscribeRendererEvent(workspaceFileChannels.editingState, listener),
+    onPrepare(listener: () => Promise<boolean>) {
+      prepareWorkspaceFileExit = listener
+      const stop = subscribeRendererEvent<string>(workspaceFileChannels.prepareExit, (id) => {
+        const reply = (allow: boolean) =>
+          invokeCleancode<void>(workspaceFileChannels.preparedExit, { id, allow })
+        void Promise.resolve()
+          .then(listener)
+          .then(reply, () => reply(false))
+          .catch(() => undefined)
+      })
+      return () => {
+        stop()
+        if (prepareWorkspaceFileExit === listener) prepareWorkspaceFileExit = undefined
+      }
+    },
+    prepare: () => prepareWorkspaceFileExit?.() ?? Promise.resolve(true),
+    finishUnload: (allow: boolean) =>
+      invokeCleancode<void>(workspaceFileChannels.finishUnload, allow)
+  },
+  workspaceFiles: {
+    setDraftPending: (target, pending) =>
+      unwrapIpcResult<boolean>(
+        ipcRenderer.sendSync(workspaceFileChannels.setDraftPending, { ...target, pending })
+      ),
+    watch: async (scope, notify) => {
+      const id = crypto.randomUUID()
+      const unsubscribe = subscribeRendererEvent<WorkspaceFileWatchEvent>(
+        workspaceFileChannels.changed,
+        (event) => {
+          if (event.id === id) notify(event.changes)
+        }
+      )
+      try {
+        await invokeCleancode<void>(workspaceFileChannels.watch, { ...scope, id })
+      } catch (error) {
+        unsubscribe()
+        throw error
+      }
+      return () => {
+        unsubscribe()
+        return invokeCleancode<void>(workspaceFileChannels.unwatch, id)
+      }
+    },
+    list: (target) => invokeCleancode(workspaceFileChannels.list, target),
+    search: (target) =>
+      invokeCleancode(workspaceFileChannels.search, {
+        ...target,
+        requestId: target.requestId ?? crypto.randomUUID()
+      }),
+    cancelSearch: (id) => invokeCleancode<void>(workspaceFileChannels.cancelSearch, id),
+    read: (target) => invokeCleancode(workspaceFileChannels.read, target),
+    save: (target) => invokeCleancode(workspaceFileChannels.save, target)
+  } satisfies WorkspaceFilesApi,
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
     restore: (scope) => invokeCleancode(canvasImageChannels.restore, scope),
