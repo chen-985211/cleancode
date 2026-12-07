@@ -56,7 +56,7 @@ const openingDragOffset =
   (openingSpring.dampingRatio * openingSpring.response * openingAnchorSpeed) / Math.PI
 // On a 280 px sidebar these normalized limits are 5.6 px/s and 0.224 px.
 const settlementThresholds = { speed: 0.02, value: 0.0008 }
-export const projectSidebarExpandedWidth = 280
+export const defaultProjectSidebarWidth = 280
 
 export function createProjectSidebarMotionController({
   onMotionActiveChange = () => undefined,
@@ -66,7 +66,7 @@ export function createProjectSidebarMotionController({
   let axis: SpringAxis = { value: 1, velocity: 0 }
   let target = 1
   let openingAnchor = 1
-  let expandedWidth = 280
+  let expandedWidth = defaultProjectSidebarWidth
   const frames = createSpringFrameLoop(advanceFrame, scheduler)
   let presentationState: 'collapsed' | 'closing' | 'expanded' | 'opening' | null = null
   let isMotionActive = false
@@ -235,7 +235,7 @@ function setPresentationState(
 }
 
 function resolveExpandedWidth(value: number): number {
-  return Number.isFinite(value) && value > 0 ? value : projectSidebarExpandedWidth
+  return Number.isFinite(value) && value > 0 ? value : defaultProjectSidebarWidth
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

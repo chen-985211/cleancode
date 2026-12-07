@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Page } from 'playwright'
 import { pollUntilState } from '../support/e2ePolling'
 import { setElectronContentSize } from '../support/e2eWindow'
 import {
@@ -78,6 +79,144 @@ it(
     await files.getByRole('button', { name: '收起文件侧栏' }).click()
     await files.waitFor({ state: 'detached' })
     expect(await trigger.evaluate((button) => button === document.activeElement)).toBe(true)
+  },
+  electronScenarioTimeoutMs
+)
+
+function readFileLayout(page: Page) {
+  return page.evaluate(() => {
+    const element = (selector: string) => document.querySelector<HTMLElement>(selector)!
+    const rect = (selector: string) => element(selector).getBoundingClientRect()
+    const shell = rect('.app-shell')
+    const files = rect('.workspace-files-panel')
+    const sidebar = rect('.project-sidebar-column')
+    const canvas = rect('.workbench-canvas__spatial-motion-surface')
+    return {
+      width: shell.width,
+      height: shell.height,
+      files: files.width,
+      fileHeight: files.height,
+      sidebar: sidebar.width,
+      canvas: canvas.width,
+      canvasLeft: canvas.left - shell.left,
+      canvasInset: parseFloat(
+        element('.app-shell__workspace').style.getPropertyValue('--cc-canvas-sidebar-inset')
+      ),
+      taskInset: parseFloat(getComputedStyle(element('.task-surface-host')).left),
+      tree: rect('.workspace-files__browser').width,
+      editor: rect('.workspace-files__preview').width,
+      font: getComputedStyle(element('.workspace-file-editor__input')).fontSize,
+      buttonHeight: rect('.project-sidebar-toggle').height
+    }
+  })
+}
+
+function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) {
+  return pollUntilState({
+    description: 'all workspace columns to settle at their window proportions',
+    observe: () => readFileLayout(page),
+    accept: (layout) => {
+      const near = (actual: number, expected: number) => Math.abs(actual - expected) <= 1
+      return (
+        near(
+          layout.files,
+          Math.min(layout.width * fileRatio, layout.width - layout.sidebar - 336)
+        ) &&
+        near(layout.sidebar, (layout.width * 280) / 1200) &&
+        near(layout.canvasLeft, layout.sidebar) &&
+        near(layout.canvasInset, layout.sidebar) &&
+        near(layout.taskInset, layout.sidebar) &&
+        near(layout.canvas, layout.width - layout.sidebar - layout.files) &&
+        near(layout.fileHeight, layout.height) &&
+        near(layout.tree, treeVisible ? (layout.files - 1) * 0.28 : 0) &&
+        near(layout.editor, layout.files - layout.tree - 1)
+      )
+    },
+    timeoutMs: 5000
+  })
+}
+
+it(
+  'scales the default and dragged file split, navigation and editor with the window while retaining text size',
+  async () => {
+    const { app, page, files } = await openWorkspaceFiles()
+    await setElectronContentSize(app, { width: 1200, height: 800 })
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'hello.ts' }).click()
+    const editor = files.getByRole('textbox', { name: '编辑 src/hello.ts' })
+    await editor.waitFor()
+    await files.locator('.hljs-keyword').first().waitFor()
+    const initial = await waitForFileLayout(page, 0.4, true)
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.locator('html[data-theme="light"]').waitFor()
+    await page.screenshot({
+      path: 'test-results/workspace-files-proportions/default.png',
+      animations: 'disabled'
+    })
+    const handle = files.getByRole('separator', { name: '调整文件侧栏宽度' })
+    await handle.press('ArrowLeft')
+    await handle.press('ArrowLeft')
+    const custom = (initial.files + 32) / initial.width
+    await waitForFileLayout(page, custom, true)
+    await setElectronContentSize(app, { width: 1500, height: 1000 })
+    await page.waitForFunction(() => window.innerWidth >= 1500 && window.innerHeight >= 1000)
+    const large = await waitForFileLayout(page, custom, true)
+    expect(large.font).toBe(initial.font)
+    expect(large.buttonHeight).toBe(initial.buttonHeight)
+    expect(await editor.inputValue()).toBe(source)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.locator('html[data-theme="dark"]').waitFor()
+    await page.screenshot({
+      path: 'test-results/workspace-files-proportions/enlarged.png',
+      animations: 'disabled'
+    })
+    await setElectronContentSize(app, { width: 960, height: 640 })
+    // The existing 336 px canvas minimum temporarily limits the file split.
+    const small = await waitForFileLayout(page, custom, false)
+    expect(small.font).toBe(initial.font)
+    expect(small.canvas).toBeGreaterThanOrEqual(336)
+    await setElectronContentSize(app, { width: 1200, height: 800 })
+    const restored = await waitForFileLayout(page, custom, true)
+    expect(restored.files).toBe(initial.files + 32)
+    await handle.dblclick()
+    await waitForFileLayout(page, 0.4, true)
+  },
+  electronScenarioTimeoutMs
+)
+
+it.runIf(process.env.CLEANCODE_E2E_VISIBLE === '1')(
+  'preserves the chosen split on native maximize and restore',
+  async () => {
+    const { app, page, files } = await openWorkspaceFiles()
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'hello.ts' }).click()
+    await files.getByRole('textbox').waitFor()
+    const initial = await waitForFileLayout(page, 0.4, true)
+    await files.getByRole('separator', { name: '调整文件侧栏宽度' }).press('ArrowLeft')
+    const custom = (initial.files + 16) / initial.width
+    await waitForFileLayout(page, custom, true)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.maximize())
+    const maximizedWidth = await pollUntilState({
+      description: 'native window to maximize',
+      observe: () =>
+        app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0]!
+          return win.isMaximized() ? win.getContentSize()[0] : 0
+        }),
+      accept: (width) => width > 0,
+      timeoutMs: 5000
+    })
+    await page.waitForFunction((width) => Math.abs(window.innerWidth - width) <= 1, maximizedWidth)
+    const maximized = await waitForFileLayout(
+      page,
+      custom,
+      Math.round(maximizedWidth * custom) - 1 >= 448
+    )
+    expect(maximized.font).toBe(initial.font)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.unmaximize())
+    await page.waitForFunction((width) => Math.abs(window.innerWidth - width) <= 1, initial.width)
+    const restored = await waitForFileLayout(page, custom, true)
+    expect(restored.files).toBe(initial.files + 16)
   },
   electronScenarioTimeoutMs
 )

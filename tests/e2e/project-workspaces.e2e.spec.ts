@@ -61,6 +61,9 @@ describe('project workspaces e2e', () => {
       const sidebar = page.locator('#project-sidebar')
       const collapseSidebar = titlebarNavigation.getByRole('button', { name: '收起侧边栏' })
       const windowedTitlebarInset = 80
+      const expandedSidebarWidth = await page.evaluate(() =>
+        Math.round((window.innerWidth * 280) / 1200)
+      )
 
       await waitForSidebarTitlebarGeometry(page, 'windowed sidebar titlebar geometry', {
         button: { height: 24, width: 32, x: windowedTitlebarInset, y: 6 },
@@ -74,7 +77,7 @@ describe('project workspaces e2e', () => {
         sidebar: {
           backgroundColor: 'rgba(0, 0, 0, 0)',
           borderRightWidth: '0px',
-          width: 280,
+          width: expandedSidebarWidth,
           y: 36
         }
       })
@@ -111,7 +114,7 @@ describe('project workspaces e2e', () => {
         button: { height: 24, width: 32, x: 0, y: 6 },
         buttonOwnsHitTarget: true,
         navigation: { height: 36, x: 0, y: 0 },
-        sidebar: { width: 280 }
+        sidebar: { width: expandedSidebarWidth }
       })
 
       await titlebarNavigation.getByRole('button', { name: '收起侧边栏' }).click()
@@ -131,7 +134,7 @@ describe('project workspaces e2e', () => {
         button: { height: 24, width: 32, x: windowedTitlebarInset, y: 6 },
         buttonOwnsHitTarget: true,
         navigation: { height: 36, x: 0, y: 0 },
-        sidebar: { width: 280 }
+        sidebar: { width: expandedSidebarWidth }
       })
     },
     electronScenarioTimeoutMs

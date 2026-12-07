@@ -238,7 +238,7 @@
 .workspace-files__browser {
   display: flex;
   min-width: 0;
-  width: clamp(155px, 28%, 255px);
+  width: 28%;
   flex: 0 0 auto;
   flex-direction: column;
   border-left: 1px solid var(--cc-border);

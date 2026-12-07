@@ -1,20 +1,23 @@
 import { useLayoutEffect, useState } from 'react'
 import type { RightPanelSize } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
 
+const defaultFilePanelRatio = 0.4
+
 export function useWorkspaceFilesSize(shell: Element | null): RightPanelSize {
-  const [preferredWidth, setPreferredWidth] = useState<number | null>(null)
-  const [bounds, setBounds] = useState({ defaultWidth: 0, maxWidth: 0 })
+  const [preferredRatio, setPreferredRatio] = useState(defaultFilePanelRatio)
+  const [bounds, setBounds] = useState({ windowWidth: 0, maxWidth: 0 })
 
   useLayoutEffect(() => {
     if (!shell) return
     const navigation = shell.querySelector<HTMLElement>('.project-sidebar-column')
     const measure = () => {
-      const defaultWidth = Math.min(1040, Math.round(shell.clientWidth * 0.52))
-      const maxWidth = Math.max(0, shell.clientWidth - (navigation?.offsetWidth ?? 0) - 336)
+      const windowWidth = shell.clientWidth
+      const navigationWidth = Math.ceil(navigation?.getBoundingClientRect().width ?? 0)
+      const maxWidth = Math.max(0, windowWidth - navigationWidth - 336)
       setBounds((previous) =>
-        previous.defaultWidth === defaultWidth && previous.maxWidth === maxWidth
+        previous.windowWidth === windowWidth && previous.maxWidth === maxWidth
           ? previous
-          : { defaultWidth, maxWidth }
+          : { windowWidth, maxWidth }
       )
     }
     measure()
@@ -26,11 +29,14 @@ export function useWorkspaceFilesSize(shell: Element | null): RightPanelSize {
   }, [shell])
 
   const minWidth = Math.min(280, bounds.maxWidth)
+  const preferredWidth = Math.round(bounds.windowWidth * preferredRatio)
   return {
-    width: Math.min(bounds.maxWidth, Math.max(minWidth, preferredWidth ?? bounds.defaultWidth)),
+    width: Math.min(bounds.maxWidth, Math.max(minWidth, preferredWidth)),
     minWidth,
     maxWidth: bounds.maxWidth,
-    onResize: setPreferredWidth,
-    onReset: () => setPreferredWidth(null)
+    onResize: (width) => {
+      if (bounds.windowWidth > 0) setPreferredRatio(width / bounds.windowWidth)
+    },
+    onReset: () => setPreferredRatio(defaultFilePanelRatio)
   }
 }

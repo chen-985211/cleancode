@@ -83,7 +83,7 @@ export function WorkspaceFilesPanel({
     const element = panel.current
     if (!element || typeof ResizeObserver === 'undefined') return
     const measure = () => {
-      if (element.clientWidth > 0) setCompact(element.clientWidth <= 480)
+      if (element.clientWidth > 0) setCompact(element.clientWidth < 448)
     }
     measure()
     const observer = new ResizeObserver(measure)
