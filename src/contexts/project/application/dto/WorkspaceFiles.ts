@@ -3,6 +3,7 @@ export const workspaceFilePreviewLimitKiB = 512
 export interface WorkspaceFileScope {
   readonly projectDirectory: string
   readonly workspaceId: string
+  readonly gitBranch?: string | null
 }
 
 export interface WorkspaceFileTarget extends WorkspaceFileScope {
@@ -23,10 +24,23 @@ export interface WorkspaceFileMatches {
   readonly truncated: boolean
 }
 
+export interface WorkspaceFileText {
+  readonly kind: 'text'
+  readonly text: string
+  readonly revision: string
+}
+
+export interface WorkspaceFileEdit {
+  readonly text: string
+  readonly expectedRevision: string
+}
+
+export type WorkspaceFileSaveResult =
+  | { readonly kind: 'saved'; readonly revision: string }
+  | { readonly kind: 'conflict'; readonly current: WorkspaceFilePreview }
+
 export type WorkspaceFilePreview =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'binary' }
-  | { readonly kind: 'too-large' }
+  WorkspaceFileText | { readonly kind: 'binary' } | { readonly kind: 'too-large' }
 
 export interface WorkspaceFileChange {
   readonly path: string
@@ -41,6 +55,7 @@ export interface WorkspaceFilesApi {
   list(target: WorkspaceFileTarget): Promise<readonly WorkspaceFileEntry[]>
   search(target: WorkspaceFileSearch): Promise<WorkspaceFileMatches>
   read(target: WorkspaceFileTarget): Promise<WorkspaceFilePreview>
+  save(target: WorkspaceFileTarget & WorkspaceFileEdit): Promise<WorkspaceFileSaveResult>
 }
 
 export function workspaceFileParentPath(path: string): string {

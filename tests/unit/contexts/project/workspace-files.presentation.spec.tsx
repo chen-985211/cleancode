@@ -12,13 +12,14 @@ import type {
 const scope = { projectDirectory: '/work/project', workspaceId: 'main' }
 const idleWatch: WorkspaceFilesApi['watch'] = async () => () => undefined
 function show(
-  api: Omit<WorkspaceFilesApi, 'watch'> & Partial<Pick<WorkspaceFilesApi, 'watch'>>,
+  api: Omit<WorkspaceFilesApi, 'watch' | 'save'> &
+    Partial<Pick<WorkspaceFilesApi, 'watch' | 'save'>>,
   onClose = vi.fn()
 ) {
   return render(
     <I18nProvider initialLocale="en">
       <WorkspaceFilesPanel
-        api={{ watch: idleWatch, ...api }}
+        api={{ watch: idleWatch, save: vi.fn(), ...api }}
         scope={scope}
         size={{ width: 700, minWidth: 280, maxWidth: 824, onResize: vi.fn(), onReset: vi.fn() }}
         workspaceName="demo"
@@ -41,7 +42,7 @@ it.each([
     list: async ({ path }) =>
       path ? [{ path: file.path, kind: 'file' }] : [{ path: 'src', kind: 'directory' }],
     search: async () => ({ paths: [file.path], truncated: false }),
-    read: async () => ({ kind: 'text', text: 'sample' })
+    read: async () => ({ kind: 'text', revision: 'fixture', text: 'sample' })
   })
   fireEvent.click(await screen.findByRole('button', { name: 'src' }))
   const entry = await screen.findByRole('button', { name: file.name })
@@ -65,11 +66,13 @@ it.each([
 it('opens nested and filtered files into distinct, closable tabs with line numbers', async () => {
   const api: WorkspaceFilesApi = {
     watch: idleWatch,
+    save: vi.fn(),
     list: async ({ path }) =>
       path === '' ? [{ path: 'src', kind: 'directory' }] : [{ path: 'src/main.ts', kind: 'file' }],
     search: vi.fn(async () => ({ paths: ['tests/main.ts'], truncated: false })),
     read: async ({ path }) => ({
       kind: 'text',
+      revision: 'fixture',
       text: path === 'src/main.ts' ? 'const first = 1\n// source' : 'const second = 2'
     })
   }
@@ -109,18 +112,21 @@ it('discards late previews and keeps file markup inert', async () => {
   })
   const api: WorkspaceFilesApi = {
     watch: idleWatch,
+    save: vi.fn(),
     list: async () => [
       { path: 'slow.txt', kind: 'file' },
       { path: 'new.html', kind: 'file' }
     ],
     search: vi.fn(),
     read: async ({ path }) =>
-      path === 'slow.txt' ? pending : { kind: 'text', text: '<button>literal</button>' }
+      path === 'slow.txt'
+        ? pending
+        : { kind: 'text', revision: 'fixture', text: '<button>literal</button>' }
   }
   show(api)
   fireEvent.click(await screen.findByRole('button', { name: 'slow.txt' }))
   fireEvent.click(screen.getByRole('button', { name: 'new.html' }))
-  await act(async () => finish({ kind: 'text', text: 'stale' }))
+  await act(async () => finish({ kind: 'text', revision: 'fixture', text: 'stale' }))
   expect(screen.getByRole('tabpanel').querySelector('code')?.textContent).toBe(
     '<button>literal</button>'
   )
@@ -133,7 +139,7 @@ it('retains logical line numbers and multi-line syntax when long lines wrap', as
   show({
     list: async () => [{ path: 'wrapped.ts', kind: 'file' }],
     search: vi.fn(),
-    read: async () => ({ kind: 'text', text: source })
+    read: async () => ({ kind: 'text', revision: 'fixture', text: source })
   })
   fireEvent.click(await screen.findByRole('button', { name: 'wrapped.ts' }))
   const panel = screen.getByRole('tabpanel')
@@ -149,7 +155,7 @@ it('recovers from a failed read and refreshes an already open file', async () =>
     .fn<WorkspaceFilesApi['read']>()
     .mockRejectedValueOnce({ code: 'WORKSPACE_FILE_UNAVAILABLE' })
     .mockResolvedValueOnce({ kind: 'binary' })
-    .mockResolvedValueOnce({ kind: 'text', text: 'new contents' })
+    .mockResolvedValueOnce({ kind: 'text', revision: 'fixture', text: 'new contents' })
   let notify!: WorkspaceFileChangeListener
   const stop = vi.fn()
   const view = show({
@@ -177,7 +183,7 @@ it('updates expanded directories and filtered matches without disturbing the act
   let names = ['src/visible.txt']
   const read = vi
     .fn<WorkspaceFilesApi['read']>()
-    .mockResolvedValue({ kind: 'text', text: 'original' })
+    .mockResolvedValue({ kind: 'text', revision: 'fixture', text: 'original' })
   const list = vi.fn<WorkspaceFilesApi['list']>(async ({ path }) =>
     path ? names.map((path) => ({ path, kind: 'file' })) : [{ path: 'src', kind: 'directory' }]
   )
@@ -220,14 +226,14 @@ it('reconciles a burst of saves that arrives during an active read', async () =>
   let finishRead!: (preview: WorkspaceFilePreview) => void
   const read = vi
     .fn<WorkspaceFilesApi['read']>()
-    .mockResolvedValueOnce({ kind: 'text', text: 'first' })
+    .mockResolvedValueOnce({ kind: 'text', revision: 'fixture', text: 'first' })
     .mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finishRead = resolve
         })
     )
-    .mockResolvedValue({ kind: 'text', text: 'last save' })
+    .mockResolvedValue({ kind: 'text', revision: 'fixture', text: 'last save' })
   show({
     list: async () => [{ path: 'notes.txt', kind: 'file' }],
     search: vi.fn(),
@@ -246,7 +252,7 @@ it('reconciles a burst of saves that arrives during an active read', async () =>
     notify(change)
   })
   expect(read).toHaveBeenCalledTimes(2)
-  await act(async () => finishRead({ kind: 'text', text: 'intermediate' }))
+  await act(async () => finishRead({ kind: 'text', revision: 'fixture', text: 'intermediate' }))
   await screen.findByText('last save')
   expect(read).toHaveBeenCalledTimes(3)
   expect(screen.getAllByRole('tab')).toHaveLength(1)
@@ -285,9 +291,10 @@ it('adjusts the file panel from the keyboard, remembers its width on reopen and 
   const { project } = createWorkbenchSnapshot('/work/demo', 'demo')
   const api: WorkspaceFilesApi = {
     watch: idleWatch,
+    save: vi.fn(),
     list: async () => [{ path: 'notes.txt', kind: 'file' }],
     search: vi.fn(),
-    read: async () => ({ kind: 'text', text: 'notes' })
+    read: async () => ({ kind: 'text', revision: 'fixture', text: 'notes' })
   }
   render(
     <I18nProvider initialLocale="en">
@@ -334,10 +341,11 @@ it('clears the previous selection on workspace changes even if its preview is st
   })
   const api: WorkspaceFilesApi = {
     watch: idleWatch,
+    save: vi.fn(),
     list: async () => [{ path: 'notes.txt', kind: 'file' }],
     search: vi.fn(),
     read: async ({ workspaceId }) =>
-      workspaceId === 'first' ? pending : { kind: 'text', text: 'second copy' }
+      workspaceId === 'first' ? pending : { kind: 'text', revision: 'fixture', text: 'second copy' }
   }
   const workbench = (project: typeof first) => (
     <I18nProvider initialLocale="en">
@@ -354,7 +362,7 @@ it('clears the previous selection on workspace changes even if its preview is st
   expect(screen.queryByRole('tab')).toBeNull()
   fireEvent.click(await screen.findByRole('button', { name: 'notes.txt' }))
   await screen.findByText('second copy')
-  await act(async () => finish({ kind: 'text', text: 'first copy' }))
+  await act(async () => finish({ kind: 'text', revision: 'fixture', text: 'first copy' }))
   expect(screen.queryByText('first copy')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Close file sidebar' }))
   expect(screen.queryByRole('complementary')).toBeNull()

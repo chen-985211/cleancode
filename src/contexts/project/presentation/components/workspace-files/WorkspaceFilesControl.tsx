@@ -19,11 +19,16 @@ export function WorkspaceFilesControl({
 }) {
   const { t } = useI18n()
   const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useRef<{ close: () => void }>(null)
   const [host, setHost] = useState<Element | null>(null)
   const size = useWorkspaceFilesSize(host)
   const scope = useMemo(
-    () => ({ projectDirectory: project.directory, workspaceId: workspace.workspaceId }),
-    [project.directory, workspace.workspaceId]
+    () => ({
+      projectDirectory: project.directory,
+      workspaceId: workspace.workspaceId,
+      gitBranch: workspace.gitBranch
+    }),
+    [project.directory, workspace.workspaceId, workspace.gitBranch]
   )
   const close = () => {
     setHost(null)
@@ -38,7 +43,9 @@ export function WorkspaceFilesControl({
         aria-expanded={Boolean(host)}
         aria-controls={host ? 'workspace-files-panel' : undefined}
         title={t('workspaceFiles.title')}
-        onClick={(event) => (host ? close() : setHost(event.currentTarget.closest('.app-shell')))}
+        onClick={(event) =>
+          host ? panel.current?.close() : setHost(event.currentTarget.closest('.app-shell'))
+        }
       >
         <FilesIcon size={15} aria-hidden="true" />
         {t('workspaceFiles.button')}
@@ -46,6 +53,7 @@ export function WorkspaceFilesControl({
       {host &&
         createPortal(
           <WorkspaceFilesPanel
+            ref={panel}
             key={JSON.stringify([
               project.id,
               project.directory,

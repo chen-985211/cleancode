@@ -1,8 +1,10 @@
 import type {
   WorkspaceFileChangeListener,
+  WorkspaceFileEdit,
   WorkspaceFileEntry,
   WorkspaceFileMatches,
-  WorkspaceFilePreview
+  WorkspaceFilePreview,
+  WorkspaceFileSaveResult
 } from '../dto/WorkspaceFiles'
 
 export interface WorkspaceFilesPort {
@@ -10,4 +12,5 @@ export interface WorkspaceFilesPort {
   list(root: string, path: string): Promise<readonly WorkspaceFileEntry[]>
   search(root: string, query: string): Promise<WorkspaceFileMatches>
   read(root: string, path: string): Promise<WorkspaceFilePreview>
+  save(root: string, path: string, edit: WorkspaceFileEdit): Promise<WorkspaceFileSaveResult>
 }

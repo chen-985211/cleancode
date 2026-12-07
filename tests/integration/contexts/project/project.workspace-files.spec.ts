@@ -1,11 +1,21 @@
-import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowseWorkspaceFiles } from '../../../../src/contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { FileSystemWorkspaceFiles } from '../../../../src/contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
 import type { WorkspaceFileChange } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 
-describe('read-only workspace files', () => {
+describe('workspace files', () => {
   let root: string
   let linked: string
   let files: BrowseWorkspaceFiles
@@ -62,6 +72,64 @@ describe('read-only workspace files', () => {
   })
   afterEach(async () => {
     await rm(root, { recursive: true, force: true })
+  })
+
+  it('saves only the observed version in the selected worktree and preserves BOM and permissions', async () => {
+    const target = { ...scope, path: 'readme.txt' }
+    const path = join(linked, target.path)
+    await writeFile(path, '\uFEFF原文\r\n')
+    await chmod(path, 0o750)
+    const initial = await files.read(target)
+    if (initial.kind !== 'text') throw new Error('Expected text')
+    const writes = await Promise.all(
+      ['第一个\r\n', '第二个\r\n'].map((text) =>
+        files.save({ ...target, text, expectedRevision: initial.revision })
+      )
+    )
+    const winner = writes.findIndex((result) => result.kind === 'saved')
+    expect(writes.filter((result) => result.kind === 'saved')).toHaveLength(1)
+    const saved = await files.read(target)
+    expect(writes[1 - winner]).toEqual({ kind: 'conflict', current: saved })
+    expect(saved.kind === 'text' && saved.revision).not.toBe(initial.revision)
+    expect(await readFile(path, 'utf8')).toBe(
+      winner === 0 ? '\uFEFF第一个\r\n' : '\uFEFF第二个\r\n'
+    )
+    if (process.platform !== 'win32') expect((await stat(path)).mode & 0o777).toBe(0o750)
+    expect(await readFile(join(scope.projectDirectory, 'readme.txt'), 'utf8')).toBe('default')
+    await expect(
+      files.save({
+        ...target,
+        gitBranch: 'old-branch',
+        text: '',
+        expectedRevision: initial.revision
+      })
+    ).rejects.toMatchObject({ code: 'BRANCH_WORKSPACE_NOT_FOUND' })
+    selected = 'main'
+    await expect(
+      files.save({ ...target, text: '', expectedRevision: initial.revision })
+    ).rejects.toMatchObject({ code: 'BRANCH_WORKSPACE_NOT_FOUND' })
+  })
+
+  it('keeps external replacements, missing files and oversized edits intact', async () => {
+    const target = { ...scope, path: 'readme.txt' }
+    const path = join(linked, target.path)
+    const initial = await files.read(target)
+    if (initial.kind !== 'text') throw new Error('Expected text')
+    const save = (text: string) =>
+      files.save({ ...target, text, expectedRevision: initial.revision })
+    await expect(save('大'.repeat(200000))).rejects.toMatchObject({
+      code: 'WORKSPACE_FILE_EDIT_TOO_LARGE'
+    })
+    expect(await readFile(path, 'utf8')).toBe('linked')
+    await writeFile(path, Buffer.from([0, 255]))
+    await expect(save('draft')).resolves.toEqual({ kind: 'conflict', current: { kind: 'binary' } })
+    expect(await readFile(path)).toEqual(Buffer.from([0, 255]))
+    await rm(path)
+    await expect(save('draft')).rejects.toMatchObject({ code: 'WORKSPACE_FILE_UNAVAILABLE' })
+    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
+    await symlink(join(scope.projectDirectory, 'readme.txt'), path)
+    await expect(save('draft')).rejects.toMatchObject({ code: 'WORKSPACE_FILE_UNAVAILABLE' })
+    expect(await readFile(join(scope.projectDirectory, 'readme.txt'), 'utf8')).toBe('default')
   })
 
   it('observes changes under searched directories and follows atomic saves in a linked workspace', async () => {
@@ -124,12 +192,14 @@ describe('read-only workspace files', () => {
     })
     await expect(files.read({ ...scope, path: 'src/entry.ts' })).resolves.toEqual({
       kind: 'text',
+      revision: expect.stringMatching(/^[0-9a-f]{64}$/),
       text: 'export const 你好 = 1\n'
     })
     for (const workspaceId of ['linked', 'main']) {
       selected = workspaceId
       await expect(files.read({ ...scope, workspaceId, path: 'readme.txt' })).resolves.toEqual({
         kind: 'text',
+        revision: expect.stringMatching(/^[0-9a-f]{64}$/),
         text: workspaceId === 'main' ? 'default' : 'linked'
       })
     }
@@ -148,6 +218,7 @@ describe('read-only workspace files', () => {
     await writeFile(join(linked, 'large'), Buffer.alloc(512 * 1024 + 1, 65))
     await expect(files.read({ ...scope, path: 'empty' })).resolves.toEqual({
       kind: 'text',
+      revision: expect.stringMatching(/^[0-9a-f]{64}$/),
       text: ''
     })
     await expect(files.read({ ...scope, path: 'binary' })).resolves.toEqual({ kind: 'binary' })

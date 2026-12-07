@@ -1,42 +1,31 @@
-import { constants } from 'node:fs'
-import { open, opendir, realpath, stat } from 'node:fs/promises'
-import { join, posix } from 'node:path'
+import { opendir, realpath, stat } from 'node:fs/promises'
+import { posix } from 'node:path'
 import {
   isWorkspaceFilePath,
   workspaceFileParentPath,
-  workspaceFilePreviewLimitKiB,
   type WorkspaceFileChangeListener,
+  type WorkspaceFileEdit,
+  type WorkspaceFileSaveResult,
   type WorkspaceFileEntry,
   type WorkspaceFileMatches,
   type WorkspaceFilePreview
 } from '../../application/dto/WorkspaceFiles'
-import { createProjectError } from '../../application/errors/ProjectErrors'
 import type { WorkspaceFilesPort } from '../../application/ports/WorkspaceFilesPort'
 import { WorkspaceFileObserver } from './WorkspaceFileObserver'
 
-const previewBytes = workspaceFilePreviewLimitKiB * 1024
+import {
+  checkedPath,
+  unavailable,
+  readWorkspaceFile,
+  saveWorkspaceFile
+} from './WorkspaceFileContents'
+
 const searchResultLimit = 150
 const searchEntryLimit = 20000
 const dependencyDirectories = new Set(['node_modules', '.pnpm-store', '.venv'])
 
-function unavailable() {
-  return createProjectError(
-    'WORKSPACE_FILE_UNAVAILABLE',
-    'The workspace file or directory is unavailable.'
-  )
-}
-
-// Directory entries use slash-separated paths on every platform. Resolve the registered
-// root itself, but never follow a link beneath it (including a link in an ancestor).
-async function checkedPath(root: string, path: string, allowRoot = false) {
-  if (!isWorkspaceFilePath(path, allowRoot) || (process.platform === 'win32' && path.includes(':')))
-    throw unavailable()
-  const target = join(root, path)
-  if ((await realpath(target)) !== target) throw unavailable()
-  return target
-}
-
 export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
+  private readonly writes = new Map<string, Promise<WorkspaceFileSaveResult>>()
   private readonly observers = new Map<string, Set<WorkspaceFileObserver>>()
 
   async watch(directory: string, notify: WorkspaceFileChangeListener): Promise<() => void> {
@@ -130,41 +119,27 @@ export class FileSystemWorkspaceFiles implements WorkspaceFilesPort {
     try {
       const root = await realpath(directory)
       await this.observeFileParent(root, path)
-      const target = await checkedPath(root, path)
-      const file = await open(
-        target,
-        constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
-      )
-      try {
-        const info = await file.stat()
-        const current = await stat(await checkedPath(root, path))
-        if (!info.isFile() || info.dev !== current.dev || info.ino !== current.ino)
-          throw unavailable()
-        if (info.size > previewBytes) return { kind: 'too-large' }
-        // A file can grow between stat and read. Bound bytes on the handle itself.
-        const buffer = Buffer.allocUnsafe(previewBytes + 1)
-        let length = 0
-        while (length < buffer.length) {
-          const { bytesRead } = await file.read(buffer, length, buffer.length - length)
-          if (!bytesRead) break
-          length += bytesRead
-        }
-        if (length > previewBytes) return { kind: 'too-large' }
-        const bytes = buffer.subarray(0, length)
-        if (
-          bytes.some((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13)
-        )
-          return { kind: 'binary' }
-        try {
-          return { kind: 'text', text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }
-        } catch {
-          return { kind: 'binary' }
-        }
-      } finally {
-        await file.close()
-      }
+      return (await readWorkspaceFile(root, path)).preview
     } catch {
       throw unavailable()
+    }
+  }
+
+  async save(directory: string, path: string, edit: WorkspaceFileEdit) {
+    const root = await realpath(directory).catch(() => {
+      throw unavailable()
+    })
+    const target = await checkedPath(root, path).catch(() => {
+      throw unavailable()
+    })
+    const write = () => saveWorkspaceFile(root, path, edit)
+    const previous = this.writes.get(target)
+    const pending = previous ? previous.then(write, write) : write()
+    this.writes.set(target, pending)
+    try {
+      return await pending
+    } finally {
+      if (this.writes.get(target) === pending) this.writes.delete(target)
     }
   }
 }

@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { pollUntilState } from '../support/e2ePolling'
 import { setElectronContentSize } from '../support/e2eWindow'
 import {
   createE2eWorkbench,
@@ -165,6 +166,128 @@ it(
     await page.getByRole('separator', { name: 'Resize file sidebar' }).press('ArrowRight')
     await page.getByRole('tabpanel').locator('code').waitFor()
     await page.screenshot({ path: 'test-results/workspace-files-resize/narrow.png' })
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
+  'edits a real file, saves on idle and by shortcut, and resolves external changes in the editor',
+  async () => {
+    const { page, files, directory } = await openWorkspaceFiles()
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'hello.ts' }).click()
+    const editor = files.getByRole('textbox', { name: '编辑 src/hello.ts' })
+    const path = join(directory, 'hello.ts')
+    const onDisk = () => readFile(path, 'utf8')
+    const waitForSave = (text: string, timeoutMs: number) =>
+      pollUntilState({
+        observe: onDisk,
+        accept: (contents) => contents === text,
+        description: 'the file sidebar draft to reach disk',
+        timeoutMs
+      })
+    await editor.fill('export const 语言 = "自动保存"\n')
+    expect(await onDisk()).toBe(source)
+    await waitForSave('export const 语言 = "自动保存"\n', 6500)
+    for (const modifier of ['Meta', 'Control']) {
+      const text = 'export const shortcut = "' + modifier + '"\n'
+      await editor.fill(text)
+      await editor.press(modifier + '+s')
+      await waitForSave(text, 2000)
+    }
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.locator('html[data-theme="light"]').waitFor()
+    const draft = 'export const 草稿 = "保留我的修改"\n'
+    await editor.fill(draft)
+    const external = 'export const external = true\n'
+    await writeFile(path, external)
+    await files.getByRole('alert').waitFor()
+    expect(await editor.inputValue()).toBe(draft)
+    await editor.press('Control+s')
+    expect(await onDisk()).toBe(external)
+    await files.screenshot({ path: 'test-results/workspace-file-editor/conflict-light.png' })
+    await files.getByRole('button', { name: '重新载入磁盘版本' }).click()
+    await page.waitForFunction(
+      (text) =>
+        document.querySelector<HTMLTextAreaElement>('textarea.workspace-file-editor__input')
+          ?.value === text,
+      external
+    )
+    await editor.fill(draft)
+    await writeFile(path, 'another external change')
+    await files.getByRole('button', { name: '覆盖文件' }).click()
+    await waitForSave(draft, 2000)
+    await files.getByRole('alert').waitFor({ state: 'detached' })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.locator('html[data-theme="dark"]').waitFor()
+    await editor.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
+    await page.keyboard.insertText('// 继续输入')
+    expect(await editor.inputValue()).toBe(draft + '// 继续输入')
+    await files.screenshot({ path: 'test-results/workspace-file-editor/editing-dark.png' })
+    await files.getByRole('button', { name: '收起文件侧栏' }).click()
+    await files.waitFor({ state: 'detached' })
+    expect(await onDisk()).toBe(draft + '// 继续输入')
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
+  'places edits at the clicked character after scrolling and wrapping long lines',
+  async () => {
+    const { page, files, directory } = await openWorkspaceFiles()
+    const path = join(directory, 'lines.txt')
+    await writeFile(path, '')
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'lines.txt' }).click()
+    const editor = files.getByRole('textbox', { name: '编辑 src/lines.txt' })
+    const marker = 'target'
+    for (const count of [40, 10010]) {
+      const line = 'abcdefgh '.repeat(14) + marker
+      const text = 'one line\n'.repeat(count) + line
+      await writeFile(path, text)
+      await page.waitForFunction(
+        (value) =>
+          document.querySelector<HTMLTextAreaElement>('.workspace-file-editor__input')?.value ===
+          value,
+        text
+      )
+      const content = files
+        .getByRole('tabpanel')
+        .locator(count > 2000 ? '.workspace-file-code__source code' : '.workspace-file-line__text')
+        .last()
+      const point = await content.evaluate((element, word) => {
+        const node = element.firstChild!
+        const start = node.textContent!.lastIndexOf(word)
+        const range = document.createRange()
+        range.setStart(node, start)
+        range.setEnd(node, start + 1)
+        const scroll = element.closest('.workspace-file-editor__scroll')!
+        const before = range.getBoundingClientRect()
+        const view = scroll.getBoundingClientRect()
+        scroll.scrollTop += before.top - view.top - view.height / 2
+        scroll.scrollLeft += Math.max(0, before.right - view.right + 40)
+        const rect = range.getBoundingClientRect()
+        return { x: rect.left + 1, y: rect.top + rect.height / 2 }
+      }, marker)
+      await page.mouse.click(point.x, point.y)
+      await page.keyboard.insertText('!')
+      expect(await editor.inputValue()).toBe(text.replace(marker, '!' + marker))
+      await editor.press('Shift+ArrowLeft')
+      const selection = await editor.evaluate((input: HTMLTextAreaElement) => ({
+        text: input.value.slice(input.selectionStart, input.selectionEnd),
+        color: getComputedStyle(input, '::selection').color,
+        foreground: getComputedStyle(input.closest('aside')!).color
+      }))
+      expect(selection.text).toBe('!')
+      expect(selection.color).toBe(selection.foreground)
+      await editor.press('Control+s')
+      await pollUntilState({
+        observe: () => readFile(path, 'utf8'),
+        accept: (value) => value.endsWith('!target'),
+        description: 'the edit at the clicked source location to reach disk',
+        timeoutMs: 2000
+      })
+    }
   },
   electronScenarioTimeoutMs
 )

@@ -10,11 +10,10 @@ import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import { resolveUserFacingErrorMessage } from '../../../../../presentation/shared/errors/appErrorMessages'
 
 type Result<T> = { value: T } | { error: unknown } | null
-type QueryKind = 'directory' | 'search' | 'file'
+type QueryKind = 'directory' | 'search'
 
 function affectsQuery(change: WorkspaceFileChange, kind: QueryKind, path: string): boolean {
   const atOrAbovePath = isWorkspacePathAtOrBelow(path, change.path)
-  if (kind === 'file') return atOrAbovePath
   if (change.kind === 'content') return false
   return kind === 'search' || atOrAbovePath || workspaceFileParentPath(change.path) === path
 }

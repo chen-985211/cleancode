@@ -225,6 +225,7 @@
 }
 .workspace-files__preview {
   display: flex;
+  flex-direction: column;
   min-width: 0;
   flex: 1;
   overflow: auto;
@@ -433,4 +434,102 @@
 }
 .workspace-file-code .hljs-comment {
   color: var(--cc-muted);
+}
+
+.workspace-files__dirty {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--cc-muted-strong);
+}
+.workspace-files__dirty[data-issue='true'] {
+  background: var(--cc-file-ink-amber);
+}
+.workspace-files__save-issue {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  border-bottom: 1px solid var(--cc-border);
+  background: var(--cc-surface-subtle);
+  padding: 7px 12px;
+  color: var(--cc-foreground);
+  font-size: 12px;
+}
+.workspace-files__save-issue div {
+  display: flex;
+  gap: 12px;
+}
+.workspace-files__save-issue button {
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+  color: var(--cc-link);
+  font: inherit;
+}
+.workspace-file-editor__scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  scrollbar-color: var(--cc-scrollbar) transparent;
+}
+.workspace-file-editor {
+  --cc-file-gutter: 4.3ch;
+  position: relative;
+  min-height: 100%;
+  font:
+    13px/1.7 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
+  tab-size: 4;
+}
+.workspace-file-editor__input {
+  position: absolute;
+  inset: 8px 12px 16px calc(4px + var(--cc-file-gutter) + 1.3ch);
+  box-sizing: border-box;
+  width: calc(100% - 16px - var(--cc-file-gutter) - 1.3ch);
+  height: calc(100% - 24px);
+  min-height: 1lh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  padding: 0;
+  color: transparent;
+  caret-color: var(--cc-foreground);
+  font: inherit;
+  tab-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  resize: none;
+}
+.workspace-file-editor:focus-within {
+  outline: 1px solid var(--cc-ring);
+  outline-offset: -1px;
+}
+.workspace-file-editor__input::selection {
+  background: var(--cc-primary-soft);
+  color: var(--cc-foreground);
+}
+.workspace-file-editor[data-wrap='false'] {
+  width: max-content;
+  min-width: 100%;
+}
+.workspace-file-editor[data-wrap='false'] .workspace-file-code__numbers {
+  box-sizing: content-box;
+  width: var(--cc-file-gutter);
+  padding: 8px 0 16px 4px;
+}
+.workspace-file-editor[data-wrap='false'] .workspace-file-code__source {
+  padding: 8px 12px 16px 1.3ch;
+}
+.workspace-file-editor[data-wrap='false'] textarea {
+  white-space: pre;
 }

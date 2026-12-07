@@ -1,4 +1,14 @@
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useImperativeHandle,
+  useSyncExternalStore,
+  type Ref,
+  useRef,
+  useState,
+  type KeyboardEvent
+} from 'react'
 import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
@@ -12,6 +22,7 @@ import {
 } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
 import type { WorkspaceFileScope, WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
 import { WorkspaceFileTree } from './WorkspaceFileTree'
+import { openWorkspaceFileDocument, type WorkspaceFileDocument } from './WorkspaceFileDocument'
 import { WorkspaceFileContent } from './WorkspaceFileContent'
 import { WorkspaceFileIcon, WorkspaceFileIconSprite } from './WorkspaceFileIcon'
 import { WorkspaceFileUpdateListeners, useWorkspaceFileUpdates } from './useWorkspaceFileUpdates'
@@ -21,8 +32,10 @@ export function WorkspaceFilesPanel({
   scope,
   size,
   workspaceName,
-  onClose
+  onClose,
+  ref
 }: {
+  readonly ref?: Ref<{ close: () => void }>
   readonly api: WorkspaceFilesApi
   readonly scope: WorkspaceFileScope
   readonly size: RightPanelSize
@@ -31,12 +44,20 @@ export function WorkspaceFilesPanel({
 }) {
   const { t } = useI18n()
   const updates = useWorkspaceFileUpdates(api, scope)
+  const [documents] = useState(() => new Map<string, WorkspaceFileDocument>())
+  useLayoutEffect(
+    () => () => {
+      for (const doc of documents.values()) doc.suspend()
+    },
+    [documents]
+  )
   const [tabs, setTabs] = useState<string[]>([])
   const [active, setActive] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [treeOpen, setTreeOpen] = useState<boolean | null>(null)
   const [compact, setCompact] = useState(false)
   const panel = useRef<HTMLElement>(null)
+  const closingPanel = useRef(false)
   const preview = useRef<HTMLElement>(null)
   const focusPreview = useRef(false)
   const filter = useRef<HTMLInputElement>(null)
@@ -77,12 +98,14 @@ export function WorkspaceFilesPanel({
 
   const select = useCallback(
     (path: string) => {
+      if (!documents.has(path))
+        documents.set(path, openWorkspaceFileDocument(api, { ...scope, path }))
       focusPreview.current = compact
       setTabs((current) => (current.includes(path) ? current : [...current, path]))
       setActive(path)
       setTreeOpen(null)
     },
-    [compact]
+    [api, scope, compact, documents]
   )
 
   function activateTab(path: string) {
@@ -98,16 +121,43 @@ export function WorkspaceFilesPanel({
     else filter.current?.focus()
   }
 
+  function closePanel() {
+    if (closingPanel.current) return
+    const pending = Array.from(documents.entries()).filter(([, doc]) => doc.pending)
+    if (!pending.length) return onClose()
+    closingPanel.current = true
+    void Promise.all(pending.map(async ([path, doc]) => ((await doc.finish()) ? null : path))).then(
+      (results) => {
+        closingPanel.current = false
+        if (!panel.current) return
+        const failed = results.find((path) => path !== null && documents.has(path))
+        if (failed) activateTab(failed)
+        else closePanel()
+      }
+    )
+  }
+
+  useImperativeHandle(ref, () => ({ close: closePanel }))
+
   function closeTab(path: string) {
-    const remaining = tabs.filter((item) => item !== path)
-    const next =
-      active === path
-        ? (remaining[Math.min(tabs.indexOf(path), remaining.length - 1)] ?? null)
-        : active
-    setTabs(remaining)
-    setActive(next)
-    if (next === null) setTreeOpen(true)
-    focusTab(next)
+    const model = documents.get(path)
+    if (model?.pending) {
+      void model.finish().then((saved) => {
+        if (!panel.current || documents.get(path) !== model) return
+        if (saved) removeTab(path)
+        else activateTab(path)
+      })
+    } else removeTab(path)
+  }
+
+  function removeTab(path: string) {
+    documents.delete(path)
+    setTabs((current) => current.filter((item) => item !== path))
+    const remaining = Array.from(documents.keys())
+    const next = remaining[Math.min(tabs.indexOf(path), remaining.length - 1)] ?? null
+    setActive((current) => (current === path ? next : current))
+    if (!remaining.length) setTreeOpen(true)
+    focusTab(active === path ? next : active)
   }
 
   function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -137,10 +187,21 @@ export function WorkspaceFilesPanel({
       aria-label={t('workspaceFiles.title')}
       data-shortcut-capture=""
       onKeyDown={(event) => {
-        if (event.key === 'Escape') {
+        if (event.nativeEvent.isComposing) return
+        if (
+          active &&
+          (event.metaKey || event.ctrlKey) &&
+          !event.shiftKey &&
+          !event.altKey &&
+          event.key.toLowerCase() === 's'
+        ) {
           event.preventDefault()
           event.stopPropagation()
-          onClose()
+          void documents.get(active)?.save()
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          closePanel()
         }
       }}
     >
@@ -174,6 +235,7 @@ export function WorkspaceFilesPanel({
                   onKeyDown={(event) => handleTabKey(event, index)}
                 >
                   <WorkspaceFileIcon path={path} />
+                  <FileSaveIndicator model={documents.get(path)!} />
                   <span>{path.split('/').at(-1)}</span>
                 </button>
                 <button
@@ -198,7 +260,7 @@ export function WorkspaceFilesPanel({
           type="button"
           title={t('workspaceFiles.close')}
           aria-label={t('workspaceFiles.close')}
-          onClick={onClose}
+          onClick={closePanel}
         >
           <XIcon size={17} />
         </button>
@@ -242,7 +304,7 @@ export function WorkspaceFilesPanel({
               aria-labelledby={id + '-tab-' + activeIndex}
               tabIndex={0}
             >
-              <WorkspaceFileContent api={api} scope={scope} path={active} />
+              <WorkspaceFileContent model={documents.get(active)!} path={active} />
             </section>
           ) : (
             <div hidden={compact} className="workspace-files__empty">
@@ -276,5 +338,31 @@ export function WorkspaceFilesPanel({
         </div>
       </WorkspaceFileUpdateListeners.Provider>
     </aside>
+  )
+}
+
+function FileSaveIndicator({ model }: { readonly model: WorkspaceFileDocument }) {
+  const { t } = useI18n()
+  const { draft, saving, conflict, saveError, readError } = useSyncExternalStore(
+    model.subscribe,
+    model.getSnapshot
+  )
+  if (draft === null && !saving) return null
+  const problem = Boolean(conflict || saveError || readError)
+  const label = t(
+    problem
+      ? 'workspaceFiles.needsAttention'
+      : saving
+        ? 'workspaceFiles.saving'
+        : 'workspaceFiles.unsaved'
+  )
+  return (
+    <span
+      className="workspace-files__dirty"
+      data-issue={problem}
+      role="img"
+      aria-label={label}
+      title={label}
+    />
   )
 }

@@ -17,17 +17,20 @@ function invalid(): never {
 }
 
 function parseScope(command: Record<string, unknown>) {
-  const { projectDirectory, workspaceId } = command
+  const { projectDirectory, workspaceId, gitBranch } = command
   if (
     typeof projectDirectory !== 'string' ||
     !projectDirectory.trim() ||
     projectDirectory.length > 4096 ||
     typeof workspaceId !== 'string' ||
     !workspaceId.trim() ||
-    workspaceId.length > 512
+    workspaceId.length > 512 ||
+    (gitBranch !== undefined &&
+      gitBranch !== null &&
+      (typeof gitBranch !== 'string' || gitBranch.length > 4096))
   )
     return invalid()
-  return { projectDirectory, workspaceId }
+  return { projectDirectory, workspaceId, ...(gitBranch === undefined ? {} : { gitBranch }) }
 }
 
 function watchId(value: unknown): string {
@@ -40,7 +43,7 @@ export function registerWorkspaceFileHandlers(
   logger: Logger,
   files: WorkspaceFilesApi
 ) {
-  for (const operation of ['list', 'search', 'read'] as const) {
+  for (const operation of ['list', 'search', 'read', 'save'] as const) {
     registerIpcHandler<unknown, unknown>({
       ipcMain,
       logger,
@@ -57,6 +60,16 @@ export function registerWorkspaceFileHandlers(
           return files.search({ ...scope, query })
         }
         if (!isWorkspaceFilePath(path, operation === 'list')) return invalid()
+        if (operation === 'save') {
+          const { text, expectedRevision } = input
+          if (
+            typeof text !== 'string' ||
+            typeof expectedRevision !== 'string' ||
+            !/^[a-f0-9]{64}$/.test(expectedRevision)
+          )
+            return invalid()
+          return files.save({ ...scope, path, text, expectedRevision })
+        }
         return files[operation]({ ...scope, path })
       }
     })

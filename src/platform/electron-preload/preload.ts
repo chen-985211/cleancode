@@ -87,7 +87,8 @@ const cleancodeApi = {
     },
     list: (target) => invokeCleancode(workspaceFileChannels.list, target),
     search: (target) => invokeCleancode(workspaceFileChannels.search, target),
-    read: (target) => invokeCleancode(workspaceFileChannels.read, target)
+    read: (target) => invokeCleancode(workspaceFileChannels.read, target),
+    save: (target) => invokeCleancode(workspaceFileChannels.save, target)
   } satisfies WorkspaceFilesApi,
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),

@@ -18,7 +18,7 @@ import '../../../../src/platform/electron-preload/preload'
 
 const scope = { projectDirectory: '/work/project', workspaceId: 'linked' }
 
-it('exposes only scoped listing, filename search and preview through the preload bridge', async () => {
+it('exposes scoped browsing and version-checked saves through the preload bridge', async () => {
   const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceFiles
   expect(api).toBeDefined()
   const { registerWorkspaceFileHandlers } =
@@ -28,7 +28,8 @@ it('exposes only scoped listing, filename search and preview through the preload
     watch: vi.fn(),
     list: vi.fn(async () => [{ path: 'hello.ts', kind: 'file' as const }]),
     search: vi.fn(async () => ({ paths: ['hello.ts'], truncated: false })),
-    read: vi.fn(async () => ({ kind: 'text' as const, text: 'hello' }))
+    read: vi.fn(async () => ({ kind: 'text' as const, text: 'hello', revision: 'a'.repeat(64) })),
+    save: vi.fn(async () => ({ kind: 'saved' as const, revision: 'b'.repeat(64) }))
   }
   registerWorkspaceFileHandlers(
     ipc,
@@ -46,8 +47,18 @@ it('exposes only scoped listing, filename search and preview through the preload
   })
   await expect(api.read({ ...scope, path: 'hello.ts' })).resolves.toEqual({
     kind: 'text',
-    text: 'hello'
+    text: 'hello',
+    revision: 'a'.repeat(64)
   })
+  const edit = { ...scope, path: 'hello.ts', expectedRevision: 'a'.repeat(64), text: 'changed' }
+  await expect(api.save(edit)).resolves.toEqual({ kind: 'saved', revision: 'b'.repeat(64) })
+  expect(files.save).toHaveBeenCalledWith(edit)
+  for (const change of [{ expectedRevision: '' }, { text: 123 }, { path: '../outside' }]) {
+    await expect(api.save({ ...edit, ...change })).rejects.toMatchObject({
+      code: 'INVALID_IPC_COMMAND'
+    })
+  }
+  expect(files.save).toHaveBeenCalledOnce()
   expect(files.read).toHaveBeenCalledWith({ ...scope, path: 'hello.ts' })
   for (const path of ['', '../outside', '/absolute', 'C:/outside', 'dir/../file', 'dir\\file']) {
     await expect(api.read({ ...scope, path })).rejects.toMatchObject({
@@ -88,7 +99,7 @@ it('routes file notifications to their owning subscription and releases replaced
   registerWorkspaceFileHandlers(
     ipc,
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    { list: vi.fn(), search: vi.fn(), read: vi.fn(), watch }
+    { list: vi.fn(), search: vi.fn(), read: vi.fn(), save: vi.fn(), watch }
   )
   bridge.invoke.mockImplementation((channel, command) => ipc.invoke(channel, command))
   const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceFiles

@@ -1,5 +1,6 @@
 import type {
   WorkspaceFileChangeListener,
+  WorkspaceFileEdit,
   WorkspaceFilesApi,
   WorkspaceFileScope,
   WorkspaceFileSearch,
@@ -33,7 +34,18 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
     return this.files.read(await this.workspaceDirectory(target), target.path)
   }
 
-  private async workspaceDirectory({ projectDirectory, workspaceId }: WorkspaceFileScope) {
+  async save(target: WorkspaceFileTarget & WorkspaceFileEdit) {
+    return this.files.save(await this.workspaceDirectory(target), target.path, {
+      expectedRevision: target.expectedRevision,
+      text: target.text
+    })
+  }
+
+  private async workspaceDirectory({
+    projectDirectory,
+    workspaceId,
+    gitBranch
+  }: WorkspaceFileScope) {
     const registry = await this.registry.get()
     if (
       registry.currentProjectDirectory !== projectDirectory ||
@@ -45,7 +57,7 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
     const workspace = project?.workspaces.find(
       (item) => item.isCurrent && item.workspaceId === workspaceId
     )
-    if (!workspace)
+    if (!workspace || (gitBranch !== undefined && workspace.gitBranch !== gitBranch))
       throw createProjectError(
         'BRANCH_WORKSPACE_NOT_FOUND',
         'The selected workspace is unavailable.'
