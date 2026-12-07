@@ -690,7 +690,8 @@ const applicationRuntimeShutdown = createApplicationRuntimeShutdownCoordinator({
 
 const applicationQuitLifecycle = bindApplicationQuitLifecycle({
   app,
-  canQuit: () => prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows()),
+  canQuit: async () =>
+    Boolean(await prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows())),
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
     await applicationRuntimeShutdown.dispose()

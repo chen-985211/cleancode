@@ -92,7 +92,6 @@ async function startCreation() {
       reactFlowInstanceRef: { current: null },
       setHoveredTerminalBlockId: vi.fn(),
       setSelectedTerminalBlockId: vi.fn(),
-      terminateWorkspaceTerminalSessions: vi.fn(),
       forgetWorkspaceTerminalStates: vi.fn()
     })
     return (

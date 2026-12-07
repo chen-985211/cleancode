@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import {
   lstat,
+  mkdir,
   mkdtemp,
   open,
   readdir,
@@ -128,9 +129,18 @@ export async function saveWorkspaceFile(
   const bytes = snapshot.hasBom ? Buffer.concat([bom, utf8]) : utf8
   if (bytes.length > limit) throw tooLarge()
   const target = join(root, path)
-  const staging = await mkdtemp(join(dirname(target), '.cleancode-save-')).catch(() => {
+  const container = await mkdtemp(join(dirname(target), '.cleancode-save-')).catch(() => {
     throw saveFailed()
   })
+  // Git never indexes a path component named .git. This private child also protects
+  // backups after a crash, on linked worktrees and on separately mounted directories.
+  const staging = join(container, '.git')
+  try {
+    await mkdir(staging, { mode: 0o700 })
+  } catch {
+    await rmdir(container)
+    throw saveFailed()
+  }
   const temporary = join(staging, 'draft')
   // After an exchange, the private directory can contain someone else's version.
   // Clean it only once that version has been verified or restored.
@@ -211,9 +221,11 @@ export async function saveWorkspaceFile(
       const leftover = await lstat(temporary).catch(() => null)
       if (stagedVersion && leftover && sameFileVersion(leftover, stagedVersion)) await rm(temporary)
     }
-    await rmdir(staging).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error
-    })
+    for (const directory of [staging, container]) {
+      await rmdir(directory).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST') throw error
+      })
+    }
   }
 }
 

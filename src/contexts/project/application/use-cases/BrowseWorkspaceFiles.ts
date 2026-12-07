@@ -35,24 +35,28 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
   }
 
   async read(target: WorkspaceFileTarget) {
-    return this.files.read(await this.workspaceDirectory(target), target.path)
+    const directory = await this.workspaceDirectory(target)
+    if (typeof target.gitBranch === 'string') return this.files.read(directory, target.path)
+    const checkout = await this.git.readCheckout(directory)
+    if (target.gitBranch === null && checkout.branch !== null) throw staleCheckout()
+    const preview = await this.files.read(directory, target.path)
+    if (preview.kind !== 'text' || !checkout.detachedHead) return preview
+    if ((await this.git.readCheckout(directory)).detachedHead !== checkout.detachedHead)
+      throw staleCheckout()
+    return { ...preview, detachedHead: checkout.detachedHead }
   }
 
   async save(target: WorkspaceFileTarget & WorkspaceFileEdit) {
     return this.transactions.run(target.projectDirectory, async () => {
       const directory = await this.workspaceDirectory(target)
       const assertCurrentBranch = async (activeDirectory: string) => {
-        if (
-          activeDirectory !== directory ||
-          (await this.git.readCurrentBranch(directory)) !== target.gitBranch
-        )
-          throw createProjectError(
-            'BRANCH_WORKSPACE_NOT_FOUND',
-            'The checked out branch has changed.'
-          )
+        if (activeDirectory !== directory) throw staleCheckout()
+        const checkout = await this.git.readCheckout(directory)
+        if (checkout.branch !== target.gitBranch || checkout.detachedHead !== target.detachedHead)
+          throw staleCheckout()
       }
       await assertCurrentBranch(directory)
-      return this.files.save(
+      const result = await this.files.save(
         directory,
         target.path,
         {
@@ -61,6 +65,14 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
         },
         async () => assertCurrentBranch(await this.workspaceDirectory(target))
       )
+      if (target.detachedHead && result.kind === 'conflict' && result.current.kind === 'text') {
+        await assertCurrentBranch(await this.workspaceDirectory(target))
+        return {
+          kind: 'conflict' as const,
+          current: { ...result.current, detachedHead: target.detachedHead }
+        }
+      }
+      return result
     })
   }
 
@@ -87,4 +99,11 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
       )
     return workspace.directory
   }
+}
+
+function staleCheckout() {
+  return createProjectError(
+    'BRANCH_WORKSPACE_NOT_FOUND',
+    'The checked out branch or commit has changed.'
+  )
 }

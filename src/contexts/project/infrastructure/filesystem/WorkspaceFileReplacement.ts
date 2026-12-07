@@ -42,10 +42,7 @@ function linuxAccess(lib: IKoffiLib) {
     const names = Buffer.alloc(size)
     checked(!size || (await list(fd, names, size)) === size)
     const access = new Map<string, Buffer>()
-    for (const name of names
-      .toString()
-      .split('\0')
-      .filter((key) => /^(system|security|trusted)\./.test(key))) {
+    for (const name of names.toString().split('\0').filter(Boolean)) {
       // A capability or signature for the old executable must never authorize edited bytes.
       checked(!['security.capability', 'security.ima', 'security.evm'].includes(name))
       const length = await get(fd, name, null, 0)
@@ -86,7 +83,7 @@ function macAccess(errno: () => number, lib: IKoffiLib) {
   const free = lib.func('int acl_free(void *)')
   return {
     async copyAccess(source: FileHandle, destination: FileHandle) {
-      checked((await copy(source.fd, destination.fd, null, 3 /* COPYFILE_SECURITY */)) === 0)
+      checked((await copy(source.fd, destination.fd, null, 7 /* COPYFILE_METADATA */)) === 0)
     },
     async accessSignature(file: FileHandle) {
       const acl = get(file.fd, 0x100 /* ACL_TYPE_EXTENDED */)

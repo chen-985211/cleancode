@@ -27,10 +27,6 @@ interface UseBranchWorkspaceActionsInput {
   readonly rememberCheckout: (origin: WorkbenchSnapshot, checkout: WorkbenchSnapshot) => void
   readonly setHoveredTerminalBlockId: Dispatch<SetStateAction<string | null>>
   readonly setSelectedTerminalBlockId: Dispatch<SetStateAction<string | null>>
-  readonly terminateWorkspaceTerminalSessions: (
-    workbench: WorkbenchSnapshot,
-    workspaceId: string
-  ) => Promise<void>
   readonly forgetWorkspaceTerminalStates: (projectId: string, workspaceId: string) => void
 }
 
@@ -64,7 +60,6 @@ export function useBranchWorkspaceActions({
   rememberCheckout,
   setHoveredTerminalBlockId,
   setSelectedTerminalBlockId,
-  terminateWorkspaceTerminalSessions,
   forgetWorkspaceTerminalStates
 }: UseBranchWorkspaceActionsInput) {
   const { t } = useI18n()
@@ -355,18 +350,6 @@ export function useBranchWorkspaceActions({
       const occurrenceId = beginActionAttempt(key)
 
       try {
-        const selectedWorkspace = currentWorkbench?.project.workspaces.find(
-          (workspace) => workspace.workspaceId === workspaceId
-        )
-        const shouldTerminateCurrentWorkspace =
-          currentWorkbench?.project.id === workbench.project.id &&
-          Boolean(selectedWorkspace?.isCurrent)
-
-        if (shouldTerminateCurrentWorkspace && currentWorkbench) {
-          await terminateWorkspaceTerminalSessions(currentWorkbench, workspaceId)
-          if (!isCurrentActionAttempt(key, occurrenceId)) return
-        }
-
         const archivedWorkbench = await window.cleancode?.archiveBranchWorkspace({
           projectDirectory: workbench.project.directory,
           workspaceId,
@@ -394,11 +377,9 @@ export function useBranchWorkspaceActions({
       beginActionAttempt,
       clearCurrentBlockSelection,
       completeActionAttempt,
-      currentWorkbench,
       isCurrentActionAttempt,
       replaceWorkbench,
       publishActionError,
-      terminateWorkspaceTerminalSessions,
       forgetWorkspaceTerminalStates
     ]
   )

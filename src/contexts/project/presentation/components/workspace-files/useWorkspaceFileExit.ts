@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import type { NotifyApp } from '../../../../../presentation/shared/notifications/appNotifications'
-import { pendingWorkspaceFileDocuments } from './WorkspaceFileDocument'
+import { pendingWorkspaceFileDocuments, workspaceFileEditing } from './WorkspaceFileDocument'
 
 export function useWorkspaceFileExit(notify: NotifyApp) {
   const { t } = useI18n()
@@ -40,6 +40,15 @@ export function useWorkspaceFileExit(notify: NotifyApp) {
         preparing = undefined
       }))
     const unsubscribe = exit.onPrepare(prepare)
+    const stopEditingState = exit.onEditingState(({ paused, timedOut }) => {
+      workspaceFileEditing.setPaused(paused)
+      if (timedOut)
+        notify({
+          kind: 'warning',
+          title: t('workspaceFiles.exitTimedOut'),
+          message: t('workspaceFiles.retryExit')
+        })
+    })
     let resuming = false
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!pending().length) return
@@ -56,6 +65,7 @@ export function useWorkspaceFileExit(notify: NotifyApp) {
     window.addEventListener('beforeunload', beforeUnload)
     return () => {
       unsubscribe()
+      stopEditingState()
       window.removeEventListener('beforeunload', beforeUnload)
     }
   }, [notify, t])

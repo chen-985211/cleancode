@@ -14,6 +14,22 @@ interface FileState {
 }
 
 const autosaveDelayMs = 3000
+let editingPaused = false
+const pauseListeners = new Set<() => void>()
+export const workspaceFileEditing = {
+  isPaused: () => editingPaused,
+  setPaused(paused: boolean) {
+    if (paused === editingPaused) return
+    editingPaused = paused
+    for (const notify of pauseListeners) notify()
+  },
+  subscribe(listener: () => void) {
+    pauseListeners.add(listener)
+    return () => {
+      pauseListeners.delete(listener)
+    }
+  }
+}
 
 export function editorText(text: string) {
   return text.replace(/\r\n?/g, '\n')
@@ -85,8 +101,10 @@ export class WorkspaceFileDocument {
   }
 
   private update(patch: Partial<FileState>) {
+    const wasPending = this.pending
     this.state = { ...this.state, ...patch }
     this.retainDraft(this.pending)
+    if (wasPending && !this.pending) this.api.setDraftPending?.(this.target, false)
     for (const listener of this.listeners) listener()
   }
 
@@ -138,7 +156,15 @@ export class WorkspaceFileDocument {
       const current = await this.api.read(this.target)
       if (generation !== this.generation || this.suspended) return
       const { preview, draft } = this.state
-      if (draft === null || (current.kind === 'text' && current.text === draft)) {
+      if (
+        draft !== null &&
+        preview?.kind === 'text' &&
+        current.kind === 'text' &&
+        current.detachedHead !== preview.detachedHead
+      ) {
+        this.cancelTimer()
+        this.update({ conflict: current, readError: null, saveError: null })
+      } else if (draft === null || (current.kind === 'text' && current.text === draft)) {
         this.cancelTimer()
         this.update({
           preview: current,
@@ -171,15 +197,22 @@ export class WorkspaceFileDocument {
 
   edit(input: string) {
     const { preview, draft, saving, conflict } = this.state
-    if (preview?.kind !== 'text') return
+    if (editingPaused || preview?.kind !== 'text') return false
     this.saveAfter = performance.now() + autosaveDelayMs
     const text = applyInput(draft ?? preview.text, input, preview.text)
+    if (
+      !this.pending &&
+      text !== preview.text &&
+      this.api.setDraftPending?.(this.target, true) === false
+    )
+      return false
     if (text === preview.text && !saving) {
       this.update({ preview: conflict ?? preview, draft: null, conflict: null, saveError: null })
     } else {
       this.update({ draft: text, saveError: null })
     }
     this.schedule()
+    return true
   }
 
   setComposing(value: boolean) {
@@ -207,12 +240,24 @@ export class WorkspaceFileDocument {
     const { preview, draft, conflict } = this.state
     if (draft === null) return Promise.resolve(true)
     const expected = conflict ?? preview
-    if (this.composing || this.suspended || (conflict && !overwrite) || expected?.kind !== 'text')
+    if (
+      this.composing ||
+      this.suspended ||
+      (conflict && !overwrite) ||
+      expected?.kind !== 'text' ||
+      preview?.kind !== 'text' ||
+      expected.detachedHead !== preview.detachedHead
+    )
       return Promise.resolve(false)
     this.generation++
     this.update({ saving: true, saveError: null })
     this.inFlight = this.api
-      .save({ ...this.target, text: draft, expectedRevision: expected.revision })
+      .save({
+        ...this.target,
+        text: draft,
+        expectedRevision: expected.revision,
+        ...(preview.detachedHead ? { detachedHead: preview.detachedHead } : {})
+      })
       .then(
         (result) => {
           if (result.kind === 'conflict') {
@@ -221,7 +266,7 @@ export class WorkspaceFileDocument {
             return false
           }
           this.update({
-            preview: { kind: 'text', text: draft, revision: result.revision },
+            preview: { ...preview, text: draft, revision: result.revision },
             draft: this.state.draft === draft ? null : this.state.draft,
             conflict: null,
             saving: false,

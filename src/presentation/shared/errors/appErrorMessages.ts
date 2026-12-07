@@ -1,5 +1,6 @@
 import {
   getAppErrorCode,
+  isSerializedAppError,
   type AppErrorCode
 } from '../../../shared-kernel/application/errors/AppError'
 import { translate, type MessageKey, type Translate } from '../../i18n/messages'
@@ -90,6 +91,12 @@ export function resolveUserFacingErrorMessage(
   t: Translate = defaultTranslate
 ): string {
   const code = getAppErrorCode(error)
+  if (
+    code === 'WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE' &&
+    isSerializedAppError(error) &&
+    typeof error.details?.path === 'string'
+  )
+    return t('error.WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE', { path: error.details.path })
   const messageKey = code ? userFacingMessageKeys[code] : null
 
   return t(messageKey ?? fallbackKey)

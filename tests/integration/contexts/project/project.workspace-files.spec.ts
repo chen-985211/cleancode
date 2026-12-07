@@ -104,6 +104,49 @@ describe('workspace files', () => {
     expect(await readFile(join(linked, target.path), 'utf8')).toBe('linked')
   })
 
+  it('ties a detached draft to the commit observed when the text was read', async () => {
+    selected = 'main'
+    const directory = scope.projectDirectory
+    await runGit(directory, ['init', '-b', 'main'])
+    await runGit(directory, ['add', 'readme.txt'])
+    for (const name of ['first', 'second'])
+      await runGit(directory, [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.invalid',
+        'commit',
+        '--allow-empty',
+        '-m',
+        name
+      ])
+    const target = { ...scope, workspaceId: 'main', gitBranch: null, path: 'readme.txt' }
+    await runGit(directory, ['checkout', '--detach', 'HEAD~1'])
+    const initial = await files.read(target)
+    if (initial.kind !== 'text') throw new Error('Expected text')
+    await runGit(directory, ['checkout', '--detach', 'main'])
+    await expect(
+      files.save({
+        ...target,
+        ...initial,
+        expectedRevision: initial.revision,
+        text: 'draft for first'
+      })
+    ).rejects.toMatchObject({ code: 'BRANCH_WORKSPACE_NOT_FOUND' })
+    expect(await readFile(join(directory, target.path), 'utf8')).toBe('default')
+    await runGit(directory, ['checkout', '--detach', 'main~1'])
+    expect(
+      (
+        await files.save({
+          ...target,
+          ...initial,
+          expectedRevision: initial.revision,
+          text: 'draft for first'
+        })
+      ).kind
+    ).toBe('saved')
+  })
+
   it('queues file saves behind a checkout transaction and rechecks scope after it finishes', async () => {
     const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
     const preview = await files.read(target)

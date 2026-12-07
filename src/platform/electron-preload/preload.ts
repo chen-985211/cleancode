@@ -29,7 +29,11 @@ import {
 import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
 import { canvasImageChannels } from '../ipc/canvasImageChannels'
 import type { WorkspaceFilesApi } from '../../contexts/project/application/dto/WorkspaceFiles'
-import { workspaceFileChannels, type WorkspaceFileWatchEvent } from '../ipc/workspaceFileChannels'
+import {
+  workspaceFileChannels,
+  type WorkspaceFileWatchEvent,
+  type WorkspaceFileEditingState
+} from '../ipc/workspaceFileChannels'
 import { todoChannels } from '../ipc/todoChannels'
 import type {
   TodoAgentPreparation,
@@ -67,9 +71,20 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 const cleancodeApi = {
   desktopWindowControls,
   workspaceFileExit: {
+    onEditingState: (listener: (state: WorkspaceFileEditingState) => void) =>
+      subscribeRendererEvent(workspaceFileChannels.editingState, listener),
     onPrepare(listener: () => Promise<boolean>) {
       prepareWorkspaceFileExit = listener
+      const stop = subscribeRendererEvent<string>(workspaceFileChannels.prepareExit, (id) => {
+        const reply = (allow: boolean) =>
+          invokeCleancode<void>(workspaceFileChannels.preparedExit, { id, allow })
+        void Promise.resolve()
+          .then(listener)
+          .then(reply, () => reply(false))
+          .catch(() => undefined)
+      })
       return () => {
+        stop()
         if (prepareWorkspaceFileExit === listener) prepareWorkspaceFileExit = undefined
       }
     },
@@ -78,6 +93,10 @@ const cleancodeApi = {
       invokeCleancode<void>(workspaceFileChannels.finishUnload, allow)
   },
   workspaceFiles: {
+    setDraftPending: (target, pending) =>
+      unwrapIpcResult<boolean>(
+        ipcRenderer.sendSync(workspaceFileChannels.setDraftPending, { ...target, pending })
+      ),
     watch: async (scope, notify) => {
       const id = crypto.randomUUID()
       const unsubscribe = subscribeRendererEvent<WorkspaceFileWatchEvent>(

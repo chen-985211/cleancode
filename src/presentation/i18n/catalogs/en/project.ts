@@ -27,6 +27,8 @@ export const enProjectMessages = {
   'workspaceFiles.overwrite': 'Overwrite file',
   'workspaceFiles.discard': 'Discard edits',
   'workspaceFiles.exitBlocked': 'An unsaved file is keeping this window open',
+  'workspaceFiles.exitTimedOut': 'Quit or update cancelled while waiting for file edits',
+  'workspaceFiles.retryExit': 'Your workspace is still open. Try again when the window responds.',
   'issues.disabledTitle': 'Issues are disabled for this repository',
   'issues.disabledDescription': 'Choose another GitHub repository above as the task source.',
   'issues.unavailableTitle': 'Issues are temporarily unavailable',

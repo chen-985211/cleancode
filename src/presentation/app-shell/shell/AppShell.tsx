@@ -181,7 +181,6 @@ export function AppShell({
     terminateTerminalSession,
     toggleTerminalRetention,
     terminateWorkbenchTerminalSessions,
-    terminateWorkspaceTerminalSessions,
     writeTerminal,
     writeTerminalImmediately
   } = useTerminalSessions({
@@ -353,7 +352,6 @@ export function AppShell({
       replaceWorkbench,
       setHoveredTerminalBlockId,
       setSelectedTerminalBlockId,
-      terminateWorkspaceTerminalSessions,
       forgetWorkspaceTerminalStates,
       nodeStore,
       protectedNodeIds: protectedLayoutNodeIds,

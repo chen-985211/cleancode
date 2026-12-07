@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { createApplicationUpdateService } from '../../../src/platform/electron-main/applicationUpdateService'
 
-function harness(canInstall?: () => Promise<boolean>) {
+function harness(guardFileEdits?: () => Promise<(() => void) | null>) {
   const updater = Object.assign(new EventEmitter(), {
     checkForUpdates: vi.fn(async () => {
       updater.emit('update-available', { version: '0.2.0' })
@@ -11,7 +11,7 @@ function harness(canInstall?: () => Promise<boolean>) {
   })
   const prepareRestart = vi.fn<() => Promise<void>>(async () => undefined)
   const restartAfterFailedInstall = vi.fn(async () => undefined)
-  const input = { updater, prepareRestart, restartAfterFailedInstall, canInstall }
+  const input = { updater, prepareRestart, restartAfterFailedInstall, guardFileEdits }
   const service = createApplicationUpdateService(input)
   return { updater, prepareRestart, restartAfterFailedInstall, service }
 }
@@ -19,7 +19,7 @@ function harness(canInstall?: () => Promise<boolean>) {
 describe('application updates', () => {
   it('keeps the update ready if a workspace draft blocks restart', async () => {
     const { updater, prepareRestart, restartAfterFailedInstall, service } = harness(
-      async () => false
+      async () => null
     )
     await service.check()
     await service.download('0.2.0')
@@ -28,6 +28,25 @@ describe('application updates', () => {
     expect(prepareRestart).not.toHaveBeenCalled()
     expect(restartAfterFailedInstall).not.toHaveBeenCalled()
     expect(updater.quitAndInstall).not.toHaveBeenCalled()
+  })
+  it('releases the edit lock if an install is cancelled while its windows are preparing', async () => {
+    const release = vi.fn()
+    let finish!: (guard: () => void) => void
+    const { updater, service, prepareRestart } = harness(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    await service.check()
+    await service.download('0.2.0')
+    updater.emit('update-downloaded', { version: '0.2.0' })
+    const installing = service.install('0.2.0')
+    service.dispose()
+    finish(release)
+    await installing
+    expect(release).toHaveBeenCalledOnce()
+    expect(prepareRestart).not.toHaveBeenCalled()
   })
   it('grants only one automatic prompt per verified version for the application session', async () => {
     const { updater, service } = harness()

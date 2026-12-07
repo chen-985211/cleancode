@@ -86,6 +86,8 @@ export const enErrorsMessages = {
   'error.WORKSPACE_FILE_EDIT_TOO_LARGE':
     'The edited file exceeds the 512 KiB limit. Shorten the draft to save it.',
   'error.WORKSPACE_FILE_SAVE_FAILED': 'Couldn’t write this file. Your edits are still here.',
+  'error.WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE':
+    '“{path}” has unsaved edits. Return to that workspace to save or discard them, then try again.',
   'error.WORKSPACE_OPEN_TARGET_UNAVAILABLE': 'VS Code is unavailable. Open the folder instead.',
   'error.QUICK_EXECUTION_SLOT_INVALID': 'The quick slot number is invalid.',
   'error.QUICK_EXECUTION_BAR_FULL': 'The quick execution bar is full. Clear a slot first.',

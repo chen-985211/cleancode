@@ -8,12 +8,18 @@ import { createDeferred } from '../../../fixtures/deferred'
 const bridge = vi.hoisted(() => ({
   exposeInMainWorld: vi.fn(),
   invoke: vi.fn(),
+  sendSync: vi.fn(),
   on: vi.fn(),
   removeListener: vi.fn()
 }))
 vi.mock('electron', () => ({
   contextBridge: { exposeInMainWorld: bridge.exposeInMainWorld },
-  ipcRenderer: { invoke: bridge.invoke, on: bridge.on, removeListener: bridge.removeListener },
+  ipcRenderer: {
+    invoke: bridge.invoke,
+    sendSync: bridge.sendSync,
+    on: bridge.on,
+    removeListener: bridge.removeListener
+  },
   webUtils: { getPathForFile: vi.fn() }
 }))
 import '../../../../src/platform/electron-preload/preload'
@@ -26,7 +32,7 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
   const { registerWorkspaceFileHandlers } =
     await import('../../../../src/platform/electron-main/workspaceFileIpcHandlers')
   const sender = new EventEmitter()
-  const ipc = new FakeIpcMain(() => ({ sender }))
+  const ipc = Object.assign(new FakeIpcMain(() => ({ sender })), { on: vi.fn() })
   const files = {
     watch: vi.fn(),
     list: vi.fn(async () => [{ path: 'hello.ts', kind: 'file' as const }]),
@@ -60,13 +66,18 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
     { expectedRevision: '' },
     { text: 123 },
     { path: '../outside' },
-    { gitBranch: undefined }
+    { gitBranch: undefined },
+    { gitBranch: null, detachedHead: 'short' },
+    { gitBranch: 'feature', detachedHead: 'a'.repeat(40) }
   ]) {
     await expect(api.save({ ...edit, ...change })).rejects.toMatchObject({
       code: 'INVALID_IPC_COMMAND'
     })
   }
   expect(files.save).toHaveBeenCalledOnce()
+  const detachedEdit = { ...edit, gitBranch: null, detachedHead: 'a'.repeat(40) }
+  await api.save(detachedEdit)
+  expect(files.save).toHaveBeenLastCalledWith(detachedEdit)
   expect(files.read).toHaveBeenCalledWith({ ...scope, path: 'hello.ts' })
   for (const path of ['', '../outside', '/absolute', 'C:/outside', 'dir/../file', 'dir\\file']) {
     await expect(api.read({ ...scope, path })).rejects.toMatchObject({
@@ -82,12 +93,43 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
   expect(files.read).toHaveBeenCalledTimes(1)
 })
 
+it('registers draft transitions synchronously and acknowledges each exit request with its original id', async () => {
+  const api = bridge.exposeInMainWorld.mock.calls[0]?.[1]
+  const target = { ...scope, path: 'notes' }
+  bridge.sendSync.mockReturnValue({ ok: true, value: true })
+  expect(api.workspaceFiles.setDraftPending(target, true)).toBe(true)
+  expect(bridge.sendSync).toHaveBeenCalledWith(workspaceFileChannels.setDraftPending, {
+    ...target,
+    pending: true
+  })
+  const events = new EventEmitter()
+  bridge.on.mockImplementation((name, fn) => events.on(name, fn))
+  bridge.removeListener.mockImplementation((name, fn) => events.off(name, fn))
+  bridge.invoke.mockResolvedValue({ ok: true, value: undefined })
+  const prepare = vi.fn().mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce(true)
+  const stop = api.workspaceFileExit.onPrepare(prepare)
+  events.emit(workspaceFileChannels.prepareExit, {}, 'first')
+  events.emit(workspaceFileChannels.prepareExit, {}, 'retry')
+  await vi.waitFor(() => {
+    expect(bridge.invoke).toHaveBeenCalledWith(workspaceFileChannels.preparedExit, {
+      id: 'first',
+      allow: false
+    })
+    expect(bridge.invoke).toHaveBeenCalledWith(workspaceFileChannels.preparedExit, {
+      id: 'retry',
+      allow: true
+    })
+  })
+  stop()
+  expect(events.listenerCount(workspaceFileChannels.prepareExit)).toBe(0)
+})
+
 it('stops only the owning window search on replacement, cancellation or navigation', async () => {
   const { registerWorkspaceFileHandlers } =
     await import('../../../../src/platform/electron-main/workspaceFileIpcHandlers')
   const first = new EventEmitter(),
     second = new EventEmitter()
-  const ipc = new FakeIpcMain()
+  const ipc = Object.assign(new FakeIpcMain(), { on: vi.fn() })
   const gate = createDeferred<void>()
   const signals = new Map<string, AbortSignal>()
   const search = async (target: WorkspaceFileSearch, signal?: AbortSignal) => {
@@ -131,7 +173,7 @@ it('routes file notifications to their owning subscription and releases replaced
     isDestroyed: () => false,
     send: (name: string, payload: unknown) => events.emit(name, {}, payload)
   })
-  const ipc = new FakeIpcMain(() => ({ sender }))
+  const ipc = Object.assign(new FakeIpcMain(() => ({ sender })), { on: vi.fn() })
   const subscriptions: WorkspaceFileChangeListener[] = []
   const releases = [vi.fn(), vi.fn(), vi.fn()]
   let finishFirst!: (stop: () => void) => void

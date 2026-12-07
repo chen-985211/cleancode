@@ -23,6 +23,7 @@ import type { ProjectIpcHandlersInput } from './projectIpcHandlers'
 import { createWorkspaceExternalOpenRuntime } from './workspaceExternalOpenRuntimeComposition'
 import { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { FileSystemWorkspaceFiles } from '../../contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
+import { guardWorkspaceFileArchive } from './workspaceFileWindowLifecycle'
 
 export function createProjectLifecycleUseCases(input: {
   readonly agentLifecycle: WorkspaceAgentLifecyclePort
@@ -41,7 +42,8 @@ export function createProjectLifecycleUseCases(input: {
     input.gitWorkspace,
     input.agentLifecycle,
     workspaceTransactions,
-    input.runLifecycle
+    input.runLifecycle,
+    guardWorkspaceFileArchive
   )
   const checkoutMainWorkspaceBranch = new CheckoutMainWorkspaceBranchUseCase(
     input.projects,

@@ -238,7 +238,6 @@ function renderLifecycle(origin: WorkbenchSnapshot, other: WorkbenchSnapshot) {
       reactFlowInstanceRef: { current: null },
       setHoveredTerminalBlockId: vi.fn(),
       setSelectedTerminalBlockId: vi.fn(),
-      terminateWorkspaceTerminalSessions: vi.fn(),
       forgetWorkspaceTerminalStates: vi.fn()
     })
     return { ...controller, current, workbenches, replaceWorkbench }

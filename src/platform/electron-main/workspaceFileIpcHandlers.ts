@@ -4,8 +4,13 @@ import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
 import { workspaceFileChannels } from '../ipc/workspaceFileChannels'
 import type { Logger } from '../logging/Logger'
-import type { IpcMainInvokeEvent, WebContents } from 'electron'
-import { finishWorkspaceFileUnload } from './workspaceFileWindowLifecycle'
+import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
+import {
+  acknowledgeWorkspaceFileExit,
+  finishWorkspaceFileUnload,
+  observeWorkspaceFileRead,
+  recordWorkspaceFileDraft
+} from './workspaceFileWindowLifecycle'
 
 function invalid(): never {
   throw createIpcError('INVALID_IPC_COMMAND', 'Invalid workspace file request.')
@@ -45,10 +50,55 @@ function onWindowGone(sender: WebContents, release: () => void) {
 }
 
 export function registerWorkspaceFileHandlers(
-  ipcMain: IpcMainLike,
+  ipcMain: IpcMainLike & Pick<IpcMain, 'on'>,
   logger: Logger,
   files: Pick<BrowseWorkspaceFiles, 'watch' | 'list' | 'search' | 'read' | 'save'>
 ) {
+  // The first keystroke must be admitted before the renderer owns a draft. Most
+  // edits only update local state; this handshake runs on clean/dirty transitions.
+  registerIpcHandler({
+    ipcMain: {
+      handle(channel, handler) {
+        ipcMain.on(channel, (event, command) => {
+          void handler(event, command).then((result) => {
+            event.returnValue = result
+          })
+        })
+      }
+    },
+    logger,
+    scope: 'project.files',
+    operation: 'setDraftPending',
+    channel: workspaceFileChannels.setDraftPending,
+    handler: (command, event) => {
+      if (!command || typeof command !== 'object') return invalid()
+      const input = command as Record<string, unknown>
+      const scope = parseScope(input)
+      if (typeof input.pending !== 'boolean' || !isWorkspaceFilePath(input.path)) return invalid()
+      return recordWorkspaceFileDraft(
+        (event as IpcMainInvokeEvent).sender,
+        { ...scope, path: input.path },
+        input.pending
+      )
+    }
+  })
+  registerIpcHandler({
+    ipcMain,
+    logger,
+    scope: 'project.files',
+    operation: 'preparedExit',
+    channel: workspaceFileChannels.preparedExit,
+    handler: (command, event) => {
+      if (!command || typeof command !== 'object') return invalid()
+      const input = command as Record<string, unknown>
+      if (typeof input.allow !== 'boolean') return invalid()
+      acknowledgeWorkspaceFileExit(
+        (event as IpcMainInvokeEvent).sender,
+        watchId(input.id),
+        input.allow
+      )
+    }
+  })
   registerIpcHandler({
     ipcMain,
     logger,
@@ -107,24 +157,40 @@ export function registerWorkspaceFileHandlers(
       operation,
       scope: 'project.files',
       channel: workspaceFileChannels[operation],
-      handler: (command) => {
+      handler: async (command, event) => {
         if (!command || typeof command !== 'object') return invalid()
         const input = command as Record<string, unknown>
         const scope = parseScope(input)
         const { path } = input
         if (!isWorkspaceFilePath(path, operation === 'list')) return invalid()
         if (operation === 'save') {
-          const { text, expectedRevision } = input
+          const { text, expectedRevision, detachedHead } = input
           if (
             scope.gitBranch === undefined ||
+            (detachedHead !== undefined &&
+              (scope.gitBranch !== null ||
+                typeof detachedHead !== 'string' ||
+                !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(detachedHead))) ||
             typeof text !== 'string' ||
             typeof expectedRevision !== 'string' ||
             !/^[a-f0-9]{64}$/.test(expectedRevision)
           )
             return invalid()
-          return files.save({ ...scope, path, text, expectedRevision })
+          return files.save({
+            ...scope,
+            path,
+            text,
+            expectedRevision,
+            ...(typeof detachedHead === 'string' ? { detachedHead } : {})
+          })
         }
-        return files[operation]({ ...scope, path })
+        if (operation === 'read') {
+          const confirm = observeWorkspaceFileRead((event as IpcMainInvokeEvent).sender, scope)
+          const preview = await files.read({ ...scope, path })
+          if (preview.kind === 'text') confirm?.()
+          return preview
+        }
+        return files.list({ ...scope, path })
       }
     })
   }

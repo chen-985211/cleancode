@@ -100,6 +100,48 @@ describe('git branch workspaces e2e', () => {
   }, electronScenarioTimeoutMs)
 
   it(
+    'keeps a switched-away worktree and names its pending file when archive is requested',
+    async () => {
+      const branch = 'draft-test'
+      await page.getByRole('button', { name: '添加项目' }).click()
+      const project = page.getByRole('group', {
+        name: `项目 ${basename(workbench.projectDirectory)}`
+      })
+      await project.getByRole('button', { name: '新建分支工作区' }).click()
+      await project.getByLabel('分支名称').fill(branch)
+      await project.getByRole('button', { name: '创建 Worktree' }).click()
+      const linked = project.getByRole('button', { name: /draft-test.*独立工作区/ })
+      await waitForCurrentWorkspace(linked)
+      await page.getByRole('button', { name: '文件', exact: true }).click()
+      await page.getByRole('button', { name: 'README.md', exact: true }).click()
+      const editor = page.getByRole('textbox', { name: '编辑 README.md' })
+      await editor.fill('my unsaved text')
+      const main = project.locator('.default-branch-selector__select')
+      await main.click()
+      await waitForCurrentWorkspace(main)
+      await linked.hover()
+      await project.getByRole('button', { name: '打开 draft-test 工作区菜单' }).click()
+      await page.getByRole('menuitem', { name: '归档工作区' }).click()
+      await page
+        .getByRole('dialog', { name: '归档工作区 draft-test' })
+        .getByRole('button', { name: '归档工作区' })
+        .click()
+      const warning = page.getByRole('alert').filter({ hasText: 'README.md' })
+      await warning.waitFor()
+      await warning.getByRole('button', { name: /关闭/ }).click()
+      await access(join(branchWorktreeDirectory(workbench.projectDirectory, branch), '.git'))
+      await linked.click()
+      await waitForCurrentWorkspace(linked)
+      if (!(await page.getByRole('complementary', { name: '工作区文件' }).count()))
+        await page.getByRole('button', { name: '文件', exact: true }).click()
+      await page.getByRole('button', { name: 'README.md', exact: true }).click()
+      expect(await editor.inputValue()).toBe('my unsaved text')
+      await editor.fill('hello\n')
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
     'creates a real worktree from the branch at the bottom of a TODO card',
     async () => {
       const branch = 'fix/todo-timeout'

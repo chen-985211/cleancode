@@ -111,7 +111,7 @@ function readFileLayout(page: Page) {
   })
 }
 
-it.each(['reload', 'close'] as const)(
+it.each(['reload', 'close', 'quit'] as const)(
   'saves a pending file before the window can %s',
   async (action) => {
     const { app, page, files, directory } = await openWorkspaceFiles()
@@ -120,10 +120,11 @@ it.each(['reload', 'close'] as const)(
     await files.getByRole('button', { name: 'src', exact: true }).click()
     await files.getByRole('button', { name: 'hello.ts' }).click()
     await files.getByRole('textbox', { name: '编辑 src/hello.ts' }).fill('latest edit')
-    const left = action === 'close' ? page.waitForEvent('close') : page.waitForEvent('load')
-    await app.evaluate(({ BrowserWindow }, intent) => {
+    const left = action === 'reload' ? page.waitForEvent('load') : page.waitForEvent('close')
+    await app.evaluate(({ app, BrowserWindow }, intent) => {
       const win = BrowserWindow.getAllWindows()[0]!
-      if (intent === 'close') win.close()
+      if (intent === 'quit') app.quit()
+      else if (intent === 'close') win.close()
       else win.webContents.reload()
     }, action)
     await left

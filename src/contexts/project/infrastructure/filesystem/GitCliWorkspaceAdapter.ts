@@ -17,8 +17,15 @@ import type {
 } from '../../application/ports/GitWorkspacePort'
 
 export class GitCliWorkspaceAdapter implements GitWorkspacePort, CurrentGitBranchPort {
-  async readCurrentBranch(directory: string) {
-    return (await isGitRepository(directory)) ? getCurrentBranch(directory) : null
+  async readCheckout(directory: string) {
+    if (!(await isGitRepository(directory))) return { branch: null }
+    const branch = await getCurrentBranch(directory)
+    return branch
+      ? { branch }
+      : {
+          branch: null,
+          detachedHead: (await runGit(directory, ['rev-parse', '--verify', 'HEAD'])).trim()
+        }
   }
 
   async inspectRepository(directory: string): Promise<GitRepositoryInspection> {

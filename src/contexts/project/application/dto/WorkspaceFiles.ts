@@ -26,12 +26,14 @@ export interface WorkspaceFileMatches {
 }
 
 export interface WorkspaceFileText {
+  readonly detachedHead?: string
   readonly kind: 'text'
   readonly text: string
   readonly revision: string
 }
 
 export interface WorkspaceFileEdit {
+  readonly detachedHead?: string
   readonly text: string
   readonly expectedRevision: string
 }
@@ -52,6 +54,7 @@ export interface WorkspaceFileChange {
 export type WorkspaceFileChangeListener = (changes: readonly WorkspaceFileChange[] | null) => void
 
 export interface WorkspaceFilesApi {
+  setDraftPending?(target: WorkspaceFileTarget, pending: boolean): boolean
   watch(scope: WorkspaceFileScope, notify: WorkspaceFileChangeListener): Promise<() => void>
   list(target: WorkspaceFileTarget): Promise<readonly WorkspaceFileEntry[]>
   search(target: WorkspaceFileSearch): Promise<WorkspaceFileMatches>

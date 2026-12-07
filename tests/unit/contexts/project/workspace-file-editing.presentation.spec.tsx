@@ -1,3 +1,4 @@
+import { workspaceFileEditing } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFileDocument'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { WorkspaceFilesPanel } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import { WorkspaceFilesControl } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
@@ -6,6 +7,7 @@ import { I18nProvider } from '../../../../src/presentation/i18n/I18nProvider'
 import type {
   WorkspaceFilesApi,
   WorkspaceFileChangeListener,
+  WorkspaceFileScope,
   WorkspaceFileSaveResult,
   WorkspaceFileText
 } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
@@ -16,8 +18,11 @@ const snapshot = (text: string, revision: string): WorkspaceFileText => ({
   text,
   revision
 })
-async function setup() {
-  let disk = snapshot('one\r\ntwo\r\n', 'first')
+async function setup(
+  initial = snapshot('one\r\ntwo\r\n', 'first'),
+  fileScope: WorkspaceFileScope = scope
+) {
+  let disk = initial
   let notify!: WorkspaceFileChangeListener
   const save = vi.fn<WorkspaceFilesApi['save']>(async ({ text, expectedRevision }) => {
     if (expectedRevision !== disk.revision) return { kind: 'conflict', current: disk }
@@ -39,7 +44,7 @@ async function setup() {
     <I18nProvider initialLocale="en">
       <WorkspaceFilesPanel
         api={api}
-        scope={scope}
+        scope={fileScope}
         workspaceName="demo"
         size={{ width: 700, minWidth: 280, maxWidth: 824, onResize: vi.fn(), onReset: vi.fn() }}
         onClose={close}
@@ -65,6 +70,51 @@ async function setup() {
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
+
+it('retains a detached draft even when another commit already contains its text', async () => {
+  const original = { ...snapshot('original', 'first'), detachedHead: 'a'.repeat(40) }
+  const { editor, edit, external, save, advance } = await setup(original, {
+    ...scope,
+    gitBranch: null
+  })
+  edit('my draft')
+  await external({ ...snapshot('my draft', 'second'), detachedHead: 'b'.repeat(40) })
+  expect(editor()).toHaveValue('my draft')
+  expect(screen.getByRole('button', { name: 'Reload from disk' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Overwrite file' })).toBeNull()
+  fireEvent.keyDown(editor(), { key: 's', ctrlKey: true })
+  await advance(3000)
+  expect(save).not.toHaveBeenCalled()
+  await external(original)
+  fireEvent.keyDown(editor(), { key: 's', ctrlKey: true })
+  await act(async () => {})
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    ...scope,
+    gitBranch: null,
+    path: 'a.txt',
+    text: 'my draft',
+    expectedRevision: 'first',
+    detachedHead: original.detachedHead
+  })
+})
+
+it('holds clean and dirty editors read-only during quit and resumes the same draft on cancellation', async () => {
+  const { editor, edit, save } = await setup()
+  edit('before quit')
+  try {
+    act(() => workspaceFileEditing.setPaused(true))
+    expect(editor()).toHaveAttribute('readonly')
+    edit('while quitting')
+    expect(editor()).toHaveValue('before quit')
+  } finally {
+    act(() => workspaceFileEditing.setPaused(false))
+  }
+  expect(editor()).not.toHaveAttribute('readonly')
+  edit('after cancellation')
+  fireEvent.keyDown(editor(), { key: 's', ctrlKey: true })
+  await act(async () => {})
+  expect(save.mock.lastCall?.[0].text).toBe('after cancellation')
+})
 
 it('debounces from the last edit, keeps CRLF, and saves an inactive tab to its original path', async () => {
   const { save, edit, advance } = await setup()

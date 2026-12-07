@@ -51,7 +51,7 @@ export async function configureApplicationUpdates(input: {
   })
   const service = createApplicationUpdateService({
     updater,
-    canInstall: () => prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows()),
+    guardFileEdits: () => prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows()),
     unavailableReason,
     prepareRestart: restart.prepareRestart,
     restartAfterFailedInstall: restart.restartAfterFailedInstall,

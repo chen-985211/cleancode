@@ -61,6 +61,37 @@ it('retains an external atomic save after the final version read', async () => {
   expect(await readFile(target, 'utf8')).toBe('external version')
 })
 
+it('keeps ignored file contents out of the Git index throughout replacement', async () => {
+  await exec('git', ['-C', root, 'init', '-q'])
+  await writeFile(join(root, '.gitignore'), 'notes\n')
+  const add = () => exec('git', ['-C', root, 'add', '-A'])
+  const result = await saveWorkspaceFile(
+    root,
+    'notes',
+    { text: 'edited', expectedRevision: revision },
+    async () => {
+      await add()
+    }
+  )
+  expect(result.kind).toBe('saved')
+  expect((await exec('git', ['-C', root, 'ls-files'])).stdout.trim()).toBe('.gitignore')
+})
+
+it.runIf(process.platform === 'darwin')(
+  'preserves user metadata and the resource fork on macOS',
+  async () => {
+    await exec('xattr', ['-w', 'com.cleancode.test', 'metadata', target])
+    await writeFile(target + '/..namedfork/rsrc', 'resource data')
+    expect(
+      (await saveWorkspaceFile(root, 'notes', { text: 'edited', expectedRevision: revision })).kind
+    ).toBe('saved')
+    expect((await exec('xattr', ['-p', 'com.cleancode.test', target])).stdout.trim()).toBe(
+      'metadata'
+    )
+    expect(await readFile(target + '/..namedfork/rsrc', 'utf8')).toBe('resource data')
+  }
+)
+
 it.runIf(process.platform === 'darwin')(
   'preserves an explicit macOS access control entry',
   async () => {
@@ -98,12 +129,17 @@ it.runIf(process.platform === 'linux')('preserves an explicit Linux POSIX ACL', 
   })
   const key = 'system.posix_acl_access'
   expect(set(target, key, acl, acl.length, 0)).toBe(0)
+  const tag = Buffer.from('metadata')
+  expect(set(target, 'user.project-tag', tag, tag.length, 0)).toBe(0)
   expect(
     (await saveWorkspaceFile(root, 'notes', { text: 'edited', expectedRevision: revision })).kind
   ).toBe('saved')
   const saved = Buffer.alloc(acl.length)
   expect(get(target, key, saved, saved.length)).toBe(acl.length)
   expect(saved).toEqual(acl)
+  const savedTag = Buffer.alloc(tag.length)
+  expect(get(target, 'user.project-tag', savedTag, tag.length)).toBe(tag.length)
+  expect(savedTag).toEqual(tag)
 })
 
 it.runIf(process.platform === 'win32')(

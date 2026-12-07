@@ -18,7 +18,11 @@ import {
   type WorkspaceFileChangeListener
 } from '../../../application/dto/WorkspaceFiles'
 import { FileSourceLines } from './FileSourceLines'
-import { editorText, type WorkspaceFileDocument } from './WorkspaceFileDocument'
+import {
+  editorText,
+  workspaceFileEditing,
+  type WorkspaceFileDocument
+} from './WorkspaceFileDocument'
 import { WorkspaceFileUpdateListeners } from './useWorkspaceFileUpdates'
 
 const HighlightedSource = lazy(() => import('./HighlightedSource'))
@@ -34,6 +38,7 @@ const FileEditor = memo(function FileEditor({
 }) {
   const { t } = useI18n()
   const input = useRef<HTMLTextAreaElement>(null)
+  const paused = useSyncExternalStore(workspaceFileEditing.subscribe, workspaceFileEditing.isPaused)
   const lines = text.split('\n')
   const wrapped = lines.length <= 2000
   useLayoutEffect(() => {
@@ -76,6 +81,7 @@ const FileEditor = memo(function FileEditor({
         </div>
         <textarea
           ref={input}
+          readOnly={paused}
           className="workspace-file-editor__input"
           aria-label={t('workspaceFiles.edit', { path })}
           spellCheck={false}
@@ -83,7 +89,9 @@ const FileEditor = memo(function FileEditor({
           autoCorrect="off"
           autoComplete="off"
           wrap={wrapped ? 'soft' : 'off'}
-          onChange={(event) => model.edit(event.currentTarget.value)}
+          onChange={(event) => {
+            if (!model.edit(event.currentTarget.value)) event.currentTarget.value = text
+          }}
           onCompositionStart={() => model.setComposing(true)}
           onCompositionEnd={() => model.setComposing(false)}
           onKeyDown={(event) => {
@@ -157,7 +165,7 @@ export function WorkspaceFileContent({
                 )}
           </span>
           <div>
-            {conflict?.kind === 'text' && (
+            {conflict?.kind === 'text' && conflict.detachedHead === preview.detachedHead && (
               <button type="button" disabled={state.saving} onClick={() => void model.save(true)}>
                 {t('workspaceFiles.overwrite')}
               </button>
