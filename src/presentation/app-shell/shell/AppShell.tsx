@@ -64,6 +64,7 @@ import { ignoreAgentActivityNavigationHandled, type AppShellProps } from './appS
 import { useAgentActivityNotificationNavigation } from '../coordinators/useAgentActivityNotificationNavigation'
 import { useProjectSidebarVisibility } from './project-sidebar/useProjectSidebarVisibility'
 import { useProjectSidebarMotion } from './project-sidebar/useProjectSidebarMotion'
+import { projectSidebarExpandedWidth } from './project-sidebar/projectSidebarMotion'
 import { useAppShellCanvasArrangement } from '../coordinators/useAppShellCanvasArrangement'
 import {
   useAppShellGraphViewportUpdate,
@@ -626,7 +627,7 @@ export function AppShell({
           nodeStore={nodeStore}
           nodeTypes={workbenchNodeTypes}
           canvasSizeRef={canvasSizeRef}
-          canvasLeftInset={isProjectSidebarCollapsed ? 0 : projectSidebarMotion.expandedWidth}
+          canvasLeftInset={isProjectSidebarCollapsed ? 0 : projectSidebarExpandedWidth}
           centerMotionRef={projectSidebarMotion.centerRef}
           reactFlowInstanceRef={reactFlowInstanceRef}
           spatialMotionRef={projectSidebarMotion.spatialRef}

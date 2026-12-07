@@ -49,7 +49,7 @@ describe('project sidebar motion styles', () => {
     )
     const canvasSurfaceRule = readRule(canvasStyles, '.canvas-surface')
 
-    expect(shellRule).toMatch(/--cc-sidebar-expanded-width:[^;]*vw/)
+    expect(shellRule).toContain('--cc-sidebar-expanded-width: 280px;')
     expect(shellRule).toContain('grid-template-columns: minmax(0, 1fr);')
     expect(shellRule).not.toContain('--cc-sidebar-motion-width')
     expect(sidebarColumnRule).toContain('position: absolute;')

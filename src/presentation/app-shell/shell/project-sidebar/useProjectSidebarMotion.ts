@@ -1,14 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 
-import {
-  createProjectSidebarMotionController,
-  defaultProjectSidebarWidth
-} from './projectSidebarMotion'
+import { createProjectSidebarMotionController } from './projectSidebarMotion'
 import type { TerminalRenderingWorkloadCoordinator } from '../../context-adapters/run/terminalRenderingWorkloadCoordinator'
 import { usePrefersReducedMotion } from '../../../shared/hooks/usePrefersReducedMotion'
 
+const fallbackExpandedWidth = 280
+
 export interface ProjectSidebarMotionRefs {
-  readonly expandedWidth: number
   readonly centerRef: RefObject<HTMLDivElement | null>
   readonly sidebarRef: RefObject<HTMLDivElement | null>
   readonly spatialRef: RefObject<HTMLDivElement | null>
@@ -38,24 +36,9 @@ export function useProjectSidebarMotion(
     []
   )
   const reducedMotion = usePrefersReducedMotion()
-  const [expandedWidth, setExpandedWidth] = useState(defaultProjectSidebarWidth)
 
   useLayoutEffect(() => {
-    // The sliding surface keeps its expanded border box even when its column is collapsed.
-    const surface = sidebarRef.current
-    if (!surface) return
-    const measure = () => {
-      const width = surface.getBoundingClientRect().width
-      if (width > 0) setExpandedWidth(width)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(surface, { box: 'border-box' })
-    return () => observer.disconnect()
-  }, [])
-
-  useLayoutEffect(() => {
+    const root = sidebarRef.current?.closest<HTMLElement>('.app-shell') ?? null
     controller.intentChanged(
       {
         center: centerRef.current,
@@ -67,22 +50,22 @@ export function useProjectSidebarMotion(
         taskArea: taskAreaRef.current
       },
       {
-        expandedWidth,
+        expandedWidth: readExpandedWidth(root),
         isCollapsed,
         reducedMotion
       }
     )
-  }, [controller, expandedWidth, isCollapsed, reducedMotion])
+  }, [controller, isCollapsed, reducedMotion])
 
   useEffect(() => () => controller.dispose(), [controller])
 
-  return {
-    expandedWidth,
-    centerRef,
-    sidebarRef,
-    spatialRef,
-    statusbarRef,
-    titlebarRef,
-    taskAreaRef
-  }
+  return { centerRef, sidebarRef, spatialRef, statusbarRef, titlebarRef, taskAreaRef }
+}
+
+function readExpandedWidth(root: HTMLElement | null): number {
+  if (!root) return fallbackExpandedWidth
+  const value = Number.parseFloat(
+    window.getComputedStyle(root).getPropertyValue('--cc-sidebar-expanded-width')
+  )
+  return Number.isFinite(value) && value > 0 ? value : fallbackExpandedWidth
 }

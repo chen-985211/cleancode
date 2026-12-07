@@ -8,7 +8,7 @@
 }
 
 .app-shell {
-  --cc-sidebar-expanded-width: calc(100vw * 280 / 1200);
+  --cc-sidebar-expanded-width: 280px;
   position: relative;
   display: grid;
   width: 100%;

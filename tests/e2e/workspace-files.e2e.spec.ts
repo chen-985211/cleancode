@@ -113,7 +113,7 @@ function readFileLayout(page: Page) {
 
 function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) {
   return pollUntilState({
-    description: 'all workspace columns to settle at their window proportions',
+    description: 'the file panel and canvas to fit beside the fixed 280 px project sidebar',
     observe: () => readFileLayout(page),
     accept: (layout) => {
       const near = (actual: number, expected: number) => Math.abs(actual - expected) <= 1
@@ -122,7 +122,7 @@ function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) 
           layout.files,
           Math.min(layout.width * fileRatio, layout.width - layout.sidebar - 336)
         ) &&
-        near(layout.sidebar, (layout.width * 280) / 1200) &&
+        layout.sidebar === 280 &&
         near(layout.canvasLeft, layout.sidebar) &&
         near(layout.canvasInset, layout.sidebar) &&
         near(layout.taskInset, layout.sidebar) &&
@@ -137,7 +137,7 @@ function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) 
 }
 
 it(
-  'scales the default and dragged file split, navigation and editor with the window while retaining text size',
+  'keeps project navigation fixed while scaling the default and dragged file split with the window',
   async () => {
     const { app, page, files } = await openWorkspaceFiles()
     await setElectronContentSize(app, { width: 1200, height: 800 })
