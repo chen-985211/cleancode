@@ -24,6 +24,7 @@ export const zhCNProjectMessages = {
   'workspaceFiles.reload': '重新载入磁盘版本',
   'workspaceFiles.overwrite': '覆盖文件',
   'workspaceFiles.discard': '放弃编辑',
+  'workspaceFiles.exitBlocked': '未保存的文件阻止了窗口关闭或刷新',
   'issues.disabledTitle': '此仓库未开启 Issues',
   'issues.disabledDescription': '可以在顶部选择其他 GitHub 仓库作为任务来源。',
   'issues.unavailableTitle': '暂时无法显示 Issues',

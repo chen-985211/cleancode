@@ -12,6 +12,7 @@ export interface ApplicationUpdateBackend {
 export function createApplicationUpdateService(input: {
   readonly updater: ApplicationUpdateBackend
   readonly prepareRestart: () => Promise<void>
+  readonly canInstall?: () => Promise<boolean>
   readonly restartAfterFailedInstall: () => Promise<void>
   readonly onFailure?: (stage: 'check' | 'download' | 'install') => void
   readonly unavailableReason?: ApplicationUpdateSnapshot['unavailableReason']
@@ -148,6 +149,9 @@ export function createApplicationUpdateService(input: {
       const canInstall =
         snapshot.status === 'ready' || (snapshot.status === 'error' && snapshot.error === 'install')
       if (disposed || installRecoveryRequested || !canInstall || version !== snapshot.version)
+        return snapshot
+      const candidate = snapshot
+      if (input.canInstall && (!(await input.canInstall()) || snapshot !== candidate || disposed))
         return snapshot
       update({ status: 'installing', version, percent: 100 })
       try {

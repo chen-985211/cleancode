@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
 }))
 import '../../../../src/platform/electron-preload/preload'
 
-const scope = { projectDirectory: '/work/project', workspaceId: 'linked' }
+const scope = { projectDirectory: '/work/project', workspaceId: 'linked', gitBranch: 'feature' }
 
 it('exposes scoped browsing and version-checked saves through the preload bridge', async () => {
   const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceFiles
@@ -53,7 +53,12 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
   const edit = { ...scope, path: 'hello.ts', expectedRevision: 'a'.repeat(64), text: 'changed' }
   await expect(api.save(edit)).resolves.toEqual({ kind: 'saved', revision: 'b'.repeat(64) })
   expect(files.save).toHaveBeenCalledWith(edit)
-  for (const change of [{ expectedRevision: '' }, { text: 123 }, { path: '../outside' }]) {
+  for (const change of [
+    { expectedRevision: '' },
+    { text: 123 },
+    { path: '../outside' },
+    { gitBranch: undefined }
+  ]) {
     await expect(api.save({ ...edit, ...change })).rejects.toMatchObject({
       code: 'INVALID_IPC_COMMAND'
     })

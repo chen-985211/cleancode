@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { createApplicationUpdateService } from '../../../src/platform/electron-main/applicationUpdateService'
 
-function harness() {
+function harness(canInstall?: () => Promise<boolean>) {
   const updater = Object.assign(new EventEmitter(), {
     checkForUpdates: vi.fn(async () => {
       updater.emit('update-available', { version: '0.2.0' })
@@ -11,12 +11,24 @@ function harness() {
   })
   const prepareRestart = vi.fn<() => Promise<void>>(async () => undefined)
   const restartAfterFailedInstall = vi.fn(async () => undefined)
-  const input = { updater, prepareRestart, restartAfterFailedInstall }
+  const input = { updater, prepareRestart, restartAfterFailedInstall, canInstall }
   const service = createApplicationUpdateService(input)
   return { updater, prepareRestart, restartAfterFailedInstall, service }
 }
 
 describe('application updates', () => {
+  it('keeps the update ready if a workspace draft blocks restart', async () => {
+    const { updater, prepareRestart, restartAfterFailedInstall, service } = harness(
+      async () => false
+    )
+    await service.check()
+    await service.download('0.2.0')
+    updater.emit('update-downloaded', { version: '0.2.0' })
+    expect((await service.install('0.2.0')).status).toBe('ready')
+    expect(prepareRestart).not.toHaveBeenCalled()
+    expect(restartAfterFailedInstall).not.toHaveBeenCalled()
+    expect(updater.quitAndInstall).not.toHaveBeenCalled()
+  })
   it('grants only one automatic prompt per verified version for the application session', async () => {
     const { updater, service } = harness()
     expect(service.claimPrompt('0.2.0')).toBe(false)

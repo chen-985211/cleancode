@@ -68,7 +68,7 @@ export class WorkspaceFileDocument {
 
   constructor(
     private readonly api: WorkspaceFilesApi,
-    private readonly target: WorkspaceFileTarget,
+    readonly target: WorkspaceFileTarget,
     private readonly retainDraft: (dirty: boolean) => void
   ) {}
 
@@ -253,6 +253,10 @@ export class WorkspaceFileDocument {
 // A forced workspace switch can unmount the panel before saving. Retain only
 // pending edits, keyed by their original API, workspace, branch and file.
 const drafts = new WeakMap<WorkspaceFilesApi, Map<string, WorkspaceFileDocument>>()
+export function pendingWorkspaceFileDocuments(api: WorkspaceFilesApi) {
+  return Array.from(drafts.get(api)?.values() ?? [])
+}
+
 export function openWorkspaceFileDocument(api: WorkspaceFilesApi, target: WorkspaceFileTarget) {
   const key = JSON.stringify([
     target.projectDirectory,

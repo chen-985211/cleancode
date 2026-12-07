@@ -38,6 +38,7 @@ import type {
 } from '../../contexts/todo/application/ProjectTodos'
 
 const todoFlushers = new Set<() => void>()
+let prepareWorkspaceFileExit: (() => Promise<boolean>) | undefined
 let pendingTodoWrites = 0
 globalThis.window?.addEventListener('pagehide', () => {
   for (const flush of todoFlushers) flush()
@@ -65,6 +66,17 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 
 const cleancodeApi = {
   desktopWindowControls,
+  workspaceFileExit: {
+    onPrepare(listener: () => Promise<boolean>) {
+      prepareWorkspaceFileExit = listener
+      return () => {
+        if (prepareWorkspaceFileExit === listener) prepareWorkspaceFileExit = undefined
+      }
+    },
+    prepare: () => prepareWorkspaceFileExit?.() ?? Promise.resolve(true),
+    finishUnload: (allow: boolean) =>
+      invokeCleancode<void>(workspaceFileChannels.finishUnload, allow)
+  },
   workspaceFiles: {
     watch: async (scope, notify) => {
       const id = crypto.randomUUID()

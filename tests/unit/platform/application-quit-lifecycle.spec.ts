@@ -2,6 +2,19 @@ import { EventEmitter } from 'node:events'
 import { bindApplicationQuitLifecycle } from '../../../src/platform/electron-main/applicationQuitLifecycle'
 
 describe('normal quit and update restart coordination', () => {
+  it('keeps the runtime alive when a window has unresolved edits and permits a later quit', async () => {
+    const app = Object.assign(new EventEmitter(), { quit: vi.fn(), relaunch: vi.fn() })
+    const canQuit = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    const shutdown = vi.fn(async () => undefined)
+    bindApplicationQuitLifecycle({ app, shutdown, canQuit })
+    const event = { preventDefault: vi.fn() }
+    app.emit('before-quit', event)
+    await Promise.resolve()
+    expect(shutdown).not.toHaveBeenCalled()
+    app.emit('before-quit', event)
+    await vi.waitFor(() => expect(app.quit).toHaveBeenCalledOnce())
+    expect(shutdown).toHaveBeenCalledOnce()
+  })
   it('allows a normal quit only after the shared cleanup completes', async () => {
     const app = Object.assign(new EventEmitter(), { quit: vi.fn(), relaunch: vi.fn() })
     const shutdown = vi.fn(async () => undefined)

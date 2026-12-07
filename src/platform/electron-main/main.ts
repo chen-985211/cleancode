@@ -7,7 +7,8 @@ import { todoChannels } from '../ipc/todoChannels'
 import { registerCanvasImageRuntime } from './canvasImageIpcHandlers'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
-import { registerWorkspaceFiles } from './workspaceFileIpcHandlers'
+import { registerWorkspaceFileHandlers } from './workspaceFileIpcHandlers'
+import { prepareWorkspaceFileWindowsToQuit } from './workspaceFileWindowLifecycle'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
@@ -346,7 +347,8 @@ const {
   projectIpcHandlers,
   rememberProjectUseCase,
   selectCurrentProjectUseCase,
-  registryTransactions
+  registryTransactions,
+  workspaceFiles
 } = createProjectLifecycleUseCases({
   agentLifecycle: workspaceAgentLifecycleAdapter,
   runLifecycle: workspaceRuns,
@@ -402,7 +404,7 @@ registerProjectIpcHandlers({
   selectCurrentProject,
   selectProjectDirectory
 })
-registerWorkspaceFiles(ipcMain, consoleLogger, projectRepository, getProjectRegistryRepository())
+registerWorkspaceFileHandlers(ipcMain, consoleLogger, workspaceFiles)
 registerProjectIssuesRuntime({
   projects: projectRepository,
   registry: getProjectRegistryRepository(),
@@ -651,20 +653,16 @@ if (isPrimaryAppInstance) {
       app.dock?.setIcon(appIconPath)
     }
 
-    createMainWindow({
-      applicationQuitConfirmation: quitConfirmation,
-      appIconPath,
-      policy: electronWindowPolicy
-    })
+    const openMainWindow = () =>
+      createMainWindow({
+        applicationQuitConfirmation: quitConfirmation,
+        appIconPath,
+        policy: electronWindowPolicy
+      })
+    openMainWindow()
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createMainWindow({
-          applicationQuitConfirmation: quitConfirmation,
-          appIconPath,
-          policy: electronWindowPolicy
-        })
-      }
+      if (BrowserWindow.getAllWindows().length === 0) openMainWindow()
     })
   })
 }
@@ -692,6 +690,7 @@ const applicationRuntimeShutdown = createApplicationRuntimeShutdownCoordinator({
 
 const applicationQuitLifecycle = bindApplicationQuitLifecycle({
   app,
+  canQuit: () => prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows()),
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
     await applicationRuntimeShutdown.dispose()

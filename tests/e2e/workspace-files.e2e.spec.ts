@@ -111,6 +111,47 @@ function readFileLayout(page: Page) {
   })
 }
 
+it.each(['reload', 'close'] as const)(
+  'saves a pending file before the window can %s',
+  async (action) => {
+    const { app, page, files, directory } = await openWorkspaceFiles()
+    // Electron resolves the beforeunload veto itself. Playwright must not answer it a second time.
+    page.on('dialog', (dialog) => expect(dialog.type()).toBe('beforeunload'))
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'hello.ts' }).click()
+    await files.getByRole('textbox', { name: '编辑 src/hello.ts' }).fill('latest edit')
+    const left = action === 'close' ? page.waitForEvent('close') : page.waitForEvent('load')
+    await app.evaluate(({ BrowserWindow }, intent) => {
+      const win = BrowserWindow.getAllWindows()[0]!
+      if (intent === 'close') win.close()
+      else win.webContents.reload()
+    }, action)
+    await left
+    expect(await readFile(join(directory, 'hello.ts'), 'utf8')).toBe('latest edit')
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
+  'keeps the original window and draft when an unload conflicts with a disk edit',
+  async () => {
+    const { app, page, files, directory } = await openWorkspaceFiles()
+    page.on('dialog', (dialog) => expect(dialog.type()).toBe('beforeunload'))
+    await files.getByRole('button', { name: 'src', exact: true }).click()
+    await files.getByRole('button', { name: 'hello.ts' }).click()
+    const editor = files.getByRole('textbox', { name: '编辑 src/hello.ts' })
+    await editor.fill('my draft')
+    await writeFile(join(directory, 'hello.ts'), 'external edit')
+    await files.getByRole('button', { name: '覆盖文件' }).waitFor()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
+    await page.getByText('未保存的文件阻止了窗口关闭或刷新').waitFor()
+    expect(await editor.inputValue()).toBe('my draft')
+    expect(await readFile(join(directory, 'hello.ts'), 'utf8')).toBe('external edit')
+    await files.getByRole('button', { name: '重新载入磁盘版本' }).click()
+  },
+  electronScenarioTimeoutMs
+)
+
 function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) {
   return pollUntilState({
     description: 'the file panel and canvas to fit beside the fixed 280 px project sidebar',

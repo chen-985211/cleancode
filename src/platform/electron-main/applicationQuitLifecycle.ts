@@ -10,6 +10,7 @@ interface QuitApplication {
 export function bindApplicationQuitLifecycle(input: {
   readonly app: QuitApplication
   readonly shutdown: () => Promise<void>
+  readonly canQuit?: () => Promise<boolean>
   readonly relaunchExecutable?: string
 }): {
   prepareUpdate: () => Promise<void>
@@ -24,11 +25,20 @@ export function bindApplicationQuitLifecycle(input: {
     event.preventDefault()
     if (intent !== null) return
     intent = 'quit'
-    void input.shutdown().finally(() => {
+    void quitAfterSavingWindows()
+  })
+  async function quitAfterSavingWindows() {
+    if (input.canQuit && !(await input.canQuit())) {
+      intent = null
+      return
+    }
+    try {
+      await input.shutdown()
+    } finally {
       ready = true
       input.app.quit()
-    })
-  })
+    }
+  }
   return {
     async prepareUpdate() {
       if (intent === 'quit') throw new Error('Application shutdown is already in progress.')

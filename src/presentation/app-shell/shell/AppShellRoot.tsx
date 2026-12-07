@@ -11,6 +11,7 @@ import { TooltipProvider } from '../../shared/components/Tooltip'
 import { useNotifications } from '../app-features/notifications/useNotifications'
 import { ApplicationQuitConfirmationBridge } from './lifecycle/ApplicationQuitConfirmationBridge'
 import { ApplicationUpdateProvider } from '../app-features/updates/ApplicationUpdateProvider'
+import { useWorkspaceFileExit } from '../../../contexts/project/presentation/components/workspace-files/useWorkspaceFileExit'
 
 export function AppShellRoot() {
   const nextNavigationRequestIdRef = useRef(0)
@@ -53,6 +54,7 @@ function NotifiedAppShell({
   readonly onNavigationHandled: (requestId: number) => void
 }) {
   const notifications = useNotifications()
+  useWorkspaceFileExit(notifications.notify)
 
   return (
     <AppShell

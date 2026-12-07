@@ -2,15 +2,12 @@ import {
   isWorkspaceFilePath,
   type WorkspaceFilesApi
 } from '../../contexts/project/application/dto/WorkspaceFiles'
-import type { ProjectRegistryRepository } from '../../contexts/project/application/ports/ProjectRegistryRepository'
-import type { ProjectRepository } from '../../contexts/project/application/ports/ProjectRepository'
-import { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
-import { FileSystemWorkspaceFiles } from '../../contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
 import { workspaceFileChannels } from '../ipc/workspaceFileChannels'
 import type { Logger } from '../logging/Logger'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
+import { finishWorkspaceFileUnload } from './workspaceFileWindowLifecycle'
 
 function invalid(): never {
   throw createIpcError('INVALID_IPC_COMMAND', 'Invalid workspace file request.')
@@ -43,6 +40,17 @@ export function registerWorkspaceFileHandlers(
   logger: Logger,
   files: WorkspaceFilesApi
 ) {
+  registerIpcHandler({
+    ipcMain,
+    logger,
+    scope: 'project.files',
+    operation: 'finishUnload',
+    channel: workspaceFileChannels.finishUnload,
+    handler: (allow, event) => {
+      if (typeof allow !== 'boolean') return invalid()
+      finishWorkspaceFileUnload((event as IpcMainInvokeEvent).sender, allow)
+    }
+  })
   for (const operation of ['list', 'search', 'read', 'save'] as const) {
     registerIpcHandler<unknown, unknown>({
       ipcMain,
@@ -63,6 +71,7 @@ export function registerWorkspaceFileHandlers(
         if (operation === 'save') {
           const { text, expectedRevision } = input
           if (
+            scope.gitBranch === undefined ||
             typeof text !== 'string' ||
             typeof expectedRevision !== 'string' ||
             !/^[a-f0-9]{64}$/.test(expectedRevision)
@@ -127,17 +136,4 @@ export function registerWorkspaceFileHandlers(
       if (current?.id === id) current.dispose()
     }
   })
-}
-
-export function registerWorkspaceFiles(
-  ipc: IpcMainLike,
-  logger: Logger,
-  projects: ProjectRepository,
-  registry: ProjectRegistryRepository
-) {
-  registerWorkspaceFileHandlers(
-    ipc,
-    logger,
-    new BrowseWorkspaceFiles(projects, registry, new FileSystemWorkspaceFiles())
-  )
 }

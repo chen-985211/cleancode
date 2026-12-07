@@ -13,6 +13,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowseWorkspaceFiles } from '../../../../src/contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { FileSystemWorkspaceFiles } from '../../../../src/contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
+import { GitCliWorkspaceAdapter } from '../../../../src/contexts/project/infrastructure/filesystem/GitCliWorkspaceAdapter'
+import { runGit } from '../../../../src/contexts/project/infrastructure/filesystem/GitProcess'
+import { ProjectWorkspaceTransactionCoordinator } from '../../../../src/contexts/project/application/use-cases/ProjectWorkspaceTransactionCoordinator'
+import { createDeferred } from '../../../fixtures/deferred'
 import type { WorkspaceFileChange } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 
 describe('workspace files', () => {
@@ -21,6 +25,7 @@ describe('workspace files', () => {
   let files: BrowseWorkspaceFiles
   let scope: { projectDirectory: string; workspaceId: string }
   let selected: string
+  let transactions: ProjectWorkspaceTransactionCoordinator
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'cleancode-workspace-files-'))
@@ -33,6 +38,8 @@ describe('workspace files', () => {
     await writeFile(join(linked, 'src', 'entry.ts'), 'export const 你好 = 1\n')
     selected = 'linked'
     scope = { projectDirectory, workspaceId: selected }
+    await runGit(linked, ['init', '-b', 'feature'])
+    transactions = new ProjectWorkspaceTransactionCoordinator()
     files = new BrowseWorkspaceFiles(
       {
         save: vi.fn(),
@@ -67,15 +74,58 @@ describe('workspace files', () => {
           projectDirectories: [projectDirectory]
         })
       },
-      new FileSystemWorkspaceFiles()
+      new FileSystemWorkspaceFiles(),
+      new GitCliWorkspaceAdapter(),
+      transactions
     )
   })
   afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('rejects a draft after an external checkout with identical bytes and an outdated Project snapshot', async () => {
+    const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
+    const preview = await files.read(target)
+    if (preview.kind !== 'text') throw new Error('Expected text')
+    await runGit(linked, ['add', 'readme.txt'])
+    await runGit(linked, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      'fixture'
+    ])
+    await runGit(linked, ['checkout', '-b', 'other'])
+    await expect(
+      files.save({ ...target, text: 'draft for feature', expectedRevision: preview.revision })
+    ).rejects.toMatchObject({ code: 'BRANCH_WORKSPACE_NOT_FOUND' })
+    expect(await readFile(join(linked, target.path), 'utf8')).toBe('linked')
+  })
+
+  it('queues file saves behind a checkout transaction and rechecks scope after it finishes', async () => {
+    const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
+    const preview = await files.read(target)
+    if (preview.kind !== 'text') throw new Error('Expected text')
+    const gate = createDeferred<void>()
+    const checkout = transactions.run(scope.projectDirectory, async () => {
+      await gate.promise
+      selected = 'main'
+    })
+    const save = files.save({
+      ...target,
+      text: 'old workspace',
+      expectedRevision: preview.revision
+    })
+    gate.resolve()
+    await checkout
+    await expect(save).rejects.toMatchObject({ code: 'BRANCH_WORKSPACE_NOT_FOUND' })
+    expect(await readFile(join(linked, target.path), 'utf8')).toBe('linked')
+  })
+
   it('saves only the observed version in the selected worktree and preserves BOM and permissions', async () => {
-    const target = { ...scope, path: 'readme.txt' }
+    const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
     const path = join(linked, target.path)
     await writeFile(path, '\uFEFF原文\r\n')
     await chmod(path, 0o750)
@@ -111,7 +161,7 @@ describe('workspace files', () => {
   })
 
   it('keeps external replacements, missing files and oversized edits intact', async () => {
-    const target = { ...scope, path: 'readme.txt' }
+    const target = { ...scope, path: 'readme.txt', gitBranch: 'feature' }
     const path = join(linked, target.path)
     const initial = await files.read(target)
     if (initial.kind !== 'text') throw new Error('Expected text')

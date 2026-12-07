@@ -18,6 +18,8 @@ import { SwitchBranchWorkspaceUseCase } from '../../contexts/project/application
 import { SynchronizeProjectGitStateUseCase } from '../../contexts/project/application/use-cases/SynchronizeProjectGitStateUseCase'
 import type { ProjectIpcHandlersInput } from './projectIpcHandlers'
 import { createWorkspaceExternalOpenRuntime } from './workspaceExternalOpenRuntimeComposition'
+import { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
+import { FileSystemWorkspaceFiles } from '../../contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
 
 export function createProjectLifecycleUseCases(input: {
   readonly agentLifecycle: WorkspaceAgentLifecyclePort
@@ -108,6 +110,13 @@ export function createProjectLifecycleUseCases(input: {
   >
 
   return {
+    workspaceFiles: new BrowseWorkspaceFiles(
+      input.projects,
+      input.projectRegistry,
+      new FileSystemWorkspaceFiles(),
+      input.gitWorkspace,
+      workspaceTransactions
+    ),
     createBranchWorkspaceUseCase: createBranchWorkspace,
     createOrOpenProjectUseCase,
     projectIpcHandlers,
