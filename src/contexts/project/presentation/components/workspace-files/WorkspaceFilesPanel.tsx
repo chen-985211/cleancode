@@ -16,10 +16,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGl
 import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
-import {
-  RightPanelResizeHandle,
-  type RightPanelSize
-} from '../../../../../presentation/shared/components/RightPanelResizeHandle'
+import { RightPanelResizeHandle } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
 import type { WorkspaceFileScope, WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
 import { WorkspaceFileTree } from './WorkspaceFileTree'
 import { openWorkspaceFileDocument, type WorkspaceFileDocument } from './WorkspaceFileDocument'
@@ -27,11 +24,15 @@ import { WorkspaceFileContent } from './WorkspaceFileContent'
 import { workspaceFileLanguage } from './workspaceFileLanguage'
 import { WorkspaceFileIcon, WorkspaceFileIconSprite } from './WorkspaceFileIcon'
 import { WorkspaceFileUpdateListeners, useWorkspaceFileUpdates } from './useWorkspaceFileUpdates'
+import type { WorkspaceFilesSize } from './useWorkspaceFilesSize'
+
+const minFileTreeWidth = 200
+const maxFileTreeRatio = 0.6
 
 export function WorkspaceFilesPanel({
   api,
   scope,
-  size,
+  size: { panel: panelSize, tree: treeSize },
   workspaceName,
   onClose,
   ref
@@ -39,7 +40,7 @@ export function WorkspaceFilesPanel({
   readonly ref?: Ref<{ close: () => void }>
   readonly api: WorkspaceFilesApi
   readonly scope: WorkspaceFileScope
-  readonly size: RightPanelSize
+  readonly size: WorkspaceFilesSize
   readonly workspaceName: string
   readonly onClose: () => void
 }) {
@@ -63,17 +64,41 @@ export function WorkspaceFilesPanel({
         : undefined
   const [query, setQuery] = useState('')
   const [treeOpen, setTreeOpen] = useState<boolean | null>(null)
-  const [compact, setCompact] = useState(false)
+  const [measuredWidth, setMeasuredWidth] = useState(0)
+  const contentWidth = measuredWidth || panelSize.width
+  const canSplit = contentWidth >= 448
+  const compact = contentWidth > 0 && !canSplit
+  const maxTreeWidth = Math.floor(contentWidth * maxFileTreeRatio)
+  const treeWidth = Math.min(maxTreeWidth, Math.max(minFileTreeWidth, treeSize.width))
   const panel = useRef<HTMLElement>(null)
   const closingPanel = useRef(false)
   const preview = useRef<HTMLElement>(null)
   const focusPreview = useRef(false)
+  const compactLayout = useRef(compact)
+  const restoreTreeFocus = useRef(false)
   const filter = useRef<HTMLInputElement>(null)
   const tabList = useRef<HTMLDivElement>(null)
   const id = useId()
   const activeIndex = active ? tabs.indexOf(active) : -1
   const segments = active?.split('/') ?? []
   const showTree = !active || (treeOpen ?? !compact)
+
+  const treeHandleRef = useCallback((handle: HTMLDivElement | null) => {
+    if (handle) {
+      return () => {
+        restoreTreeFocus.current = handle === handle.ownerDocument.activeElement
+      }
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    compactLayout.current = compact
+    if (restoreTreeFocus.current && document.activeElement === document.body) {
+      const target = showTree ? filter.current : preview.current
+      target?.focus({ preventScroll: true })
+    }
+    restoreTreeFocus.current = false
+  }, [compact, showTree])
 
   useLayoutEffect(() => {
     const focused = document.activeElement
@@ -91,7 +116,7 @@ export function WorkspaceFilesPanel({
     const element = panel.current
     if (!element || typeof ResizeObserver === 'undefined') return
     const measure = () => {
-      if (element.clientWidth > 0) setCompact(element.clientWidth < 448)
+      setMeasuredWidth(element.clientWidth)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -108,12 +133,12 @@ export function WorkspaceFilesPanel({
     (path: string) => {
       if (!documents.has(path))
         documents.set(path, openWorkspaceFileDocument(api, { ...scope, path }))
-      focusPreview.current = compact
+      focusPreview.current = compactLayout.current
       setTabs((current) => (current.includes(path) ? current : [...current, path]))
       setActive(path)
       setTreeOpen(null)
     },
-    [api, scope, compact, documents]
+    [api, scope, documents]
   )
 
   function activateTab(path: string) {
@@ -190,7 +215,7 @@ export function WorkspaceFilesPanel({
     <aside
       ref={panel}
       className="workspace-files-panel"
-      style={{ width: size.width }}
+      style={{ width: panelSize.width }}
       id="workspace-files-panel"
       aria-label={t('workspaceFiles.title')}
       data-shortcut-capture=""
@@ -214,7 +239,7 @@ export function WorkspaceFilesPanel({
       }}
     >
       <RightPanelResizeHandle
-        {...size}
+        {...panelSize}
         className="workspace-files__resize"
         controls="workspace-files-panel"
         label={t('workspaceFiles.resize')}
@@ -331,7 +356,25 @@ export function WorkspaceFilesPanel({
               {t('workspaceFiles.select')}
             </div>
           )}
-          <div className="workspace-files__browser" id={id + '-tree'} hidden={!showTree}>
+          <div
+            className="workspace-files__browser"
+            id={id + '-tree'}
+            hidden={!showTree}
+            style={compact ? undefined : { width: treeWidth }}
+          >
+            {showTree && canSplit && (
+              <RightPanelResizeHandle
+                ref={treeHandleRef}
+                className="workspace-files__resize"
+                controls={id + '-tree'}
+                label={t('workspaceFiles.resizeTree')}
+                width={treeWidth}
+                minWidth={minFileTreeWidth}
+                maxWidth={maxTreeWidth}
+                onResize={treeSize.onResize}
+                onReset={treeSize.onReset}
+              />
+            )}
             <label className="workspace-files__filter">
               <MagnifyingGlassIcon size={15} aria-hidden="true" />
               <input

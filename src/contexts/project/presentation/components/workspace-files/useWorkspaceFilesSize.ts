@@ -2,9 +2,16 @@ import { useLayoutEffect, useState } from 'react'
 import type { RightPanelSize } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
 
 const defaultFilePanelRatio = 0.4
+const defaultFileTreeWidth = 250
 
-export function useWorkspaceFilesSize(shell: Element | null): RightPanelSize {
+export interface WorkspaceFilesSize {
+  readonly panel: RightPanelSize
+  readonly tree: Pick<RightPanelSize, 'width' | 'onResize' | 'onReset'>
+}
+
+export function useWorkspaceFilesSize(shell: Element | null): WorkspaceFilesSize {
   const [preferredRatio, setPreferredRatio] = useState(defaultFilePanelRatio)
+  const [preferredTreeWidth, setPreferredTreeWidth] = useState(defaultFileTreeWidth)
   const [bounds, setBounds] = useState({ windowWidth: 0, maxWidth: 0 })
 
   useLayoutEffect(() => {
@@ -30,13 +37,22 @@ export function useWorkspaceFilesSize(shell: Element | null): RightPanelSize {
 
   const minWidth = Math.min(280, bounds.maxWidth)
   const preferredWidth = Math.round(bounds.windowWidth * preferredRatio)
+  const panelWidth = Math.min(bounds.maxWidth, Math.max(minWidth, preferredWidth))
+
   return {
-    width: Math.min(bounds.maxWidth, Math.max(minWidth, preferredWidth)),
-    minWidth,
-    maxWidth: bounds.maxWidth,
-    onResize: (width) => {
-      if (bounds.windowWidth > 0) setPreferredRatio(width / bounds.windowWidth)
+    panel: {
+      width: panelWidth,
+      minWidth,
+      maxWidth: bounds.maxWidth,
+      onResize: (width) => {
+        if (bounds.windowWidth > 0) setPreferredRatio(width / bounds.windowWidth)
+      },
+      onReset: () => setPreferredRatio(defaultFilePanelRatio)
     },
-    onReset: () => setPreferredRatio(defaultFilePanelRatio)
+    tree: {
+      width: preferredTreeWidth,
+      onResize: setPreferredTreeWidth,
+      onReset: () => setPreferredTreeWidth(defaultFileTreeWidth)
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from 'react'
+import { useRef, type PointerEvent, type Ref } from 'react'
 
 export interface RightPanelSize {
   readonly width: number
@@ -9,6 +9,7 @@ export interface RightPanelSize {
 }
 
 export function RightPanelResizeHandle({
+  ref,
   className,
   controls,
   label,
@@ -18,6 +19,7 @@ export function RightPanelResizeHandle({
   onResize,
   onReset
 }: RightPanelSize & {
+  readonly ref?: Ref<HTMLDivElement>
   readonly className: string
   readonly controls: string
   readonly label: string
@@ -35,6 +37,7 @@ export function RightPanelResizeHandle({
 
   return (
     <div
+      ref={ref}
       className={className}
       role="separator"
       tabIndex={0}

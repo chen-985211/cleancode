@@ -46,7 +46,10 @@ async function setup(
         api={api}
         scope={fileScope}
         workspaceName="demo"
-        size={{ width: 700, minWidth: 280, maxWidth: 824, onResize: vi.fn(), onReset: vi.fn() }}
+        size={{
+          panel: { width: 700, minWidth: 280, maxWidth: 824, onResize: vi.fn(), onReset: vi.fn() },
+          tree: { width: 250, onResize: vi.fn(), onReset: vi.fn() }
+        }}
         onClose={close}
       />
     </I18nProvider>

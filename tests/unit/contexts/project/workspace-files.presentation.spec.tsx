@@ -59,7 +59,10 @@ function show(
       <WorkspaceFilesPanel
         api={{ watch: idleWatch, save: vi.fn(), ...api }}
         scope={scope}
-        size={{ width: 700, minWidth: 280, maxWidth: 824, onResize: vi.fn(), onReset: vi.fn() }}
+        size={{
+          panel: { width: 700, minWidth: 280, maxWidth: 824, onResize: vi.fn(), onReset: vi.fn() },
+          tree: { width: 250, onResize: vi.fn(), onReset: vi.fn() }
+        }}
         workspaceName="demo"
         onClose={onClose}
       />
@@ -406,60 +409,6 @@ it('continues updating when native observation is unavailable and stops when the
   } finally {
     vi.useRealTimers()
   }
-})
-
-it('opens at 40%, remembers the adjusted proportion across window sizes and resets to the default', async () => {
-  const { project } = createWorkbenchSnapshot('/work/demo', 'demo')
-  const api: WorkspaceFilesApi = {
-    watch: idleWatch,
-    save: vi.fn(),
-    list: async () => [{ path: 'notes.txt', kind: 'file' }],
-    search: vi.fn(),
-    read: async () => ({ kind: 'text', revision: 'fixture', text: 'notes' })
-  }
-  render(
-    <I18nProvider initialLocale="en">
-      <main className="app-shell">
-        <div className="project-sidebar-column" />
-        <WorkspaceFilesControl api={api} project={project} workspace={project.workspaces[0]} />
-      </main>
-    </I18nProvider>
-  )
-  const shell = screen.getByRole('main')
-  let shellWidth = 1440
-  Object.defineProperty(shell, 'clientWidth', { get: () => shellWidth })
-  vi.spyOn(
-    shell.querySelector('.project-sidebar-column')!,
-    'getBoundingClientRect'
-  ).mockImplementation(() => new DOMRect(0, 0, (shellWidth * 280) / 1200, 800))
-  const trigger = screen.getByRole('button', { name: 'Files' })
-  fireEvent.click(trigger)
-  fireEvent.click(await screen.findByRole('button', { name: 'notes.txt' }))
-  await screen.findByText('notes')
-  const separator = () => screen.getByRole('separator', { name: 'Resize file sidebar' })
-  const width = () => Number(separator().getAttribute('aria-valuenow'))
-  const initial = width()
-  expect(initial).toBe(576)
-  expect(separator()).toHaveAttribute('aria-orientation', 'vertical')
-  expect(separator()).toHaveAttribute('aria-controls', screen.getByRole('complementary').id)
-  fireEvent.keyDown(separator(), { key: 'ArrowLeft' })
-  expect(width()).toBe(initial + 16)
-  fireEvent.keyDown(separator(), { key: 'ArrowRight' })
-  fireEvent.keyDown(separator(), { key: 'ArrowRight' })
-  expect(width()).toBe(initial - 16)
-  expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('notes.txt')
-  fireEvent.click(screen.getByRole('button', { name: 'Close file sidebar' }))
-  shellWidth = 1800
-  fireEvent.click(trigger)
-  await screen.findByRole('button', { name: 'notes.txt' })
-  expect(width()).toBe(700)
-  fireEvent.doubleClick(separator())
-  expect(width()).toBe(720)
-  fireEvent.click(screen.getByRole('button', { name: 'Close file sidebar' }))
-  shellWidth = 3000
-  fireEvent.click(trigger)
-  await screen.findByRole('button', { name: 'notes.txt' })
-  expect(width()).toBe(1200)
 })
 
 it('clears the previous selection on workspace changes even if its preview is still being read', async () => {

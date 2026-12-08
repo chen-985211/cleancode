@@ -238,9 +238,9 @@
   outline-offset: -1px;
 }
 .workspace-files__browser {
+  position: relative;
   display: flex;
   min-width: 0;
-  width: 28%;
   flex: 0 0 auto;
   flex-direction: column;
   border-left: 1px solid var(--cc-border);

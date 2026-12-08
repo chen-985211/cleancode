@@ -171,7 +171,7 @@ function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) 
         near(layout.taskInset, layout.sidebar) &&
         near(layout.canvas, layout.width - layout.sidebar - layout.files) &&
         near(layout.fileHeight, layout.height) &&
-        near(layout.tree, treeVisible ? (layout.files - 1) * 0.28 : 0) &&
+        near(layout.tree, treeVisible ? 250 : 0) &&
         near(layout.editor, layout.files - layout.tree - 1)
       )
     },
@@ -286,9 +286,26 @@ it(
       await page.mouse.up()
     }
 
+    const treeHandle = files.getByRole('separator', { name: '调整文件树宽度' })
+    for (let step = 0; step < 3; step++) await treeHandle.press('ArrowLeft')
+    const initial = await readFileLayout(page)
+    await dragToWidth(initial.files + 32)
+    const editorOnly = await readFileLayout(page)
+    expect(editorOnly.tree).toBe(initial.tree)
+    expect(editorOnly.editor).toBe(initial.editor + 32)
+    await dragToWidth(initial.files - 112)
+    const shared = await readFileLayout(page)
+    expect(shared.tree).toBe(Math.floor((shared.files - 1) * 0.6))
+    expect(shared.tree).toBeLessThan(initial.tree)
+    expect(shared.editor).toBeLessThan(initial.editor)
+    expect(shared.editor + shared.tree).toBe(initial.editor + initial.tree - 112)
+    await dragToWidth(initial.files)
+    expect((await readFileLayout(page)).tree).toBe(initial.tree)
+
     const maximum = Number(await handle.getAttribute('aria-valuemax'))
     await dragToWidth(maximum + 36)
     expect(await panelWidth()).toBe(maximum)
+    expect((await readFileLayout(page)).tree).toBe(initial.tree)
     const wide = (await files.boundingBox())!
     const navigation = (await page.locator('.project-sidebar-column').boundingBox())!
     const settings = (await page.locator('.app-shell__settings').boundingBox())!
@@ -307,6 +324,7 @@ it(
     }, maximum)
     await dragToWidth(maximum + 64)
     expect(await panelWidth()).toBe(maximum + 64)
+    expect((await readFileLayout(page)).tree).toBe(initial.tree)
     await page.getByRole('button', { name: '展开侧边栏', exact: true }).click()
     await page.waitForFunction(
       (width) =>
@@ -339,7 +357,11 @@ it(
       'src/hello.ts'
     )
 
+    await files.getByRole('searchbox').focus()
+    await page.keyboard.press('Shift+Tab')
+    expect(await treeHandle.evaluate((el) => el === document.activeElement)).toBe(true)
     await dragToWidth(420)
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tabpanel')
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.locator('html[data-theme="dark"]').waitFor()
     await page.getByRole('button', { name: '语言', exact: true }).click()

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -111,7 +111,7 @@ function LinkedImage(props: LinkedImageProps) {
   )
 }
 
-export default function WorkspaceMarkdown({
+export default memo(function WorkspaceMarkdown({
   text,
   target,
   api,
@@ -181,4 +181,4 @@ export default function WorkspaceMarkdown({
       </Markdown>
     </article>
   )
-}
+})
