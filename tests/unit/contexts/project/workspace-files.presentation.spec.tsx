@@ -411,6 +411,76 @@ it('continues updating when native observation is unavailable and stops when the
   }
 })
 
+function workspaceFilesView(
+  api: WorkspaceFilesApi,
+  project: ReturnType<typeof createWorkbenchSnapshot>['project']
+) {
+  return (
+    <I18nProvider initialLocale="en">
+      <main className="app-shell">
+        <WorkspaceFilesControl api={api} project={project} workspace={project.workspaces[0]} />
+      </main>
+    </I18nProvider>
+  )
+}
+
+it.each(['guide.md', 'icon.svg'])(
+  'remembers the source mode for %s after closing the last tab and revisiting the workspace',
+  async (path) => {
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = () => 'blob:icon'
+        static revokeObjectURL = () => undefined
+      }
+    )
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const api: WorkspaceFilesApi = {
+      watch: idleWatch,
+      save: vi.fn(),
+      search: vi.fn(),
+      list: async () => [{ path, kind: 'file' }],
+      read: async () => ({
+        kind: 'text',
+        revision: 'one',
+        text: path.endsWith('.md') ? '# Guide' : '<svg/>'
+      })
+    }
+    const workbench = (workspaceId: string) =>
+      workspaceFilesView(
+        api,
+        createWorkbenchSnapshot('/work/demo', 'demo', { workspaceId }).project
+      )
+    const view = render(workbench('first'))
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }))
+    const open = async () => {
+      const file = await screen.findByRole('button', { name: path })
+      await act(async () => {
+        fireEvent.click(file)
+      })
+    }
+    await open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Source' }))
+    await screen.findByRole('textbox', { name: 'Edit ' + path })
+    fireEvent.click(screen.getByRole('button', { name: 'Close ' + path }))
+    view.rerender(workbench('second'))
+    await open()
+    expect(await screen.findByRole('button', { name: 'Preview' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    view.rerender(workbench('first'))
+    expect(screen.queryByRole('tab')).toBeNull()
+    await open()
+    expect(await screen.findByRole('button', { name: 'Source' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+  }
+)
+
 it('clears the previous selection on workspace changes even if its preview is still being read', async () => {
   const first = createWorkbenchSnapshot('/work/demo', 'demo', { workspaceId: 'first' }).project
   const second = createWorkbenchSnapshot('/work/demo', 'demo', { workspaceId: 'second' }).project
@@ -426,13 +496,7 @@ it('clears the previous selection on workspace changes even if its preview is st
     read: async ({ workspaceId }) =>
       workspaceId === 'first' ? pending : { kind: 'text', revision: 'fixture', text: 'second copy' }
   }
-  const workbench = (project: typeof first) => (
-    <I18nProvider initialLocale="en">
-      <main className="app-shell">
-        <WorkspaceFilesControl api={api} project={project} workspace={project.workspaces[0]} />
-      </main>
-    </I18nProvider>
-  )
+  const workbench = (project: typeof first) => workspaceFilesView(api, project)
   const view = render(workbench(first))
   const trigger = screen.getByRole('button', { name: 'Files' })
   fireEvent.click(trigger)
@@ -447,3 +511,62 @@ it('clears the previous selection on workspace changes even if its preview is st
   expect(screen.queryByRole('complementary')).toBeNull()
   expect(document.activeElement).toBe(trigger)
 })
+
+it.each([
+  ['another worktree', '/work/demo', 'linked', 'feature'],
+  ['another checkout in the same worktree', '/work/demo', 'default', 'feature'],
+  ['another project', '/work/other', 'default', 'main']
+])(
+  'restores open tabs, their order and the selected file after visiting %s',
+  async (_, dir, id, branch) => {
+    let revision = 'before'
+    const api: WorkspaceFilesApi = {
+      watch: idleWatch,
+      save: vi.fn(),
+      list: async () =>
+        ['first.txt', 'shared.txt', 'closed.txt'].map((path) => ({ path, kind: 'file' })),
+      search: vi.fn(),
+      read: async ({ projectDirectory, workspaceId, gitBranch, path }) => ({
+        kind: 'text',
+        revision,
+        text: [projectDirectory, workspaceId, gitBranch, path, revision].join(' ')
+      })
+    }
+    function workbench(directory: string, workspaceId: string, gitBranch: string) {
+      const { project } = createWorkbenchSnapshot(directory, directory, { workspaceId, gitBranch })
+      return workspaceFilesView(api, project)
+    }
+    const first = () => workbench('/work/demo', 'default', 'main')
+    const second = () => workbench(dir, id, branch)
+    const tabNames = () => screen.queryAllByRole('tab').map((tab) => tab.title)
+    const view = render(first())
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }))
+    for (const name of ['first.txt', 'shared.txt', 'closed.txt']) {
+      fireEvent.click(await screen.findByRole('button', { name }))
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Close closed.txt' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'first.txt' }))
+    view.rerender(second())
+    expect(tabNames()).toEqual([])
+    fireEvent.click(await screen.findByRole('button', { name: 'shared.txt' }))
+    expect(await screen.findByRole('textbox', { name: 'Edit shared.txt' })).toHaveValue(
+      [dir, id, branch, 'shared.txt', 'before'].join(' ')
+    )
+    revision = 'after'
+    view.rerender(first())
+    expect(tabNames()).toEqual(['first.txt', 'shared.txt'])
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('first.txt')
+    expect(await screen.findByRole('textbox', { name: 'Edit first.txt' })).toHaveValue(
+      '/work/demo default main first.txt after'
+    )
+    fireEvent.click(screen.getByRole('tab', { name: 'shared.txt' }))
+    expect(await screen.findByRole('textbox', { name: 'Edit shared.txt' })).toHaveValue(
+      '/work/demo default main shared.txt after'
+    )
+    view.rerender(second())
+    expect(tabNames()).toEqual(['shared.txt'])
+    expect(await screen.findByRole('textbox', { name: 'Edit shared.txt' })).toHaveValue(
+      [dir, id, branch, 'shared.txt', 'after'].join(' ')
+    )
+  }
+)

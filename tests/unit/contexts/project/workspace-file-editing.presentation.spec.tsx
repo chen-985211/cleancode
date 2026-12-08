@@ -1,7 +1,11 @@
-import { workspaceFileEditing } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFileDocument'
+import {
+  pendingWorkspaceFileDocuments,
+  workspaceFileEditing
+} from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFileDocument'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { WorkspaceFilesPanel } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import { WorkspaceFilesControl } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
+import { createDeferred } from '../../../fixtures/deferred'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 import { I18nProvider } from '../../../../src/presentation/i18n/I18nProvider'
 import type {
@@ -218,7 +222,7 @@ it('waits for IME composition to finish and keeps the editor open if a close-tim
 
 async function openSwitchableWorkspace(files: Pick<WorkspaceFilesApi, 'read' | 'save'>) {
   const api: WorkspaceFilesApi = {
-    list: async () => [{ path: 'notes', kind: 'file' }],
+    list: async () => ['notes', 'other.txt'].map((path) => ({ path, kind: 'file' })),
     search: vi.fn(),
     watch: async () => () => undefined,
     ...files
@@ -237,12 +241,13 @@ async function openSwitchableWorkspace(files: Pick<WorkspaceFilesApi, 'read' | '
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Files' }))
   })
-  const select = () =>
+  const select = (name = 'notes') =>
     act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'notes' }))
+      fireEvent.click(screen.getByRole('button', { name }))
     })
   await select()
   return {
+    api,
     select,
     switchTo: (id: string) => act(async () => view.rerender(workbench(id))),
     editor: () => screen.getByRole('textbox', { name: 'Edit notes' })
@@ -267,8 +272,124 @@ it('retains a pending draft only for its original workspace and checks disk agai
   expect(save).not.toHaveBeenCalled()
   disk = snapshot('updated while away', 'new')
   await switchTo('first')
-  await select()
   expect(editor()).toHaveValue('keep this draft')
+  expect(screen.getByRole('button', { name: 'Reload from disk' })).toBeVisible()
+})
+
+it('resumes an inactive draft only after returning to the workspace that owns its tab', async () => {
+  const save = vi
+    .fn<WorkspaceFilesApi['save']>()
+    .mockResolvedValue({ kind: 'saved', revision: 'two' })
+  const { editor, select, switchTo } = await openSwitchableWorkspace({
+    read: async () => snapshot('original', 'one'),
+    save
+  })
+  fireEvent.change(editor(), { target: { value: 'pending in notes' } })
+  await select('other.txt')
+  await switchTo('second')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3100)
+  })
+  expect(save).not.toHaveBeenCalled()
+  await switchTo('first')
+  expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('other.txt')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000)
+  })
+  expect(save).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      workspaceId: 'first',
+      path: 'notes',
+      expectedRevision: 'one',
+      text: 'pending in notes'
+    })
+  )
+})
+
+it.each(['same revision', 'changed on disk'])(
+  'rechecks a hidden draft on workspace return before flushing it on exit with %s',
+  async (diskState) => {
+    const original = snapshot('original', 'one')
+    const recheck = createDeferred<WorkspaceFileText>()
+    let disk: WorkspaceFileText | Promise<WorkspaceFileText> = original
+    const read = vi.fn<WorkspaceFilesApi['read']>(async () => disk)
+    const save = vi
+      .fn<WorkspaceFilesApi['save']>()
+      .mockResolvedValue({ kind: 'saved', revision: 'two' })
+    const { api, editor, switchTo } = await openSwitchableWorkspace({ read, save })
+    fireEvent.change(editor(), { target: { value: 'draft in first' } })
+    await switchTo('second')
+    fireEvent.click(screen.getByRole('button', { name: 'Close file sidebar' }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    read.mockClear()
+    disk = recheck.promise
+    await switchTo('first')
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ workspaceId: 'first', path: 'notes' })
+    )
+    const [draft] = pendingWorkspaceFileDocuments(api)
+    const flushed = draft.finish()
+    expect(save).not.toHaveBeenCalled()
+    recheck.resolve(diskState === 'same revision' ? original : snapshot('external', 'changed'))
+    expect(await flushed).toBe(diskState === 'same revision')
+    if (diskState === 'same revision') {
+      expect(save).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          workspaceId: 'first',
+          path: 'notes',
+          expectedRevision: 'one',
+          text: 'draft in first'
+        })
+      )
+    } else {
+      expect(save).not.toHaveBeenCalled()
+      expect(draft.getSnapshot().draft).toBe('draft in first')
+    }
+  }
+)
+
+it('suspends autosave again when leaving a workspace with the file panel hidden', async () => {
+  const save = vi
+    .fn<WorkspaceFilesApi['save']>()
+    .mockResolvedValue({ kind: 'saved', revision: 'two' })
+  const { editor, switchTo } = await openSwitchableWorkspace({
+    read: async () => snapshot('original', 'one'),
+    save
+  })
+  fireEvent.change(editor(), { target: { value: 'pending' } })
+  await switchTo('second')
+  fireEvent.click(screen.getByRole('button', { name: 'Close file sidebar' }))
+  await switchTo('first')
+  await switchTo('second')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3100)
+  })
+  expect(save).not.toHaveBeenCalled()
+  await switchTo('first')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3000)
+  })
+  expect(save).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ workspaceId: 'first', text: 'pending' })
+  )
+  expect(screen.queryByRole('complementary')).toBeNull()
+})
+
+it('preserves the restored draft if a read from before the switch finishes after returning', async () => {
+  const stale = createDeferred<WorkspaceFileText>()
+  let disk: WorkspaceFileText | Promise<WorkspaceFileText> = snapshot('original', 'one')
+  const { editor, switchTo } = await openSwitchableWorkspace({
+    read: async () => disk,
+    save: vi.fn()
+  })
+  fireEvent.change(editor(), { target: { value: 'my draft' } })
+  disk = stale.promise
+  fireEvent(window, new Event('focus'))
+  await switchTo('second')
+  disk = snapshot('updated on disk', 'latest')
+  await switchTo('first')
+  await act(async () => stale.resolve(snapshot('my draft', 'outdated')))
+  expect(editor()).toHaveValue('my draft')
   expect(screen.getByRole('button', { name: 'Reload from disk' })).toBeVisible()
 })
 

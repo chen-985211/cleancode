@@ -29,9 +29,17 @@ import type { WorkspaceFilesSize } from './useWorkspaceFilesSize'
 const minFileTreeWidth = 200
 const maxFileTreeRatio = 0.6
 
+export interface WorkspaceFileTabs {
+  readonly paths: readonly string[]
+  readonly active: string | null
+  readonly sourceModes: { readonly markdown: boolean; readonly svg: boolean }
+}
+
 export function WorkspaceFilesPanel({
   api,
   scope,
+  initialTabs,
+  onTabsChange,
   size: { panel: panelSize, tree: treeSize },
   workspaceName,
   onClose,
@@ -40,22 +48,31 @@ export function WorkspaceFilesPanel({
   readonly ref?: Ref<{ close: () => void }>
   readonly api: WorkspaceFilesApi
   readonly scope: WorkspaceFileScope
+  readonly initialTabs?: WorkspaceFileTabs
+  readonly onTabsChange?: (tabs: WorkspaceFileTabs) => void
   readonly size: WorkspaceFilesSize
   readonly workspaceName: string
   readonly onClose: () => void
 }) {
   const { t } = useI18n()
   const updates = useWorkspaceFileUpdates(api, scope)
-  const [documents] = useState(() => new Map<string, WorkspaceFileDocument>())
+  const [tabs, setTabs] = useState<readonly string[]>(initialTabs?.paths ?? [])
+  const [active, setActive] = useState<string | null>(initialTabs?.active ?? null)
+  const [sourceModes, setSourceModes] = useState(
+    initialTabs?.sourceModes ?? { markdown: false, svg: false }
+  )
+  const [documents] = useState(
+    () => new Map(tabs.map((path) => [path, openWorkspaceFileDocument(api, { ...scope, path })]))
+  )
   useLayoutEffect(
     () => () => {
       for (const doc of documents.values()) doc.suspend()
     },
     [documents]
   )
-  const [tabs, setTabs] = useState<string[]>([])
-  const [active, setActive] = useState<string | null>(null)
-  const [sourceModes, setSourceModes] = useState({ markdown: false, svg: false })
+  useLayoutEffect(() => {
+    onTabsChange?.({ paths: tabs, active, sourceModes })
+  }, [tabs, active, sourceModes, onTabsChange])
   const documentFormat =
     active && workspaceFileLanguage(active) === 'markdown'
       ? 'markdown'
@@ -102,14 +119,19 @@ export function WorkspaceFilesPanel({
 
   useLayoutEffect(() => {
     const focused = document.activeElement
-    if (
-      !active &&
-      (focused === document.body ||
-        focused?.closest('.workspace-files-trigger, .workspace-files-panel'))
-    ) {
-      filter.current?.focus({ preventScroll: true })
+    if (focused === document.body || focused?.matches('.workspace-files-trigger')) {
+      const target = preview.current ?? filter.current
+      target?.focus({ preventScroll: true })
     }
-    if (focusPreview.current && !showTree) preview.current?.focus({ preventScroll: true })
+  }, [])
+
+  useLayoutEffect(() => {
+    const focused = document.activeElement
+    if (!active && (focused === document.body || panel.current?.contains(focused))) {
+      filter.current?.focus({ preventScroll: true })
+    } else if (focusPreview.current && !showTree) {
+      preview.current?.focus({ preventScroll: true })
+    }
     focusPreview.current = false
   }, [active, showTree])
   useLayoutEffect(() => {

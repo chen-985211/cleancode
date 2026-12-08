@@ -182,7 +182,7 @@ function waitForFileLayout(page: Page, fileRatio: number, treeVisible: boolean) 
 it(
   'keeps project navigation fixed while scaling the default and dragged file split with the window',
   async () => {
-    const { app, page, files } = await openWorkspaceFiles()
+    const { app, page, files, trigger } = await openWorkspaceFiles()
     await setElectronContentSize(app, { width: 1200, height: 800 })
     await files.getByRole('button', { name: 'src', exact: true }).click()
     await files.getByRole('button', { name: 'hello.ts' }).click()
@@ -213,13 +213,16 @@ it(
       path: 'test-results/workspace-files-proportions/enlarged.png',
       animations: 'disabled'
     })
+    await trigger.focus()
     await setElectronContentSize(app, { width: 960, height: 640 })
     // The existing 336 px canvas minimum temporarily limits the file split.
     const small = await waitForFileLayout(page, custom, false)
+    expect(await trigger.evaluate((el) => document.activeElement === el)).toBe(true)
     expect(small.font).toBe(initial.font)
     expect(small.canvas).toBeGreaterThanOrEqual(336)
     await setElectronContentSize(app, { width: 1200, height: 800 })
     const restored = await waitForFileLayout(page, custom, true)
+    expect(await trigger.evaluate((el) => document.activeElement === el)).toBe(true)
     expect(restored.files).toBe(initial.files + 32)
     await handle.dblclick()
     await waitForFileLayout(page, 0.4, true)
@@ -275,7 +278,15 @@ it(
     const handle = files.getByRole('separator', { name: '调整文件侧栏宽度' })
     await handle.waitFor()
     const panelWidth = () => files.evaluate((el) => el.getBoundingClientRect().width)
-    async function dragToWidth(width: number) {
+    const treeHandle = files.getByRole('separator', { name: '调整文件树宽度' })
+    for (let step = 0; step < 3; step++) await treeHandle.press('ArrowLeft')
+    const initial = await pollUntilState({
+      description: 'the file tree to reflect three keyboard steps from its default width',
+      observe: () => readFileLayout(page),
+      accept: (layout) => layout.tree === 250 + 3 * 16,
+      timeoutMs: 5000
+    })
+    async function dragToWidth(width: number, expectedWidth = width) {
       const grip = (await handle.boundingBox())!
       const x = grip.x + grip.width / 2
       const y = grip.y + grip.height / 2
@@ -284,28 +295,29 @@ it(
       await page.mouse.down()
       await page.mouse.move(x + delta, y, { steps: 4 })
       await page.mouse.up()
+      const contentWidth = expectedWidth - 1
+      const expectedTree =
+        contentWidth >= 448 ? Math.min(initial.tree, Math.floor(contentWidth * 0.6)) : 0
+      return pollUntilState({
+        description: `the file panel to reach ${expectedWidth} px with a ${expectedTree} px tree`,
+        observe: () => readFileLayout(page),
+        accept: (layout) => layout.files === expectedWidth && layout.tree === expectedTree,
+        timeoutMs: 5000
+      })
     }
 
-    const treeHandle = files.getByRole('separator', { name: '调整文件树宽度' })
-    for (let step = 0; step < 3; step++) await treeHandle.press('ArrowLeft')
-    const initial = await readFileLayout(page)
-    await dragToWidth(initial.files + 32)
-    const editorOnly = await readFileLayout(page)
+    const editorOnly = await dragToWidth(initial.files + 32)
     expect(editorOnly.tree).toBe(initial.tree)
     expect(editorOnly.editor).toBe(initial.editor + 32)
-    await dragToWidth(initial.files - 112)
-    const shared = await readFileLayout(page)
+    const shared = await dragToWidth(initial.files - 112)
     expect(shared.tree).toBe(Math.floor((shared.files - 1) * 0.6))
     expect(shared.tree).toBeLessThan(initial.tree)
     expect(shared.editor).toBeLessThan(initial.editor)
     expect(shared.editor + shared.tree).toBe(initial.editor + initial.tree - 112)
-    await dragToWidth(initial.files)
-    expect((await readFileLayout(page)).tree).toBe(initial.tree)
+    expect((await dragToWidth(initial.files)).tree).toBe(initial.tree)
 
     const maximum = Number(await handle.getAttribute('aria-valuemax'))
-    await dragToWidth(maximum + 36)
-    expect(await panelWidth()).toBe(maximum)
-    expect((await readFileLayout(page)).tree).toBe(initial.tree)
+    expect((await dragToWidth(maximum + 36, maximum)).tree).toBe(initial.tree)
     const wide = (await files.boundingBox())!
     const navigation = (await page.locator('.project-sidebar-column').boundingBox())!
     const settings = (await page.locator('.app-shell__settings').boundingBox())!
@@ -322,9 +334,7 @@ it(
       const separator = document.querySelector('.workspace-files-panel [role="separator"]')
       return Number(separator?.getAttribute('aria-valuemax')) > previous
     }, maximum)
-    await dragToWidth(maximum + 64)
-    expect(await panelWidth()).toBe(maximum + 64)
-    expect((await readFileLayout(page)).tree).toBe(initial.tree)
+    expect((await dragToWidth(maximum + 64)).tree).toBe(initial.tree)
     await page.getByRole('button', { name: '展开侧边栏', exact: true }).click()
     await page.waitForFunction(
       (width) =>
@@ -333,8 +343,7 @@ it(
     )
 
     const minimum = Number(await handle.getAttribute('aria-valuemin'))
-    await dragToWidth(minimum - 24)
-    expect(await panelWidth()).toBe(minimum)
+    await dragToWidth(minimum - 24, minimum)
     await dragToWidth(420)
     await files.getByRole('searchbox').waitFor({ state: 'hidden' })
     expect(await panelWidth()).toBe(420)

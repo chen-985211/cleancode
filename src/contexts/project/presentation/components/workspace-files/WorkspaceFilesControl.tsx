@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import type { ProjectSnapshot } from '../../../application/dto/ProjectSnapshot'
 import type { WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
-import { WorkspaceFilesPanel } from './WorkspaceFilesPanel'
+import { pendingWorkspaceFileDocuments } from './WorkspaceFileDocument'
+import { WorkspaceFilesPanel, type WorkspaceFileTabs } from './WorkspaceFilesPanel'
 import { useWorkspaceFilesSize } from './useWorkspaceFilesSize'
 import '../../styles/workspace-files.css'
 
@@ -21,6 +22,22 @@ export function WorkspaceFilesControl({
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<{ close: () => void }>(null)
   const [host, setHost] = useState<Element | null>(null)
+  const [tabsByWorkspace] = useState(() => new Map<string, WorkspaceFileTabs>())
+  const workspaceKey = JSON.stringify([
+    project.id,
+    project.directory,
+    workspace.workspaceId,
+    workspace.directory,
+    workspace.gitBranch
+  ])
+  const rememberTabs = useCallback(
+    (tabs: WorkspaceFileTabs) => {
+      if (tabs.paths.length || tabs.sourceModes.markdown || tabs.sourceModes.svg)
+        tabsByWorkspace.set(workspaceKey, tabs)
+      else tabsByWorkspace.delete(workspaceKey)
+    },
+    [tabsByWorkspace, workspaceKey]
+  )
   const size = useWorkspaceFilesSize(host)
   const scope = useMemo(
     () => ({
@@ -30,6 +47,12 @@ export function WorkspaceFilesControl({
     }),
     [project.directory, workspace.workspaceId, workspace.gitBranch]
   )
+  useLayoutEffect(() => {
+    for (const doc of pendingWorkspaceFileDocuments(api, scope)) doc.resume()
+    return () => {
+      for (const doc of pendingWorkspaceFileDocuments(api, scope)) doc.suspend()
+    }
+  }, [api, scope])
   const close = () => {
     setHost(null)
     trigger.current?.focus({ preventScroll: true })
@@ -54,13 +77,9 @@ export function WorkspaceFilesControl({
         createPortal(
           <WorkspaceFilesPanel
             ref={panel}
-            key={JSON.stringify([
-              project.id,
-              project.directory,
-              workspace.workspaceId,
-              workspace.directory,
-              workspace.gitBranch
-            ])}
+            key={workspaceKey}
+            initialTabs={tabsByWorkspace.get(workspaceKey)}
+            onTabsChange={rememberTabs}
             api={api}
             scope={scope}
             size={size}

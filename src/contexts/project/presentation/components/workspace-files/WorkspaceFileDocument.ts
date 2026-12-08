@@ -1,5 +1,6 @@
 import type {
   WorkspaceFilePreview,
+  WorkspaceFileScope,
   WorkspaceFilesApi,
   WorkspaceFileTarget
 } from '../../../application/dto/WorkspaceFiles'
@@ -81,8 +82,9 @@ export class WorkspaceFileDocument {
   private timer?: number
   private saveAfter = 0
   private inFlight?: Promise<boolean>
-  private reading = false
+  private reading?: Promise<void>
   private readAgain = false
+  private checkingRestoredDraft = false
   private generation = 0
   private composing = false
   private suspended = false
@@ -139,6 +141,8 @@ export class WorkspaceFileDocument {
   }
 
   suspend() {
+    if (this.suspended) return
+    this.generation++
     this.suspended = true
     this.composing = false
     this.cancelTimer()
@@ -146,7 +150,14 @@ export class WorkspaceFileDocument {
 
   activate() {
     this.visible = true
+    if (this.suspended) this.resume()
+    else if (!this.checkingRestoredDraft) void this.refresh()
+  }
+
+  resume() {
+    if (!this.suspended) return
     this.suspended = false
+    this.checkingRestoredDraft = this.pending
     void this.refresh()
   }
 
@@ -155,14 +166,29 @@ export class WorkspaceFileDocument {
     if (this.state.preview?.kind === 'media') this.update({ preview: null })
   }
 
-  async refresh() {
-    if (this.suspended) return
-    if (this.reading || this.inFlight) {
-      this.readAgain = true
-      return
+  refresh(): Promise<void> {
+    if (this.suspended) return Promise.resolve()
+    this.readAgain = true
+    return (this.reading ??= this.readUpdates())
+  }
+
+  private async readUpdates() {
+    try {
+      while (this.readAgain && !this.suspended) {
+        if (this.inFlight) {
+          await this.inFlight
+          continue
+        }
+        this.readAgain = false
+        await this.readCurrent()
+      }
+    } finally {
+      this.reading = undefined
+      this.checkingRestoredDraft = false
     }
-    this.readAgain = false
-    this.reading = true
+  }
+
+  private async readCurrent() {
     const generation = this.generation
     try {
       const current = await this.api.read(this.target)
@@ -210,9 +236,6 @@ export class WorkspaceFileDocument {
         this.cancelTimer()
         this.update({ readError, conflict: null })
       }
-    } finally {
-      this.reading = false
-      if (this.readAgain && !this.inFlight && !this.suspended) void this.refresh()
     }
   }
 
@@ -258,6 +281,9 @@ export class WorkspaceFileDocument {
   save(overwrite = false): Promise<boolean> {
     this.cancelTimer()
     if (this.inFlight) return this.inFlight.then((ok) => ok && this.save())
+    if (!this.suspended && this.checkingRestoredDraft && this.reading) {
+      return this.reading.then(() => !this.state.readError && this.save(overwrite))
+    }
     const { preview, draft, conflict } = this.state
     if (draft === null) return Promise.resolve(true)
     const expected = conflict ?? preview
@@ -309,7 +335,6 @@ export class WorkspaceFileDocument {
       )
       .finally(() => {
         this.inFlight = undefined
-        if (this.readAgain && !this.reading && !this.suspended) void this.refresh()
       })
     return this.inFlight
   }
@@ -323,8 +348,15 @@ export class WorkspaceFileDocument {
 // A forced workspace switch can unmount the panel before saving. Retain only
 // pending edits, keyed by their original API, workspace, branch and file.
 const drafts = new WeakMap<WorkspaceFilesApi, Map<string, WorkspaceFileDocument>>()
-export function pendingWorkspaceFileDocuments(api: WorkspaceFilesApi) {
-  return Array.from(drafts.get(api)?.values() ?? [])
+export function pendingWorkspaceFileDocuments(api: WorkspaceFilesApi, scope?: WorkspaceFileScope) {
+  const documents = Array.from(drafts.get(api)?.values() ?? [])
+  if (!scope) return documents
+  return documents.filter(
+    ({ target }) =>
+      target.projectDirectory === scope.projectDirectory &&
+      target.workspaceId === scope.workspaceId &&
+      (target.gitBranch ?? null) === (scope.gitBranch ?? null)
+  )
 }
 
 export function openWorkspaceFileDocument(api: WorkspaceFilesApi, target: WorkspaceFileTarget) {

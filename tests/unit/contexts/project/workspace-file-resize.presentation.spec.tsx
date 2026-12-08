@@ -171,9 +171,12 @@ it('restores the chosen file tree width after hiding the list or reopening at an
   fireEvent.click(trigger)
   viewport.width = 960
   fireEvent.click(trigger)
-  await screen.findByRole('button', { name: 'notes.txt' })
+  await screen.findByRole('tab', { name: 'notes.txt', selected: true })
   expect(screen.queryByRole('separator', treeHandle)).toBeNull()
-  fireEvent.click(trigger)
+  const preview = screen.getByRole('tabpanel')
+  expect(preview).toHaveFocus()
+  fireEvent.keyDown(preview, { key: 'Escape' })
+  expect(trigger).toHaveFocus()
   viewport.width = 1800
   fireEvent.click(trigger)
   await screen.findByRole('button', { name: 'notes.txt' })
@@ -207,6 +210,21 @@ it('reuses the parsed Markdown through both resizers and reparses a changed docu
   act(() => notify([{ path: 'guide.md', kind: 'content' }]))
   await screen.findByRole('heading', { name: 'Second version' })
   expect(Markdown).toHaveBeenCalled()
+})
+
+it('keeps focus on the file sidebar trigger across both layout breakpoints', async () => {
+  const { trigger } = showResizableFiles()
+  fireEvent.click(trigger)
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.txt' }))
+  await screen.findByRole('textbox', { name: 'Edit notes.txt' })
+  const panel = screen.getByRole('separator', { name: 'Resize file sidebar' })
+  trigger.focus()
+  dragBy(panel, 192)
+  expect(screen.queryByRole('separator', { name: 'Resize file tree' })).toBeNull()
+  expect(trigger).toHaveFocus()
+  dragBy(panel, -192)
+  expect(screen.getByRole('separator', { name: 'Resize file tree' })).toBeVisible()
+  expect(trigger).toHaveFocus()
 })
 
 it.each(['preview', 'open list', 'empty list', 'focused editor'] as const)(
