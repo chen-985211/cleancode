@@ -86,7 +86,9 @@ export async function checkIndividualTodoDrops(
   expect(linkInput.split('after-send').at(-1)).toBe(
     '\x1b[200~https://example.org/filter\x1b[201~\rafter-link'
   )
-  await page.getByRole('button', { name: '放大查看截图' }).nth(2).dragTo(console, options)
+  const attachment = page.locator('.todo-expanded .todo-thumbnail').nth(2)
+  await attachment.scrollIntoViewIfNeeded()
+  await attachment.getByRole('button', { name: '放大查看截图' }).dragTo(console, options)
   await input.waitFor()
   await page.keyboard.type('after-image')
   const imageInput = (await waitForInput('after-image')).split('after-link').at(-1)!

@@ -16,7 +16,9 @@ import { readE2eBlockGraph } from '../support/e2eBlockGraph'
 import { pollUntilState } from '../support/e2ePolling'
 import { setElectronContentSize } from '../support/e2eWindow'
 import {
+  readQuickExecutionFocusGeometry,
   selectTheme,
+  waitForQuickExecutionTargetFocus,
   waitForQuickExecutionVisualToSettle
 } from '../support/quickExecutionVisualE2e'
 
@@ -219,7 +221,7 @@ describe('quick execution gesture ownership', () => {
       expect(final.zoom).toBeCloseTo(initial.zoom, 3)
       const target = page.locator(`.react-flow__node[data-id="${graph.terminalGroups[0]!.id}"]`)
       expect(await target.isVisible()).toBe(true)
-      const geometry = await readFocusGeometry(page, [graph.terminalGroups[0]!.id])
+      const geometry = await readQuickExecutionFocusGeometry(page, [graph.terminalGroups[0]!.id])
       expect(geometry.centerError).toBeLessThan(2)
       expect(geometry.overflow).toBeLessThan(1)
       const focused = await readE2eBlockGraph(workbench)
@@ -241,12 +243,7 @@ describe('quick execution gesture ownership', () => {
       ]
       for (const [index, targetIds] of ids.entries()) {
         await page.locator(`[data-quick-execution-slot="${index + 1}"] button`).click()
-        await pollUntilState({
-          description: 'complete quick target centered inside safe screen area',
-          observe: () => readFocusGeometry(page, targetIds),
-          accept: (value) => value.centerError < 2 && value.overflow < 1,
-          timeoutMs: 5000
-        })
+        await waitForQuickExecutionTargetFocus(page, targetIds)
         const focused = await readE2eBlockGraph(workbench)
         expect(focused.blocks).toEqual(graph.blocks)
         expect(focused.terminalGroups).toEqual(graph.terminalGroups)
@@ -409,61 +406,4 @@ function readCanvasTransforms(page: Page) {
       .map((node) => ({ id: node.dataset.id, transform: node.style.transform }))
       .sort((a, b) => a.id!.localeCompare(b.id!))
   }))
-}
-
-function readFocusGeometry(page: Page, ids: string[]) {
-  return page.evaluate((ids) => {
-    const canvas = document.querySelector('.react-flow')!.getBoundingClientRect()
-    const surface = document.querySelector('.canvas-surface')!.getBoundingClientRect()
-    const left = Math.max(canvas.left, surface.left),
-      right = Math.min(canvas.right, surface.right)
-    const top = Math.max(canvas.top, surface.top),
-      bottom = Math.min(canvas.bottom, surface.bottom)
-    const chrome = [...document.querySelectorAll('[data-workbench-canvas-obstruction]')]
-      .map((element) => element.getBoundingClientRect())
-      .filter(
-        (rect) => rect.right > left && rect.left < right && rect.bottom > top && rect.top < bottom
-      )
-    const safe = {
-      left: left + 24,
-      right: right - 24,
-      top:
-        Math.max(
-          top,
-          ...chrome
-            .filter((rect) => (rect.top + rect.bottom) / 2 <= (top + bottom) / 2)
-            .map((rect) => rect.bottom)
-        ) + 24,
-      bottom:
-        Math.min(
-          bottom,
-          ...chrome
-            .filter((rect) => (rect.top + rect.bottom) / 2 > (top + bottom) / 2)
-            .map((rect) => rect.top)
-        ) - 24
-    }
-    const targets = ids.map((id) =>
-      document.querySelector(`.react-flow__node[data-id="${id}"]`)!.getBoundingClientRect()
-    )
-    const bounds = {
-      left: Math.min(...targets.map((rect) => rect.left)),
-      right: Math.max(...targets.map((rect) => rect.right)),
-      top: Math.min(...targets.map((rect) => rect.top)),
-      bottom: Math.max(...targets.map((rect) => rect.bottom))
-    }
-    return {
-      safe,
-      bounds,
-      centerError: Math.max(
-        Math.abs((bounds.left + bounds.right - safe.left - safe.right) / 2),
-        Math.abs((bounds.top + bounds.bottom - safe.top - safe.bottom) / 2)
-      ),
-      overflow: Math.max(
-        safe.left - bounds.left,
-        bounds.right - safe.right,
-        safe.top - bounds.top,
-        bounds.bottom - safe.bottom
-      )
-    }
-  }, ids)
 }
