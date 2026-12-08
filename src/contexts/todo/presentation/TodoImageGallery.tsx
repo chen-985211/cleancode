@@ -197,18 +197,25 @@ function Thumbnail({
   useEffect(() => () => release(id), [id, release])
   useEffect(() => {
     if (!expanded) return
+    const thumbnail = frame.current!
+    const scrollport = thumbnail.closest('.todo-scroll, .project-todo-drawer')
+    // The drawer can slide or reopen with a restored scroll position before observers run.
+    if (scrollport && isThumbnailVisible(thumbnail, scrollport)) {
+      load(id)
+      return
+    }
     let observing = true
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (observing && entry.isIntersecting) {
+      (entries) => {
+        if (observing && entries.at(-1)?.isIntersecting) {
           observing = false
           observer.disconnect()
           load(id)
         }
       },
-      { rootMargin: '120px' }
+      { root: scrollport, rootMargin: '120px' }
     )
-    observer.observe(frame.current!)
+    observer.observe(thumbnail)
     return () => {
       observing = false
       observer.disconnect()
@@ -235,5 +242,18 @@ function Thumbnail({
         )
       )}
     </span>
+  )
+}
+
+function isThumbnailVisible(thumbnail: Element, scrollport: Element): boolean {
+  const frame = thumbnail.getBoundingClientRect()
+  const viewport = scrollport.getBoundingClientRect()
+  return (
+    frame.width > 0 &&
+    frame.height > 0 &&
+    frame.right > viewport.left &&
+    frame.left < viewport.right &&
+    frame.bottom > viewport.top &&
+    frame.top < viewport.bottom
   )
 }

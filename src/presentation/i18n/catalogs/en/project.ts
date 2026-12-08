@@ -5,6 +5,7 @@ export const enProjectMessages = {
   'workspaceFiles.title': 'Workspace files',
   'workspaceFiles.close': 'Close file sidebar',
   'workspaceFiles.resize': 'Resize file sidebar',
+  'workspaceFiles.resizeTree': 'Resize file tree',
   'workspaceFiles.tabs': 'Open files',
   'workspaceFiles.closeTab': 'Close {path}',
   'workspaceFiles.list': 'File list',

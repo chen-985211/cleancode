@@ -3,6 +3,7 @@ export const zhCNProjectMessages = {
   'workspaceFiles.title': '工作区文件',
   'workspaceFiles.close': '收起文件侧栏',
   'workspaceFiles.resize': '调整文件侧栏宽度',
+  'workspaceFiles.resizeTree': '调整文件树宽度',
   'workspaceFiles.tabs': '已打开的文件',
   'workspaceFiles.closeTab': '关闭 {path}',
   'workspaceFiles.list': '文件列表',

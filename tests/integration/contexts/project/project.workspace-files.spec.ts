@@ -1,4 +1,5 @@
 import {
+  appendFile,
   chmod,
   mkdir,
   mkdtemp,
@@ -18,6 +19,7 @@ import { GitCliWorkspaceAdapter } from '../../../../src/contexts/project/infrast
 import { runGit } from '../../../../src/contexts/project/infrastructure/filesystem/GitProcess'
 import { ProjectWorkspaceTransactionCoordinator } from '../../../../src/contexts/project/application/use-cases/ProjectWorkspaceTransactionCoordinator'
 import { createDeferred } from '../../../fixtures/deferred'
+import { pollUntilState } from '../../../support/e2ePolling'
 import type { WorkspaceFileChange } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 
 describe('workspace files', () => {
@@ -247,40 +249,52 @@ describe('workspace files', () => {
     const stop = await files.watch(scope, (changes) => {
       observed.push(changes)
     })
-    const waitForNewFileChange = async () => {
-      await vi.waitFor(
-        () => {
-          expect(
-            observed.some(
-              (batch) =>
-                !batch ||
-                batch.some(
-                  (change) =>
-                    change.path === 'src/new.ts' ||
-                    (change.kind === 'entries' && change.path === 'src')
-                )
-            )
-          ).toBe(true)
-        },
-        { timeout: 4000 }
-      )
+    const waitForNewFileChange = async (operation: string) => {
+      await pollUntilState({
+        description: `file observer to report ${operation} of src/new.ts`,
+        observe: () => observed,
+        accept: (batches) =>
+          batches.some(
+            (batch) =>
+              !batch ||
+              batch.some(
+                (change) =>
+                  change.path === 'src/new.ts' ||
+                  (change.kind === 'entries' && change.path === 'src')
+              )
+          ),
+        timeoutMs: 4000
+      })
       observed.length = 0
     }
     try {
       await files.search({ ...scope, query: 'new' })
+      // macOS can return from fs.watch before the directory starts delivering events.
+      const probe = 'src/watch-ready.txt'
+      await pollUntilState({
+        description: 'native watch to deliver a probe from the searched directory',
+        observe: async () => {
+          await appendFile(join(linked, probe), '.')
+          return observed
+        },
+        accept: (batches) =>
+          batches.some((batch) => batch?.some((change) => change.path === probe)),
+        timeoutMs: 4000
+      })
+      observed.length = 0
       await writeFile(join(linked, 'src', 'new.ts'), 'first')
-      await waitForNewFileChange()
+      await waitForNewFileChange('creation')
       await expect(files.search({ ...scope, query: 'new' })).resolves.toMatchObject({
         paths: ['src/new.ts']
       })
       await writeFile(join(linked, 'src', 'temp.ts'), 'replacement')
       await rename(join(linked, 'src', 'temp.ts'), join(linked, 'src', 'new.ts'))
-      await waitForNewFileChange()
+      await waitForNewFileChange('atomic replacement')
       await expect(files.read({ ...scope, path: 'src/new.ts' })).resolves.toMatchObject({
         text: 'replacement'
       })
       await rm(join(linked, 'src', 'new.ts'))
-      await waitForNewFileChange()
+      await waitForNewFileChange('deletion')
       await expect(files.search({ ...scope, query: 'new' })).resolves.toMatchObject({ paths: [] })
     } finally {
       stop()

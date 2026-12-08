@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { execFile } from 'node:child_process'
-import { access, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
@@ -120,6 +120,10 @@ describe('git branch workspaces e2e', () => {
       const main = project.locator('.default-branch-selector__select')
       await main.click()
       await waitForCurrentWorkspace(main)
+      const files = page.getByRole('complementary', { name: '工作区文件' })
+      expect(await files.getByRole('tab').count()).toBe(0)
+      await files.getByRole('button', { name: 'README.md', exact: true }).click()
+      await files.getByRole('tabpanel').getByText('hello', { exact: true }).waitFor()
       await linked.hover()
       await project.getByRole('button', { name: '打开 draft-test 工作区菜单' }).click()
       await page.getByRole('menuitem', { name: '归档工作区' }).click()
@@ -133,12 +137,26 @@ describe('git branch workspaces e2e', () => {
       await access(join(branchWorktreeDirectory(workbench.projectDirectory, branch), '.git'))
       await linked.click()
       await waitForCurrentWorkspace(linked)
-      if (!(await page.getByRole('complementary', { name: '工作区文件' }).count()))
-        await page.getByRole('button', { name: '文件', exact: true }).click()
-      await page.getByRole('button', { name: 'README.md', exact: true }).click()
-      await page.getByRole('button', { name: '源码', exact: true }).click()
+      await files.getByRole('tab', { name: 'README.md', selected: true }).waitFor()
       expect(await editor.inputValue()).toBe('my unsaved text')
-      await editor.fill('hello\n')
+      await editor.fill('save the draft on return')
+      await main.click()
+      await waitForCurrentWorkspace(main)
+      await files.getByRole('button', { name: '收起文件侧栏' }).click()
+      await linked.click()
+      await waitForCurrentWorkspace(linked)
+      expect(await files.count()).toBe(0)
+      page.on('dialog', (dialog) => expect(dialog.type()).toBe('beforeunload'))
+      const reloaded = page.waitForEvent('load')
+      await electronApp.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0]!.webContents.reload()
+      )
+      await reloaded
+      const worktreeDirectory = branchWorktreeDirectory(workbench.projectDirectory, branch)
+      expect(await readFile(join(worktreeDirectory, 'README.md'), 'utf8')).toBe(
+        'save the draft on return'
+      )
+      expect(await readFile(join(workbench.projectDirectory, 'README.md'), 'utf8')).toBe('hello\n')
     },
     electronScenarioTimeoutMs
   )

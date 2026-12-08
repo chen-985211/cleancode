@@ -50,7 +50,8 @@ describe('canvas selection viewport e2e', () => {
       await selectBlankCanvasAction(page, '新建终端')
 
       const node = page.locator('[data-terminal-block-id]').filter({ hasText: 'Terminal 1' })
-      await node.waitFor()
+      // The input receives focus after the creation viewport transition finishes.
+      await node.locator('.xterm-helper-textarea:focus').waitFor({ state: 'attached' })
       await clickTrueCanvasPane(page, page.locator('.react-flow__pane'))
 
       await pollCanvasPresentation(
@@ -115,7 +116,7 @@ describe('canvas selection viewport e2e', () => {
       await selectBlankCanvasAction(page, '新建终端')
 
       const node = page.locator('[data-terminal-block-id]').filter({ hasText: 'Terminal 1' })
-      await node.waitFor()
+      await node.locator('.xterm-helper-textarea:focus').waitFor({ state: 'attached' })
       const pane = page.locator('.react-flow__pane')
       await clickTrueCanvasPane(page, pane)
       await pollCanvasPresentation(

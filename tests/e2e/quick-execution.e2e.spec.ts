@@ -22,7 +22,9 @@ import {
   type E2eWorkbench
 } from '../support/e2eWorkbench'
 import {
+  readQuickExecutionFocusGeometry,
   selectTheme,
+  waitForQuickExecutionTargetFocus,
   waitForQuickExecutionVisualToSettle
 } from '../support/quickExecutionVisualE2e'
 import { readCanvasViewportTransform } from '../support/terminalSelectionE2e'
@@ -159,15 +161,18 @@ describe('quick execution e2e', () => {
       )
       await boundSlot.click()
       expect(await waitForTextFile(reportPath)).toBe(`${launchOutput}\n`)
-      await waitForCanvasViewportToSettle(page)
-      const focusedViewport = await readCanvasViewportTransform(page)
+      const targetIds = [graph.blocks[0]!.id]
+      await waitForQuickExecutionTargetFocus(page, targetIds)
       await boundSlot.dblclick()
       await waitForQuickLaunchCount(reportPath, launchOutput, 2)
-      expect(await panCanvasAwayFromQuickExecutionTarget(page)).not.toBe(focusedViewport)
+      await panCanvasAwayFromQuickExecutionTarget(page)
+      expect((await readQuickExecutionFocusGeometry(page, targetIds)).centerError).toBeGreaterThan(
+        2
+      )
       await page.getByRole('button', { name: '新建 Agent' }).focus()
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+2' : 'Control+2')
       await waitForQuickLaunchCount(reportPath, launchOutput, 3)
-      await waitForCanvasViewportTransform(page, focusedViewport)
+      await waitForQuickExecutionTargetFocus(page, targetIds)
       expect(
         await setQuickExecutionTargetFollowing(page, false, 'quick-execution-canvas-settings.png')
       ).toBe(true)
@@ -495,40 +500,20 @@ async function panCanvasAwayFromQuickExecutionTarget(page: Page): Promise<string
   await page.mouse.move(targetX, start.y, { steps: 12 })
   await page.mouse.up()
 
-  const transformed = await pollUntilState({
+  await pollUntilState({
     description: 'canvas pan away from the quick execution target',
     observe: () => readCanvasViewportTransform(page),
     accept: (transform) => transform !== previousTransform,
     timeoutMs: 5_000
   })
-  await waitForCanvasViewportToSettle(page)
-  return transformed
+  return waitForCanvasViewportToSettle(page)
 }
 
-async function waitForCanvasViewportTransform(
-  page: Page,
-  expectedTransform: string
-): Promise<void> {
-  const expected = expectedTransform.slice(7, -1).split(',').map(Number)
-  await pollUntilState({
-    description: 'quick execution shortcut to follow its canvas target within half a CSS pixel',
-    observe: () => readCanvasViewportTransform(page),
-    accept: (transform) => {
-      const actual = transform.slice(7, -1).split(',').map(Number)
-      return (
-        actual.length === 6 &&
-        actual.every((value, i) => Math.abs(value - expected[i]!) <= (i < 4 ? 0.000001 : 0.5))
-      )
-    },
-    timeoutMs: 5_000
-  })
-}
-
-async function waitForCanvasViewportToSettle(page: Page): Promise<void> {
+async function waitForCanvasViewportToSettle(page: Page): Promise<string> {
   let previousTransform = ''
   let stableObservationCount = 0
 
-  await pollUntilState({
+  return pollUntilState({
     description: 'quick execution canvas viewport to settle',
     observe: () => readCanvasViewportTransform(page),
     accept: (transform) => {

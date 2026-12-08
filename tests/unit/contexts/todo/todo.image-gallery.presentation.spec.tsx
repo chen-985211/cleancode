@@ -2,6 +2,38 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ProjectTodoDrawer } from '../../../../src/contexts/todo/presentation/ProjectTodoDrawer'
 import { blankTodo } from '../../../../src/contexts/todo/presentation/TodoSession'
 
+it('loads the attachment already visible in the drawer before scroll notifications arrive', async () => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  )
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const images = [crypto.randomUUID(), crypto.randomUUID()]
+  const item = { ...blankTodo(), text: '参考图', images, createdAt: 1, completedAt: null }
+  const api = {
+    listTodos: async () => [item],
+    readTodoImage: vi.fn(async () => 'data:image/png;base64,Zm9v'),
+    saveTodo: vi.fn()
+  }
+  render(<ProjectTodoDrawer projectId="project" api={api} />)
+  fireEvent.click(screen.getByRole('button', { name: '打开待办清单' }))
+  const title = await screen.findByRole('button', { name: item.text })
+  const scroll = title.closest('.todo-scroll')!
+  const [visible, below] = scroll.querySelectorAll('.todo-thumbnail')
+  vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(2048, 40, 300, 400))
+  vi.spyOn(visible!, 'getBoundingClientRect').mockReturnValue(new DOMRect(2064, 80, 60, 32))
+  vi.spyOn(below!, 'getBoundingClientRect').mockReturnValue(new DOMRect(2064, 800, 60, 32))
+
+  fireEvent.click(title)
+  await screen.findByRole('button', { name: '放大查看截图' })
+  expect(api.readTodoImage.mock.calls).toEqual([[{ projectId: 'project', id: images[0] }]])
+})
+
 it('navigates only the opened to-do in attachment order, including offscreen and unreadable images', async () => {
   const observers: IntersectionObserverCallback[] = []
   vi.stubGlobal(
@@ -37,13 +69,18 @@ it('navigates only the opened to-do in attachment order, including offscreen and
   render(<ProjectTodoDrawer projectId="project" api={api} />)
   fireEvent.click(screen.getByRole('button', { name: '打开待办清单' }))
   fireEvent.click(await screen.findByRole('button', { name: item.text }))
-  // Only the second thumbnail has scrolled into view when the gallery opens.
-  await act(async () =>
-    observers[1]!(
-      [{ isIntersecting: true } as IntersectionObserverEntry],
+  // The drawer can finish moving before visibility changes are delivered together.
+  await act(async () => {
+    observers[0]!(
+      [{ isIntersecting: true }, { isIntersecting: false }] as IntersectionObserverEntry[],
       {} as IntersectionObserver
     )
-  )
+    observers[1]!(
+      [{ isIntersecting: false }, { isIntersecting: true }] as IntersectionObserverEntry[],
+      {} as IntersectionObserver
+    )
+  })
+  expect(api.readTodoImage.mock.calls).toEqual([[{ projectId: 'project', id: ids[1] }]])
   const opener = await screen.findByRole('button', { name: '放大查看截图' })
   fireEvent.click(opener)
   const dialog = within(screen.getByRole('dialog', { name: '截图预览' }))
