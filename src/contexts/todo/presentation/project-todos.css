@@ -54,6 +54,10 @@
   z-index: 51;
   pointer-events: none;
 }
+.project-todo-dock:empty {
+  /* After the drawer exits, its off-canvas width must not extend the shell's scroll area. */
+  display: none;
+}
 .project-todo-drawer {
   --todo-ink: var(--cc-canvas-node-menu-foreground);
   --todo-quiet: color-mix(in srgb, var(--todo-ink) 62%, var(--cc-canvas-node-menu-surface));

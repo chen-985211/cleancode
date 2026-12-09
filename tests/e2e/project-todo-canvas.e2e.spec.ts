@@ -87,6 +87,9 @@ it(
     const camera = await viewport.evaluate((el) => getComputedStyle(el).transform)
     const navigation = page.locator('.canvas-minimap__navigation-row')
     const openerBefore = (await opener.boundingBox())!
+    const shellOverflow = () =>
+      page.locator('.app-shell').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(await shellOverflow()).toBe(0)
     expect(openerBefore.y).toBe((await navigation.boundingBox())!.y)
     expect(openerBefore.height).toBe((await navigation.boundingBox())!.height)
 
@@ -135,6 +138,7 @@ it(
       expect(frame.canvasRight - frame.openerRight).toBeCloseTo(openerInset, 0)
     }
     expect(await canvas.boundingBox()).toEqual(before)
+    expect(await shellOverflow()).toBe(0)
     const textureReplacements = await textureChanges.evaluate((finish) => finish())
     await textureChanges.dispose()
     expect(textureReplacements).toBeLessThanOrEqual(2)
