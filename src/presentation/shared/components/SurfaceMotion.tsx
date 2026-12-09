@@ -32,6 +32,7 @@ type SurfaceMotionDivProps = Omit<
 }
 
 export interface AnchoredSurfaceMotionProps extends SurfaceMotionDivProps {
+  readonly onSpringProgress?: (progress: number) => void
   readonly portalContainer?: Element
 }
 
@@ -41,6 +42,7 @@ export const AnchoredSurfaceMotion = forwardRef<HTMLDivElement, AnchoredSurfaceM
       motionPreference,
       onAnimationEnd,
       onExitComplete,
+      onSpringProgress,
       onTransitionEnd,
       open,
       portalContainer,
@@ -52,7 +54,7 @@ export const AnchoredSurfaceMotion = forwardRef<HTMLDivElement, AnchoredSurfaceM
     const presence = useSurfaceMotionPresence(open, { motionPreference, onExitComplete })
     const rootRef = useRef<HTMLDivElement | null>(null)
     useImperativeHandle(ref, () => rootRef.current as HTMLDivElement)
-    useSurfaceSpringMotion(open, rootRef, presence, springPreset)
+    useSurfaceSpringMotion(open, rootRef, presence, springPreset, onSpringProgress)
     if (!presence.isPresent) return null
 
     const surface = (

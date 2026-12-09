@@ -65,7 +65,7 @@
 }
 
 .anchored-surface-motion[data-surface-spring-preset='sliding-panel-right'] {
-  transform: translate3d(var(--cc-panel-slide-x), 0, 0);
+  transform: translate3d(calc(var(--cc-panel-slide-x) * var(--cc-panel-slide-direction, 1)), 0, 0);
   will-change: transform;
 }
 

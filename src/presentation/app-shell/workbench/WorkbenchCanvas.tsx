@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { WorkbenchCanvasImages } from './WorkbenchCanvasImages'
 import { useWorkbenchNodeDragSession } from './nodes/useWorkbenchNodeDragSession'
 import { useWorkbenchCanvasSize } from './viewport/useWorkbenchCanvasSize'
+import { useStatusbarMinimumWidth } from './useStatusbarMinimumWidth'
 import { useTerminalObjectMotionWorkload } from '../context-adapters/run/useTerminalObjectMotionWorkload'
 import { defaultReduceCanvasVisualNoise } from '../app-features/settings/canvasVisualNoisePreference'
 import { Panel, ReactFlow, type Edge, type Connection, type ReactFlowInstance } from '@xyflow/react'
@@ -170,6 +171,7 @@ export function WorkbenchCanvas({
   const [quickExecutionContainer, setQuickExecutionContainer] = useState<HTMLDivElement | null>(
     null
   )
+  const statusbarMinimumWidth = useStatusbarMinimumWidth(quickExecutionContainer)
   const canvasArrangement = useWorkbenchCanvasArrangement({
     currentWorkbench,
     currentWorkspace,
@@ -263,7 +265,11 @@ export function WorkbenchCanvas({
     Edge
   > | null>(null)
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null)
-  const canvasSize = useWorkbenchCanvasSize(canvasSurfaceRef, canvasLeftInset, canvasSizeRef)
+  const { canvasSize, workbenchWidth } = useWorkbenchCanvasSize(
+    canvasSurfaceRef,
+    canvasLeftInset,
+    canvasSizeRef
+  )
   const nodeDragSession = useWorkbenchNodeDragSession({
     instanceRef: reactFlowInstanceRef,
     nodeStore,
@@ -307,7 +313,8 @@ export function WorkbenchCanvas({
   const paneInteraction = useWorkbenchPaneInteraction({
     onCreateBranchWorkspace,
     currentWorkbench,
-    canvasWidth: canvasSize.width,
+    workbenchWidth,
+    statusbarMinimumWidth,
     objectContextMenu,
     paneContextMenu,
     editingTerminalGroupId,
@@ -657,6 +664,8 @@ export function WorkbenchCanvas({
         <div ref={setNavigationLayer} className="workbench-navigation-layer" />
         {paneInteraction.drawer}
         <CanvasStatusbar
+          minimumCanvasWidth={statusbarMinimumWidth}
+          onFilesPanelLayoutChange={paneInteraction.setFilesPanel}
           quickExecutionRef={setQuickExecutionContainer}
           motionRef={statusbarMotionRef}
           isDesktopRuntime={isDesktopRuntime}

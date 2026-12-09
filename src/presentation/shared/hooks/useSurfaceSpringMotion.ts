@@ -10,7 +10,8 @@ export function useSurfaceSpringMotion(
   open: boolean,
   rootRef: RefObject<HTMLDivElement | null>,
   presence: SurfaceMotionPresence,
-  preset: SurfaceSpringPreset | undefined
+  preset: SurfaceSpringPreset | undefined,
+  onProgress?: (progress: number) => void
 ): void {
   const controller = useMemo(
     () => (preset ? createSurfaceSpringMotionController({ preset }) : null),
@@ -23,11 +24,12 @@ export function useSurfaceSpringMotion(
   useLayoutEffect(() => {
     if (!controller) return
     controller.intentChanged(rootRef.current, {
+      onProgress,
       onSettled: () => completeMotion(motionId),
       reducedMotion,
       visible: open
     })
-  }, [completeMotion, controller, motionId, open, reducedMotion, rootRef])
+  }, [completeMotion, controller, motionId, onProgress, open, reducedMotion, rootRef])
 
   useEffect(() => () => controller?.dispose(), [controller])
 }

@@ -1,4 +1,5 @@
-import { useRef, type MouseEvent, type PointerEvent } from 'react'
+import { useCallback, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import type { WorkspaceFilesPanelLayout } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import {
   ProjectTodoDrawer,
   type ProjectTodoDrawerHandle
@@ -16,10 +17,14 @@ import { isWorkbenchDirectZoomActive } from './viewport/workbenchDirectZoom'
 import { isWorkbenchViewportMotionActive } from './viewport/workbenchViewportMotion'
 import { isolateCoveredWorkbenchControls } from './isolateCoveredWorkbenchControls'
 
+// Keep the file sidebar's close and tree buttons exposed, even at the narrowest split.
+const fileSidebarActionWidth = 48
+
 export function useWorkbenchPaneInteraction({
   currentWorkbench,
   onCreateBranchWorkspace,
-  canvasWidth,
+  workbenchWidth,
+  statusbarMinimumWidth,
   editingTerminalGroupId,
   reactFlowInstanceRef,
   objectContextMenu,
@@ -33,7 +38,8 @@ export function useWorkbenchPaneInteraction({
 }: {
   currentWorkbench: WorkbenchCanvasProps['currentWorkbench']
   onCreateBranchWorkspace?: WorkbenchCanvasProps['onCreateBranchWorkspace']
-  canvasWidth: number
+  workbenchWidth: number
+  statusbarMinimumWidth: number
   editingTerminalGroupId: string | null
   reactFlowInstanceRef: WorkbenchCanvasProps['reactFlowInstanceRef']
   objectContextMenu: ReturnType<typeof useCanvasObjectContextMenu>
@@ -46,6 +52,13 @@ export function useWorkbenchPaneInteraction({
   canvasBusy: boolean
 }) {
   const drawer = useRef<ProjectTodoDrawerHandle>(null)
+  const [filesPanel, setFilesPanel] = useState<WorkspaceFilesPanelLayout | null>(null)
+  const availableWidthOnRight = Math.max(0, (filesPanel?.width ?? 0) - fileSidebarActionWidth)
+  const coveredPanel = availableWidthOnRight > 0 ? filesPanel?.element : undefined
+  const isolateCoveredControls = useCallback(
+    (dock: HTMLElement) => coveredPanel && isolateCoveredWorkbenchControls(dock, coveredPanel),
+    [coveredPanel]
+  )
   const idlePress = useRef(false)
   const dismissedOnLastClick = useRef(false)
 
@@ -108,6 +121,7 @@ export function useWorkbenchPaneInteraction({
   }
 
   return {
+    setFilesPanel,
     onNodeContextMenu,
     capturePress,
     click,
@@ -125,11 +139,12 @@ export function useWorkbenchPaneInteraction({
               />
             ))
           }
-          canvasWidth={canvasWidth}
-          reservedCanvasWidth={minimumWorkbenchCreationCanvasWidth}
+          canvasWidth={workbenchWidth}
+          availableWidthOnRight={availableWidthOnRight}
+          reservedCanvasWidth={Math.max(minimumWorkbenchCreationCanvasWidth, statusbarMinimumWidth)}
           api={window.cleancode}
           ref={drawer}
-          onCoverCanvas={isolateCoveredWorkbenchControls}
+          onCover={isolateCoveredControls}
         />
       ) : null
   }

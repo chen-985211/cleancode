@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   type DragEvent,
   useImperativeHandle,
@@ -11,7 +12,7 @@ import {
   useSyncExternalStore
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
+import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../presentation/shared/components/SurfaceMotion'
@@ -51,7 +52,8 @@ export function ProjectTodoDrawer({
   api,
   canvasWidth = window.innerWidth,
   reservedCanvasWidth = 0,
-  onCoverCanvas,
+  availableWidthOnRight = 0,
+  onCover,
   renderWorkspaceAction,
   ref
 }: {
@@ -59,21 +61,22 @@ export function ProjectTodoDrawer({
   api: TodoApi
   canvasWidth?: number
   reservedCanvasWidth?: number
+  availableWidthOnRight?: number
   renderWorkspaceAction?: (branchName: string) => ReactNode
-  onCoverCanvas?: (dock: HTMLElement) => () => void
+  onCover?: (dock: HTMLElement) => void | (() => void)
   ref?: Ref<ProjectTodoDrawerHandle>
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const overFiles = availableWidthOnRight > 0
   useImperativeHandle(ref, () => ({ open, close: () => setOpen(false) }), [open])
   const [preferredWidth, setWidth] = useState(() =>
     Math.max(minDrawerWidth, Number(window.localStorage.getItem(widthKey)) || defaultDrawerWidth)
   )
-  const maxWidth = Math.max(
-    1,
-    Math.floor(Math.min(canvasWidth * 0.64, canvasWidth - reservedCanvasWidth))
-  )
-  const width = Math.min(Math.max(minDrawerWidth, preferredWidth), maxWidth)
+  const maxWidth = overFiles
+    ? availableWidthOnRight
+    : Math.max(1, Math.floor(Math.min(canvasWidth * 0.64, canvasWidth - reservedCanvasWidth)))
+  const width = Math.min(preferredWidth, maxWidth)
   function saveWidth(value: number) {
     setWidth(value)
     window.localStorage.setItem(widthKey, String(value))
@@ -110,15 +113,39 @@ export function ProjectTodoDrawer({
     }
   }, [api, sessions])
   const dock = useRef<HTMLDivElement>(null)
+  const shell = useRef<HTMLElement | null>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const [header, setHeader] = useState<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
-    if (open) closeButton.current?.focus({ preventScroll: true })
+    const host = dock.current?.closest<HTMLElement>('.app-shell')
+    shell.current = host ?? null
+    return () => {
+      host?.style.removeProperty('--cc-todo-drawer-visible-width')
+      host?.removeAttribute('data-todo-drawer-layout')
+    }
+  }, [])
+  const syncVisibleWidth = useCallback(
+    (progress: number) => {
+      const host = shell.current
+      if (!host) return
+      host.style.setProperty('--cc-todo-drawer-visible-width', `${width * progress}px`)
+      const layout = overFiles || progress === 0 ? undefined : progress === 1 ? 'open' : 'moving'
+      if (host.dataset.todoDrawerLayout !== layout) {
+        if (layout) host.dataset.todoDrawerLayout = layout
+        else delete host.dataset.todoDrawerLayout
+      }
+    },
+    [overFiles, width]
+  )
+  useLayoutEffect(() => {
+    if (open && !dock.current?.contains(document.activeElement)) {
+      closeButton.current?.focus({ preventScroll: true })
+    }
   }, [open])
   useLayoutEffect(() => {
-    if (open && dock.current) return onCoverCanvas?.(dock.current)
-  }, [open, onCoverCanvas])
+    if (open && dock.current) return onCover?.(dock.current)
+  }, [open, onCover])
   function closeFromDrawer() {
     setOpen(false)
     toggle.current?.focus({ preventScroll: true })
@@ -133,7 +160,7 @@ export function ProjectTodoDrawer({
   const label = t(open ? 'todo.close' : 'todo.open')
   return (
     <>
-      <TooltipLabel content={label} disabled={open}>
+      <TooltipLabel content={label}>
         <button
           ref={toggle}
           type="button"
@@ -141,7 +168,6 @@ export function ProjectTodoDrawer({
           aria-label={label}
           aria-expanded={open}
           aria-controls="project-todo-drawer"
-          tabIndex={open ? -1 : 0}
           aria-description={t('todo.count', { completed, total: state.items.length })}
           onClick={() => setOpen((v) => !v)}
         >
@@ -164,11 +190,12 @@ export function ProjectTodoDrawer({
         ref={dock}
         className="project-todo-dock"
         style={{ width }}
-        data-workbench-canvas-obstruction={open || undefined}
+        data-over-adjacent-panel={overFiles || undefined}
       >
         <AnchoredSurfaceMotion
           open={open}
           springPreset="sliding-panel-right"
+          onSpringProgress={syncVisibleWidth}
           role="complementary"
           id="project-todo-drawer"
           className="project-todo-drawer anchored-surface-motion"
@@ -208,10 +235,11 @@ export function ProjectTodoDrawer({
               ref={closeButton}
               onClick={closeFromDrawer}
             >
-              <ArrowRightIcon aria-hidden="true" size={16} weight="bold" />
+              <ArrowLeftIcon aria-hidden="true" size={16} weight="bold" />
             </button>
           </div>
           <RightPanelResizeHandle
+            edge={overFiles ? 'right' : 'left'}
             className="todo-resize"
             controls="project-todo-drawer"
             label={t('todo.resize')}
@@ -219,7 +247,7 @@ export function ProjectTodoDrawer({
             minWidth={Math.min(minDrawerWidth, maxWidth)}
             maxWidth={maxWidth}
             onResize={saveWidth}
-            onReset={() => saveWidth(Math.min(defaultDrawerWidth, maxWidth))}
+            onReset={() => saveWidth(defaultDrawerWidth)}
           />
           {state.loading && !state.loadFailed ? (
             <span role="status" className="todo-feedback">

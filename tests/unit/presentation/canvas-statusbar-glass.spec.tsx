@@ -54,6 +54,25 @@ describe('canvas statusbar glass surface', () => {
     expect(glass.encode).toHaveBeenCalledTimes(2)
   })
 
+  it('shares a texture through drawer reversals and waits for both sidebar motions to settle', async () => {
+    const glass = mountMeasuredGlass(false)
+    const initial = glass.href()
+    await glass.drawer('moving', 100)
+    await glass.drawer('moving', 110)
+    await glass.move('closing', 130)
+    await glass.drawer('open', 140, false)
+    expect(glass.href()).toBe(initial)
+    expect(glass.encode).toHaveBeenCalledTimes(1)
+    await glass.move('collapsed', 140, false)
+    expect(glass.href()).not.toBe(initial)
+    expect(glass.encode).toHaveBeenCalledTimes(2)
+    await glass.drawer('moving', 150)
+    await glass.move('expanded', 120)
+    await glass.drawer(undefined, 120, false)
+    expect(glass.href()).toBe(initial)
+    expect(glass.encode).toHaveBeenCalledTimes(2)
+  })
+
   it('releases resize observation and cancels a pending lens update on unmount', () => {
     const observer = { observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() }
     let resize: ResizeObserverCallback = () => undefined
@@ -106,9 +125,11 @@ function mountMeasuredGlass(reducedTransparency: boolean) {
     return `data:image/png;base64,${this.width}`
   })
   const { container } = render(
-    <footer className="app-shell__statusbar" data-project-sidebar-motion-state="expanded">
-      <CanvasStatusbarGlass />
-    </footer>
+    <div className="app-shell">
+      <footer className="app-shell__statusbar" data-project-sidebar-motion-state="expanded">
+        <CanvasStatusbarGlass />
+      </footer>
+    </div>
   )
   const flush = async () => {
     await Promise.resolve()
@@ -117,6 +138,14 @@ function mountMeasuredGlass(reducedTransparency: boolean) {
   return {
     encode,
     href: () => container.querySelector('feImage')!.getAttribute('href'),
+    drawer: async (layout: 'moving' | 'open' | undefined, newWidth: number, resize = true) => {
+      width = newWidth
+      const shell = container.querySelector<HTMLElement>('.app-shell')!
+      if (layout) shell.dataset.todoDrawerLayout = layout
+      else delete shell.dataset.todoDrawerLayout
+      if (resize) notifyResize()
+      await flush()
+    },
     move: async (state: string, newWidth: number, resize = true) => {
       width = newWidth
       container.querySelector('footer')!.dataset.projectSidebarMotionState = state
