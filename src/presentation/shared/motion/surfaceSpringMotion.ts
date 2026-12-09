@@ -29,6 +29,7 @@ interface SurfaceSpringMotionControllerOptions {
 }
 
 interface SurfaceSpringMotionIntent {
+  readonly onProgress?: (progress: number) => void
   readonly onSettled: () => void
   readonly reducedMotion: boolean
   readonly visible: boolean
@@ -68,7 +69,10 @@ export function createSurfaceSpringMotionController({
     intentChanged: (root, intent) => {
       controller.intentChanged(root, {
         ...intent,
-        present: (motionRoot, progress) => presentSurface(motionRoot, preset, progress)
+        present: (motionRoot, progress) => {
+          presentSurface(motionRoot, preset, progress)
+          intent.onProgress?.(progress)
+        }
       })
     }
   }

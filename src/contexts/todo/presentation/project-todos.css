@@ -47,9 +47,10 @@
   opacity: 0.6;
 }
 .project-todo-dock {
+  --cc-panel-slide-direction: -1;
   position: absolute;
-  inset: 0 0 0 auto;
-  /* Reserve the settled bounds while the drawer slides over the shell utilities. */
+  inset: 0 auto 0 100%;
+  clip-path: inset(0 -24px 0 0);
   z-index: 51;
   pointer-events: none;
 }
@@ -86,10 +87,18 @@
 .todo-resize {
   position: absolute;
   z-index: 1;
-  inset: 0 auto 0 -5px;
+  inset: 0 auto 0 0;
   width: 10px;
   cursor: ew-resize;
   touch-action: none;
+}
+.project-todo-dock[data-over-adjacent-panel] .todo-resize {
+  inset-inline: auto 0;
+}
+.project-todo-dock[data-over-adjacent-panel] .project-todo-drawer {
+  border-inline-start: 0;
+  border-inline-end: 1px solid var(--cc-statusbar-border);
+  box-shadow: 4px 0 20px color-mix(in srgb, var(--cc-shadow-color) 45%, transparent);
 }
 .todo-resize::after {
   content: '';

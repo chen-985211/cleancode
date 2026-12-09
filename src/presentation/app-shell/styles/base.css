@@ -26,7 +26,17 @@
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.app-shell:has(> .workspace-files-panel) > .app-shell__settings {
+@property --cc-todo-drawer-visible-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.app-shell:has(.project-todo-drawer):not(:has(> .workspace-files-panel)) {
+  grid-template-columns: minmax(0, 1fr) var(--cc-todo-drawer-visible-width);
+}
+
+.app-shell:has(> .workspace-files-panel, .project-todo-drawer) > .app-shell__settings {
   grid-column: 1 / 2;
 }
 

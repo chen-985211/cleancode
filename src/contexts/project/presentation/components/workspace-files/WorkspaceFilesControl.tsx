@@ -5,18 +5,26 @@ import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import type { ProjectSnapshot } from '../../../application/dto/ProjectSnapshot'
 import type { WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
 import { pendingWorkspaceFileDocuments } from './WorkspaceFileDocument'
-import { WorkspaceFilesPanel, type WorkspaceFileTabs } from './WorkspaceFilesPanel'
+import {
+  WorkspaceFilesPanel,
+  type WorkspaceFileTabs,
+  type WorkspaceFilesPanelLayout
+} from './WorkspaceFilesPanel'
 import { useWorkspaceFilesSize } from './useWorkspaceFilesSize'
 import '../../styles/workspace-files.css'
 
 export function WorkspaceFilesControl({
   api,
   project,
-  workspace
+  workspace,
+  minimumCanvasWidth,
+  onPanelLayoutChange
 }: {
   readonly api: WorkspaceFilesApi
   readonly project: ProjectSnapshot
   readonly workspace: ProjectSnapshot['workspaces'][number]
+  readonly minimumCanvasWidth?: number
+  readonly onPanelLayoutChange?: (layout: WorkspaceFilesPanelLayout | null) => void
 }) {
   const { t } = useI18n()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -38,7 +46,7 @@ export function WorkspaceFilesControl({
     },
     [tabsByWorkspace, workspaceKey]
   )
-  const size = useWorkspaceFilesSize(host)
+  const size = useWorkspaceFilesSize(host, minimumCanvasWidth)
   const scope = useMemo(
     () => ({
       projectDirectory: project.directory,
@@ -87,6 +95,7 @@ export function WorkspaceFilesControl({
               workspace.directory.split(/[/\\]/).filter(Boolean).at(-1) ?? project.name
             }
             onClose={close}
+            onPanelLayoutChange={onPanelLayoutChange}
           />,
           host
         )}

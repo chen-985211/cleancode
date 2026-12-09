@@ -11,6 +11,7 @@ export interface RightPanelSize {
 export function RightPanelResizeHandle({
   ref,
   className,
+  edge = 'left',
   controls,
   label,
   width,
@@ -21,10 +22,12 @@ export function RightPanelResizeHandle({
 }: RightPanelSize & {
   readonly ref?: Ref<HTMLDivElement>
   readonly className: string
+  readonly edge?: 'left' | 'right'
   readonly controls: string
   readonly label: string
 }) {
   const drag = useRef<{ pointerId: number; x: number; width: number } | null>(null)
+  const growthDirection = edge === 'right' ? 1 : -1
 
   function resize(value: number) {
     const next = Math.round(Math.min(maxWidth, Math.max(minWidth, value)))
@@ -56,7 +59,7 @@ export function RightPanelResizeHandle({
       onPointerMove={(event) => {
         const start = drag.current
         if (start && start.pointerId === event.pointerId)
-          resize(start.width + start.x - event.clientX)
+          resize(start.width + (event.clientX - start.x) * growthDirection)
       }}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
@@ -65,7 +68,7 @@ export function RightPanelResizeHandle({
       onKeyDown={(event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
-        resize(width + (event.key === 'ArrowLeft' ? 16 : -16))
+        resize(width + (event.key === 'ArrowRight' ? 16 : -16) * growthDirection)
       }}
     />
   )

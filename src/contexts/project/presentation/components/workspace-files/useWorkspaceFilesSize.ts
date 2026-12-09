@@ -9,7 +9,10 @@ export interface WorkspaceFilesSize {
   readonly tree: Pick<RightPanelSize, 'width' | 'onResize' | 'onReset'>
 }
 
-export function useWorkspaceFilesSize(shell: Element | null): WorkspaceFilesSize {
+export function useWorkspaceFilesSize(
+  shell: Element | null,
+  minimumCanvasWidth = 0
+): WorkspaceFilesSize {
   const [preferredRatio, setPreferredRatio] = useState(defaultFilePanelRatio)
   const [preferredTreeWidth, setPreferredTreeWidth] = useState(defaultFileTreeWidth)
   const [bounds, setBounds] = useState({ windowWidth: 0, maxWidth: 0 })
@@ -20,7 +23,10 @@ export function useWorkspaceFilesSize(shell: Element | null): WorkspaceFilesSize
     const measure = () => {
       const windowWidth = shell.clientWidth
       const navigationWidth = Math.ceil(navigation?.getBoundingClientRect().width ?? 0)
-      const maxWidth = Math.max(0, windowWidth - navigationWidth - 336)
+      const maxWidth = Math.max(
+        0,
+        windowWidth - navigationWidth - Math.max(336, minimumCanvasWidth)
+      )
       setBounds((previous) =>
         previous.windowWidth === windowWidth && previous.maxWidth === maxWidth
           ? previous
@@ -33,7 +39,7 @@ export function useWorkspaceFilesSize(shell: Element | null): WorkspaceFilesSize
     observer.observe(shell)
     if (navigation) observer.observe(navigation)
     return () => observer.disconnect()
-  }, [shell])
+  }, [shell, minimumCanvasWidth])
 
   const minWidth = Math.min(280, bounds.maxWidth)
   const preferredWidth = Math.round(bounds.windowWidth * preferredRatio)

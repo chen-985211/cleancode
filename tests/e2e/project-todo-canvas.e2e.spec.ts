@@ -5,7 +5,7 @@ import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { pollUntilState } from '../support/e2ePolling'
 import { electronScenarioTimeoutMs, selectBlankCanvasAction } from '../support/e2eWorkbench'
 import { setElectronContentSize } from '../support/e2eWindow'
-import { startProjectTodoScenario } from '../support/projectTodoE2e'
+import { startProjectTodoScenario, traceTodoDrawer } from '../support/projectTodoE2e'
 import { waitForCreatedWorkbenchNodeResult } from '../support/workbenchNodeCreationE2e'
 
 it(
@@ -75,92 +75,174 @@ it(
 )
 
 it(
-  'keeps the canvas in place and restores covered controls when the drawer closes',
+  'opens to the right of the canvas with files closed and releases the space after closing',
   async () => {
-    const { page } = await startProjectTodoScenario()
+    const { app, page } = await startProjectTodoScenario()
+    await setElectronContentSize(app, { width: 1440, height: 820 })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     const opener = page.locator('.todo-opener')
     const canvas = page.locator('.react-flow').first()
-    await opener.waitFor({ timeout: 5000 })
-    const anchor = await opener.boundingBox()
-    const navigation = await page.locator('.canvas-minimap__navigation-row').boundingBox()
-    expect(anchor!.height).toBe(navigation!.height)
-    expect(anchor!.y).toBe(navigation!.y)
-    const before = await canvas.boundingBox()
-    const openingEdge = await page
-      .getByRole('button', { name: '打开待办清单' })
-      .evaluate((opener: HTMLButtonElement) => {
-        opener.click()
-        return new Promise<number>((resolve) =>
-          requestAnimationFrame(() => {
-            const panel = document.getElementById('project-todo-drawer')!
-            resolve(
-              panel.closest('[data-workbench-canvas-obstruction]')!.getBoundingClientRect().left
-            )
-          })
-        )
+    const viewport = page.locator('.react-flow__viewport').first()
+    const before = (await canvas.boundingBox())!
+    const camera = await viewport.evaluate((el) => getComputedStyle(el).transform)
+    const navigation = page.locator('.canvas-minimap__navigation-row')
+    const openerBefore = (await opener.boundingBox())!
+    expect(openerBefore.y).toBe((await navigation.boundingBox())!.y)
+    expect(openerBefore.height).toBe((await navigation.boundingBox())!.height)
+
+    const textureChanges = await page
+      .locator('.canvas-statusbar-glass feImage')
+      .evaluateHandle((el) => {
+        let changes = 0
+        const observer = new MutationObserver((records) => {
+          changes += records.length
+        })
+        observer.observe(el, { attributeFilter: ['href'] })
+        return () => {
+          observer.disconnect()
+          return changes
+        }
       })
+
+    const opening = await traceTodoDrawer(opener, true)
     const drawer = page.getByRole('complementary', { name: '待办清单' })
-    await page.locator('#project-todo-drawer[data-surface-motion-state="open"]').waitFor()
-    expect(openingEdge).toBeCloseTo((await drawer.boundingBox())!.x, 0)
+    const canvasOpen = (await canvas.boundingBox())!
+    const panel = (await drawer.boundingBox())!
+    expect(panel.x).toBe(canvasOpen.x + canvasOpen.width)
+    expect(panel.width).toBe(428)
+    expect(canvasOpen.width + panel.width).toBe(before.width)
+    expect(await page.locator('#workspace-files-panel').count()).toBe(0)
+    expect(opening.coveredCanvas).toBe(false)
+    expect(opening.movingFrames.at(-1)!.exposed).toBeGreaterThan(opening.movingFrames[0]!.exposed)
+    expect(await viewport.evaluate((el) => getComputedStyle(el).transform)).toBe(camera)
     const close = drawer.getByRole('button', { name: '收起待办清单' })
-    await close.press('Shift+Tab')
-    expect
-      .soft(
-        await drawer.evaluate((el) => {
-          const active = document.activeElement
-          if (!active || el.contains(active)) return false
-          const a = active.getBoundingClientRect(),
-            b = el.getBoundingClientRect()
-          return a.width > 0 && a.left >= b.left && a.right <= b.right
-        })
+    expect(await close.evaluate((el) => document.activeElement === el)).toBe(true)
+    for (const control of await page
+      .locator(
+        '.app-shell__settings .toolbar-utility-button, .canvas-minimap__navigation-row button, .todo-opener'
       )
-      .toBe(false)
-    const coveredChrome = await drawer.evaluate((el) => {
-      const bounds = el.getBoundingClientRect()
-      return [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          '.canvas-minimap button, .app-shell__toolbar button, .app-shell__settings button'
-        )
-      ]
-        .filter((button) => {
-          const box = button.getBoundingClientRect()
-          if (
-            button.disabled ||
-            box.width === 0 ||
-            box.left < bounds.left ||
-            box.right > bounds.right
-          )
-            return false
-          button.focus({ preventScroll: true })
-          return document.activeElement === button
-        })
-        .map((button) => button.getAttribute('aria-label') || button.textContent)
-    })
-    expect.soft(coveredChrome).toEqual([])
-    expect(await canvas.boundingBox()).toEqual(before)
-    expect(await opener.boundingBox()).toEqual(anchor)
-    const coveredControls = page.locator(
-      '.app-shell__settings .toolbar-utility-button, .canvas-minimap__navigation-row button, .todo-opener'
-    )
-    for (const control of await coveredControls.all()) {
-      expect(
-        await control.evaluate((button) => {
-          const { x, y, width, height } = button.getBoundingClientRect()
-          return !!document
-            .elementFromPoint(x + width / 2, y + height / 2)
-            ?.closest('#project-todo-drawer')
-        })
-      ).toBe(true)
+      .all()) {
+      await control.click({ trial: true })
+      expect((await control.boundingBox())!.x).toBeLessThan(panel.x)
     }
-    await close.click()
-    const zoom = page.getByRole('button', { name: '放大画布' })
-    await zoom.focus()
-    expect(await zoom.evaluate((button) => button === document.activeElement)).toBe(true)
-    await drawer.waitFor({ state: 'hidden' })
+    const closing = await traceTodoDrawer(close, false)
+    expect(closing.coveredCanvas).toBe(false)
+    expect(closing.movingFrames.at(-1)!.exposed).toBeLessThan(closing.movingFrames[0]!.exposed)
+    const fullRight = before.x + before.width
+    const openerInset = fullRight - (openerBefore.x + openerBefore.width)
+    for (const frame of [...opening.movingFrames, ...closing.movingFrames]) {
+      expect(frame.canvasRight + frame.exposed).toBeCloseTo(fullRight, 0)
+      expect(frame.canvasRight - frame.openerRight).toBeCloseTo(openerInset, 0)
+    }
+    expect(await canvas.boundingBox()).toEqual(before)
+    const textureReplacements = await textureChanges.evaluate((finish) => finish())
+    await textureChanges.dispose()
+    expect(textureReplacements).toBeLessThanOrEqual(2)
+    expect(await opener.boundingBox()).toEqual(openerBefore)
+    expect(await opener.evaluate((el) => document.activeElement === el)).toBe(true)
+    expect(await viewport.evaluate((el) => getComputedStyle(el).transform)).toBe(camera)
     await opener.click()
-    await page.locator('.project-todo-drawer[data-surface-motion-state="open"]').waitFor()
-    await canvas.click({ position: { x: before!.width / 4, y: before!.height / 2 } })
-    await drawer.waitFor({ state: 'hidden' })
+    await page.locator('#project-todo-drawer[data-surface-motion-state="open"]').waitFor()
+    await canvas.click({ position: { x: before.width / 4, y: before.height / 2 } })
+    await drawer.waitFor({ state: 'detached' })
+  },
+  electronScenarioTimeoutMs
+)
+
+it(
+  'keeps all five bound shortcuts and the arrangement button inside the narrow canvas',
+  async () => {
+    const { app, page } = await startProjectTodoScenario()
+    await setElectronContentSize(app, { width: 960, height: 720 })
+    await page.evaluate(async () => {
+      const api = window.cleancode!
+      const [entry] = await api.listWorkbenches()
+      const scope = {
+        projectDirectory: entry!.project.directory,
+        workspaceId: entry!.graph.workspaceId
+      }
+      for (const number of [1, 2, 3, 4, 5] as const) {
+        const name = 'Slot ' + number
+        const graph = await api.createTerminalBlock({
+          ...scope,
+          name,
+          description: '',
+          position: { x: 120 * number, y: 100 }
+        })
+        const block = graph.blocks.find((item) => item.name === name)!
+        await api.bindQuickExecutionSlot({
+          ...scope,
+          number,
+          target: { type: 'terminal', terminalBlockId: block.id }
+        })
+      }
+    })
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    const bar = page.locator('[data-quick-execution-bar]')
+    await bar.locator('[data-quick-execution-slot="5"]').waitFor()
+    await page.locator('.todo-opener').click()
+    const drawer = page.locator('#project-todo-drawer[data-surface-motion-state="open"]')
+    await drawer.waitFor()
+    async function expectShortcutsExposed() {
+      const seam = (await drawer.boundingBox())!.x
+      const buttons = bar.getByRole('button')
+      expect(await buttons.count()).toBe(6)
+      for (const button of await buttons.all()) {
+        const box = (await button.boundingBox())!
+        expect(box.x + box.width).toBeLessThanOrEqual(seam)
+        await button.click({ trial: true })
+      }
+    }
+    await page.mouse.move(10, 100)
+    await page.screenshot({
+      path: 'test-results/todo-review-fixes/narrow-shortcuts.png',
+      scale: 'css'
+    })
+    await expectShortcutsExposed()
+    await bar.locator('.quick-execution__add').click()
+    await bar
+      .getByRole('dialog', { name: '选择要绑定的画布对象' })
+      .getByRole('button', { name: '整理快捷位' })
+      .click()
+    await bar.locator('.quick-execution__done').click()
+    await page.getByRole('button', { name: '文件', exact: true }).click()
+    const files = page.locator('#workspace-files-panel')
+    await files.waitFor()
+    await page.mouse.move(10, 100)
+    await page.screenshot({
+      path: 'test-results/todo-review-fixes/narrow-with-files.png',
+      scale: 'css'
+    })
+    await expectShortcutsExposed()
+    await files.getByRole('button', { name: '收起文件侧栏' }).click()
+    await files.waitFor({ state: 'detached' })
+    await setElectronContentSize(app, { width: 1440, height: 820 })
+    await page.waitForFunction(
+      () => document.getElementById('project-todo-drawer')?.getBoundingClientRect().width === 428
+    )
+  },
+  electronScenarioTimeoutMs
+)
+
+it.each([false, true])(
+  'dismisses the language menu before a pointer press reaches the open to-do drawer (files open: %s)',
+  async (filesOpen) => {
+    const { page } = await startProjectTodoScenario()
+    if (filesOpen) await page.getByRole('button', { name: '文件', exact: true }).click()
+    await page.locator('.todo-opener').click()
+    const add = page
+      .locator('#project-todo-drawer[data-surface-motion-state="open"]')
+      .getByRole('button', { name: '记一条' })
+    const box = (await add.boundingBox())!
+    const language = page.locator('.language-settings-trigger')
+    await language.click()
+    await page.getByRole('menuitemradio').first().waitFor()
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    expect(await language.getAttribute('aria-expanded')).toBe('false')
+    expect(await language.evaluate((el) => el === document.activeElement)).toBe(true)
+    expect(await page.getByRole('textbox', { name: '待办内容' }).count()).toBe(0)
+    await add.click()
+    await page.getByRole('textbox', { name: '待办内容' }).waitFor()
   },
   electronScenarioTimeoutMs
 )

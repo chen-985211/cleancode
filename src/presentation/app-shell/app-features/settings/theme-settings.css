@@ -12,6 +12,10 @@
   -webkit-app-region: no-drag;
 }
 
+.app-shell__settings:has(.language-settings-dismiss-layer) {
+  z-index: 52;
+}
+
 .theme-settings-trigger,
 .theme-settings-drawer__close {
   display: inline-flex;

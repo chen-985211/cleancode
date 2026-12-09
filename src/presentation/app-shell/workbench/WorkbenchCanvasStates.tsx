@@ -2,6 +2,7 @@ import type { CSSProperties, Ref } from 'react'
 
 import { WorkspaceExternalOpenControl } from '../../../contexts/project/presentation/components/WorkspaceExternalOpenControl'
 import { WorkspaceFilesControl } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
+import type { WorkspaceFilesPanelLayout } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import { useWorkspaceExternalOpen } from '../../../contexts/project/presentation/view-models/useWorkspaceExternalOpen'
 import type { TerminalRuntimeAvailabilitySnapshot } from '../../../contexts/run/application/dto/TerminalRuntimeAvailability'
 import type { AppNotificationController } from '../../shared/notifications/appNotifications'
@@ -119,6 +120,8 @@ function CanvasEmptyState({
 }
 
 interface CanvasStatusbarProps {
+  readonly minimumCanvasWidth?: number
+  readonly onFilesPanelLayoutChange?: (layout: WorkspaceFilesPanelLayout | null) => void
   readonly isDesktopRuntime: boolean
   readonly terminalRuntimeAvailability: TerminalRuntimeAvailabilitySnapshot
   readonly initialWorkbenchLoadPhase: InitialWorkbenchLoadPhase
@@ -137,6 +140,8 @@ export function CanvasStatusbar({
   currentWorkspace,
   motionRef,
   quickExecutionRef,
+  minimumCanvasWidth,
+  onFilesPanelLayoutChange,
   notifications
 }: CanvasStatusbarProps) {
   const { t } = useI18n()
@@ -183,8 +188,10 @@ export function CanvasStatusbar({
         window.cleancode?.workspaceFiles && (
           <WorkspaceFilesControl
             api={window.cleancode.workspaceFiles}
+            minimumCanvasWidth={minimumCanvasWidth}
             project={currentWorkbench.project}
             workspace={currentWorkspace}
+            onPanelLayoutChange={onFilesPanelLayoutChange}
           />
         )}
       {currentWorkspace ? <span className="status-path">{currentWorkspace.directory}</span> : null}

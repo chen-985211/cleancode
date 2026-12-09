@@ -15,12 +15,21 @@ export function CanvasStatusbarGlass() {
     }
 
     const statusbar = surface.closest<HTMLElement>('.app-shell__statusbar')
+    const shell = statusbar?.closest<HTMLElement>('.app-shell')
     const transparency = window.matchMedia?.('(prefers-reduced-transparency: reduce)')
-    const textures = new Map<'expanded' | 'collapsed', { size: string; url: string }>()
+    const textures = new Map<string, { size: string; url: string }>()
     const endpoint = () => {
       const state = statusbar?.dataset.projectSidebarMotionState
-      if (transparency?.matches || state === 'opening' || state === 'closing') return null
-      return state === 'collapsed' ? 'collapsed' : 'expanded'
+      const drawer = shell?.dataset.todoDrawerLayout
+      if (
+        transparency?.matches ||
+        state === 'opening' ||
+        state === 'closing' ||
+        drawer === 'moving'
+      ) {
+        return null
+      }
+      return `${state === 'collapsed' ? 'collapsed' : 'expanded'}-${drawer === 'open' ? 'open' : 'closed'}`
     }
     let frame: number | null = null
     const update = (): void => {
@@ -61,6 +70,7 @@ export function CanvasStatusbarGlass() {
     const motion = new MutationObserver(scheduleUpdate)
     if (statusbar)
       motion.observe(statusbar, { attributeFilter: ['data-project-sidebar-motion-state'] })
+    if (shell) motion.observe(shell, { attributeFilter: ['data-todo-drawer-layout'] })
     transparency?.addEventListener('change', scheduleUpdate)
 
     return () => {

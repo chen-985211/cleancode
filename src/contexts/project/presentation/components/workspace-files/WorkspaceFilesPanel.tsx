@@ -35,6 +35,11 @@ export interface WorkspaceFileTabs {
   readonly sourceModes: { readonly markdown: boolean; readonly svg: boolean }
 }
 
+export interface WorkspaceFilesPanelLayout {
+  readonly element: HTMLElement
+  readonly width: number
+}
+
 export function WorkspaceFilesPanel({
   api,
   scope,
@@ -42,6 +47,7 @@ export function WorkspaceFilesPanel({
   onTabsChange,
   size: { panel: panelSize, tree: treeSize },
   workspaceName,
+  onPanelLayoutChange,
   onClose,
   ref
 }: {
@@ -52,6 +58,7 @@ export function WorkspaceFilesPanel({
   readonly onTabsChange?: (tabs: WorkspaceFileTabs) => void
   readonly size: WorkspaceFilesSize
   readonly workspaceName: string
+  readonly onPanelLayoutChange?: (layout: WorkspaceFilesPanelLayout | null) => void
   readonly onClose: () => void
 }) {
   const { t } = useI18n()
@@ -95,10 +102,17 @@ export function WorkspaceFilesPanel({
   const restoreTreeFocus = useRef(false)
   const filter = useRef<HTMLInputElement>(null)
   const tabList = useRef<HTMLDivElement>(null)
+  const [tabStop, setTabStop] = useState(active)
   const id = useId()
   const activeIndex = active ? tabs.indexOf(active) : -1
   const segments = active?.split('/') ?? []
   const showTree = !active || (treeOpen ?? !compact)
+
+  useLayoutEffect(() => {
+    if (!panel.current || !onPanelLayoutChange) return
+    onPanelLayoutChange({ element: panel.current, width: panelSize.width })
+    return () => onPanelLayoutChange(null)
+  }, [onPanelLayoutChange, panelSize.width])
 
   const treeHandleRef = useCallback((handle: HTMLDivElement | null) => {
     if (handle) {
@@ -150,6 +164,19 @@ export function WorkspaceFilesPanel({
       ?.querySelector('[aria-selected="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
   }, [active])
+  useLayoutEffect(() => {
+    const list = tabList.current
+    if (!list) return
+    const update = () => {
+      const available = availableFileTabs(list)
+      const entry = available.find((tab) => tab.title === active) ?? available[0]
+      setTabStop(entry?.title ?? null)
+    }
+    update()
+    const isolation = new MutationObserver(update)
+    isolation.observe(list, { subtree: true, attributeFilter: ['inert', 'aria-hidden'] })
+    return () => isolation.disconnect()
+  }, [active, tabs])
 
   const select = useCallback(
     (path: string) => {
@@ -166,14 +193,6 @@ export function WorkspaceFilesPanel({
   function activateTab(path: string) {
     setActive(path)
     if (compact) setTreeOpen(false)
-  }
-
-  function focusTab(path: string | null) {
-    const button = Array.from(
-      tabList.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []
-    ).find((tab) => tab.title === path)
-    if (button) button.focus()
-    else filter.current?.focus()
   }
 
   function closePanel() {
@@ -210,27 +229,33 @@ export function WorkspaceFilesPanel({
     setTabs((current) => current.filter((item) => item !== path))
     const remaining = Array.from(documents.keys())
     const next = remaining[Math.min(tabs.indexOf(path), remaining.length - 1)] ?? null
-    setActive((current) => (current === path ? next : current))
+    const available = availableFileTabs(tabList.current).filter((tab) => tab.title !== path)
+    const replacement = available.find((tab) => tab.title === next) ?? available[0]
+    setActive((current) => (current === path ? (replacement?.title ?? next) : current))
     if (!remaining.length) setTreeOpen(true)
-    focusTab(active === path ? next : active)
+    const focus = available.find((tab) => tab.title === active) ?? replacement ?? filter.current
+    focus?.focus()
   }
 
-  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, path: string) {
     if (event.key === 'Delete') {
       event.preventDefault()
-      closeTab(tabs[index])
+      closeTab(path)
       return
     }
+    const available = availableFileTabs(tabList.current)
+    const index = available.indexOf(event.currentTarget)
+    if (index < 0) return
     const next = {
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
+      ArrowLeft: (index + available.length - 1) % available.length,
+      ArrowRight: (index + 1) % available.length,
       Home: 0,
-      End: tabs.length - 1
+      End: available.length - 1
     }[event.key]
     if (next === undefined) return
     event.preventDefault()
-    activateTab(tabs[next])
-    focusTab(tabs[next])
+    activateTab(available[next].title)
+    available[next].focus()
   }
 
   return (
@@ -284,10 +309,10 @@ export function WorkspaceFilesPanel({
                   aria-label={path}
                   id={id + '-tab-' + index}
                   aria-selected={active === path}
-                  tabIndex={active === path ? 0 : -1}
+                  tabIndex={tabStop === path ? 0 : -1}
                   aria-controls={active === path ? id + '-preview' : undefined}
                   onClick={() => activateTab(path)}
-                  onKeyDown={(event) => handleTabKey(event, index)}
+                  onKeyDown={(event) => handleTabKey(event, path)}
                 >
                   <WorkspaceFileIcon path={path} />
                   <FileSaveIndicator model={documents.get(path)!} />
@@ -422,6 +447,14 @@ export function WorkspaceFilesPanel({
         </div>
       </WorkspaceFileUpdateListeners.Provider>
     </aside>
+  )
+}
+
+function availableFileTabs(list: HTMLElement | null): HTMLButtonElement[] {
+  return Array.from(
+    list?.querySelectorAll<HTMLButtonElement>(
+      '[role="tab"]:not([inert]):not([aria-hidden="true"])'
+    ) ?? []
   )
 }
 
