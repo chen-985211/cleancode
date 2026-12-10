@@ -28,6 +28,54 @@ vi.mock('electron', () => ({
 import '../../../../src/platform/electron-preload/preload'
 
 const scope = { projectDirectory: '/work/project', workspaceId: 'linked', gitBranch: 'feature' }
+const unusedGitQueries = {
+  overview: vi.fn(),
+  history: vi.fn(),
+  commitFiles: vi.fn(),
+  diff: vi.fn()
+}
+
+it('exposes read-only Git queries for the selected workspace and validates paths and revisions', async () => {
+  const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceGit
+  expect(api).toBeDefined()
+  const { registerWorkspaceGitHandlers } =
+    await import('../../../../src/platform/electron-main/workspaceGitIpcHandlers')
+  const ipc = new FakeIpcMain()
+  const git = {
+    overview: vi.fn(async () => ({ kind: 'non-repository' as const })),
+    history: vi.fn(async () => ({ commits: [], more: false })),
+    commitFiles: vi.fn(async () => []),
+    diff: vi.fn(async () => ({ kind: 'patch' as const, text: '' }))
+  }
+  registerWorkspaceGitHandlers(
+    ipc,
+    { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    git
+  )
+  bridge.invoke.mockImplementation((channel, command) => ipc.invoke(channel, command))
+  const commit = 'a'.repeat(40)
+  const target = { ...scope, comparison: { commit }, change: { path: 'src/a.ts', status: 'M' } }
+  await expect(api.overview(scope)).resolves.toEqual({ kind: 'non-repository' })
+  await api.history({ ...scope, head: commit, skip: 0 })
+  await api.commitFiles({ ...scope, commit })
+  await api.diff(target)
+  expect(git.overview).toHaveBeenCalledWith(scope)
+  expect(git.history).toHaveBeenCalledWith({ ...scope, head: commit, skip: 0 })
+  expect(git.commitFiles).toHaveBeenCalledWith({ ...scope, commit })
+  expect(git.diff).toHaveBeenCalledWith(target)
+  for (const path of ['../other', '.git/HEAD', '/outside']) {
+    await expect(api.diff({ ...target, change: { path, status: 'M' } })).rejects.toMatchObject({
+      code: 'INVALID_IPC_COMMAND'
+    })
+  }
+  await expect(api.commitFiles({ ...scope, commit: 'HEAD' })).rejects.toMatchObject({
+    code: 'INVALID_IPC_COMMAND'
+  })
+  await expect(api.history({ ...scope, head: commit, skip: -1 })).rejects.toMatchObject({
+    code: 'INVALID_IPC_COMMAND'
+  })
+  expect(git.diff).toHaveBeenCalledTimes(1)
+})
 
 it('exposes scoped browsing and version-checked saves through the preload bridge', async () => {
   const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceFiles
@@ -37,6 +85,7 @@ it('exposes scoped browsing and version-checked saves through the preload bridge
   const sender = new EventEmitter()
   const ipc = Object.assign(new FakeIpcMain(() => ({ sender })), { on: vi.fn() })
   const files = {
+    ...unusedGitQueries,
     watch: vi.fn(),
     list: vi.fn(async () => [{ path: 'hello.ts', kind: 'file' as const }]),
     search: vi.fn(async () => ({ paths: ['hello.ts'], truncated: false })),
@@ -157,7 +206,7 @@ it('stops only the owning window search on replacement, cancellation or navigati
   registerWorkspaceFileHandlers(
     ipc,
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    { search, list: vi.fn(), watch: vi.fn(), read: vi.fn(), save: vi.fn() }
+    { ...unusedGitQueries, search, list: vi.fn(), watch: vi.fn(), read: vi.fn(), save: vi.fn() }
   )
   const start = (query: string, sender: EventEmitter) =>
     ipc.invoke(workspaceFileChannels.search, { ...scope, query, requestId: query }, { sender })
@@ -207,7 +256,7 @@ it('routes file notifications to their owning subscription and releases replaced
   registerWorkspaceFileHandlers(
     ipc,
     { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    { list: vi.fn(), search: vi.fn(), read: vi.fn(), save: vi.fn(), watch }
+    { ...unusedGitQueries, list: vi.fn(), search: vi.fn(), read: vi.fn(), save: vi.fn(), watch }
   )
   bridge.invoke.mockImplementation((channel, command) => ipc.invoke(channel, command))
   const api = bridge.exposeInMainWorld.mock.calls[0]?.[1].workspaceFiles

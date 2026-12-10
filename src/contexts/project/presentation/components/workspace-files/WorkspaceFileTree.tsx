@@ -1,12 +1,20 @@
-import { memo, useCallback, useState, type KeyboardEvent } from 'react'
+import { memo, useCallback, useContext, useLayoutEffect, useState, type KeyboardEvent } from 'react'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
-import type {
-  WorkspaceFileEntry,
-  WorkspaceFileScope,
-  WorkspaceFilesApi
+import {
+  workspaceFileParentPath,
+  type WorkspaceFileEntry,
+  type WorkspaceFileScope,
+  type WorkspaceFilesApi
 } from '../../../application/dto/WorkspaceFiles'
-import { FileRequest } from './FileRequest'
+import { FileRequest, FileRequestContent } from './FileRequest'
 import { WorkspaceFileIcon } from './WorkspaceFileIcon'
+import { WorkspaceFileName } from './WorkspaceFileName'
+import type { WorkspaceFileLayout } from './WorkspaceFileLayoutToggle'
+import { WorkspaceDirectoryButton, WorkspacePathEntries } from './WorkspacePathEntries'
+import { useExpandedDirectories } from './useExpandedDirectories'
+import { useFileRequest } from './useFileRequest'
+import { WorkspaceFileUpdateListeners } from './useWorkspaceFileUpdates'
+import { singleChildDirectory } from './workspaceDirectoryTree'
 
 interface TreeProps {
   readonly api: WorkspaceFilesApi
@@ -16,10 +24,11 @@ interface TreeProps {
 }
 
 export const WorkspaceFileTree = memo(function WorkspaceFileTree(
-  props: TreeProps & { readonly query: string }
+  props: TreeProps & { readonly query: string; readonly layout: WorkspaceFileLayout }
 ) {
   const { t } = useI18n()
-  const { api, scope, query } = props
+  const { api, scope, query, layout } = props
+  const folders = useExpandedDirectories(false)
   const search = useCallback(
     async (signal: AbortSignal) => {
       const requestId = crypto.randomUUID()
@@ -28,7 +37,8 @@ export const WorkspaceFileTree = memo(function WorkspaceFileTree(
       }
       signal.addEventListener('abort', cancel, { once: true })
       try {
-        return await api.search({ ...scope, query, requestId })
+        const matches = await api.search({ ...scope, query, requestId })
+        return { entries: matches.paths.map((path) => ({ path })), truncated: matches.truncated }
       } finally {
         signal.removeEventListener('abort', cancel)
       }
@@ -37,7 +47,11 @@ export const WorkspaceFileTree = memo(function WorkspaceFileTree(
   )
   return (
     <nav
-      className="workspace-files__entries"
+      className={
+        layout === 'tree'
+          ? 'workspace-files__entries workspace-file-tree'
+          : 'workspace-files__entries'
+      }
       aria-label={t('workspaceFiles.list')}
       onKeyDown={navigateEntries}
     >
@@ -45,14 +59,14 @@ export const WorkspaceFileTree = memo(function WorkspaceFileTree(
         <FileRequest key={query} kind="search" load={search} delay={150}>
           {(matches) => (
             <>
-              {matches.paths.length ? (
-                <ul>
-                  {matches.paths.map((path) => (
-                    <li key={path}>
-                      <FileRow path={path} {...props} fullPath />
-                    </li>
-                  ))}
-                </ul>
+              {matches.entries.length ? (
+                <WorkspacePathEntries
+                  entries={matches.entries}
+                  layout={layout}
+                  renderFile={({ path }) => (
+                    <FileRow path={path} {...props} labelPath showDirectory={layout === 'list'} />
+                  )}
+                />
               ) : (
                 <p className="workspace-files__notice">{t('workspaceFiles.noMatches')}</p>
               )}
@@ -62,24 +76,51 @@ export const WorkspaceFileTree = memo(function WorkspaceFileTree(
             </>
           )}
         </FileRequest>
+      ) : layout === 'list' ? (
+        <FlatWorkspaceFiles {...props} />
       ) : (
-        <DirectoryContents {...props} path="" />
+        <DirectoryContents {...props} {...folders} path="" />
       )}
     </nav>
   )
 })
 
-function DirectoryContents(props: TreeProps & { readonly path: string }) {
-  const { api, scope, path } = props
+type DirectoryProps = TreeProps & ReturnType<typeof useExpandedDirectories>
+
+function DirectoryContents(
+  props: DirectoryProps & {
+    readonly path: string
+    readonly expanded?: boolean
+    readonly onRowPathChange?: (path: string) => void
+  }
+) {
+  const { api, scope, path, expanded = true, onRowPathChange, rememberExpanded } = props
   const load = useCallback(() => api.list({ ...scope, path }), [api, scope, path])
-  return (
-    <FileRequest kind="directory" path={path} load={load}>
+  const listeners = useContext(WorkspaceFileUpdateListeners)
+  const result = useFileRequest(load, { kind: 'directory', path }, listeners)
+  const child =
+    onRowPathChange && result && 'value' in result
+      ? singleChildDirectory(path, result.value)
+      : undefined
+  useLayoutEffect(() => {
+    if (!onRowPathChange) return
+    if (!child) onRowPathChange(path)
+    else if (expanded) rememberExpanded(child)
+  }, [onRowPathChange, path, child, expanded, rememberExpanded])
+  // Each directory in the row keeps watching for siblings that would split the displayed path.
+  if (child) return <DirectoryContents {...props} key={child} path={child} />
+  if (!expanded) return null
+  const contents = (
+    <FileRequestContent kind="directory" result={result}>
       {(entries) => <DirectoryRows {...props} entries={entries} />}
-    </FileRequest>
+    </FileRequestContent>
   )
+  return onRowPathChange ? <div className="workspace-file-children">{contents}</div> : contents
 }
 
-function DirectoryRows(props: TreeProps & { readonly entries: readonly WorkspaceFileEntry[] }) {
+function DirectoryRows(
+  props: DirectoryProps & { readonly entries: readonly WorkspaceFileEntry[] }
+) {
   const { t } = useI18n()
   const [limit, setLimit] = useState(150)
   if (!props.entries.length)
@@ -110,30 +151,18 @@ function DirectoryRows(props: TreeProps & { readonly entries: readonly Workspace
   )
 }
 
-function DirectoryRow(props: TreeProps & { readonly path: string }) {
-  const [expanded, setExpanded] = useState(false)
+function DirectoryRow(props: DirectoryProps & { readonly path: string }) {
+  const [endPath, setEndPath] = useState(props.path)
+  const folder = props.folderState(props.path, endPath)
   return (
     <>
-      <button
-        type="button"
-        className="workspace-file-row"
-        title={props.path}
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <svg
-          className="workspace-file-icon workspace-file-row__caret"
-          viewBox="0 0 16 16"
-          aria-hidden="true"
-        >
-          <use href="#file-tree-icon-chevron" />
-        </svg>
-        <span>{props.path.split('/').at(-1)}</span>
-      </button>
-      {expanded && (
-        <div className="workspace-file-children">
-          <DirectoryContents {...props} />
-        </div>
+      <WorkspaceDirectoryButton
+        path={endPath}
+        parent={workspaceFileParentPath(props.path)}
+        {...folder}
+      />
+      {props.wasVisited(props.path) && (
+        <DirectoryContents {...props} expanded={folder.expanded} onRowPathChange={setEndPath} />
       )}
     </>
   )
@@ -143,22 +172,87 @@ function FileRow({
   path,
   selected,
   onSelect,
-  fullPath
+  showDirectory = false,
+  labelPath = false
 }: Pick<TreeProps, 'selected' | 'onSelect'> & {
   readonly path: string
-  readonly fullPath?: boolean
+  readonly showDirectory?: boolean
+  readonly labelPath?: boolean
 }) {
   return (
     <button
       type="button"
       className="workspace-file-row"
       aria-current={selected === path ? 'true' : undefined}
+      aria-label={labelPath || showDirectory ? path : undefined}
       title={path}
       onClick={() => onSelect(path)}
     >
       <WorkspaceFileIcon path={path} />
-      <span>{fullPath ? path : path.split('/').at(-1)}</span>
+      <WorkspaceFileName path={path} showDirectory={showDirectory} />
     </button>
+  )
+}
+
+function FlatWorkspaceFiles(props: TreeProps) {
+  const { t } = useI18n()
+  const { api, scope } = props
+  const [limit, setLimit] = useState(150)
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      const directories = ['']
+      const paths: string[] = []
+      let partial = false
+      // Bound directory reads as well as rows, including workspaces with many empty folders.
+      for (const [index, path] of directories.entries()) {
+        if (index >= limit) return { paths, more: true, partial }
+        signal.throwIfAborted()
+        let entries: readonly WorkspaceFileEntry[]
+        try {
+          entries = await api.list({ ...scope, path })
+        } catch (error) {
+          if (!path) throw error
+          partial = true
+          continue
+        }
+        signal.throwIfAborted()
+        for (const entry of entries) {
+          if (entry.kind === 'directory') directories.push(entry.path)
+          else if (paths.length === limit) return { paths, more: true, partial }
+          else paths.push(entry.path)
+        }
+      }
+      return { paths, more: false, partial }
+    },
+    [api, scope, limit]
+  )
+  return (
+    <FileRequest kind="search" load={load} delay={150}>
+      {({ paths, more, partial }) => (
+        <>
+          <ul>
+            {paths.map((path) => (
+              <li key={path}>
+                <FileRow {...props} path={path} showDirectory />
+              </li>
+            ))}
+          </ul>
+          {more && (
+            <button
+              className="workspace-file-row"
+              type="button"
+              onClick={() => setLimit(limit + 150)}
+            >
+              {t('workspaceFiles.showMore')}
+            </button>
+          )}
+          {partial && <p className="workspace-files__notice">{t('workspaceFiles.partial')}</p>}
+          {!paths.length && !more && !partial && (
+            <p className="workspace-files__notice">{t('workspaceFiles.emptyFolder')}</p>
+          )}
+        </>
+      )}
+    </FileRequest>
   )
 }
 

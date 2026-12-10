@@ -4,6 +4,7 @@ import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import type { ProjectSnapshot } from '../../../application/dto/ProjectSnapshot'
 import type { WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
+import type { WorkspaceGitApi } from '../../../application/dto/WorkspaceGit'
 import { pendingWorkspaceFileDocuments } from './WorkspaceFileDocument'
 import {
   WorkspaceFilesPanel,
@@ -12,15 +13,18 @@ import {
 } from './WorkspaceFilesPanel'
 import { useWorkspaceFilesSize } from './useWorkspaceFilesSize'
 import '../../styles/workspace-files.css'
+import '../../styles/workspace-git.css'
 
 export function WorkspaceFilesControl({
   api,
+  gitApi,
   project,
   workspace,
   minimumCanvasWidth,
   onPanelLayoutChange
 }: {
   readonly api: WorkspaceFilesApi
+  readonly gitApi?: WorkspaceGitApi
   readonly project: ProjectSnapshot
   readonly workspace: ProjectSnapshot['workspaces'][number]
   readonly minimumCanvasWidth?: number
@@ -39,9 +43,9 @@ export function WorkspaceFilesControl({
     workspace.gitBranch
   ])
   const rememberTabs = useCallback(
-    (tabs: WorkspaceFileTabs) => {
-      if (tabs.paths.length || tabs.sourceModes.markdown || tabs.sourceModes.svg)
-        tabsByWorkspace.set(workspaceKey, tabs)
+    (snapshot: WorkspaceFileTabs) => {
+      if (snapshot.tabs.length || snapshot.sourceModes.markdown || snapshot.sourceModes.svg)
+        tabsByWorkspace.set(workspaceKey, snapshot)
       else tabsByWorkspace.delete(workspaceKey)
     },
     [tabsByWorkspace, workspaceKey]
@@ -89,6 +93,7 @@ export function WorkspaceFilesControl({
             initialTabs={tabsByWorkspace.get(workspaceKey)}
             onTabsChange={rememberTabs}
             api={api}
+            gitApi={gitApi}
             scope={scope}
             size={size}
             workspaceName={

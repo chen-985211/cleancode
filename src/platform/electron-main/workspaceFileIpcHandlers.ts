@@ -1,8 +1,13 @@
 import { isWorkspaceFilePath } from '../../contexts/project/application/dto/WorkspaceFiles'
 import type { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
+import type { WorkspaceGitApi } from '../../contexts/project/application/dto/WorkspaceGit'
+import { registerWorkspaceGitHandlers } from './workspaceGitIpcHandlers'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
-import { workspaceFileChannels } from '../ipc/workspaceFileChannels'
+import {
+  parseWorkspaceFileScope as parseScope,
+  workspaceFileChannels
+} from '../ipc/workspaceFileChannels'
 import type { Logger } from '../logging/Logger'
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import {
@@ -14,23 +19,6 @@ import {
 
 function invalid(): never {
   throw createIpcError('INVALID_IPC_COMMAND', 'Invalid workspace file request.')
-}
-
-function parseScope(command: Record<string, unknown>) {
-  const { projectDirectory, workspaceId, gitBranch } = command
-  if (
-    typeof projectDirectory !== 'string' ||
-    !projectDirectory.trim() ||
-    projectDirectory.length > 4096 ||
-    typeof workspaceId !== 'string' ||
-    !workspaceId.trim() ||
-    workspaceId.length > 512 ||
-    (gitBranch !== undefined &&
-      gitBranch !== null &&
-      (typeof gitBranch !== 'string' || gitBranch.length > 4096))
-  )
-    return invalid()
-  return { projectDirectory, workspaceId, ...(gitBranch === undefined ? {} : { gitBranch }) }
 }
 
 function watchId(value: unknown): string {
@@ -52,8 +40,9 @@ function onWindowGone(sender: WebContents, release: () => void) {
 export function registerWorkspaceFileHandlers(
   ipcMain: IpcMainLike & Pick<IpcMain, 'on'>,
   logger: Logger,
-  files: Pick<BrowseWorkspaceFiles, 'watch' | 'list' | 'search' | 'read' | 'save'>
+  files: Pick<BrowseWorkspaceFiles, 'watch' | 'list' | 'search' | 'read' | 'save'> & WorkspaceGitApi
 ) {
+  registerWorkspaceGitHandlers(ipcMain, logger, files)
   // The first keystroke must be admitted before the renderer owns a draft. Most
   // edits only update local state; this handshake runs on clean/dirty transitions.
   registerIpcHandler({

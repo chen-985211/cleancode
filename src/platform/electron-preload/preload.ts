@@ -29,8 +29,10 @@ import {
 import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
 import { canvasImageChannels } from '../ipc/canvasImageChannels'
 import type { WorkspaceFilesApi } from '../../contexts/project/application/dto/WorkspaceFiles'
+import type { WorkspaceGitApi } from '../../contexts/project/application/dto/WorkspaceGit'
 import {
   workspaceFileChannels,
+  workspaceGitChannels,
   type WorkspaceFileWatchEvent,
   type WorkspaceFileEditingState
 } from '../ipc/workspaceFileChannels'
@@ -126,6 +128,12 @@ const cleancodeApi = {
     read: (target) => invokeCleancode(workspaceFileChannels.read, target),
     save: (target) => invokeCleancode(workspaceFileChannels.save, target)
   } satisfies WorkspaceFilesApi,
+  workspaceGit: {
+    overview: (target) => invokeCleancode(workspaceGitChannels.overview, target),
+    history: (target) => invokeCleancode(workspaceGitChannels.history, target),
+    commitFiles: (target) => invokeCleancode(workspaceGitChannels.commitFiles, target),
+    diff: (target) => invokeCleancode(workspaceGitChannels.diff, target)
+  } satisfies WorkspaceGitApi,
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
     restore: (scope) => invokeCleancode(canvasImageChannels.restore, scope),

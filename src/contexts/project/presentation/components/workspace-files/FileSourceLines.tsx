@@ -8,7 +8,10 @@ export function FileSourceLines({
   readonly language?: string
 }) {
   return (
-    <pre className="workspace-file-code workspace-file-code--wrapped" data-language={language}>
+    <pre
+      className="workspace-file-code workspace-file-code--wrapped workspace-file-syntax"
+      data-language={language}
+    >
       <code>
         {lines.map((line, index) => (
           <Fragment key={index}>

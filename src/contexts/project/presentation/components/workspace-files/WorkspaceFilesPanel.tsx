@@ -1,9 +1,10 @@
 import {
+  Activity,
   useCallback,
   useId,
   useLayoutEffect,
   useImperativeHandle,
-  useSyncExternalStore,
+  useMemo,
   type Ref,
   useRef,
   useState,
@@ -13,25 +14,38 @@ import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
 import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
 import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
-import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
+import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import { RightPanelResizeHandle } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
 import type { WorkspaceFileScope, WorkspaceFilesApi } from '../../../application/dto/WorkspaceFiles'
+import type { WorkspaceGitApi } from '../../../application/dto/WorkspaceGit'
+import { WorkspaceGitSidebar } from './WorkspaceGitSidebar'
+import { WorkspaceGitDiff } from './WorkspaceGitDiff'
+import { FileRequestContent } from './FileRequest'
+import { useFileRequest } from './useFileRequest'
 import { WorkspaceFileTree } from './WorkspaceFileTree'
+import { WorkspaceFileLayoutToggle, type WorkspaceFileLayout } from './WorkspaceFileLayoutToggle'
 import { openWorkspaceFileDocument, type WorkspaceFileDocument } from './WorkspaceFileDocument'
+import { WorkspaceEditorTabStrip } from './WorkspaceEditorTabStrip'
+import { editorTabId, editorTabPath, type WorkspaceEditorTab } from './workspaceEditorTab'
 import { WorkspaceFileContent } from './WorkspaceFileContent'
 import { workspaceFileLanguage } from './workspaceFileLanguage'
-import { WorkspaceFileIcon, WorkspaceFileIconSprite } from './WorkspaceFileIcon'
+import { WorkspaceFileIconSprite } from './WorkspaceFileIcon'
 import { WorkspaceFileUpdateListeners, useWorkspaceFileUpdates } from './useWorkspaceFileUpdates'
 import type { WorkspaceFilesSize } from './useWorkspaceFilesSize'
 
 const minFileTreeWidth = 200
 const maxFileTreeRatio = 0.6
+const maxBadgeCount = 999
 
-export interface WorkspaceFileTabs {
-  readonly paths: readonly string[]
-  readonly active: string | null
+interface EditorTabs {
+  readonly tabs: readonly WorkspaceEditorTab[]
+  readonly activeId: string | null
+}
+
+export interface WorkspaceFileTabs extends EditorTabs {
+  readonly view: 'files' | 'git'
   readonly sourceModes: { readonly markdown: boolean; readonly svg: boolean }
 }
 
@@ -42,6 +56,7 @@ export interface WorkspaceFilesPanelLayout {
 
 export function WorkspaceFilesPanel({
   api,
+  gitApi,
   scope,
   initialTabs,
   onTabsChange,
@@ -53,6 +68,7 @@ export function WorkspaceFilesPanel({
 }: {
   readonly ref?: Ref<{ close: () => void }>
   readonly api: WorkspaceFilesApi
+  readonly gitApi?: WorkspaceGitApi
   readonly scope: WorkspaceFileScope
   readonly initialTabs?: WorkspaceFileTabs
   readonly onTabsChange?: (tabs: WorkspaceFileTabs) => void
@@ -61,16 +77,40 @@ export function WorkspaceFilesPanel({
   readonly onPanelLayoutChange?: (layout: WorkspaceFilesPanelLayout | null) => void
   readonly onClose: () => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const updates = useWorkspaceFileUpdates(api, scope)
-  const [tabs, setTabs] = useState<readonly string[]>(initialTabs?.paths ?? [])
-  const [active, setActive] = useState<string | null>(initialTabs?.active ?? null)
+  const readOverview = useMemo(() => gitApi && (() => gitApi.overview(scope)), [gitApi, scope])
+  const gitStatus = useFileRequest(readOverview, { kind: 'git', delay: 100 }, updates)
+  const changeCount = useMemo(() => {
+    if (!gitStatus || !('value' in gitStatus) || gitStatus.value.kind !== 'repository') return 0
+    const { staged, working } = gitStatus.value
+    return new Set([...staged, ...working].map((change) => change.path)).size
+  }, [gitStatus])
+  const countLabel = changeCount
+    ? t('workspaceGit.changedFiles', { count: changeCount })
+    : undefined
+  const [{ tabs, activeId }, setEditors] = useState<EditorTabs>(() => ({
+    tabs: initialTabs?.tabs ?? [],
+    activeId: initialTabs?.activeId ?? null
+  }))
+  const activeIndex = tabs.findIndex((tab) => editorTabId(tab) === activeId)
+  const activeTab = tabs[activeIndex] ?? null
+  const activeFile = typeof activeTab === 'string' ? activeTab : null
+  const selection = typeof activeTab === 'string' ? null : activeTab
+  const displayedPath = activeTab && editorTabPath(activeTab)
+  const [view, setView] = useState(initialTabs?.view ?? 'files')
+  const gitView = view === 'git' && Boolean(gitApi)
   const [sourceModes, setSourceModes] = useState(
     initialTabs?.sourceModes ?? { markdown: false, svg: false }
   )
-  const [documents] = useState(
-    () => new Map(tabs.map((path) => [path, openWorkspaceFileDocument(api, { ...scope, path })]))
-  )
+  const [documents] = useState(() => {
+    const models = new Map<string, WorkspaceFileDocument>()
+    for (const tab of tabs) {
+      if (typeof tab === 'string')
+        models.set(tab, openWorkspaceFileDocument(api, { ...scope, path: tab }))
+    }
+    return models
+  })
   useLayoutEffect(
     () => () => {
       for (const doc of documents.values()) doc.suspend()
@@ -78,15 +118,16 @@ export function WorkspaceFilesPanel({
     [documents]
   )
   useLayoutEffect(() => {
-    onTabsChange?.({ paths: tabs, active, sourceModes })
-  }, [tabs, active, sourceModes, onTabsChange])
+    onTabsChange?.({ tabs, activeId, sourceModes, view })
+  }, [tabs, activeId, sourceModes, view, onTabsChange])
   const documentFormat =
-    active && workspaceFileLanguage(active) === 'markdown'
+    activeFile && workspaceFileLanguage(activeFile) === 'markdown'
       ? 'markdown'
-      : active && /\.svg$/i.test(active)
+      : activeFile && /\.svg$/i.test(activeFile)
         ? 'svg'
         : undefined
   const [query, setQuery] = useState('')
+  const [fileLayout, setFileLayout] = useState<WorkspaceFileLayout>('tree')
   const [treeOpen, setTreeOpen] = useState<boolean | null>(null)
   const [measuredWidth, setMeasuredWidth] = useState(0)
   const contentWidth = measuredWidth || panelSize.width
@@ -101,12 +142,15 @@ export function WorkspaceFilesPanel({
   const compactLayout = useRef(compact)
   const restoreTreeFocus = useRef(false)
   const filter = useRef<HTMLInputElement>(null)
+  const filesButton = useRef<HTMLButtonElement>(null)
+  const gitButton = useRef<HTMLButtonElement>(null)
+  const viewButton = gitView ? gitButton : filesButton
+  const listFocus = gitView ? gitButton : filter
   const tabList = useRef<HTMLDivElement>(null)
-  const [tabStop, setTabStop] = useState(active)
+  const [tabStop, setTabStop] = useState(activeId)
   const id = useId()
-  const activeIndex = active ? tabs.indexOf(active) : -1
-  const segments = active?.split('/') ?? []
-  const showTree = !active || (treeOpen ?? !compact)
+  const segments = displayedPath?.split('/') ?? []
+  const showTree = treeOpen ?? (!displayedPath || !compact)
 
   useLayoutEffect(() => {
     if (!panel.current || !onPanelLayoutChange) return
@@ -125,29 +169,38 @@ export function WorkspaceFilesPanel({
   useLayoutEffect(() => {
     compactLayout.current = compact
     if (restoreTreeFocus.current && document.activeElement === document.body) {
-      const target = showTree ? filter.current : preview.current
+      const target = showTree ? listFocus.current : (preview.current ?? viewButton.current)
       target?.focus({ preventScroll: true })
     }
     restoreTreeFocus.current = false
-  }, [compact, showTree])
+  }, [compact, showTree, listFocus, viewButton])
 
   useLayoutEffect(() => {
     const focused = document.activeElement
     if (focused === document.body || focused?.matches('.workspace-files-trigger')) {
-      const target = preview.current ?? filter.current
+      const target =
+        preview.current ??
+        (gitButton.current?.getAttribute('aria-expanded') === 'true'
+          ? gitButton.current
+          : filter.current)
       target?.focus({ preventScroll: true })
     }
   }, [])
 
   useLayoutEffect(() => {
     const focused = document.activeElement
-    if (!active && (focused === document.body || panel.current?.contains(focused))) {
-      filter.current?.focus({ preventScroll: true })
+    if (
+      !displayedPath &&
+      focused !== viewButton.current &&
+      (focused === document.body || panel.current?.contains(focused))
+    ) {
+      const target = showTree ? listFocus.current : viewButton.current
+      target?.focus({ preventScroll: true })
     } else if (focusPreview.current && !showTree) {
       preview.current?.focus({ preventScroll: true })
     }
     focusPreview.current = false
-  }, [active, showTree])
+  }, [displayedPath, activeId, showTree, listFocus, viewButton])
   useLayoutEffect(() => {
     const element = panel.current
     if (!element || typeof ResizeObserver === 'undefined') return
@@ -161,38 +214,52 @@ export function WorkspaceFilesPanel({
   }, [])
   useLayoutEffect(() => {
     tabList.current
-      ?.querySelector('[aria-selected="true"]')
+      ?.querySelector('[data-active="true"]')
       ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [active])
+  }, [activeId, contentWidth, locale])
   useLayoutEffect(() => {
     const list = tabList.current
     if (!list) return
     const update = () => {
       const available = availableFileTabs(list)
-      const entry = available.find((tab) => tab.title === active) ?? available[0]
-      setTabStop(entry?.title ?? null)
+      const entry = available.find((tab) => tab.dataset.tabId === activeId) ?? available[0]
+      setTabStop(entry?.dataset.tabId ?? null)
     }
     update()
     const isolation = new MutationObserver(update)
     isolation.observe(list, { subtree: true, attributeFilter: ['inert', 'aria-hidden'] })
     return () => isolation.disconnect()
-  }, [active, tabs])
+  }, [activeId, tabs])
 
   const select = useCallback(
-    (path: string) => {
-      if (!documents.has(path))
-        documents.set(path, openWorkspaceFileDocument(api, { ...scope, path }))
+    (tab: WorkspaceEditorTab) => {
+      if (typeof tab === 'string' && !documents.has(tab))
+        documents.set(tab, openWorkspaceFileDocument(api, { ...scope, path: tab }))
       focusPreview.current = compactLayout.current
-      setTabs((current) => (current.includes(path) ? current : [...current, path]))
-      setActive(path)
+      const key = editorTabId(tab)
+      setEditors((current) => {
+        if (current.activeId === key) return current
+        const exists = current.tabs.some((item) => editorTabId(item) === key)
+        return { tabs: exists ? current.tabs : [...current.tabs, tab], activeId: key }
+      })
       setTreeOpen(null)
     },
     [api, scope, documents]
   )
 
-  function activateTab(path: string) {
-    setActive(path)
+  function activateTab(key: string) {
+    setEditors((current) => (current.activeId === key ? current : { ...current, activeId: key }))
     if (compact) setTreeOpen(false)
+  }
+
+  function toggleView(next: typeof view) {
+    if (next === view) {
+      focusPreview.current = compact && showTree
+      setTreeOpen(!showTree)
+    } else {
+      setView(next)
+      setTreeOpen(true)
+    }
   }
 
   function closePanel() {
@@ -205,7 +272,7 @@ export function WorkspaceFilesPanel({
         closingPanel.current = false
         if (!panel.current) return
         const failed = results.find((path) => path !== null && documents.has(path))
-        if (failed) activateTab(failed)
+        if (failed) activateTab(editorTabId(failed))
         else closePanel()
       }
     )
@@ -213,34 +280,51 @@ export function WorkspaceFilesPanel({
 
   useImperativeHandle(ref, () => ({ close: closePanel }))
 
-  function closeTab(path: string) {
-    const model = documents.get(path)
-    if (model?.pending) {
-      void model.finish().then((saved) => {
-        if (!panel.current || documents.get(path) !== model) return
-        if (saved) removeTab(path)
-        else activateTab(path)
-      })
-    } else removeTab(path)
+  function closeTab(tab: WorkspaceEditorTab) {
+    if (typeof tab === 'string') {
+      const model = documents.get(tab)
+      if (model?.pending) {
+        void model.finish().then((saved) => {
+          if (!panel.current || documents.get(tab) !== model) return
+          if (saved) removeTab(tab)
+          else activateTab(editorTabId(tab))
+        })
+        return
+      }
+    }
+    removeTab(tab)
   }
 
-  function removeTab(path: string) {
-    documents.delete(path)
-    setTabs((current) => current.filter((item) => item !== path))
-    const remaining = Array.from(documents.keys())
-    const next = remaining[Math.min(tabs.indexOf(path), remaining.length - 1)] ?? null
-    const available = availableFileTabs(tabList.current).filter((tab) => tab.title !== path)
-    const replacement = available.find((tab) => tab.title === next) ?? available[0]
-    setActive((current) => (current === path ? (replacement?.title ?? next) : current))
-    if (!remaining.length) setTreeOpen(true)
-    const focus = available.find((tab) => tab.title === active) ?? replacement ?? filter.current
+  function removeTab(tab: WorkspaceEditorTab) {
+    if (typeof tab === 'string') documents.delete(tab)
+    const key = editorTabId(tab)
+    const buttons = availableFileTabs(tabList.current)
+    const index = buttons.findIndex((button) => button.dataset.tabId === key)
+    const neighbor = buttons[index + 1] ?? buttons[index - 1]
+    const neighborId = neighbor?.dataset.tabId
+    setEditors((current) => {
+      const remaining = current.tabs.filter((item) => editorTabId(item) !== key)
+      if (current.activeId !== key) return { ...current, tabs: remaining }
+      const next =
+        remaining.find((item) => editorTabId(item) === neighborId) ??
+        remaining[current.tabs.findIndex((item) => editorTabId(item) === key)] ??
+        remaining.at(-1)
+      return { tabs: remaining, activeId: next ? editorTabId(next) : null }
+    })
+    if (tabList.current?.querySelectorAll('[role="tab"]').length === 1) setTreeOpen(true)
+    const focus =
+      buttons.find(
+        (button) => button.dataset.tabId !== key && button.getAttribute('aria-selected') === 'true'
+      ) ??
+      neighbor ??
+      listFocus.current
     focus?.focus()
   }
 
-  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, path: string) {
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, tab: WorkspaceEditorTab) {
     if (event.key === 'Delete') {
       event.preventDefault()
-      closeTab(path)
+      closeTab(tab)
       return
     }
     const available = availableFileTabs(tabList.current)
@@ -254,7 +338,7 @@ export function WorkspaceFilesPanel({
     }[event.key]
     if (next === undefined) return
     event.preventDefault()
-    activateTab(available[next].title)
+    activateTab(available[next].dataset.tabId!)
     available[next].focus()
   }
 
@@ -269,7 +353,7 @@ export function WorkspaceFilesPanel({
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (
-          active &&
+          (activeTab || gitView) &&
           (event.metaKey || event.ctrlKey) &&
           !event.shiftKey &&
           !event.altKey &&
@@ -277,7 +361,7 @@ export function WorkspaceFilesPanel({
         ) {
           event.preventDefault()
           event.stopPropagation()
-          void documents.get(active)?.save()
+          if (activeFile) void documents.get(activeFile)?.save()
         } else if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
@@ -294,45 +378,25 @@ export function WorkspaceFilesPanel({
       <WorkspaceFileIconSprite />
       <header className="workspace-files__header">
         {tabs.length ? (
-          <div
-            className="workspace-files__tabs"
+          <WorkspaceEditorTabStrip
             ref={tabList}
-            role="tablist"
-            aria-label={t('workspaceFiles.tabs')}
-          >
-            {tabs.map((path, index) => (
-              <div key={path} className="workspace-files__tab" data-active={active === path}>
-                <button
-                  role="tab"
-                  type="button"
-                  title={path}
-                  aria-label={path}
-                  id={id + '-tab-' + index}
-                  aria-selected={active === path}
-                  tabIndex={tabStop === path ? 0 : -1}
-                  aria-controls={active === path ? id + '-preview' : undefined}
-                  onClick={() => activateTab(path)}
-                  onKeyDown={(event) => handleTabKey(event, path)}
-                >
-                  <WorkspaceFileIcon path={path} />
-                  <FileSaveIndicator model={documents.get(path)!} />
-                  <span>{path.split('/').at(-1)}</span>
-                </button>
-                <button
-                  className="workspace-files__close-tab"
-                  type="button"
-                  aria-label={t('workspaceFiles.closeTab', { path })}
-                  onClick={() => closeTab(path)}
-                >
-                  <XIcon size={12} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
-          </div>
+            id={id}
+            tabs={tabs}
+            activeId={activeId}
+            tabStop={tabStop}
+            documents={documents}
+            onActivate={activateTab}
+            onClose={closeTab}
+            onTabKey={handleTabKey}
+          />
         ) : (
           <h2>
-            <FilesIcon size={17} aria-hidden="true" />
-            {t('workspaceFiles.title')}
+            {gitView ? (
+              <GitBranchIcon size={17} aria-hidden="true" />
+            ) : (
+              <FilesIcon size={17} aria-hidden="true" />
+            )}
+            {t(gitView ? 'workspaceGit.title' : 'workspaceFiles.title')}
           </h2>
         )}
         <button
@@ -350,32 +414,55 @@ export function WorkspaceFilesPanel({
           <span className="workspace-files__ancestors">
             {[workspaceName, ...segments.slice(0, -1)].join(' / ')}
           </span>
-          {active && (
+          {displayedPath && (
             <>
               <CaretRightIcon size={11} aria-hidden="true" />
               <strong>{segments.at(-1)}</strong>
             </>
           )}
         </div>
-        {active && (
+        {gitApi && (
           <button
-            className="icon-button icon-button--small"
+            ref={gitButton}
             type="button"
-            title={t('workspaceFiles.list')}
-            aria-label={t('workspaceFiles.list')}
+            className="icon-button"
+            title={[t('workspaceGit.title'), countLabel].filter(Boolean).join('\n')}
+            aria-label={t('workspaceGit.title')}
+            aria-description={countLabel}
             aria-controls={id + '-tree'}
-            aria-pressed={showTree}
-            onClick={() => setTreeOpen(!showTree)}
+            aria-expanded={gitView && showTree}
+            aria-pressed={gitView && showTree}
+            onClick={() => toggleView('git')}
           >
-            <SidebarSimpleIcon size={17} mirrored />
+            <GitBranchIcon size={24} aria-hidden="true" />
+            {changeCount > 0 && (
+              <span className="workspace-files__change-count" aria-hidden="true">
+                {changeCount > maxBadgeCount
+                  ? t('workspaceGit.countOverflow', { limit: maxBadgeCount })
+                  : changeCount}
+              </span>
+            )}
           </button>
         )}
+        <button
+          ref={filesButton}
+          className="icon-button"
+          type="button"
+          title={t('workspaceFiles.list')}
+          aria-label={t('workspaceFiles.list')}
+          aria-controls={id + '-tree'}
+          aria-expanded={!gitView && showTree}
+          aria-pressed={!gitView && showTree}
+          onClick={() => toggleView('files')}
+        >
+          <FilesIcon size={24} aria-hidden="true" />
+        </button>
       </div>
       <WorkspaceFileUpdateListeners.Provider value={updates}>
         <div className="workspace-files__body" data-compact={compact}>
-          {active ? (
+          {activeTab ? (
             <section
-              key={active}
+              key={activeId}
               ref={preview}
               hidden={compact && showTree}
               className="workspace-files__preview"
@@ -384,23 +471,34 @@ export function WorkspaceFilesPanel({
               aria-labelledby={id + '-tab-' + activeIndex}
               tabIndex={0}
             >
-              <WorkspaceFileContent
-                model={documents.get(active)!}
-                path={active}
-                api={api}
-                documentFormat={documentFormat}
-                showSource={documentFormat ? sourceModes[documentFormat] : true}
-                onSourceChange={(source) => {
-                  if (documentFormat)
-                    setSourceModes((current) => ({ ...current, [documentFormat]: source }))
-                }}
-                onOpenFile={select}
-              />
+              {typeof activeTab === 'string' ? (
+                <WorkspaceFileContent
+                  model={documents.get(activeTab)!}
+                  path={activeTab}
+                  api={api}
+                  documentFormat={documentFormat}
+                  showSource={documentFormat ? sourceModes[documentFormat] : true}
+                  onSourceChange={(source) => {
+                    if (documentFormat)
+                      setSourceModes((current) => ({ ...current, [documentFormat]: source }))
+                  }}
+                  onOpenFile={select}
+                />
+              ) : (
+                gitApi && (
+                  <WorkspaceGitDiff
+                    api={gitApi}
+                    scope={scope}
+                    selection={activeTab}
+                    overview={gitStatus}
+                  />
+                )
+              )}
             </section>
           ) : (
-            <div hidden={compact} className="workspace-files__empty">
+            <div hidden={compact && showTree} className="workspace-files__empty">
               <FileTextIcon size={32} weight="light" aria-hidden="true" />
-              {t('workspaceFiles.select')}
+              {t(gitView ? 'workspaceGit.select' : 'workspaceFiles.select')}
             </div>
           )}
           <div
@@ -422,27 +520,50 @@ export function WorkspaceFilesPanel({
                 onReset={treeSize.onReset}
               />
             )}
-            <label className="workspace-files__filter">
-              <MagnifyingGlassIcon size={15} aria-hidden="true" />
-              <input
-                type="search"
-                ref={filter}
-                aria-label={t('workspaceFiles.filter')}
-                placeholder={t('workspaceFiles.filter')}
-                maxLength={256}
-                autoComplete="off"
-                spellCheck={false}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </label>
-            <WorkspaceFileTree
-              api={api}
-              scope={scope}
-              query={query.trim()}
-              selected={active}
-              onSelect={select}
-            />
+            {gitApi && (
+              <Activity mode={gitView ? 'visible' : 'hidden'}>
+                <FileRequestContent kind="git" result={gitStatus}>
+                  {(overview) => (
+                    <WorkspaceGitSidebar
+                      overview={overview}
+                      api={gitApi}
+                      scope={scope}
+                      selected={selection}
+                      onSelect={select}
+                    />
+                  )}
+                </FileRequestContent>
+              </Activity>
+            )}
+            <Activity mode={gitView || !showTree ? 'hidden' : 'visible'}>
+              <div className="workspace-files__file-list">
+                <div className="workspace-files__filter-bar">
+                  <label className="workspace-files__filter">
+                    <MagnifyingGlassIcon size={15} aria-hidden="true" />
+                    <input
+                      type="search"
+                      ref={filter}
+                      aria-label={t('workspaceFiles.filter')}
+                      placeholder={t('workspaceFiles.filter')}
+                      maxLength={256}
+                      autoComplete="off"
+                      spellCheck={false}
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                  </label>
+                  <WorkspaceFileLayoutToggle layout={fileLayout} onChange={setFileLayout} />
+                </div>
+                <WorkspaceFileTree
+                  layout={fileLayout}
+                  api={api}
+                  scope={scope}
+                  query={query.trim()}
+                  selected={activeFile}
+                  onSelect={select}
+                />
+              </div>
+            </Activity>
           </div>
         </div>
       </WorkspaceFileUpdateListeners.Provider>
@@ -455,31 +576,5 @@ function availableFileTabs(list: HTMLElement | null): HTMLButtonElement[] {
     list?.querySelectorAll<HTMLButtonElement>(
       '[role="tab"]:not([inert]):not([aria-hidden="true"])'
     ) ?? []
-  )
-}
-
-function FileSaveIndicator({ model }: { readonly model: WorkspaceFileDocument }) {
-  const { t } = useI18n()
-  const { draft, saving, conflict, saveError, readError } = useSyncExternalStore(
-    model.subscribe,
-    model.getSnapshot
-  )
-  if (draft === null && !saving) return null
-  const problem = Boolean(conflict || saveError || readError)
-  const label = t(
-    problem
-      ? 'workspaceFiles.needsAttention'
-      : saving
-        ? 'workspaceFiles.saving'
-        : 'workspaceFiles.unsaved'
-  )
-  return (
-    <span
-      className="workspace-files__dirty"
-      data-issue={problem}
-      role="img"
-      aria-label={label}
-      title={label}
-    />
   )
 }

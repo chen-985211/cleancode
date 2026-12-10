@@ -1,4 +1,29 @@
 import type { WorkspaceFileChange } from '../../contexts/project/application/dto/WorkspaceFiles'
+import { createIpcError } from './IpcError'
+
+export const workspaceGitChannels = {
+  overview: 'cleancode:workspace-git-overview',
+  history: 'cleancode:workspace-git-history',
+  commitFiles: 'cleancode:workspace-git-commit-files',
+  diff: 'cleancode:workspace-git-diff'
+} as const
+
+export function parseWorkspaceFileScope(command: Record<string, unknown>) {
+  const { projectDirectory, workspaceId, gitBranch } = command
+  if (
+    typeof projectDirectory !== 'string' ||
+    !projectDirectory.trim() ||
+    projectDirectory.length > 4096 ||
+    typeof workspaceId !== 'string' ||
+    !workspaceId.trim() ||
+    workspaceId.length > 512 ||
+    (gitBranch !== undefined &&
+      gitBranch !== null &&
+      (typeof gitBranch !== 'string' || gitBranch.length > 4096))
+  )
+    throw createIpcError('INVALID_IPC_COMMAND', 'Invalid workspace file scope.')
+  return { projectDirectory, workspaceId, ...(gitBranch === undefined ? {} : { gitBranch }) }
+}
 
 export const workspaceFileChannels = {
   watch: 'cleancode:watch-workspace-files',

@@ -11,16 +11,49 @@ import type { ProjectRegistryRepository } from '../ports/ProjectRegistryReposito
 import type { ProjectRepository } from '../ports/ProjectRepository'
 import type { WorkspaceFilesPort } from '../ports/WorkspaceFilesPort'
 import type { CurrentGitBranchPort } from '../ports/GitWorkspacePort'
+import type { WorkspaceGitApi, WorkspaceGitSelection } from '../dto/WorkspaceGit'
+import type { WorkspaceGitPort } from '../ports/WorkspaceGitPort'
 import type { ProjectWorkspaceTransactionCoordinator } from './ProjectWorkspaceTransactionCoordinator'
 
-export class BrowseWorkspaceFiles implements WorkspaceFilesApi {
+export class BrowseWorkspaceFiles implements WorkspaceFilesApi, WorkspaceGitApi {
   constructor(
     private readonly projects: ProjectRepository,
     private readonly registry: ProjectRegistryRepository,
     private readonly files: WorkspaceFilesPort,
     private readonly git: CurrentGitBranchPort,
-    private readonly transactions: ProjectWorkspaceTransactionCoordinator
+    private readonly transactions: ProjectWorkspaceTransactionCoordinator,
+    private readonly review: WorkspaceGitPort
   ) {}
+
+  async overview(scope: WorkspaceFileScope) {
+    const result = await this.review.overview(await this.workspaceDirectory(scope))
+    if (
+      result.kind === 'repository' &&
+      scope.gitBranch !== undefined &&
+      scope.gitBranch !== result.branch
+    )
+      throw staleCheckout()
+    return result
+  }
+
+  async history(target: WorkspaceFileScope & { head: string; skip: number }) {
+    return this.review.history(await this.workspaceDirectory(target), target.head, target.skip)
+  }
+
+  async commitFiles(target: WorkspaceFileScope & { commit: string }) {
+    return this.review.commitFiles(await this.workspaceDirectory(target), target.commit)
+  }
+
+  async diff(target: WorkspaceFileScope & WorkspaceGitSelection) {
+    const directory = await this.workspaceDirectory(target)
+    if (
+      typeof target.comparison === 'string' &&
+      target.gitBranch !== undefined &&
+      (await this.git.readCheckout(directory)).branch !== target.gitBranch
+    )
+      throw staleCheckout()
+    return this.review.diff(directory, target)
+  }
 
   async watch(scope: WorkspaceFileScope, notify: WorkspaceFileChangeListener) {
     return this.files.watch(await this.workspaceDirectory(scope), notify)

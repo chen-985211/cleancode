@@ -188,6 +188,7 @@ export function CanvasStatusbar({
         window.cleancode?.workspaceFiles && (
           <WorkspaceFilesControl
             api={window.cleancode.workspaceFiles}
+            gitApi={window.cleancode.workspaceGit}
             minimumCanvasWidth={minimumCanvasWidth}
             project={currentWorkbench.project}
             workspace={currentWorkspace}

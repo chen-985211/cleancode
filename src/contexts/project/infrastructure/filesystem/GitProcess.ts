@@ -22,15 +22,31 @@ const GIT_LOCAL_ENVIRONMENT_VARIABLES = [
   'GIT_COMMON_DIR'
 ] as const
 
-export async function runGit(directory: string, args: readonly string[]): Promise<string> {
-  const { stdout } = await execFileAsync('git', [...args], {
+function gitProcessOptions(directory: string) {
+  return {
     cwd: directory,
     timeout: 60000,
     maxBuffer: 4 * 1024 * 1024,
     windowsHide: true,
     env: createGitProcessEnvironment()
-  })
+  }
+}
 
+export async function runGit(directory: string, args: readonly string[]): Promise<string> {
+  const { stdout } = await execFileAsync('git', [...args], gitProcessOptions(directory))
+  return stdout
+}
+
+export async function readGitBlob(directory: string, object: string, maxBytes: number) {
+  const { stdout } = await execFileAsync(
+    'git',
+    ['--no-optional-locks', 'cat-file', 'blob', object],
+    {
+      ...gitProcessOptions(directory),
+      encoding: 'buffer',
+      maxBuffer: maxBytes
+    }
+  )
   return stdout
 }
 
@@ -81,7 +97,7 @@ export async function isGitRepository(directory: string): Promise<boolean> {
   }
 }
 
-function isConfirmedNonRepositoryError(error: unknown): boolean {
+export function isConfirmedNonRepositoryError(error: unknown): boolean {
   const stderr = (error as { readonly stderr?: unknown } | null)?.stderr
 
   return typeof stderr === 'string' && stderr.includes('fatal: not a git repository')

@@ -67,7 +67,11 @@ function mediaPreview(mimeType: WorkspaceMediaType, bytes: ArrayBuffer): Workspa
   return { kind: 'media', mimeType, bytes, revision: revision(new Uint8Array(bytes)) }
 }
 
-function classify(bytes: Buffer, path: string, includeMedia: boolean): WorkspaceFilePreview {
+export function classifyWorkspaceFile(
+  bytes: Buffer,
+  path: string,
+  includeMedia: boolean
+): WorkspaceFilePreview {
   if (bytes.length > limit) return { kind: 'too-large' }
   const mimeType = workspaceMediaType(bytes.subarray(0, 64), path)
   if (mimeType)
@@ -116,13 +120,13 @@ async function readLargePreview(
 export async function readWorkspaceFile(
   root: string,
   path: string,
-  writable = false,
+  mode: 'preview' | 'text' | 'writable' = 'preview',
   readAccess?: (file: FileHandle, path: string) => Promise<string>
 ) {
   const target = await checkedPath(root, path)
   const file = await open(
     target,
-    (writable ? constants.O_RDWR : constants.O_RDONLY) |
+    (mode === 'writable' ? constants.O_RDWR : constants.O_RDONLY) |
       (constants.O_NOFOLLOW ?? 0) |
       (constants.O_NONBLOCK ?? 0)
   )
@@ -130,7 +134,7 @@ export async function readWorkspaceFile(
     const info = await file.stat()
     const current = await stat(await checkedPath(root, path))
     if (!info.isFile() || info.dev !== current.dev || info.ino !== current.ino) throw unavailable()
-    const includeMedia = !writable && !readAccess
+    const includeMedia = mode === 'preview'
     if (info.size > limit)
       return {
         preview: await readLargePreview(file, info.size, path, includeMedia),
@@ -147,7 +151,7 @@ export async function readWorkspaceFile(
     }
     const bytes = buffer.subarray(0, length)
     return {
-      preview: classify(bytes, path, includeMedia),
+      preview: classifyWorkspaceFile(bytes, path, includeMedia),
       info,
       hasBom: bytes.subarray(0, bom.length).equals(bom),
       access: await readAccess?.(file, target)
@@ -164,7 +168,7 @@ export async function saveWorkspaceFile(
   verifyWorkspace?: () => Promise<void>
 ): Promise<WorkspaceFileSaveResult> {
   if (Buffer.byteLength(edit.text, 'utf8') > limit) throw tooLarge()
-  const snapshot = await readWorkspaceFile(root, path, true).catch(
+  const snapshot = await readWorkspaceFile(root, path, 'writable').catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'EACCES' || error.code === 'EPERM') throw saveFailed()
       throw unavailable()
@@ -218,7 +222,7 @@ export async function saveWorkspaceFile(
       await staged.close()
     }
     stagedVersion = await lstat(temporary)
-    const latest = await readWorkspaceFile(root, path, true)
+    const latest = await readWorkspaceFile(root, path, 'writable')
     if (
       latest.preview.kind !== 'text' ||
       latest.preview.revision !== edit.expectedRevision ||
@@ -240,7 +244,7 @@ export async function saveWorkspaceFile(
     const previous = await readWorkspaceFile(
       staging,
       basename(displaced),
-      false,
+      'text',
       native.accessSignature
     ).catch(() => null)
     if (
