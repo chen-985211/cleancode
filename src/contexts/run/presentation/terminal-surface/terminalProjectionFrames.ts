@@ -1,17 +1,15 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
 import type { TerminalSourceTheme } from '../../domain/aggregates/TerminalSession'
 import {
-  createProjectedGlyphLayer,
-  readProjectedLightGlyphForeground,
+  createTerminalColorProjection,
   readTerminalSourceTheme,
   type TerminalColorPair
 } from './terminalTheme'
 
-/** Keep the viewport filter and the separate ink on the same painted xterm frame. */
+/** Commit the surrounding terminal chrome with the palette of the last complete xterm frame. */
 export class TerminalProjectionFrames {
   private root?: HTMLElement
   private wrapper?: HTMLElement
-  private ink?: HTMLElement
   private observer?: MutationObserver
   private render?: IDisposable
   private pairs?: readonly TerminalColorPair[]
@@ -19,7 +17,7 @@ export class TerminalProjectionFrames {
   constructor(
     private readonly terminal: Terminal,
     private readonly source: TerminalSourceTheme,
-    private readonly onBitmapChange: (allocated: boolean) => void
+    private readonly refreshSearch: () => void
   ) {}
 
   attach(viewport: HTMLElement): void {
@@ -42,7 +40,7 @@ export class TerminalProjectionFrames {
     this.observer.observe(this.root, { attributes: true, attributeFilter: ['data-theme'] })
   }
 
-  /** Move both halves of the last frame together, including during DEC 2026. */
+  /** Retain the last painted theme across a workspace move, including during DEC 2026. */
   moveTo(host: HTMLElement): void {
     if (!this.wrapper || this.wrapper === host) return
     const painted = this.wrapper.dataset.terminalProjected
@@ -50,7 +48,6 @@ export class TerminalProjectionFrames {
     this.wrapper = host
     if (painted === undefined) delete host.dataset.terminalProjected
     else host.dataset.terminalProjected = painted
-    if (this.ink) host.append(this.ink)
   }
 
   setColorPairs(pairs?: readonly TerminalColorPair[]): void {
@@ -61,45 +58,25 @@ export class TerminalProjectionFrames {
 
   private update(): void {
     if (!this.root) return
-    const mismatch = readTerminalSourceTheme(this.root) !== this.source
-    const wrapper = this.wrapper
-    if (!wrapper) {
-      this.terminal.options.defaultGlyphForeground =
-        mismatch && this.source === 'dark' ? readProjectedLightGlyphForeground() : ''
-      return
-    }
+    const display = readTerminalSourceTheme(this.root)
+    const mismatch = display !== this.source
+    const changedTheme = mismatch !== Boolean(this.terminal.options.colorProjection)
     this.render?.dispose()
-    this.render = this.terminal.onRender(({ start, end }) => {
-      if (start !== 0 || end < this.terminal.rows - 1) return
-      if (this.wrapper) this.wrapper.dataset.terminalProjected = String(mismatch)
-      if (!mismatch) this.removeInk()
-      this.render?.dispose()
-      this.render = undefined
-    })
-    if (mismatch) {
-      if (!this.ink) {
-        this.ink = wrapper.ownerDocument.createElement('div')
-        this.ink.className = 'terminal-indexed-glyph-layer'
-        this.ink.setAttribute('aria-hidden', 'true')
-        wrapper.append(this.ink)
-      }
-      this.terminal.options.indexedGlyphLayer = createProjectedGlyphLayer(
-        this.ink,
-        this.source,
-        this.onBitmapChange,
-        this.pairs
-      )
-    } else {
-      this.terminal.options.indexedGlyphLayer = null
+    if (this.wrapper) {
+      this.render = this.terminal.onRender(({ start, end }) => {
+        if (start !== 0 || end < this.terminal.rows - 1) return
+        if (this.wrapper) this.wrapper.dataset.terminalProjected = String(mismatch)
+        this.render?.dispose()
+        this.render = undefined
+      })
     }
-    // DEC 2026 or an offscreen surface can defer this paint. Keep the previous
-    // host and CSS until xterm has actually rendered the complete viewport.
+    this.terminal.options.colorProjection = createTerminalColorProjection(
+      this.source,
+      display,
+      this.pairs
+    )
+    if (changedTheme) this.refreshSearch()
     this.terminal.refresh(0, this.terminal.rows - 1)
-  }
-
-  private removeInk(): void {
-    this.ink?.remove()
-    this.ink = undefined
   }
 
   detach(): void {
@@ -110,8 +87,6 @@ export class TerminalProjectionFrames {
     if (this.wrapper) delete this.wrapper.dataset.terminalProjected
     this.wrapper = undefined
     this.root = undefined
-    this.terminal.options.indexedGlyphLayer = null
-    this.terminal.options.defaultGlyphForeground = ''
-    this.removeInk()
+    this.terminal.options.colorProjection = null
   }
 }

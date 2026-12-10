@@ -26,15 +26,43 @@ async function projectedFrame(renderer: string) {
 beforeAll(() => mkdir(output, { recursive: true }))
 
 it.each(['dom', 'webgl'])(
+  'keeps program colors and source palette reports in a projected %s shell',
+  async (renderer) => {
+    await electron.mountIndexedGlyphs(renderer, 'dark', 'terminal')
+    const page = electron.page
+    // The two explicit RGBs equal the dark terminal background and Codex composer.
+    const line = '\x1b[?25l   \x1b[48;2;32;35;38m  \x1b[0m \x1b[48;2;58;61;64m  \x1b[0m'
+    await page.evaluate((data) => window.terminalIndexedFixture.restoreContent(data), line)
+    const query = '\x1b]4;7;?\x07'
+    const reports = () =>
+      page.evaluate(() =>
+        window.terminalIndexedFixture.input().filter((data) => data.startsWith('\x1b]4;7;'))
+      )
+    await write(query)
+    const sourceReports = await reports()
+    expect(sourceReports).toHaveLength(1)
+    await page.evaluate(() => window.terminalIndexedFixture.theme('light'))
+    const expected = [0xf2f4f5, 0x202326, 0x3a3d40]
+    await expect.poll(() => ink(renderer)).toEqual(expected)
+    await write(query)
+    expect(await reports()).toEqual([...sourceReports, ...sourceReports])
+    await write('\x1b]11;#202326\x07')
+    await expect.poll(() => ink(renderer)).toEqual([0x202326, ...expected.slice(1)])
+    await write('\x1b]111;\x07')
+    await expect.poll(() => ink(renderer)).toEqual(expected)
+  }
+)
+
+it.each(['dom', 'webgl'])(
   'restores a complete %s workspace frame before synchronized output ends',
   async (renderer) => {
     const before = await projectedFrame(renderer)
     await write('\x1b[?2026h')
     const costs = await electron.page.evaluate(async () => {
       const f = window.terminalIndexedFixture
-      const visible = f.raster().cost
+      const visible = f.rasterCost()
       f.switchWorkspaceAway()
-      const retained = f.raster().cost
+      const retained = f.rasterCost()
       f.theme('dark')
       await f.write('\x1b[H\x1b[32m██\x1b[0m')
       f.switchWorkspaceBack()

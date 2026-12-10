@@ -228,9 +228,11 @@ export function useAgentTerminalView({
     workspaceKey
   ])
 
-  // Descriptor discovery can finish after attach. Update colors without renewing the lease.
+  // The terminal outlives its foreground CLI. A returned shell owns its colors.
   useLayoutEffect(() => {
-    activeSurface.current?.setColorPairs?.(colorPairs)
+    activeSurface.current?.setColorPairs?.(
+      session?.runtime.launch.status === 'running' ? colorPairs : undefined
+    )
   })
   return promptWriter
 }

@@ -48,7 +48,7 @@ export async function checkTerminalPunctuation(
     await f.restoreContent('\x1b[?25l\x1b[31m，，，，\x1b[0;48;2;68;70;73mMARK\x1b[0m')
     f.theme(theme === 'dark' ? 'light' : 'dark')
   }, source)
-  await page.locator('.terminal-indexed-glyph-layer .xterm-rows').waitFor()
+  await page.locator('[data-terminal-projected="true"] .xterm-rows').waitFor()
   await mkdir(output, { recursive: true })
   await page
     .locator('.terminal-theme-projection')
@@ -58,18 +58,14 @@ export async function checkTerminalPunctuation(
       .querySelector('.terminal-viewport .xterm-screen')!
       .getBoundingClientRect()
     const grid = (screen.width / window.terminalIndexedFixture.dimensions().columns) * 8
-    const [base, ink] = ['.terminal-viewport', '.terminal-indexed-glyph-layer'].map((selector) => {
-      const row = document.querySelector(selector + ' .xterm-rows')!
-      const mark = Array.from(row.querySelectorAll('span')).find((span) =>
-        span.textContent.includes('MARK')
-      )!
-      return mark.getBoundingClientRect().left - screen.left
-    })
-    return { base: base!, ink: ink!, grid }
+    const row = document.querySelector('.terminal-viewport .xterm-rows')!
+    const mark = Array.from(row.querySelectorAll('span')).find((span) =>
+      span.textContent.includes('MARK')
+    )!
+    return { marker: mark.getBoundingClientRect().left - screen.left, grid }
   })
   await writeFile(join(output, source + '-punctuation.json'), JSON.stringify(positions, null, 2))
-  expect(Math.abs(positions.base - positions.ink)).toBeLessThan(0.1)
-  expect(Math.abs(positions.base - positions.grid)).toBeLessThan(1)
+  expect(Math.abs(positions.marker - positions.grid)).toBeLessThan(1)
 }
 
 export async function checkTerminalPreedit(
@@ -84,12 +80,18 @@ export async function checkTerminalPreedit(
     if (theme === 'light') f.zoom(1.25)
   }, source)
   const cdp = await page.context().newCDPSession(page)
-  const layer = page.locator('.terminal-indexed-glyph-layer')
+  const setInkVisible = (visible: boolean) =>
+    page
+      .locator('.xterm-screen canvas, .xterm-screen .xterm-rows')
+      .evaluateAll((elements, show) => {
+        for (const element of elements)
+          (element as HTMLElement).style.visibility = show ? '' : 'hidden'
+      }, visible)
   const composition = page.locator('.composition-view.active')
   await mkdir(output, { recursive: true })
   await page.locator('.xterm-helper-textarea').focus()
   const screen = page.locator('.xterm-screen')
-  await layer.waitFor({ state: 'visible' })
+  await page.locator('[data-terminal-projected="true"] .xterm-screen').waitFor()
   const [neighbor, cursor] = await screen.evaluate((el) => {
     const r = el.getBoundingClientRect()
     const { columns, rows } = window.terminalIndexedFixture.dimensions()
@@ -104,9 +106,9 @@ export async function checkTerminalPreedit(
   const shot = (clip: typeof neighbor) => page.screenshot({ clip })
   const adjacentInk = await shot(neighbor!)
   const cursorInk = await shot(cursor!)
-  await layer.evaluate((el) => (el.style.visibility = 'hidden'))
+  await setInkVisible(false)
   expect((await shot(neighbor!)).equals(adjacentInk)).toBe(false)
-  await layer.evaluate((el) => el.style.removeProperty('visibility'))
+  await setInkVisible(true)
   try {
     for (const text of ['に', '日本語']) {
       await cdp.send('Input.imeSetComposition', {
@@ -128,17 +130,13 @@ export async function checkTerminalPreedit(
         return { x, y, width: Math.floor(r.right) - x, height: Math.floor(r.bottom) - y }
       })
       const actual = await page.screenshot({ clip })
-      await layer.evaluate((el) => (el.style.visibility = 'hidden'))
+      await setInkVisible(false)
       const reference = await page.screenshot({ clip })
-      await layer.evaluate((el) => el.style.removeProperty('visibility'))
+      await setInkVisible(true)
       if (!actual.equals(reference)) {
         await writeFile(join(output, `${source}-${renderer}-actual.png`), actual)
         await writeFile(join(output, `${source}-${renderer}-reference.png`), reference)
-        const details = await layer.evaluate((el) => ({
-          clip: el.style.clipPath,
-          rect: el.getBoundingClientRect().toJSON()
-        }))
-        expect(actual.equals(reference), JSON.stringify({ text, clip, details })).toBe(true)
+        expect(actual.equals(reference), JSON.stringify({ text, clip })).toBe(true)
       }
       expect((await shot(neighbor!)).equals(adjacentInk)).toBe(true)
     }
@@ -202,7 +200,7 @@ export async function expectProjectionColorContinuity(
       '[data-terminal-projected="true"] > [data-terminal-content-ready="true"]'
     )
   )
-  expect(await content.evaluate((element) => getComputedStyle(element).filter)).not.toBe('none')
+  expect(await content.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
   expect(await projection.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
 
   const colors = await readProjectionColors(page, projection, kind)

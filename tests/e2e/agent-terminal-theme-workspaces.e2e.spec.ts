@@ -148,7 +148,7 @@ describe('Agent terminal theme across workspaces e2e', () => {
 
       const mainWorkspaceButton = projectCard.locator('.default-branch-selector__select')
       await armTerminalWorkspaceMeasurement(mainWorkspaceButton, [
-        { kind: 'agent', sessionId: mainSession.sessionId, expectProjectedInk: true }
+        { kind: 'agent', sessionId: mainSession.sessionId, expectProjectedTheme: true }
       ])
       await mainWorkspaceButton.click()
       const restoredMainSession = await waitForAgentTerminal(page, 'main', 'light')

@@ -16,7 +16,6 @@ import { projectionFrameChecks } from '../../../support/terminalProjectionFrameC
 import { HeadlessTerminalModelAdapter } from '../../../../src/contexts/run/infrastructure/terminal-model/HeadlessTerminalModelAdapter'
 import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
 import { canonicalTerminalPalettes } from '../../../../src/contexts/run/application/dto/TerminalPalette.generated'
-import { readProjectedLightGlyphForeground } from '../../../../src/contexts/run/presentation/terminal-surface/terminalTheme'
 
 const windowFixture = useTerminalPresentationWindow()
 const { mountIndexedGlyphs } = windowFixture
@@ -179,7 +178,7 @@ it('switches retained mounts with no replay or blank frame, including hidden out
 }, 30_000)
 
 it.each(['webgl', 'dom'])(
-  'only compensates default glyphs in a dark-source %s surface',
+  'uses the display theme for default glyphs and preserves matching explicit RGB in a %s surface',
   async (renderer) => {
     await page.goto(`${windowFixture.presentationUrl}?renderer=${renderer}`)
     await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
@@ -189,7 +188,7 @@ it.each(['webgl', 'dom'])(
       return window.terminalPresentationFixture.state().dimensions
     })
     const native = canonicalTerminalPalettes.dark.foreground
-    const projected = readProjectedLightGlyphForeground()
+    const projected = canonicalTerminalPalettes.light.foreground
     const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
     // The first row uses default foreground. The second specifies the identical RGB.
     const sample = `\x1b[?25l\x1b[0m████\r\n\x1b[38;2;${channels(native).join(';')}m████`
@@ -385,15 +384,16 @@ it.each([
     await expect.poll(async () => (await capture()).grid).toEqual(native.grid)
     const result = await capture()
     expect(result.defaults.slice(0, 2)).toEqual(native.defaults.slice(0, 2))
-    // A transparent DOM layer can round dim (half-opacity) text one sRGB level differently.
+    // Compare dim text against a native target-theme sample, including renderer rounding.
     for (const shift of [0, 8, 16]) {
       const observed = (result.defaults[2]! >> shift) & 255
       const expected = (native.defaults[2]! >> shift) & 255
       expect(Math.abs(observed - expected)).toBeLessThanOrEqual(renderer === 'dom' ? 1 : 0)
     }
     const backgrounds = await sample(true)
-    expect((await sample(true, false, original.grid)).grid).toEqual(backgrounds.grid)
-    expect((await sample(false, false, original.grid)).grid).toEqual(backgrounds.grid)
+    expect(backgrounds.grid).toEqual(native.grid)
+    expect((await sample(true, false, original.grid)).grid).toEqual(original.grid)
+    expect((await sample(false, false, original.grid)).grid).toEqual(original.grid)
     expect(backgrounds.grid[0]).toBe(result.control[0])
     expect(backgrounds.grid[1]).toBe(result.control[2])
     // OSC 10 overrides even a default-matching RGB. OSC 110 restores ordinary text.
@@ -409,6 +409,7 @@ it.each([
     await page.evaluate(() => window.terminalIndexedFixture.write('\x1b]110;\x07'))
     await expect.poll(async () => (await capture()).defaults).toEqual(result.defaults)
     const explicit = await sample(false, true)
+    expect(explicit.grid[9]).toBe(0x446688)
     expect(explicit.grid[9]).toBe((await sample(true, true)).grid[9])
     expect(explicit.grid.filter((_, i) => i !== 9)).toEqual(native.grid.filter((_, i) => i !== 9))
     expect(explicit.control).toEqual(result.control)
@@ -481,7 +482,7 @@ function agentSampleLine(theme: keyof typeof agentColors): string {
       `\x1b[2;48;2;${composer}m██`,
       ...ink.map((rgb) => `\x1b[38;2;${rgb}m██`),
       `\x1b[48;2;${history}m  `,
-      // These same RGB values in the opposite roles should still use the general filter.
+      // The same RGB in the other role is a program-selected color.
       `\x1b[38;2;${composer}m██`,
       `\x1b[48;2;${ink[0]}m  `
     ].join('\x1b[0m ') + '\x1b[0m'
@@ -504,7 +505,6 @@ it.each([
           const f = window.terminalIndexedFixture
           f.setColorPairs(pairs)
           await f.draw()
-          // Keep a blank row before the first projected glyph to exercise overlay alignment.
           await f.write('\x1b[2J\x1b[2;1H' + line)
         },
         { pairs, line: agentSampleLine(theme) }
@@ -522,8 +522,8 @@ it.each([
       .poll(async () => {
         const pixels = await sample()
         return native.slice(0, -2).flatMap((expected, i) => {
-          // A half-opacity DOM glyph or a filtered RGB background may round by one byte.
-          const tolerance = i === 9 || (i === 1 && renderer === 'dom') ? 1 : 0
+          // Allow compositor rounding for the dim DOM placeholder.
+          const tolerance = i === 1 && renderer === 'dom' ? 1 : 0
           const observed = pixels[i]!
           const differs = [0, 8, 16].some(
             (shift) =>
@@ -534,6 +534,7 @@ it.each([
       })
       .toEqual([])
     const projected = await sample()
+    expect(projected.slice(-2)).toEqual(original.slice(-2))
     await page.evaluate(
       (line) => window.terminalIndexedFixture.write('\x1b[3;1H' + line),
       agentSampleLine(source)
@@ -649,7 +650,7 @@ describe.each(['webgl', 'dom'])('%s projection frames', (renderer) => {
     projectionFrameChecks.synchronized(page, renderer))
   it('paints saturated Provider backgrounds', () => projectionFrameChecks.saturated(page, renderer))
   it(
-    'budgets the allocated projection bitmap',
+    'preserves raster cost and painted colors across theme changes and renderer fallback',
     () => projectionFrameChecks.bitmap(page, renderer),
     15000
   )

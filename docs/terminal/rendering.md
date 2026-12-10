@@ -91,7 +91,7 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 ```css
 .terminal-theme-projection {
   box-sizing: border-box;
-  background: var(--cc-terminal-projection-background);
+  background: var(--cc-terminal-background);
   padding: 9px 0 9px 10px;
 }
 
@@ -101,18 +101,9 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
   height: 100%;
   overflow: hidden;
 }
-
-:root[data-theme='dark']
-  .terminal-theme-projection[data-terminal-source-theme='light']
-  > :is(.terminal-viewport, .agent-terminal-viewport),
-:root[data-theme='light']
-  .terminal-theme-projection[data-terminal-source-theme='dark']
-  > :is(.terminal-viewport, .agent-terminal-viewport) {
-  filter: var(--cc-terminal-theme-mismatch-filter);
-}
 ```
 
-左、上、下仍保留阅读留白，xterm viewport 则在右侧 full-bleed。wrapper 留白使用当前应用主题背景并保持未过滤，只有直接子 viewport 在源主题与当前主题不一致时应用滤镜。滚动条 track 和 viewport 使用透明背景，避免它们自身形成实色底边。共享边界实现位于 [TerminalThemeProjection.tsx](../../src/contexts/run/presentation/components/TerminalThemeProjection.tsx) 和 [terminal-theme-projection.css](../../src/contexts/run/presentation/styles/terminal-theme-projection.css)，Agent 与普通终端的局部几何分别位于 [agent-console.css](../../src/presentation/app-shell/workbench/nodes/agent/agent-console.css) 和 [terminal-node.css](../../src/presentation/app-shell/workbench/nodes/terminal/terminal-node.css)。
+左、上、下仍保留阅读留白，xterm viewport 则在右侧 full-bleed。wrapper 留白使用最近一次完整绘制的显示主题背景。滚动条 track 和 viewport 使用透明背景，避免它们自身形成实色底边。共享边界实现位于 [TerminalThemeProjection.tsx](../../src/contexts/run/presentation/components/TerminalThemeProjection.tsx) 和 [terminal-theme-projection.css](../../src/contexts/run/presentation/styles/terminal-theme-projection.css)，Agent 与普通终端的局部几何分别位于 [agent-console.css](../../src/presentation/app-shell/workbench/nodes/agent/agent-console.css) 和 [terminal-node.css](../../src/presentation/app-shell/workbench/nodes/terminal/terminal-node.css)。
 
 ### 3. Chromium 对连续全角标点进行上下文压缩
 
@@ -122,11 +113,10 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 
 这类情况中，字符可能完整存在于 xterm buffer 和 DOM `textContent` 中，丢失的只是像素。仅断言文本连续性会误判为“已经修好”。
 
-普通终端与 Agent 的字宽测量、基础行和投影字形层使用相同的东亚文本间距规则：
+普通终端与 Agent 的字宽测量和可见行共用以下东亚文本间距规则。
 
 ```css
-.terminal-theme-projection .xterm,
-.terminal-indexed-glyph-layer {
+.terminal-theme-projection .xterm {
   text-autospace: no-autospace;
   text-spacing-trim: space-all;
 }
@@ -134,21 +124,16 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 
 `space-all` 的目的不是美化普通段落，而是让全角标点在测量和显示时都保持全宽，维护 terminal cell 的确定性。W3C 的 `text-spacing` shorthand 也把 `space-all` 与 `no-autospace` 的组合定义为关闭全部自动文本间距。该行为定义可参阅 [CSS Text Module Level 4](https://www.w3.org/TR/css-text-4/#text-spacing-trim-property)。本次 E2E 直接证明的是组合后的字宽结果，没有分别证明两个 longhand 各自都是必要条件。
 
-### 4. 当前主题留白与源主题内容分层协调
+### 4. 显示调色板与程序指定颜色
 
-运行中的 terminal generation 会保留创建时的源 palette；应用主题变化时，renderer 只转换仍按该 palette 绘制的 viewport 内容。`TerminalThemeProjection` wrapper 保持无滤镜，使用当前应用主题背景绘制 `9px 0 9px 10px` 阅读留白；直接子 viewport 则继承 `data-terminal-source-theme` 对应的 terminal token，并且只在源主题与当前主题不一致时应用 mismatch filter。
+每个 terminal generation 固定创建时的源调色板。Run 的 `TerminalProjectionFrames` 在应用主题变化时把目标调色板和 Provider 声明的 RGB 色对交给可见 xterm。DOM 和 WebGL 共用 xterm ThemeService 的取色规则，通过各自的原生绘制路径完成一帧。
 
-canonical 浅色和深色背景必须在该滤镜下精确映射到 wrapper 的目标背景，使内容边缘与上、左、下阅读留白形成连续像素平面。最右侧没有 padding，viewport 和滚动条继续贴住内容外框。节点边框、标题、搜索、粘贴确认、链接错误和进度等第一方界面位于被过滤子树之外，不能随外部 CLI 内容一起反色。修复时不得通过在三侧补伪元素或近似色掩盖背景映射不一致。
+- 默认前景、背景、光标、选区和 ANSI 色号采用目标主题。粗体按提亮后的有效色号取色。
+- OSC 显式设置的调色板项或默认色使用程序指定的值，包括值恰好等于源主题默认色的赋值。OSC 重置后，该项重新跟随显示主题。终端协议查询始终回答源调色板及其当前 OSC 赋值。
+- 程序指定的 RGB 原样绘制。运行中的 Agent Provider 可以声明深浅 RGB 对，绘制时根据原始前景或背景角色精确匹配。Codex 输入框中有字和空白的单元格采用同一目标背景，减淡文字与该背景混色。相同 RGB 在另一角色继续使用原色。普通 shell 和已退出的 Provider 共用通用规则。
+- 反显由 renderer 交换颜色。光标、选区、搜索装饰和链接下划线按原生层级绘制。输入法预编辑由 xterm 定位、显示和提交。
 
-源主题与当前显示主题不同时，可见 xterm 在滤镜外用目标主题的默认前景和原生 ANSI 调色板绘制文字，两种切换方向遵循同一规则。减淡字形按实际显示的背景混色。OSC 10 指定的默认前景继续由基础画面绘制，OSC 110 恢复宿主默认色后字形重新跟随当前主题。
-
-默认与索引前景共用同一终端缓冲区，分两次绘制。基础画面保留背景、反显与显式颜色，透明字形层在 viewport 滤镜之外呈现默认和索引文字。DOM 复用本行已排版的 span，WebGL 复用同一上下文和字形图集。OSC 4 自定义的色号继续走基础画面，OSC 104 恢复默认色号后重新参与字形分层。粗体按提亮后实际绘制的色号判断覆盖，例如开启 ANSI 粗体提亮时，`1;37` 和 `1;97` 都取第 15 号色。选区、搜索标记和光标的显式前景优先。协议查询、持久化与 PTY 始终使用会话原有的源主题。
-
-滤镜、字形层与阅读留白在 xterm 完成同一次整屏绘制后切换。CLI 启用同步输出（DEC 2026）或视图暂停绘制期间，终端继续显示上一次完整画面，恢复绘制后再呈现最新主题。工作区热保留时，基础画面、字形层及最近一次绘制的滤镜状态随同一终端视图迁移，所占位图继续计入预算。同步输出内切换普通与备用缓冲区时，清除旧画面与绘制新缓冲区在同一帧完成。
-
-输入法预编辑由 xterm 定位并提交。在预编辑期间，投影字形层按预编辑框的实际位置留出区域，使已有文字不会盖住组合中的文字。组合结束后恢复完整字形层。
-
-Provider descriptor 可按前景或背景声明实测的深浅 RGB 对。源主题与显示主题不同时，DOM 与 WebGL 在绘制单元格时按角色和完整 RGB 匹配：命中的前景进入滤镜外的字形层，目标背景可由滤镜精确映射时，基础画面使用其对应的源色。其余背景与上面的文字在滤镜外按目标 RGB 绘制，空白单元格也保留底色。WebGL 将原有链接画布置于投影背景上方，URL 与文件路径的悬停下划线随鼠标进入和离开更新。选区、搜索和光标的覆盖色优先。原始 cell、快照和 PTY 输出仍保存源颜色。相同角色的同一 RGB 会得到相同的显示结果，包括 CLI 在正文里复用的颜色。
+显示调色板在可绘制的整帧生效。DEC 2026 同步输出、视图暂停或热保留时，上一帧及其阅读留白共同保留到下一次绘制。切换主题只更新可见颜色，原始 cell、快照与 PTY 输出始终保有源颜色。
 
 ## Agent 会话源主题与重挂载
 
@@ -164,7 +149,7 @@ Run 为普通 terminal 和 Agent foreground launch 都固定 `TERM=xterm-256colo
 
 截图对应的 Codex 0.148 Windows 路径不发 OSC 10/11，也不存在 100 ms 响应竞态；它直接调用 `GetConsoleScreenBufferInfoEx`，从 current attributes 的前景/背景索引读取 Win32 color table。直接创建的 Agent 已在 foreground `started` 前设置浅色 `Black`/`White` 或深色 `Gray`/`Black`，准备输出由既有 transport 丢弃。普通 PowerShell 中手动输入 `codex` 则只允许在 Codex launch shim 的单次调用边界做同样的设置与 `finally` 恢复：Agent spec 声明 probe，Run 传入固定源主题，Agent 生成随机 token 并返回 descriptor，NodePty 激活后由 shim 用 `OSC 633 begin/end` 分别包住 setup/restore；NodePty 在输出进入 headless model、持久化和 renderer 前删除精确 span。Provider 自身 ANSI 位于两个 span 之间，必须原样保留；Provider 返回后的可见 `SGR 0` 先恢复 xterm default rendition，随后私有 restore span 只恢复 Win32 attributes，避免 ConsoleColor 索引污染浅色 xterm。token/theme 在真实 Provider 调用期间移除。不得在常驻 PowerShell bootstrap 中设置 ConsoleColor，也不得通过修改 xterm ANSI 0/15 palette、CSS filter 或预置 OSC 响应补偿。
 
-可见 renderer 的 source-theme token 由共享 `.terminal-theme-projection[data-terminal-source-theme]` 建立作用域；mismatch filter 则有意只匹配其直接子 `.terminal-viewport` 或 `.agent-terminal-viewport`。wrapper 的当前主题背景和阅读留白保持未过滤，第一方覆盖层也继续使用当前应用主题。
+共享 wrapper 的 `data-terminal-source-theme` 记录会话源主题，`data-terminal-projected` 记录最近绘制的完整帧是否采用另一主题。两者共同确定阅读留白和滚动条的显示 token。
 
 Agent terminal 由 Run 承载，并在首次附加时固定 `terminalSourceTheme`。同一 terminal 再次附加时，renderer 发送当前有效主题作为新运行时提议，Run 为已存在的 PTY 返回原有 canonical source。该值不进入 Agent 持久化 schema；重新启动 Provider 或开始新对话只替换 terminal 内的 launch，不替换 terminal，也不改变 source theme。应用重启建立新 terminal 时才可以采用新的当前主题。
 
@@ -198,7 +183,7 @@ Agent 路径还必须覆盖 session binding 在 surface 之前的生命周期：
 
 普通终端的 PTY 和权威屏幕模型由 Run 上下文按完整运行身份持有，React 画布只负责当前工作区的可见投影。工作区切换可以卸载 `TerminalViewport` 并最终销毁 renderer xterm；隐藏期间的 ANSI 解析、滚动历史、终端模式和输出序号继续由主进程模型维护。
 
-普通终端内手动启动的 TUI 可以查询默认颜色并缓存主题判断，但普通终端还存在 renderer 未挂载的隐藏阶段。每个 terminal generation 因此固定创建时的 `terminalSourceTheme`：各平台在没有 renderer 租约时由 headless 模型按 canonical palette 回答 terminal query，可见或热保留 xterm 持有租约时使用同一 palette，attach/detach 交接保证两者不会同时响应；OSC 10/11 始终由模型唯一响应。Windows 随包 ConPTY DLL 负责把查询交给这条链路；不发查询而直接读取 Win32 attributes 的 Codex 0.148 只在稳定 command shim 内获得 invocation-scoped ConsoleColor bridge，直接 Agent 则使用 foreground `started` 前的既有准备。应用主题变化只通过 source dataset 的统一视觉转换投影，不修改运行中 CLI 已识别的 palette。新 generation 可以采用新的当前主题，恢复的同一 generation 必须沿用 checkpoint record 中的原主题。
+普通终端内手动启动的 TUI 可以查询默认颜色并缓存主题判断，但普通终端还存在 renderer 未挂载的隐藏阶段。每个 terminal generation 因此固定创建时的 `terminalSourceTheme`：各平台在没有 renderer 租约时由 headless 模型按 canonical palette 回答 terminal query，可见或热保留 xterm 持有租约时使用同一 palette，attach/detach 交接保证两者不会同时响应；OSC 10/11 始终由模型唯一响应。Windows 随包 ConPTY DLL 负责把查询交给这条链路；不发查询而直接读取 Win32 attributes 的 Codex 0.148 只在稳定 command shim 内获得 invocation-scoped ConsoleColor bridge，直接 Agent 则使用 foreground `started` 前的既有准备。应用主题变化由可见 xterm 切换显示调色板，运行中 CLI 继续查询会话源调色板。新 generation 可以采用新的当前主题，恢复的同一 generation 必须沿用 checkpoint record 中的原主题。
 
 普通终端命中热保留时按上节延续原租约；未命中时必须保持以下恢复顺序：
 
@@ -240,7 +225,7 @@ React Flow 缩放节点时，不能长期把分辨率不足的 WebGL backing sto
 
 焦点终端优先，未聚焦但可见的终端随后处理；同优先级终端逐级公平分配，预算不足时允许降低清晰度。普通缩小在交互结束后暂留高清底图 1 秒，然后在 idle 中降档；再次交互、目标状态变化、取消注册或销毁会取消旧任务。像素位置对齐无需等待降档，且纯对齐任务不计入升级所需的位图资源。隐藏终端、受预算限制的降档和超预算回收优先执行；如果保留旧底图会使待执行的升级突破预算，先释放再升级。预算充足时不能仅因存在其他升级而提前降档。隐藏终端使用 `1x`；基础位图总量已经超过预算时不再增加额外采样，预算不代表能够消除现有基础占用。
 
-WebGL 在确有投影字形或滤镜外背景时才分配第二张与主画布同尺寸的位图。分配和释放都会通知窗口重新计算各倍率的像素预算。DOM 字形投影使用已排版的 span，按原有预算计算。
+主题切换复用 WebGL 当前位图或 DOM 行。各倍率的像素预算随终端尺寸和设备像素比计算。
 
 额外 raster scale 只能影响绘制投影，xterm screen 的 CSS 尺寸、CSS cell、FitAddon 与 PTY 行列仍由真实 browser DPR 决定。完整 backing bitmap 只取整一次，字符网格按该位图分配间距，WebGL 把每个字形起点及背景、光标边界对齐到整数像素，避免逐 cell 取整后的累计拉伸。glyph atlas 的像素尺寸必须另行取整，不能把小数网格宽高用作字形缓存的像素扫描步长。绘制 canvas 的位置与显示边缘允许在半个物理像素内修正，但不得反向改变 screen、节点布局或鼠标坐标系；在完整质量下直接复用已提交位图尺寸，避免小数 zoom 和 DOM 测量在半像素边界上向相反方向取整。平移视口或拖动节点结束后，即使 zoom 未变，也通过同一 idle 调度入口重新对齐，且不重建位图。
 
@@ -304,7 +289,7 @@ Agent 控制台与普通终端共享 Run 视图不变量；Agent 额外维护首
 9. 主题切换、节点 resize 和画布非 100% 缩放不会重建 session，也不会重新引入裁剪。
 10. 画布缩小、100% 和放大时，指针命中的选区字符与 TUI cell 都保持一致，交互不会拖动画布或节点。
 11. 同一 Agent terminal 的终端源主题在运行期间保持不变；工作区往返热命中延续原 surface 与连续 sequence；未命中时从同一 Run 模型恢复 canonical palette、snapshot 和连续 sequence。
-12. 未过滤 wrapper 承载当前主题背景和上/左/下阅读留白，mismatch filter 只作用于源主题 direct viewport；两者最终颜色连续，第一方覆盖层位于被过滤子树之外。
+12. wrapper 的上、左、下阅读留白与 xterm 最近一次完整绘制的默认底色连续，程序指定的显式颜色按角色规则绘制。
 
 ## 排障流程
 
@@ -494,7 +479,7 @@ xterm 提供过针对重叠字形和不同 renderer 的能力，但不能代替�
 | Agent 终端右侧对齐、全角标点间距一致      | 隔离 Electron 挂载生产 AgentConsole 和 xterm。viewport 与 scrollbar 的右侧 inset 不超过 1px，单个与重复全角标点的平均宽度差不超过 0.1px。[Agent 渲染集成测试](../../tests/integration/contexts/agent/agent.workspace-presentation.spec.ts)                                                        |
 | Agent 与普通终端切换主题时三侧留白无色缝  | 隔离 Electron 挂载生产主题投影和 xterm，切换浅色到深色后采样真实截图。上、左、下留白与内容区的每个颜色通道差值不超过 2。[终端渲染集成测试](../../tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts)                                                                        |
 | 缩放后仍能按可见字形选中目标文本          | Agent E2E 在放大画布上拖选，核对文本、节点和 viewport 位置。普通终端 E2E 在默认与缩小画布上拖选，并在缩小画布上核对 SGR mouse 的按下、移动、抬起 cell。[Agent 选区 E2E](../../tests/e2e/workspace-agent-selection.e2e.spec.ts)、[普通终端 E2E](../../tests/e2e/run-terminal-sessions.e2e.spec.ts) |
-| 切换 worktree 后常驻 Agent 显示正确的主题 | E2E 在 main 与 worktree 之间往返，核对真实 session 和进程身份、源主题、wrapper 和 viewport 的滤镜，并采样终端中心亮度。[跨工作区主题 E2E](../../tests/e2e/agent-terminal-theme-workspaces.e2e.spec.ts)                                                                                            |
+| 切换 worktree 后常驻 Agent 显示正确的主题 | E2E 在 main 与 worktree 之间往返，核对真实 session 和进程身份、源主题和已绘制的显示主题，并采样终端中心亮度。[跨工作区主题 E2E](../../tests/e2e/agent-terminal-theme-workspaces.e2e.spec.ts)                                                                                                      |
 
 滚动条几何检查使用 Chromium 的实际布局与伪元素。足量 scrollback 下的 thumb 观感由下一节的截图验证。
 
@@ -521,7 +506,7 @@ xterm 提供过针对重叠字形和不同 renderer 的能力，但不能代替�
 - [ ] attach 失败可见且可重试；替代 attach 失败不丢失原 terminal binding。
 - [ ] 子进程收到 Run 保留的 `TERM`、`COLORTERM`、`TERM_PROGRAM` 和 source-theme `COLORFGBG`，并保留明确的 `NO_COLOR`。
 - [ ] 修改终端色板后重新生成 palette，隐藏 OSC 与可见 xterm 使用同一份生成值，`pnpm check:theme` 通过。
-- [ ] 当前主题背景和阅读留白由未过滤 wrapper 承载，mismatch filter 只作用于 direct viewport；两者最终颜色连续，第一方覆盖层位于被过滤子树之外。
+- [ ] 默认背景与阅读留白同时采用已绘制的主题，Codex 输入框采用匹配色对，其他程序指定的 RGB 保留原色。
 - [ ] 主题切换后内容中心与上、左、下留白处于同一视觉平面，没有三侧异色带。
 - [ ] 足量 scrollback 下滚动条贴住用户看到的右侧外框。
 - [ ] 单个与重复 `，。！？（）【】` 的宽度保持稳定。

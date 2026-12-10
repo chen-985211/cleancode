@@ -199,7 +199,7 @@ Agent 审批入口使用中性的 `FileClock` 线性图标，紧邻更多按钮�
 
 普通终端和 Agent terminal 的应用外框、标题、状态、错误、重试入口、xterm 默认 palette、光标与选区属于 cleancode 宿主界面，必须复用同一组语义 token 和终端主题规则。相同宿主状态不得因为 Provider 品牌不同而选择另一套边框、背景、字号或状态色；Provider 名称和能力从 descriptor 投影，不通过 Provider ID 选择专属组件或 CSS。
 
-普通终端和 Agent terminal 必须共用同一种终端主题协调边界。wrapper 使用当前应用主题背景并承载上、左、下阅读留白；源主题 dataset 和 terminal token 作用于内层 viewport，跨明暗主题的 mismatch filter 只作用于该 viewport 及其 xterm 内容。滤镜不得作用于 wrapper 留白、节点边框、标题或第一方覆盖层。内层内容转换后的背景必须与 wrapper 当前主题背景形成同一视觉平面；右侧继续保持零留白，使 viewport 与滚动条贴住内容外框。
+普通终端和 Agent terminal 共用终端主题协调边界。xterm 在绘制字符格时应用显示调色板与 Provider 声明的颜色对。wrapper 上、左、下的阅读留白随同一次完整绘制换色，与终端默认背景形成连续平面。右侧 viewport 和滚动条贴住内容外框。节点边框、标题、搜索与粘贴确认使用应用主题。
 
 Agent 头部左侧使用 Provider descriptor 提供的图标和稳定 Agent 名称表达身份，不常驻重复显示 Provider 名称；Provider 名称仍须通过 Tooltip、`title`、可访问名称或等效语义可获得。图标由同一个 Provider-neutral 组件渲染 descriptor 中经过校验的矢量数据，不按 Provider ID 选择组件或 CSS，也不叠加活动圆点、角标或其他状态装饰。CleanCode MCP 控件占据头部的几何中心，左右区域使用对称布局承载身份和更多菜单；两侧内容宽度不同、名称截断或菜单状态变化时都不得带偏中心控件。
 

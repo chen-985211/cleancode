@@ -135,11 +135,13 @@ class XtermTerminalSurface implements TerminalSurface {
       scrollback: terminalSurfaceScrollbackRows,
       theme: readCanonicalTerminalTheme(terminalSourceTheme)
     })
-    this.projectionFrames = new TerminalProjectionFrames(
-      this.terminal,
-      terminalSourceTheme,
-      this.xtermRasterTarget.setProjectionBitmapAllocated
-    )
+    this.projectionFrames = new TerminalProjectionFrames(this.terminal, terminalSourceTheme, () => {
+      if (!this.searchQuery) return
+      const top = this.terminal.buffer.active.viewportY
+      this.searchAddon.clearDecorations()
+      this.find(this.searchQuery, 'incremental')
+      if (this.terminal.buffer.active.viewportY !== top) this.terminal.scrollToLine(top)
+    })
     this.presentation = new TerminalSurfacePresentation(this.terminal)
     this.terminal.loadAddon(this.fitAddon)
     this.terminal.loadAddon(this.searchAddon)
@@ -249,7 +251,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.searchQuery = query
 
     const options: ISearchOptions = {
-      decorations: readSearchDecorations(this.terminalSourceTheme),
+      decorations: readSearchDecorations(readTerminalSourceTheme()),
       incremental: direction === 'incremental'
     }
     if (direction === 'previous') this.searchAddon.findPrevious(query, options)

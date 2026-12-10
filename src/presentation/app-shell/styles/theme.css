@@ -610,17 +610,11 @@
 }
 
 :root,
-:root[data-theme='light'] {
-  --cc-terminal-projection-background: var(--cc-terminal-light-background);
-}
-
-:root[data-theme='dark'] {
-  --cc-terminal-projection-background: var(--cc-terminal-dark-background);
-}
-
-:root,
 :root[data-theme='light'],
-.terminal-theme-projection[data-terminal-source-theme='light'] {
+.terminal-theme-projection[data-terminal-source-theme='light']:not(
+    [data-terminal-projected='true']
+  ),
+.terminal-theme-projection[data-terminal-source-theme='dark'][data-terminal-projected='true'] {
   --cc-scrollbar: rgb(100 116 139 / 55%);
   --cc-terminal-background: var(--cc-terminal-light-background);
   --cc-terminal-foreground: var(--cc-terminal-light-foreground);
@@ -649,7 +643,8 @@
 }
 
 :root[data-theme='dark'],
-.terminal-theme-projection[data-terminal-source-theme='dark'] {
+.terminal-theme-projection[data-terminal-source-theme='dark']:not([data-terminal-projected='true']),
+.terminal-theme-projection[data-terminal-source-theme='light'][data-terminal-projected='true'] {
   --cc-scrollbar: rgb(148 163 184 / 48%);
   --cc-terminal-background: var(--cc-terminal-dark-background);
   --cc-terminal-foreground: var(--cc-terminal-dark-foreground);
@@ -675,21 +670,4 @@
   --cc-terminal-bright-magenta: var(--cc-terminal-dark-bright-magenta);
   --cc-terminal-bright-cyan: var(--cc-terminal-dark-bright-cyan);
   --cc-terminal-bright-white: var(--cc-terminal-dark-bright-white);
-}
-
-.terminal-theme-projection[data-terminal-projected='false'] {
-  --cc-terminal-projection-background: var(--cc-terminal-background);
-}
-
-.terminal-theme-projection[data-terminal-projected='true'][data-terminal-source-theme='dark'] {
-  --cc-terminal-projection-background: var(--cc-terminal-light-background);
-}
-
-.terminal-theme-projection[data-terminal-projected='true'][data-terminal-source-theme='light'] {
-  --cc-terminal-projection-background: var(--cc-terminal-dark-background);
-}
-
-.terminal-theme-projection[data-terminal-projected='true']
-  > :is(.agent-terminal-viewport, .terminal-viewport) {
-  filter: var(--cc-terminal-theme-mismatch-filter);
 }
