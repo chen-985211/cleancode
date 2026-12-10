@@ -80,45 +80,59 @@ export async function sampleNativeTerminalTheme(
       const ch = canvas.height / height
       function pixel(x: number, y: number) {
         const i = 4 * (Math.floor(y) * canvas.width + Math.floor(x))
-        return (
-          '#' +
-          [bytes[i]!, bytes[i + 1]!, bytes[i + 2]!]
-            .map((c) => c.toString(16).padStart(2, '0'))
-            .join('')
-        )
+        return (bytes[i]! << 16) | (bytes[i + 1]! << 8) | bytes[i + 2]!
       }
-      const cell = (col: number, row: number) => pixel((col + 0.5) * cw, (row + 0.5) * ch)
-      const ground = cell(blankX, blankY)
+      const hex = (rgb: number) => '#' + rgb.toString(16).padStart(6, '0')
+      const cell = (col: number, row: number) => hex(pixel((col + 0.5) * cw, (row + 0.5) * ch))
+      const backdrop = pixel((blankX + 0.5) * cw, (blankY + 0.5) * ch)
+      const ground = hex(backdrop)
       if (!status) {
-        // RGB-old and RGB-new both precede the four equal-width swatches with eight cells.
+        // RGB-old and RGB-new both precede the equal-width swatches with eight cells.
         return {
           ground,
           foreground: cell(x + 9, y),
           background: cell(x + 14, y),
           lightCollision: cell(x + 19, y),
-          darkCollision: cell(x + 24, y)
+          darkCollision: cell(x + 24, y),
+          lightModel: cell(x + 29, y),
+          lightDirectory: cell(x + 34, y),
+          darkModel: cell(x + 39, y),
+          darkDirectory: cell(x + 44, y)
         }
       }
-      function dominantColor(col: number, row: number, length: number, exclude?: string) {
-        const frequency = new Map<string, number>()
+      function colorCounts(col: number, row: number, length: number) {
+        const frequency = new Map<number, number>()
         for (let py = Math.ceil(row * ch); py < Math.floor((row + 1) * ch); py++) {
           for (let px = Math.ceil(col * cw); px < Math.floor((col + length) * cw); px++) {
             const c = pixel(px, py)
-            if (c !== exclude) frequency.set(c, (frequency.get(c) ?? 0) + 1)
+            frequency.set(c, (frequency.get(c) ?? 0) + 1)
           }
         }
-        return [...frequency].sort((a, b) => b[1] - a[1])[0]?.[0]
+        return frequency
       }
+      // Antialiased edges can outnumber solid strokes. Sample the pixel furthest
+      // from the background, then validate it against the real CLI on direct startup.
+      const statusInk = (field: typeof status.model) => {
+        let ink = backdrop
+        let maxDistance = 0
+        for (const rgb of colorCounts(field.column, status.row, field.length).keys()) {
+          const red = (rgb >>> 16) - (backdrop >>> 16)
+          const green = ((rgb >>> 8) & 255) - ((backdrop >>> 8) & 255)
+          const blue = (rgb & 255) - (backdrop & 255)
+          const distance = red * red + green * green + blue * blue
+          if (distance > maxDistance) {
+            maxDistance = distance
+            ink = rgb
+          }
+        }
+        return hex(ink)
+      }
+      const composer = [...colorCounts(x, y, 8)].sort((a, b) => b[1] - a[1])[0]![0]
       return {
         ground,
-        composer: dominantColor(x, y, 8),
-        model: dominantColor(status.model.column, status.row, status.model.length, ground),
-        directory: dominantColor(
-          status.directory.column,
-          status.row,
-          status.directory.length,
-          ground
-        )
+        composer: hex(composer),
+        model: statusInk(status.model),
+        directory: statusInk(status.directory)
       }
     },
     {

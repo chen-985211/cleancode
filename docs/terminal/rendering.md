@@ -135,7 +135,9 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 
 显示调色板在可绘制的整帧生效。DEC 2026 同步输出、视图暂停或热保留时，上一帧及其阅读留白共同保留到下一次绘制。切换主题只更新可见颜色，原始 cell、快照与 PTY 输出始终保有源颜色。
 
-Windows 和 Linux 的原生主题往返测试取样终端底色、Codex 草稿行的背景，以及普通程序指定的 RGB 前景和背景。排查状态栏模型名这类字段时，先读取对应字符格的 `isInverse()` 和原始前景、背景，再与直接在目标主题启动时的同一字段对照。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts)
+Codex 0.172.0 在 Windows 浅色终端为状态栏模型名和目录输出的 RGB 与 macOS、Linux 不同。两处均使用显式前景和默认背景，反显与减淡标志均关闭。Codex Provider 按 CLI 的运行平台声明这两对前景色，Run 的 DOM 和 WebGL 渲染器共用同一张按角色匹配的映射表。
+
+Windows 和 Linux 的原生主题往返测试记录这两处字符格的原始属性，并将模型名、目录和输入框的截图像素与同平台、同渲染器直接在目标主题启动的结果对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts)
 
 ## Agent 会话源主题与重挂载
 

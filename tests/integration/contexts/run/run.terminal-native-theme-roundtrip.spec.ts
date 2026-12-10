@@ -70,6 +70,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     const failures: unknown[] = []
     async function writeReport() {
       const rows = observer ? terminalRows(observer) : []
+      const dimensions = observer && { columns: observer.cols, rows: observer.rows }
       const environment = {
         platform: process.platform,
         release: release(),
@@ -79,7 +80,11 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
       }
       await writeFile(
         join(output, name + '.json'),
-        JSON.stringify({ environment, program, renderer, source, processId, frames, rows }, null, 2)
+        JSON.stringify(
+          { environment, program, renderer, source, processId, dimensions, frames, rows },
+          null,
+          2
+        )
       )
     }
     try {
@@ -142,9 +147,9 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         identity: scope,
         viewId: 'v',
         onOutput: ({ output }) => {
-          screen.write(output.data)
           queue = queue
             .then(async () => {
+              await new Promise<void>((parsed) => screen.write(output.data, parsed))
               const inputs = await page.evaluate(
                 async ({ data, offset }) => {
                   const fixture = window.terminalIndexedFixture
@@ -230,12 +235,26 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         )
       await waitForMarker()
       async function record(theme: Theme, stage: string) {
-        const sample = await pollUntilState({
-          description: 'painted terminal ground ' + theme,
-          observe: () =>
-            sampleNativeTerminalTheme(page, screen, marker, agent ? statusLabels : undefined),
-          accept: (s) => s.colors.ground === canonicalTerminalPalettes[theme].background,
-          describeObservation: (s) => JSON.stringify(s.colors),
+        const { sample } = await pollUntilState({
+          description: 'stable terminal frame painted in ' + theme,
+          observe: async () => {
+            const pending = queue
+            await pending
+            if (rendererError) throw rendererError
+            const sample = await sampleNativeTerminalTheme(
+              page,
+              screen,
+              marker,
+              agent ? statusLabels : undefined
+            )
+            // A Codex redraw can move the status line while Electron takes the screenshot.
+            return { sample, stable: pending === queue }
+          },
+          accept: ({ sample, stable }) =>
+            stable && sample.colors.ground === canonicalTerminalPalettes[theme].background,
+          describeObservation: ({ sample, stable }) =>
+            JSON.stringify({ colors: sample.colors, stable }),
+          retryObservationErrors: true,
           timeoutMs: 8000
         })
         const file = name + '-' + stage + '.png'
@@ -301,6 +320,16 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     async (renderer) => {
       const light = await captureSession('codex', 'light', renderer)
       const dark = await captureSession('codex', 'dark', renderer)
+      for (const direct of [light[0]!, dark[0]!]) {
+        for (const field of ['model', 'directory'] as const) {
+          expect(direct.sourceStatus?.[field]).toMatchObject({
+            foreground: direct.colors[field],
+            background: 'default',
+            inverse: false,
+            dim: false
+          })
+        }
+      }
       const native = { light: light[0]!.colors, dark: dark[0]!.colors }
       for (const field of ['composer', 'model', 'directory'] as const) {
         expect(native.light[field]).toBeDefined()
@@ -324,7 +353,11 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
             foreground: '#d97520',
             background: '#24959c',
             lightCollision: '#e8eaeb',
-            darkCollision: '#3a3d40'
+            darkCollision: '#3a3d40',
+            lightModel: '#786e59',
+            lightDirectory: '#5b7759',
+            darkModel: '#f6e2b7',
+            darkDirectory: '#abdfa7'
           })
       }
     },
