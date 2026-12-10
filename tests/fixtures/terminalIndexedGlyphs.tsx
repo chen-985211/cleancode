@@ -95,6 +95,7 @@ const fixture = {
   rasterCost: () => surface.rasterTarget!.getRasterCost(1),
   restoreContent,
   input: () => [...input],
+  findNext: (query: string) => surface.find(query, 'next'),
   setColorPairs: (pairs: readonly TerminalColorPair[]) => surface.setColorPairs?.(pairs),
   theme: (value: 'light' | 'dark') => applyEffectiveTheme(value),
   dimensions: () => dimensions,

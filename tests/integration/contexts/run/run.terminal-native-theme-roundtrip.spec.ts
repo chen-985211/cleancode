@@ -29,7 +29,11 @@ type Frame = {
 
 describe.skipIf(!cli)('real CLI theme round trips', () => {
   // A developer or CI shell can explicitly request monochrome output for its own commands.
-  beforeAll(() => vi.stubEnv('NO_COLOR', undefined))
+  let codexVersion: string
+  beforeAll(() => {
+    vi.stubEnv('NO_COLOR', undefined)
+    codexVersion = execFileSync(cli!, ['--version'], { encoding: 'utf8' }).trim()
+  })
   afterAll(() => vi.unstubAllEnvs())
   const desktop = useTerminalPresentationWindow()
   const codex = new CodexAgentProviderContribution()
@@ -61,6 +65,21 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     let exited = false
     let queue = Promise.resolve()
     let rendererError: unknown
+    const failures: unknown[] = []
+    async function writeReport() {
+      const rows = observer ? terminalRows(observer) : []
+      const environment = {
+        platform: process.platform,
+        release: release(),
+        arch: arch(),
+        electron: require('electron/package.json').version,
+        codex: codexVersion
+      }
+      await writeFile(
+        join(output, name + '.json'),
+        JSON.stringify({ environment, program, renderer, source, processId, frames, rows }, null, 2)
+      )
+    }
     try {
       await mkdir(project)
       await mkdir(home)
@@ -244,29 +263,29 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         }
         expect(exited).toBe(false)
       }
-      return frames
     } catch (error) {
+      failures.push(error)
       await page.screenshot({ path: join(output, name + '-failure.png') }).catch(() => {})
-      throw error
     } finally {
-      const rows = observer ? terminalRows(observer) : []
-      const environment = {
-        platform: process.platform,
-        release: release(),
-        arch: arch(),
-        electron: require('electron/package.json').version,
-        codex: execFileSync(cli!, ['--version'], { encoding: 'utf8' }).trim()
+      for (const finish of [
+        writeReport,
+        () => processes.disposeAll(),
+        () => queue,
+        () => model.disposeAll(),
+        () => observer?.dispose(),
+        () => rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 })
+      ]) {
+        try {
+          await finish()
+        } catch (error) {
+          failures.push(error)
+        }
       }
-      await writeFile(
-        join(output, name + '.json'),
-        JSON.stringify({ environment, program, renderer, source, processId, frames, rows }, null, 2)
-      )
-      await processes.disposeAll()
-      await queue
-      model.disposeAll()
-      observer?.dispose()
-      await rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 })
     }
+    if (failures.length === 1) throw failures[0]
+    if (failures.length > 1)
+      throw new AggregateError(failures, `Failed to finish ${name}`, { cause: failures[0] })
+    return frames
   }
 
   it.each(['dom', 'webgl'] as const)(

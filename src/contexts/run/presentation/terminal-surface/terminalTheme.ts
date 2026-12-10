@@ -9,29 +9,16 @@ export interface TerminalColorPair {
   readonly light: number
 }
 
-export function readCanonicalTerminalSearchTheme(theme: TerminalSourceTheme): {
+export function readTerminalSearchTheme(): {
   readonly active: string
   readonly border: string
   readonly match: string
 } {
-  return readTerminalSearchThemeVariables(document.documentElement, (variable) =>
-    variable.replace('--cc-terminal-', `--cc-terminal-${theme}-`)
-  )
-}
-
-function readTerminalSearchThemeVariables(
-  root: HTMLElement,
-  resolveVariable: (variable: string) => string
-): {
-  readonly active: string
-  readonly border: string
-  readonly match: string
-} {
-  const styles = getComputedStyle(root)
+  const styles = getComputedStyle(document.documentElement)
   return {
-    active: styles.getPropertyValue(resolveVariable('--cc-terminal-search-active')).trim(),
-    border: styles.getPropertyValue(resolveVariable('--cc-terminal-search-border')).trim(),
-    match: styles.getPropertyValue(resolveVariable('--cc-terminal-search-match')).trim()
+    active: styles.getPropertyValue('--cc-terminal-search-active').trim(),
+    border: styles.getPropertyValue('--cc-terminal-search-border').trim(),
+    match: styles.getPropertyValue('--cc-terminal-search-match').trim()
   }
 }
 

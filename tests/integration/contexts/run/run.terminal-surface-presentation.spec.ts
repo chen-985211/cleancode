@@ -481,6 +481,7 @@ function agentSampleLine(theme: keyof typeof agentColors): string {
       `\x1b[48;2;${composer}m  `,
       `\x1b[2;48;2;${composer}m██`,
       ...ink.map((rgb) => `\x1b[38;2;${rgb}m██`),
+      `\x1b[2;38;2;${ink[0]};48;2;${composer}m██`,
       `\x1b[48;2;${history}m  `,
       // The same RGB in the other role is a program-selected color.
       `\x1b[38;2;${composer}m██`,
@@ -511,10 +512,16 @@ it.each([
       )
     }
     const sample = async (row = 1) =>
-      (await captureIndexedGlyphs(renderer)).grid.slice(row * 32, row * 32 + 12)
+      (await captureIndexedGlyphs(renderer)).grid.slice(row * 32, row * 32 + 13)
     await mount(target)
     const native = await sample()
-    expect(new Set(native.slice(0, -2)).size).toBe(10)
+    // SGR 2 blends the explicit foreground with the actual composer background.
+    for (const shift of [0, 8, 16]) {
+      const channel = (pixel: number) => (pixel >>> shift) & 255
+      const midpoint = (channel(native[2]!) + channel(native[0]!)) / 2
+      expect(Math.abs(channel(native[9]!) - midpoint)).toBeLessThanOrEqual(1)
+    }
+    expect(new Set(native.slice(0, -2)).size).toBe(11)
     await mount(source)
     const original = await sample()
     await page.evaluate((theme) => window.terminalIndexedFixture.theme(theme), target)
@@ -523,7 +530,7 @@ it.each([
         const pixels = await sample()
         return native.slice(0, -2).flatMap((expected, i) => {
           // Allow compositor rounding for the dim DOM placeholder.
-          const tolerance = i === 1 && renderer === 'dom' ? 1 : 0
+          const tolerance = (i === 1 || i === 9) && renderer === 'dom' ? 1 : 0
           const observed = pixels[i]!
           const differs = [0, 8, 16].some(
             (shift) =>

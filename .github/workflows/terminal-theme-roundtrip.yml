@@ -57,7 +57,7 @@ jobs:
             tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts \
             tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts \
             tests/integration/contexts/run/run.terminal-projection-transitions.spec.ts \
-            --testNamePattern='real CLI theme round trips|matches native|paints existing and new Agent|keeps program colors' \
+            --testNamePattern='real CLI theme round trips|matches native|paints existing and new Agent|keeps program colors|preserves manual and empty selections' \
             --reporter=default --reporter=json --outputFile=test-results/native-terminal-roundtrip/ci/vitest.json
       - uses: actions/upload-artifact@v7
         if: always()

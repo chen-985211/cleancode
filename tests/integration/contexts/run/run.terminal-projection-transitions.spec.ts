@@ -26,6 +26,73 @@ async function projectedFrame(renderer: string) {
 beforeAll(() => mkdir(output, { recursive: true }))
 
 it.each(['dom', 'webgl'])(
+  'preserves manual and empty selections when recoloring search matches in %s',
+  async (renderer) => {
+    await electron.mountIndexedGlyphs(renderer, 'dark')
+    const page = electron.page
+    await page.evaluate(async () => {
+      const f = window.terminalIndexedFixture
+      const history = 'history\r\n'.repeat(f.dimensions().rows)
+      await f.restoreContent(history + 'needle one\r\nneedle two\r\nmanualword')
+    })
+    await page.locator('[data-terminal-content-ready="true"]').waitFor()
+    await page.evaluate(() => window.terminalIndexedFixture.findNext('needle'))
+    const screen = page.locator('.xterm-screen')
+    const matches = screen.locator('.xterm-find-result-decoration')
+    await matches.first().waitFor()
+    const highlightedRows = () =>
+      matches.evaluateAll((nodes) => {
+        const styles = getComputedStyle(document.documentElement)
+        const probe = document.createElement('span')
+        return ['--cc-terminal-search-match', '--cc-terminal-search-border'].map((token) => {
+          probe.style.color = styles.getPropertyValue(token).trim()
+          return nodes
+            .filter((el) => getComputedStyle(el).outlineColor === probe.style.color)
+            .map((el) => el.getBoundingClientRect().top)
+            .sort((a, b) => a - b)
+        })
+      })
+    const selectedText = () =>
+      page.locator('.xterm').evaluate((terminal) => {
+        const clipboardData = new DataTransfer()
+        terminal.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, clipboardData }))
+        return clipboardData.getData('text/plain')
+      })
+    expect(await selectedText()).toBe('needle')
+    const rows = await highlightedRows()
+    expect(rows.map((group) => group.length)).toEqual([2, 1])
+    const point = await screen.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const { columns, rows } = window.terminalIndexedFixture.dimensions()
+      return { x: box.left + (3 * box.width) / columns, y: box.bottom - (0.5 * box.height) / rows }
+    })
+    await page.mouse.dblclick(point.x, point.y)
+    expect(await selectedText()).toBe('manualword')
+    const scroll = () =>
+      page
+        .locator('.xterm-scrollable-element > .scrollbar.vertical > .slider')
+        .evaluate((el) => parseFloat((el as HTMLElement).style.top))
+    const top = await scroll()
+    expect(top).toBeGreaterThan(0)
+    await page.evaluate(() => window.terminalIndexedFixture.theme('light'))
+    await page.locator('[data-terminal-projected="true"]').waitFor()
+    expect(await selectedText()).toBe('manualword')
+    await expect.poll(highlightedRows).toEqual(rows)
+    expect(await scroll()).toBe(top)
+    await screen.screenshot({ path: join(output, renderer + '-light-search-selection.png') })
+    await page.mouse.click(point.x, point.y)
+    expect(await selectedText()).toBe('')
+    await page.evaluate(() => window.terminalIndexedFixture.theme('dark'))
+    await page.locator('[data-terminal-projected="false"]').waitFor()
+    await expect.poll(highlightedRows).toEqual(rows)
+    expect(await selectedText()).toBe('')
+    await page.evaluate(() => window.terminalIndexedFixture.findNext('needle'))
+    expect(await selectedText()).toBe('needle')
+  },
+  15_000
+)
+
+it.each(['dom', 'webgl'])(
   'keeps program colors and source palette reports in a projected %s shell',
   async (renderer) => {
     await electron.mountIndexedGlyphs(renderer, 'dark', 'terminal')

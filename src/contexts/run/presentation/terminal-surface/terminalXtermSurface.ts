@@ -21,7 +21,7 @@ import type {
   TerminalSurfaceWorkloadTarget
 } from './terminalSurfaceRegistry'
 import {
-  readCanonicalTerminalSearchTheme,
+  readTerminalSearchTheme,
   readCanonicalTerminalTheme,
   readTerminalSourceTheme,
   type TerminalColorPair
@@ -136,11 +136,7 @@ class XtermTerminalSurface implements TerminalSurface {
       theme: readCanonicalTerminalTheme(terminalSourceTheme)
     })
     this.projectionFrames = new TerminalProjectionFrames(this.terminal, terminalSourceTheme, () => {
-      if (!this.searchQuery) return
-      const top = this.terminal.buffer.active.viewportY
-      this.searchAddon.clearDecorations()
-      this.find(this.searchQuery, 'incremental')
-      if (this.terminal.buffer.active.viewportY !== top) this.terminal.scrollToLine(top)
+      if (this.searchQuery) this.searchAddon.refreshDecorations(readSearchDecorations())
     })
     this.presentation = new TerminalSurfacePresentation(this.terminal)
     this.terminal.loadAddon(this.fitAddon)
@@ -251,7 +247,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.searchQuery = query
 
     const options: ISearchOptions = {
-      decorations: readSearchDecorations(readTerminalSourceTheme()),
+      decorations: readSearchDecorations(),
       incremental: direction === 'incremental'
     }
     if (direction === 'previous') this.searchAddon.findPrevious(query, options)
@@ -671,10 +667,8 @@ function hasContiguousSequence(
   return outputs.every((output, index) => output.sequence === snapshotSequence + index + 1)
 }
 
-function readSearchDecorations(
-  terminalSourceTheme: TerminalSourceTheme
-): NonNullable<ISearchOptions['decorations']> {
-  const theme = readCanonicalTerminalSearchTheme(terminalSourceTheme)
+function readSearchDecorations(): NonNullable<ISearchOptions['decorations']> {
+  const theme = readTerminalSearchTheme()
 
   return {
     activeMatchBackground: theme.active,
