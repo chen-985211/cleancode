@@ -164,12 +164,18 @@
   max-width: 185px;
   padding: 0 5px;
 }
-.workspace-files__tab [role='tab'] > span:last-child,
+.workspace-files__tab-name,
 .workspace-files__path span,
 .workspace-files__path strong,
 .workspace-file-row > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-files__tab-source {
+  flex: 0 0 auto;
+  color: var(--cc-muted);
+  font-size: 11px;
   white-space: nowrap;
 }
 .workspace-files__close-tab {
@@ -250,13 +256,19 @@
   width: 100%;
   border-left: 0;
 }
+.workspace-files__filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px 8px;
+}
 .workspace-files__filter {
   display: flex;
   height: 29px;
-  flex: 0 0 auto;
+  min-width: 0;
+  flex: 1;
   align-items: center;
   gap: 6px;
-  margin: 0 4px 8px;
   border: 1px solid var(--cc-border-strong);
   border-radius: 999px;
   padding: 0 8px;
@@ -293,8 +305,8 @@
   list-style: none;
 }
 .workspace-file-children {
-  margin-left: 12px;
-  border-left: 1px solid var(--cc-border);
+  margin-inline-start: 7px;
+  border-inline-start: 1px solid var(--cc-border);
 }
 .workspace-file-row {
   display: flex;
@@ -311,8 +323,29 @@
   font: inherit;
   text-align: left;
 }
+.workspace-file-tree .workspace-file-row {
+  height: 22px;
+  gap: 4px;
+}
+@media (pointer: coarse) {
+  .workspace-file-tree .workspace-file-row {
+    min-height: 28px;
+  }
+}
 .workspace-file-row:hover {
   background: var(--cc-surface-subtle);
+}
+.workspace-file-row__name,
+.workspace-file-row__directory {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.workspace-file-row__directory {
+  flex: 0 2 auto;
+  color: var(--cc-muted);
+  font-size: 11px;
+  font-weight: 400;
 }
 .workspace-file-row[aria-current='true'] {
   background: var(--cc-primary-soft);
@@ -423,54 +456,55 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
-.workspace-file-code .hljs-params {
+.workspace-file-syntax .hljs-params {
   color: var(--cc-file-code-neutral);
 }
-.workspace-file-code :is(.hljs-keyword, .hljs-selector-tag, .hljs-name, .hljs-tag, .hljs-meta) {
+.workspace-file-syntax :is(.hljs-keyword, .hljs-selector-tag, .hljs-name, .hljs-tag, .hljs-meta) {
   color: var(--cc-file-code-keyword);
 }
-.workspace-file-code :is(.hljs-attr, .hljs-property, .hljs-variable, .hljs-literal, .hljs-symbol) {
+.workspace-file-syntax
+  :is(.hljs-attr, .hljs-property, .hljs-variable, .hljs-literal, .hljs-symbol) {
   color: var(--cc-file-code-property);
 }
-.workspace-file-code:is([data-language='json'], [data-language='jsonc']) .hljs-attr {
+.workspace-file-syntax:is([data-language='json'], [data-language='jsonc']) .hljs-attr {
   color: var(--cc-file-code-keyword);
 }
-.workspace-file-code :is(.hljs-title, .hljs-type, .hljs-built_in, .hljs-section) {
+.workspace-file-syntax :is(.hljs-title, .hljs-type, .hljs-built_in, .hljs-section) {
   color: var(--cc-file-code-type);
 }
-.workspace-file-code :is(.hljs-number, .workspace-file-boolean),
-.workspace-file-code .hljs-tag.hljs-attr {
+.workspace-file-syntax :is(.hljs-number, .workspace-file-boolean),
+.workspace-file-syntax .hljs-tag.hljs-attr {
   color: var(--cc-file-code-number);
 }
-.workspace-file-code .hljs-string {
+.workspace-file-syntax .hljs-string {
   color: var(--cc-file-code-string);
 }
-.workspace-file-code .hljs-regexp {
+.workspace-file-syntax .hljs-regexp {
   color: var(--cc-file-code-regexp);
 }
-.workspace-file-code :is(.hljs-punctuation, .hljs-operator, .hljs-comment) {
+.workspace-file-syntax :is(.hljs-punctuation, .hljs-operator, .hljs-comment) {
   color: var(--cc-file-code-neutral);
 }
 
-.workspace-file-code[data-language='markdown'] :is(.hljs-section, .hljs-emphasis) {
+.workspace-file-syntax[data-language='markdown'] :is(.hljs-section, .hljs-emphasis) {
   color: var(--cc-file-code-keyword);
 }
-.workspace-file-code[data-language='markdown'] .hljs-emphasis {
+.workspace-file-syntax[data-language='markdown'] .hljs-emphasis {
   font-style: italic;
 }
-.workspace-file-code[data-language='markdown'] .hljs-strong,
-.workspace-file-code[data-language='toml'] .workspace-file-boolean {
+.workspace-file-syntax[data-language='markdown'] .hljs-strong,
+.workspace-file-syntax[data-language='toml'] .workspace-file-boolean {
   color: var(--cc-file-code-property);
 }
-.workspace-file-code[data-language='markdown'] .hljs-link {
+.workspace-file-syntax[data-language='markdown'] .hljs-link {
   color: var(--cc-file-code-string);
 }
-.workspace-file-code:is([data-language='markdown'], [data-language='yaml']) .hljs-bullet,
-.workspace-file-code:is([data-language='yaml'], [data-language='toml'], [data-language='ini'])
+.workspace-file-syntax:is([data-language='markdown'], [data-language='yaml']) .hljs-bullet,
+.workspace-file-syntax:is([data-language='yaml'], [data-language='toml'], [data-language='ini'])
   :is(.hljs-attr, .hljs-section) {
   color: var(--cc-file-code-neutral);
 }
-.workspace-file-code[data-language='yaml'] .hljs-meta {
+.workspace-file-syntax[data-language='yaml'] .hljs-meta {
   color: var(--cc-file-code-type);
 }
 

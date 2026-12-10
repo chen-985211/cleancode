@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { posix } from 'node:path'
 import { WorkspaceFilesPanel } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import { WorkspaceFilesControl } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
 import HighlightedSource from '../../../../src/contexts/project/presentation/components/workspace-files/HighlightedSource'
@@ -31,6 +32,129 @@ it('keeps a Markdown list followed by a thematic break out of the heading highli
   expect(
     Array.from(container.querySelectorAll('.hljs-section'), (node) => node.textContent)
   ).toEqual(['# Guide'])
+})
+
+it('switches the workspace file tree to a flat path list and keeps the selected document', async () => {
+  show({
+    list: async ({ path }) =>
+      path
+        ? [{ path: posix.join(path, 'readme.txt'), kind: 'file' }]
+        : [
+            { path: 'src', kind: 'directory' },
+            { path: 'tests', kind: 'directory' }
+          ],
+    search: async () => ({ paths: ['tests/readme.txt', 'src/docs/guide.txt'], truncated: false }),
+    read: async ({ path }) => ({ kind: 'text', revision: path, text: path })
+  })
+  expect(await screen.findByRole('button', { name: 'src' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Show as list' }))
+  fireEvent.click(await screen.findByTitle('tests/readme.txt'))
+  expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('tests/readme.txt')
+  expect(screen.getByTitle('src/readme.txt')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'src' })).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'readme' } })
+  await waitFor(() => expect(screen.queryByTitle('src/readme.txt')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Show as tree' }))
+  expect(await screen.findByRole('button', { name: 'tests', expanded: true })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'src / docs', expanded: true })).toHaveAttribute(
+    'title',
+    'src/docs'
+  )
+  expect(screen.getByRole('button', { name: 'tests/readme.txt' })).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+})
+
+it('opens a chain in one row, keeps its keyboard target and splits it when a sibling appears', async () => {
+  let notify!: WorkspaceFileChangeListener
+  let split = false
+  const file = 'src/ui/panel/view.ts'
+  const list = vi.fn<WorkspaceFilesApi['list']>(async ({ path }) => {
+    if (!path)
+      return [
+        { path: 'src', kind: 'directory' },
+        { path: 'untouched', kind: 'directory' }
+      ]
+    if (path === 'src') return [{ path: 'src/ui', kind: 'directory' }]
+    if (path === 'src/ui')
+      return split
+        ? [
+            { path: 'src/ui/panel', kind: 'directory' },
+            { path: 'src/ui/readme.md', kind: 'file' }
+          ]
+        : [{ path: 'src/ui/panel', kind: 'directory' }]
+    return [{ path: file, kind: 'file' }]
+  })
+  show({
+    list,
+    watch: async (_, listener) => {
+      notify = listener
+      return () => undefined
+    },
+    search: vi.fn(),
+    read: async () => ({ kind: 'text', text: 'contents', revision: '1' })
+  })
+  const folder = await screen.findByRole('button', { name: 'src', expanded: false })
+  folder.focus()
+  fireEvent.keyDown(folder, { key: 'ArrowRight' })
+  expect(await screen.findByRole('button', { name: 'src / ui / panel', expanded: true })).toBe(
+    folder
+  )
+  const row = await screen.findByRole('button', { name: 'view.ts' })
+  expect(row).toHaveAttribute('title', file)
+  expect(folder).toHaveFocus()
+  fireEvent.click(row)
+  expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(file)
+  fireEvent.keyDown(folder, { key: 'ArrowLeft' })
+  expect(folder).toHaveAttribute('aria-expanded', 'false')
+  expect(folder).toHaveAccessibleName('src / ui / panel')
+  expect(screen.queryByRole('button', { name: 'view.ts' })).toBeNull()
+  fireEvent.click(folder)
+  await screen.findByRole('button', { name: 'view.ts' })
+  split = true
+  act(() => notify([{ path: 'src/ui/readme.md', kind: 'entries' }]))
+  expect(await screen.findByRole('button', { name: 'src / ui', expanded: true })).toBe(folder)
+  expect(await screen.findByRole('button', { name: 'panel', expanded: true })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'readme.md' })).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'view.ts' })).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'panel', expanded: true }))
+  split = false
+  act(() => notify([{ path: 'src/ui/readme.md', kind: 'entries' }]))
+  await screen.findByRole('button', { name: 'src / ui / panel', expanded: false })
+  expect(screen.queryByRole('button', { name: 'view.ts' })).toBeNull()
+  fireEvent.click(folder)
+  expect(await screen.findByRole('button', { name: 'view.ts' })).toBeVisible()
+  expect(list.mock.calls.some(([target]) => target.path === 'untouched')).toBe(false)
+})
+
+it('pages the flat file list and refreshes nested entries when the workspace changes', async () => {
+  let notify!: WorkspaceFileChangeListener
+  const files = Array.from({ length: 151 }, (_, index) => ({
+    kind: 'file' as const,
+    path: posix.join('src', index + '.txt')
+  }))
+  show({
+    watch: async (_, listener) => {
+      notify = listener
+      return () => undefined
+    },
+    list: async ({ path }) => (path ? files : [{ path: 'src', kind: 'directory' }]),
+    search: vi.fn(),
+    read: vi.fn()
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Show as list' }))
+  const more = await screen.findByRole('button', { name: 'Show more' })
+  expect(screen.queryByTitle('src/150.txt')).toBeNull()
+  fireEvent.click(more)
+  expect(await screen.findByTitle('src/150.txt')).toBeVisible()
+  files.splice(0, 1, { path: 'src/renamed.txt', kind: 'file' })
+  act(() => notify([{ path: 'src/renamed.txt', kind: 'entries' }]))
+  expect(await screen.findByTitle('src/renamed.txt')).toBeVisible()
+  expect(screen.queryByTitle('src/0.txt')).toBeNull()
 })
 
 it('cancels an in-flight search when the filter changes and when the panel closes', async () => {

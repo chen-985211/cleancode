@@ -23,6 +23,7 @@ import type { ProjectIpcHandlersInput } from './projectIpcHandlers'
 import { createWorkspaceExternalOpenRuntime } from './workspaceExternalOpenRuntimeComposition'
 import { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { FileSystemWorkspaceFiles } from '../../contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
+import { GitWorkspaceReader } from '../../contexts/project/infrastructure/filesystem/GitWorkspaceReader'
 import { guardWorkspaceFileArchive } from './workspaceFileWindowLifecycle'
 
 export function createProjectLifecycleUseCases(input: {
@@ -120,7 +121,8 @@ export function createProjectLifecycleUseCases(input: {
       input.projectRegistry,
       new FileSystemWorkspaceFiles(),
       input.gitWorkspace,
-      workspaceTransactions
+      workspaceTransactions,
+      new GitWorkspaceReader()
     ),
     createBranchWorkspaceUseCase: createBranchWorkspace,
     createOrOpenProjectUseCase,

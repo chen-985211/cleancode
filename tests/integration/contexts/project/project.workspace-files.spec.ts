@@ -17,6 +17,7 @@ import { BrowseWorkspaceFiles } from '../../../../src/contexts/project/applicati
 import { FileSystemWorkspaceFiles } from '../../../../src/contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
 import { GitCliWorkspaceAdapter } from '../../../../src/contexts/project/infrastructure/filesystem/GitCliWorkspaceAdapter'
 import { runGit } from '../../../../src/contexts/project/infrastructure/filesystem/GitProcess'
+import { GitWorkspaceReader } from '../../../../src/contexts/project/infrastructure/filesystem/GitWorkspaceReader'
 import { ProjectWorkspaceTransactionCoordinator } from '../../../../src/contexts/project/application/use-cases/ProjectWorkspaceTransactionCoordinator'
 import { createDeferred } from '../../../fixtures/deferred'
 import { pollUntilState } from '../../../support/e2ePolling'
@@ -79,11 +80,245 @@ describe('workspace files', () => {
       },
       new FileSystemWorkspaceFiles(),
       new GitCliWorkspaceAdapter(),
-      transactions
+      transactions,
+      new GitWorkspaceReader()
     )
   })
   afterEach(async () => {
     await rm(root, { recursive: true, force: true })
+  })
+
+  async function commit(subject: string) {
+    await runGit(linked, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'commit',
+      '-m',
+      subject
+    ])
+    return (await runGit(linked, ['rev-parse', 'HEAD'])).trim()
+  }
+
+  it('reads the index, working tree and first commit as separate comparisons', async () => {
+    await expect(files.overview(scope)).resolves.toMatchObject({ kind: 'repository', head: null })
+    await writeFile(join(linked, '.gitignore'), 'ignored.txt\n')
+    await runGit(linked, ['add', '.'])
+    const head = await commit('initial')
+    await writeFile(join(linked, 'readme.txt'), 'staged line\n')
+    await runGit(linked, ['add', 'readme.txt'])
+    await writeFile(join(linked, 'readme.txt'), 'working line\n')
+    await runGit(linked, ['mv', 'src/entry.ts', 'src/新 entry.ts'])
+    await writeFile(join(linked, 'src/new file'), 'new line\n')
+    await writeFile(join(linked, 'ignored.txt'), 'ignored')
+    const file = { path: 'readme.txt', status: 'M' as const }
+    const added = { path: 'src/new file', status: '?' as const }
+    expect(await files.overview(scope)).toEqual({
+      kind: 'repository',
+      head,
+      branch: 'feature',
+      staged: [file, { path: 'src/新 entry.ts', previousPath: 'src/entry.ts', status: 'R' }],
+      working: [file, added]
+    })
+    const staged = await files.diff({ ...scope, comparison: 'staged', change: file })
+    const working = await files.diff({ ...scope, comparison: 'working', change: file })
+    expect(staged).toMatchObject({ kind: 'patch', text: expect.stringContaining('+staged line') })
+    expect(working).toMatchObject({
+      kind: 'patch',
+      text: expect.stringContaining('-staged line\n+working line')
+    })
+    await expect(
+      files.diff({ ...scope, comparison: 'working', change: added })
+    ).resolves.toMatchObject({
+      kind: 'patch',
+      text: expect.stringContaining('+new line')
+    })
+    await expect(files.commitFiles({ ...scope, commit: head })).resolves.toContainEqual({
+      path: 'src/entry.ts',
+      status: 'A'
+    })
+    await expect(
+      files.diff({
+        ...scope,
+        comparison: { commit: head },
+        change: { path: 'readme.txt', status: 'A' }
+      })
+    ).resolves.toMatchObject({
+      kind: 'patch',
+      text: expect.stringContaining('+linked')
+    })
+    await expect(files.overview({ ...scope, workspaceId: 'main' })).rejects.toMatchObject({
+      code: 'BRANCH_WORKSPACE_NOT_FOUND'
+    })
+    selected = 'main'
+    await expect(files.overview({ ...scope, workspaceId: 'main' })).resolves.toEqual({
+      kind: 'non-repository'
+    })
+  })
+
+  it('keeps the graph on a clean checkout and shows merge changes against its first parent', async () => {
+    await runGit(linked, ['add', '.'])
+    const first = await commit('first')
+    await runGit(linked, ['checkout', '-b', 'side'])
+    await rm(join(linked, 'src', 'entry.ts'))
+    await runGit(linked, ['add', '-A'])
+    const side = await commit('remove entry')
+    await runGit(linked, ['checkout', 'feature'])
+    await writeFile(join(linked, 'readme.txt'), 'main line')
+    await runGit(linked, ['add', '.'])
+    const parent = await commit('main change')
+    await runGit(linked, [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.invalid',
+      'merge',
+      '--no-ff',
+      'side',
+      '-m',
+      'merge side'
+    ])
+    const head = (await runGit(linked, ['rev-parse', 'HEAD'])).trim()
+    await expect(files.overview(scope)).resolves.toEqual({
+      kind: 'repository',
+      head,
+      branch: 'feature',
+      working: [],
+      staged: []
+    })
+    const history = await files.history({ ...scope, head, skip: 0 })
+    expect(history.commits[0]).toMatchObject({
+      id: head,
+      parents: [parent, side],
+      subject: 'merge side'
+    })
+    expect(history.commits.at(-1)).toMatchObject({ id: first, parents: [] })
+    expect(history.more).toBe(false)
+    const change = { path: 'src/entry.ts', status: 'D' as const }
+    await expect(files.commitFiles({ ...scope, commit: head })).resolves.toEqual([change])
+    await expect(
+      files.diff({ ...scope, comparison: { commit: head }, change })
+    ).resolves.toMatchObject({
+      kind: 'patch',
+      text: expect.stringContaining('-export const 你好')
+    })
+  })
+
+  it('includes every unchanged line of the selected Git version between and around edits', async () => {
+    const change = { path: 'readme.txt', status: 'M' as const }
+    const path = join(linked, change.path)
+    const lines = (version: string) =>
+      Array.from({ length: 50 }, (_, i) => {
+        if (i === 14 || i === 34) return version + i
+        return i === 25 ? '' : 'line ' + i
+      })
+    const write = (version: string) => writeFile(path, lines(version).join('\n') + '\n')
+    await write('initial')
+    await runGit(linked, ['add', '.'])
+    const base = await commit('initial')
+    await write('committed')
+    await runGit(linked, ['add', '.'])
+    const head = await commit('two edits')
+    await write('staged')
+    await runGit(linked, ['add', '.'])
+    await write('working')
+    await runGit(linked, ['config', 'diff.suppressBlankEmpty', 'true'])
+    for (const [comparison, before, after] of [
+      [{ commit: head }, 'initial', 'committed'],
+      ['staged', 'committed', 'staged'],
+      ['working', 'staged', 'working']
+    ] as const) {
+      const diff = await files.diff({ ...scope, comparison, change })
+      if (diff.kind !== 'patch') throw new Error('Expected a text diff')
+      const body = diff.text
+        .slice(diff.text.indexOf('\n', diff.text.indexOf('@@')) + 1)
+        .trimEnd()
+        .split('\n')
+      expect(body.filter((row) => /^[ -]/.test(row)).map((row) => row.slice(1))).toEqual(
+        lines(before)
+      )
+      expect(body.filter((row) => /^[ +]/.test(row)).map((row) => row.slice(1))).toEqual(
+        lines(after)
+      )
+    }
+
+    const theirs = await commit('staged edits')
+    await runGit(linked, ['read-tree', head])
+    await runGit(linked, ['read-tree', '-i', '-m', base, head, theirs])
+    const conflict = () =>
+      files.diff({ ...scope, comparison: 'working', change: { ...change, status: 'U' } })
+    await write('committed')
+    await expect(conflict()).resolves.toMatchObject({
+      text: expect.stringMatching(/ {2}line 0\n.* -staged14\n \+committed14\n.* {2}line 49\n/s)
+    })
+    await rm(path)
+    await expect(conflict()).resolves.toMatchObject({
+      text: expect.stringMatching(/-line 0\n.*-committed14\n.*-line 49\n/s)
+    })
+  })
+
+  it('reads unchanged renamed content from the index or commit even after the working file changes', async () => {
+    await writeFile(join(linked, 'src', 'icon.bin'), Buffer.from([0, 255, 1]))
+    await runGit(linked, ['add', '.'])
+    await commit('original paths')
+    const directory = join(linked, 'src')
+    const reader = new GitWorkspaceReader()
+    const change = { path: 'new entry.ts', previousPath: 'entry.ts', status: 'R' as const }
+    const binary = { path: 'new icon.bin', previousPath: 'icon.bin', status: 'R' as const }
+    for (const entry of [change, binary])
+      await runGit(directory, ['mv', entry.previousPath, entry.path])
+    await writeFile(join(directory, change.path), 'working copy\n')
+    const staged = await reader.diff(directory, { comparison: 'staged', change })
+    expect(staged).toMatchObject({
+      kind: 'patch',
+      text: expect.stringContaining('\n export const 你好 = 1')
+    })
+    const head = await commit('rename')
+    await expect(reader.diff(directory, { comparison: { commit: head }, change })).resolves.toEqual(
+      staged
+    )
+    await expect(
+      reader.diff(directory, { comparison: { commit: head }, change: binary })
+    ).resolves.toEqual({ kind: 'binary' })
+  })
+
+  it('scopes paths to an opened subdirectory and reads its linked worktree independently', async () => {
+    await runGit(linked, ['add', '.'])
+    const head = await commit('files inside and outside src')
+    const worktree = join(root, 'other-checkout')
+    await runGit(linked, ['worktree', 'add', '--detach', worktree, head])
+    await writeFile(join(linked, 'readme.txt'), 'outside\n')
+    await writeFile(join(linked, 'src', 'entry.ts'), 'inside\n')
+    const reader = new GitWorkspaceReader()
+    const directory = join(linked, 'src')
+    const treeId = (await runGit(linked, ['rev-parse', 'HEAD^{tree}'])).trim()
+    await expect(reader.commitFiles(directory, treeId)).rejects.toMatchObject({
+      code: 'WORKSPACE_GIT_UNAVAILABLE'
+    })
+    await expect(reader.overview(directory)).resolves.toMatchObject({
+      working: [{ path: 'entry.ts', status: 'M' }]
+    })
+    await expect(reader.commitFiles(directory, head)).resolves.toEqual([
+      { path: 'entry.ts', status: 'A' }
+    ])
+    await expect(reader.overview(worktree)).resolves.toEqual({
+      kind: 'repository',
+      head,
+      branch: null,
+      staged: [],
+      working: []
+    })
+    const change = { path: 'draft.txt', status: '?' as const }
+    await writeFile(join(directory, change.path), 'no trailing newline')
+    await expect(reader.diff(directory, { comparison: 'working', change })).resolves.toMatchObject({
+      kind: 'patch',
+      text: expect.stringContaining('+no trailing newline\n\\ No newline at end of file')
+    })
+    await writeFile(join(directory, change.path), Buffer.from([0, 1, 2]))
+    await expect(reader.diff(directory, { comparison: 'working', change })).resolves.toEqual({
+      kind: 'binary'
+    })
   })
 
   it('rejects a draft after an external checkout with identical bytes and an outdated Project snapshot', async () => {

@@ -6,6 +6,7 @@ import {
   mkdtemp,
   open,
   readdir,
+  readlink,
   realpath,
   rm,
   rmdir,
@@ -47,10 +48,14 @@ function tooLarge() {
   )
 }
 
-export async function checkedPath(root: string, path: string, allowRoot = false) {
+function workspacePath(root: string, path: string, allowRoot = false) {
   if (!isWorkspaceFilePath(path, allowRoot) || (process.platform === 'win32' && path.includes(':')))
     throw unavailable()
-  const target = join(root, path)
+  return join(root, path)
+}
+
+export async function checkedPath(root: string, path: string, allowRoot = false) {
+  const target = workspacePath(root, path, allowRoot)
   if ((await realpath(target)) !== target) throw unavailable()
   return target
 }
@@ -63,22 +68,51 @@ function hasBinaryControls(bytes: Buffer) {
   return bytes.some((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13)
 }
 
+export function decodeWorkspaceText(bytes: Buffer): string | null {
+  if (hasBinaryControls(bytes)) return null
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+function textPreview(bytes: Buffer): WorkspaceFilePreview {
+  const text = decodeWorkspaceText(bytes)
+  return text === null ? { kind: 'binary' } : { kind: 'text', text, revision: revision(bytes) }
+}
+
 function mediaPreview(mimeType: WorkspaceMediaType, bytes: ArrayBuffer): WorkspaceFilePreview {
   return { kind: 'media', mimeType, bytes, revision: revision(new Uint8Array(bytes)) }
 }
 
-function classify(bytes: Buffer, path: string, includeMedia: boolean): WorkspaceFilePreview {
+export function classifyWorkspaceFile(
+  bytes: Buffer,
+  path: string,
+  includeMedia: boolean
+): WorkspaceFilePreview {
   if (bytes.length > limit) return { kind: 'too-large' }
   const mimeType = workspaceMediaType(bytes.subarray(0, 64), path)
   if (mimeType)
     return includeMedia ? mediaPreview(mimeType, Uint8Array.from(bytes).buffer) : { kind: 'binary' }
-  if (hasBinaryControls(bytes)) return { kind: 'binary' }
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    return { kind: 'text', text, revision: revision(bytes) }
-  } catch {
-    return { kind: 'binary' }
-  }
+  return textPreview(bytes)
+}
+
+export async function readWorkspaceGitFile(
+  root: string,
+  path: string
+): Promise<WorkspaceFilePreview> {
+  const target = workspacePath(root, path)
+  const parent = dirname(target)
+  if ((await realpath(parent)) !== parent) throw unavailable()
+  const before = await lstat(target)
+  if (!before.isSymbolicLink()) return (await readWorkspaceFile(root, path, 'text')).preview
+  // Git stores the link text. Its destination may be missing or outside this workspace.
+  const bytes = await readlink(target, { encoding: 'buffer' })
+  const after = await lstat(target)
+  if (before.dev !== after.dev || before.ino !== after.ino || (await realpath(parent)) !== parent)
+    throw unavailable()
+  return textPreview(bytes)
 }
 
 async function readLargePreview(
@@ -116,13 +150,13 @@ async function readLargePreview(
 export async function readWorkspaceFile(
   root: string,
   path: string,
-  writable = false,
+  mode: 'preview' | 'text' | 'writable' = 'preview',
   readAccess?: (file: FileHandle, path: string) => Promise<string>
 ) {
   const target = await checkedPath(root, path)
   const file = await open(
     target,
-    (writable ? constants.O_RDWR : constants.O_RDONLY) |
+    (mode === 'writable' ? constants.O_RDWR : constants.O_RDONLY) |
       (constants.O_NOFOLLOW ?? 0) |
       (constants.O_NONBLOCK ?? 0)
   )
@@ -130,7 +164,7 @@ export async function readWorkspaceFile(
     const info = await file.stat()
     const current = await stat(await checkedPath(root, path))
     if (!info.isFile() || info.dev !== current.dev || info.ino !== current.ino) throw unavailable()
-    const includeMedia = !writable && !readAccess
+    const includeMedia = mode === 'preview'
     if (info.size > limit)
       return {
         preview: await readLargePreview(file, info.size, path, includeMedia),
@@ -147,7 +181,7 @@ export async function readWorkspaceFile(
     }
     const bytes = buffer.subarray(0, length)
     return {
-      preview: classify(bytes, path, includeMedia),
+      preview: classifyWorkspaceFile(bytes, path, includeMedia),
       info,
       hasBom: bytes.subarray(0, bom.length).equals(bom),
       access: await readAccess?.(file, target)
@@ -164,7 +198,7 @@ export async function saveWorkspaceFile(
   verifyWorkspace?: () => Promise<void>
 ): Promise<WorkspaceFileSaveResult> {
   if (Buffer.byteLength(edit.text, 'utf8') > limit) throw tooLarge()
-  const snapshot = await readWorkspaceFile(root, path, true).catch(
+  const snapshot = await readWorkspaceFile(root, path, 'writable').catch(
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'EACCES' || error.code === 'EPERM') throw saveFailed()
       throw unavailable()
@@ -218,7 +252,7 @@ export async function saveWorkspaceFile(
       await staged.close()
     }
     stagedVersion = await lstat(temporary)
-    const latest = await readWorkspaceFile(root, path, true)
+    const latest = await readWorkspaceFile(root, path, 'writable')
     if (
       latest.preview.kind !== 'text' ||
       latest.preview.revision !== edit.expectedRevision ||
@@ -240,7 +274,7 @@ export async function saveWorkspaceFile(
     const previous = await readWorkspaceFile(
       staging,
       basename(displaced),
-      false,
+      'text',
       native.accessSignature
     ).catch(() => null)
     if (
