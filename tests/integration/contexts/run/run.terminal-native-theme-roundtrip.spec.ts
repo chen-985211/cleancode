@@ -17,6 +17,7 @@ const cli = process.env.CLEANCODE_REAL_CODEX_BINARY
 const require = createRequire(import.meta.url)
 const { Terminal: OutputObserver } = require('@xterm/headless') as { Terminal: typeof Terminal }
 const output = resolve('test-results/native-terminal-roundtrip/ci')
+const statusLabels = { model: 'gpt-6-astra', directory: 'theme-check' }
 type Theme = 'light' | 'dark'
 type Renderer = 'webgl' | 'dom'
 type Program = 'codex' | 'program'
@@ -24,6 +25,7 @@ type Frame = {
   theme: Theme
   file: string
   sourceBackground: string | null
+  sourceStatus: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['sourceStatus']
   colors: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['colors']
 }
 
@@ -42,7 +44,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     const target: Theme = source === 'light' ? 'dark' : 'light'
     const page = desktop.page
     const temp = await realpath(await mkdtemp(join(tmpdir(), 'cc-colors-')))
-    const project = join(temp, 'theme-check')
+    const project = join(temp, statusLabels.directory)
     const home = join(temp, 'codex')
     const name = [program, renderer, source].join('-')
     const scope = {
@@ -88,7 +90,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         join(home, 'config.toml'),
         [
           'check_for_update_on_startup = false',
-          'model = "gpt-6-astra"',
+          'model = ' + JSON.stringify(statusLabels.model),
           'model_provider = "local"',
           '[model_providers.local]',
           'name = "Local renderer test"',
@@ -213,7 +215,11 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           'real Codex composer and model',
           (rows) =>
             rows.some((line) => line.includes('›') || line.includes('❯')) &&
-            rows.some((line) => /gpt-6/i.test(line))
+            rows.some(
+              (line) =>
+                line.toLowerCase().includes(statusLabels.model) &&
+                line.endsWith(statusLabels.directory)
+            )
         )
         write('ThemeDraft37')
       }
@@ -226,7 +232,8 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
       async function record(theme: Theme, stage: string) {
         const sample = await pollUntilState({
           description: 'painted terminal ground ' + theme,
-          observe: () => sampleNativeTerminalTheme(page, screen, marker),
+          observe: () =>
+            sampleNativeTerminalTheme(page, screen, marker, agent ? statusLabels : undefined),
           accept: (s) => s.colors.ground === canonicalTerminalPalettes[theme].background,
           describeObservation: (s) => JSON.stringify(s.colors),
           timeoutMs: 8000
@@ -237,6 +244,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           theme,
           file,
           sourceBackground: sample.sourceBackground,
+          sourceStatus: sample.sourceStatus,
           colors: sample.colors
         })
       }
@@ -289,16 +297,18 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
   }
 
   it.each(['dom', 'webgl'] as const)(
-    'keeps the running Codex composer in the native target theme using %s',
+    'matches the native Codex composer, model and directory after theme changes using %s',
     async (renderer) => {
       const light = await captureSession('codex', 'light', renderer)
       const dark = await captureSession('codex', 'dark', renderer)
-      const native = { light: light[0]!.colors.composer, dark: dark[0]!.colors.composer }
-      expect(native.light).toBeDefined()
-      expect(native.dark).toBeDefined()
-      expect(native.light).not.toBe(native.dark)
+      const native = { light: light[0]!.colors, dark: dark[0]!.colors }
+      for (const field of ['composer', 'model', 'directory'] as const) {
+        expect(native.light[field]).toBeDefined()
+        expect(native.dark[field]).toBeDefined()
+        expect(native.light[field]).not.toBe(native.dark[field])
+      }
       for (const frame of [...light, ...dark]) {
-        expect(frame.colors.composer, frame.file).toBe(native[frame.theme])
+        expect(frame.colors, frame.file).toEqual(native[frame.theme])
         expect(frame.colors.composer, frame.file).not.toBe(frame.colors.ground)
       }
     },
