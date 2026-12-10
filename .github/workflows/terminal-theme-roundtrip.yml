@@ -1,0 +1,68 @@
+name: Native terminal theme round trips
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/terminal-theme-colors]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Terminal colors / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node node_modules/electron/install.js
+      - if: runner.os == 'Windows'
+        run: pnpm prepare:native
+      - name: Install the pinned real CLI in the runner's temporary directory
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cc-test-cli" @openai/codex@0.172.0
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const win = process.platform === "win32";
+            const packageName = win ? "codex-win32-x64" : "codex-linux-x64";
+            const target = win ? "x86_64-pc-windows-msvc" : "x86_64-unknown-linux-musl";
+            const binary = path.join(process.env.RUNNER_TEMP, "cc-test-cli", "node_modules", "@openai", packageName, "vendor", target, "bin", win ? "codex.exe" : "codex");
+            fs.accessSync(binary);
+            fs.appendFileSync(process.env.GITHUB_ENV, "CLEANCODE_REAL_CODEX_BINARY=" + binary + "\n");
+          '
+      - name: Exercise the native CLI and compare renderer pixels
+        shell: bash
+        run: |
+          display=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            display=(xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24")
+          fi
+          "${display[@]}" pnpm exec vitest run --environment node --no-file-parallelism \
+            tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts \
+            tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts \
+            tests/integration/contexts/run/run.terminal-projection-transitions.spec.ts \
+            --testNamePattern='real CLI theme round trips|matches native|paints existing and new Agent|keeps program colors' \
+            --reporter=default --reporter=json --outputFile=test-results/native-terminal-roundtrip/ci/vitest.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal-colors-${{ runner.os }}
+          path: test-results/native-terminal-roundtrip/ci/
+          retention-days: 14
+          if-no-files-found: warn
