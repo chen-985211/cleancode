@@ -84,6 +84,8 @@ export const enErrorsMessages = {
   'error.WORKSPACE_EXTERNAL_OPEN_FAILED': 'The system could not open this workspace.',
   'error.WORKSPACE_FILE_UNAVAILABLE': 'This file or folder is no longer accessible.',
   'error.WORKSPACE_GIT_UNAVAILABLE': 'Could not read changes from this Git repository.',
+  'error.WORKSPACE_GIT_HISTORY_INCOMPLETE':
+    'The parent commit is missing locally. Fetch more history and retry.',
   'error.WORKSPACE_FILE_EDIT_TOO_LARGE':
     'The edited file exceeds the 512 KiB limit. Shorten the draft to save it.',
   'error.WORKSPACE_FILE_SAVE_FAILED': 'Couldn’t write this file. Your edits are still here.',

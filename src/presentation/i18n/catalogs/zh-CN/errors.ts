@@ -61,6 +61,7 @@ export const zhCNErrorsMessages = {
   'error.WORKSPACE_EXTERNAL_OPEN_FAILED': '系统未能打开当前工作区，请检查目录后重试。',
   'error.WORKSPACE_FILE_UNAVAILABLE': '此文件或文件夹已无法访问。',
   'error.WORKSPACE_GIT_UNAVAILABLE': '无法读取此 Git 仓库的变更。',
+  'error.WORKSPACE_GIT_HISTORY_INCOMPLETE': '本地历史缺少此次提交的父提交。获取更早的历史后重试。',
   'error.WORKSPACE_FILE_EDIT_TOO_LARGE': '编辑后的文件超过 512 KiB。缩短内容后即可保存。',
   'error.WORKSPACE_FILE_SAVE_FAILED': '写入文件失败，你的编辑内容已保留。',
   'error.WORKSPACE_FILE_DRAFT_BLOCKS_ARCHIVE':

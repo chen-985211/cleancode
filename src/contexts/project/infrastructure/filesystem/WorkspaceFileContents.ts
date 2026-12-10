@@ -6,6 +6,7 @@ import {
   mkdtemp,
   open,
   readdir,
+  readlink,
   realpath,
   rm,
   rmdir,
@@ -47,10 +48,14 @@ function tooLarge() {
   )
 }
 
-export async function checkedPath(root: string, path: string, allowRoot = false) {
+function workspacePath(root: string, path: string, allowRoot = false) {
   if (!isWorkspaceFilePath(path, allowRoot) || (process.platform === 'win32' && path.includes(':')))
     throw unavailable()
-  const target = join(root, path)
+  return join(root, path)
+}
+
+export async function checkedPath(root: string, path: string, allowRoot = false) {
+  const target = workspacePath(root, path, allowRoot)
   if ((await realpath(target)) !== target) throw unavailable()
   return target
 }
@@ -61,6 +66,20 @@ function revision(bytes: Uint8Array) {
 
 function hasBinaryControls(bytes: Buffer) {
   return bytes.some((byte) => byte < 32 && byte !== 9 && byte !== 10 && byte !== 12 && byte !== 13)
+}
+
+export function decodeWorkspaceText(bytes: Buffer): string | null {
+  if (hasBinaryControls(bytes)) return null
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return null
+  }
+}
+
+function textPreview(bytes: Buffer): WorkspaceFilePreview {
+  const text = decodeWorkspaceText(bytes)
+  return text === null ? { kind: 'binary' } : { kind: 'text', text, revision: revision(bytes) }
 }
 
 function mediaPreview(mimeType: WorkspaceMediaType, bytes: ArrayBuffer): WorkspaceFilePreview {
@@ -76,13 +95,24 @@ export function classifyWorkspaceFile(
   const mimeType = workspaceMediaType(bytes.subarray(0, 64), path)
   if (mimeType)
     return includeMedia ? mediaPreview(mimeType, Uint8Array.from(bytes).buffer) : { kind: 'binary' }
-  if (hasBinaryControls(bytes)) return { kind: 'binary' }
-  try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    return { kind: 'text', text, revision: revision(bytes) }
-  } catch {
-    return { kind: 'binary' }
-  }
+  return textPreview(bytes)
+}
+
+export async function readWorkspaceGitFile(
+  root: string,
+  path: string
+): Promise<WorkspaceFilePreview> {
+  const target = workspacePath(root, path)
+  const parent = dirname(target)
+  if ((await realpath(parent)) !== parent) throw unavailable()
+  const before = await lstat(target)
+  if (!before.isSymbolicLink()) return (await readWorkspaceFile(root, path, 'text')).preview
+  // Git stores the link text. Its destination may be missing or outside this workspace.
+  const bytes = await readlink(target, { encoding: 'buffer' })
+  const after = await lstat(target)
+  if (before.dev !== after.dev || before.ino !== after.ino || (await realpath(parent)) !== parent)
+    throw unavailable()
+  return textPreview(bytes)
 }
 
 async function readLargePreview(

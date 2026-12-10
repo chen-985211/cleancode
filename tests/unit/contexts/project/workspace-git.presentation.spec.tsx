@@ -411,6 +411,26 @@ it('preserves both parent markers and colors changed lines in a combined conflic
   expect(diff.textContent).not.toMatch(/diff --cc|--- a\/|\+\+\+ b\/|@@@/)
 })
 
+it('explains a missing parent on the expanded commit and retries after history is available', async () => {
+  const commitFiles = vi
+    .fn<WorkspaceGitApi['commitFiles']>()
+    .mockRejectedValueOnce({
+      code: 'WORKSPACE_GIT_HISTORY_INCOMPLETE',
+      message: 'Missing parent',
+      isExpected: true
+    })
+    .mockResolvedValue([change])
+  openPanel({ commitFiles })
+  fireEvent.click(screen.getByRole('button', { name: 'Source control' }))
+  fireEvent.click(await screen.findByRole('button', { name: /First change/ }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(
+    'The parent commit is missing locally. Fetch more history and retry.'
+  )
+  fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByTitle(change.path)).toBeVisible()
+})
+
 it('loads older nodes against the same tip and discards a late page after the tip changes', async () => {
   const earlier = 'b'.repeat(40)
   const later = 'c'.repeat(40)
