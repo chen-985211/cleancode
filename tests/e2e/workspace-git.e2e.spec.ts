@@ -125,6 +125,35 @@ it(
     const cleanButton = await sourceControl.boundingBox()
     const history = panel.getByRole('region', { name: '提交历史' })
     const historyToggle = history.getByRole('button', { name: '提交历史' })
+    const gitSidebar = panel.locator('.workspace-git')
+    const sidebarBox = (await gitSidebar.boundingBox())!
+    const defaultHeight = (await history.boundingBox())!.height
+    expect(Math.abs(defaultHeight - sidebarBox.height / 2)).toBeLessThanOrEqual(1)
+    const separator = panel.getByRole('separator', { name: '调整提交历史高度' })
+    const divider = (await separator.boundingBox())!
+    const dragX = divider.x + divider.width / 2
+    const dragY = divider.y + divider.height / 2
+    await history.getByRole('button', { name: /创建编辑器/ }).waitFor()
+    const commitList = history.locator('.workspace-git__commits')
+    await page.mouse.move(dragX, dragY)
+    await page.mouse.down()
+    await page.mouse.move(dragX, dragY + defaultHeight - 75)
+    await pollUntilState({
+      description: 'the shortened history viewport to scroll its commits',
+      observe: () => commitList.evaluate((list) => list.scrollHeight > list.clientHeight),
+      accept: Boolean,
+      timeoutMs: 5000
+    })
+    await page.mouse.move(dragX, dragY - 80)
+    await page.mouse.up()
+    const resizedHeight = await pollUntilState({
+      description: 'the enlarged history viewport to follow the divider',
+      observe: async () => (await history.boundingBox())!.height,
+      accept: (height) => Math.abs(height - defaultHeight - 80) <= 1,
+      timeoutMs: 5000
+    })
+    expect(await commitList.evaluate((list) => list.scrollHeight <= list.clientHeight)).toBe(true)
+    await gitSidebar.screenshot({ path: 'test-results/workspace-git/history-resized.png' })
     const merge = history.getByRole('button', { name: /合并文件预览/ })
     await merge.press('Enter')
     const commitFile = history.getByTitle(path, { exact: true })
@@ -199,9 +228,14 @@ it(
     ).toBe('rgb(213, 53, 56)')
     await historyToggle.press('Space')
     await merge.waitFor({ state: 'hidden' })
+    const folded = (await history.boundingBox())!
+    expect(folded.height).toBeLessThanOrEqual((await historyToggle.boundingBox())!.height + 2)
+    expect(folded.y + folded.height).toBeCloseTo(sidebarBox.y + sidebarBox.height, 0)
+    await gitSidebar.screenshot({ path: 'test-results/workspace-git/history-folded.png' })
     expect(await diff.isVisible()).toBe(true)
     await historyToggle.press('Enter')
     await history.getByTitle(path, { exact: true }).waitFor()
+    expect((await history.boundingBox())!.height).toBeCloseTo(resizedHeight, 0)
     await merge.press('Space')
     await history.getByTitle(path, { exact: true }).waitFor({ state: 'hidden' })
     await merge.press('Enter')
@@ -269,6 +303,7 @@ it(
     await sourceControl.click()
     const changes = panel.getByRole('region', { name: '更改', exact: true })
     await changes.getByRole('button', { name: 'drafts', expanded: true }).click()
+    expect((await history.boundingBox())!.height).toBeCloseTo(resizedHeight, 0)
     await changes.getByRole('button', { name: '切换为列表' }).click()
     expect(await changes.getByRole('button', { name: 'src / editor' }).count()).toBe(0)
     await changes.getByRole('button', { name: '切换为目录树' }).click()
@@ -321,7 +356,20 @@ it(
     await page.getByRole('menuitemradio', { name: 'English' }).click()
     const english = page.getByRole('complementary', { name: 'Workspace files' })
     await english.getByRole('button', { name: 'Source control' }).press('Enter')
-    await english.getByRole('region', { name: 'Commit history' }).waitFor()
+    const compactHistory = english.getByRole('region', { name: 'Commit history' })
+    await compactHistory.waitFor()
+    await pollUntilState({
+      description: 'the compact sidebar to restore the same history fraction',
+      observe: async () => {
+        const sidebar = (await english.locator('.workspace-git').boundingBox())!
+        return (
+          (await compactHistory.boundingBox())!.height -
+          (sidebar.height * resizedHeight) / sidebarBox.height
+        )
+      },
+      accept: (difference) => Math.abs(difference) <= 1,
+      timeoutMs: 5000
+    })
     await english.screenshot({ path: 'test-results/workspace-git/compact-history.png' })
     await english.press('Escape')
     await english.waitFor({ state: 'hidden' })

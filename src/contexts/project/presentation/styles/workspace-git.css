@@ -30,26 +30,44 @@
 }
 .workspace-git__changes,
 .workspace-git__commits {
+  min-height: 0;
+  flex: 1;
   overflow: auto;
+  overscroll-behavior: contain;
   scrollbar-color: var(--cc-scrollbar) transparent;
   scrollbar-width: thin;
 }
 .workspace-git__changes {
-  max-height: 50%;
-  flex: 0 1 auto;
   padding-bottom: 8px;
 }
 .workspace-git__history {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
   border-top: 1px solid var(--cc-border);
 }
-.workspace-git[data-history-open='false'] .workspace-git__changes {
-  max-height: none;
+.workspace-git__resize {
+  position: absolute;
+  z-index: 1;
+  inset: -5px 0 auto;
+  height: 9px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
 }
-.workspace-git[data-history-open='false'] .workspace-git__history {
-  flex: none;
+.workspace-git__resize:is(:hover, :focus-visible, :active)::after {
+  position: absolute;
+  inset: 3px 0 auto;
+  height: 2px;
+  background: var(--cc-ring);
+  content: '';
+}
+.workspace-git__resize:focus-visible {
+  outline: none;
 }
 .workspace-git__section-bar {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 3px;
   padding-right: 3px;
