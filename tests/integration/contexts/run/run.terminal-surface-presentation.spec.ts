@@ -1,4 +1,3 @@
-import { readNativeCodexPalette } from '../../../support/codexStartupColorSamples'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
@@ -445,16 +444,37 @@ it.each([
   30000
 )
 
-function agentSampleLine(theme: 'dark' | 'light'): string {
-  const [composer, history] =
-    theme === 'dark' ? ['58;61;64', '67;70;72'] : ['232;234;235', '237;239;240']
-  const ink = Object.values(readNativeCodexPalette(process.platform).foregrounds).map((pair) =>
-    pair[theme]
-      .slice(1)
-      .match(/../g)!
-      .map((hex) => Number.parseInt(hex, 16))
-      .join(';')
-  )
+// Real Codex SGR operands, sampled as solid glyphs in the same three-cell grid as the ANSI oracle.
+const agentColors = {
+  dark: {
+    composer: '58;61;64',
+    history: '67;70;72',
+    ink: [
+      '246;226;183',
+      '171;223;167',
+      '141;147;154',
+      '214;222;232',
+      '196;167;103',
+      '99;168;248',
+      '243;139;168'
+    ]
+  },
+  light: {
+    composer: '232;234;235',
+    history: '237;239;240',
+    ink: [
+      ...(process.platform === 'win32' ? ['120;110;89', '91;119;89'] : ['150;101;33', '59;126;44']),
+      '106;112;124',
+      '55;63;80',
+      '139;98;20',
+      '28;100;200',
+      '210;15;57'
+    ]
+  }
+} as const
+
+function agentSampleLine(theme: keyof typeof agentColors): string {
+  const { composer, history, ink } = agentColors[theme]
   return (
     [
       `\x1b[48;2;${composer}m  `,
@@ -478,7 +498,7 @@ it.each([
   'paints existing and new Agent truecolor with %s from %s to %s',
   async (renderer, source, target) => {
     const pairs = new CodexAgentProviderContribution().descriptor.terminalColorPairs
-    const mount = async (theme: 'dark' | 'light') => {
+    const mount = async (theme: keyof typeof agentColors) => {
       await mountIndexedGlyphs(renderer, theme)
       await page.evaluate(
         async ({ pairs, line }) => {
