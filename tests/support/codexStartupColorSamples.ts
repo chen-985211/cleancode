@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import type { IBufferLine, Terminal } from '@xterm/headless'
 
 export const codexTextRoles = [
@@ -11,6 +13,21 @@ export const codexTextRoles = [
 ] as const
 type Role = (typeof codexTextRoles)[number]
 export type CodexStartupFields = Record<Role, ReturnType<typeof readText>>
+
+export function codexPalettePath(platform: NodeJS.Platform) {
+  return resolve(
+    'src/contexts/agent/infrastructure/providers/codex/palettes',
+    `codex-${platform}.json`
+  )
+}
+
+export function readNativeCodexPalette(platform: NodeJS.Platform) {
+  return JSON.parse(readFileSync(codexPalettePath(platform), 'utf8')) as {
+    platform: string
+    version: string
+    foregrounds: Record<Role, { dark: string; light: string }>
+  }
+}
 
 // ConPTY and Unix PTYs can render wide characters before the warning. String
 // offsets from translateToString are not necessarily terminal cell columns.
@@ -73,7 +90,7 @@ export function locateCodexStartupFields(
   return {
     model: field(status, labels.model),
     directory: field(status, labels.directory, true),
-    secondary: field(status, '·'),
+    secondary: field(notice, 'view', true),
     keyHint: field(notice, 'f2', true),
     warning: field(notice, 'warning', true),
     accent: field(
@@ -99,13 +116,16 @@ export function capturedCodexPalette(
   const reverse = new Map<string, string>()
   const foregrounds = Object.fromEntries(
     codexTextRoles.map((role) => {
-      const d = dark[role].foreground,
-        l = light[role].foreground
-      if ((forward.has(d) && forward.get(d) !== l) || (reverse.has(l) && reverse.get(l) !== d))
-        throw new Error(`Ambiguous native Codex foreground for ${role}: ${d} / ${l}`)
-      forward.set(d, l)
-      reverse.set(l, d)
-      return [role, { dark: d, light: l }]
+      const darkInk = dark[role].foreground
+      const lightInk = light[role].foreground
+      if (
+        (forward.has(darkInk) && forward.get(darkInk) !== lightInk) ||
+        (reverse.has(lightInk) && reverse.get(lightInk) !== darkInk)
+      )
+        throw new Error(`Ambiguous native Codex foreground for ${role}: ${darkInk} / ${lightInk}`)
+      forward.set(darkInk, lightInk)
+      reverse.set(lightInk, darkInk)
+      return [role, { dark: darkInk, light: lightInk }]
     })
   )
   return { platform, version, foregrounds }

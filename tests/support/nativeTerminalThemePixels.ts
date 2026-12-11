@@ -1,6 +1,6 @@
 import type { Page } from 'playwright'
 import type { Terminal } from '@xterm/headless'
-import { locateCodexStartupFields } from './codexStartupColorSamples'
+import { codexTextRoles, locateCodexStartupFields } from './codexStartupColorSamples'
 
 export function terminalRows(terminal: Terminal): string[] {
   const buffer = terminal.buffer.active
@@ -39,6 +39,11 @@ function locateStatusLine(terminal: Terminal, rows: string[], model: string, dir
 
 interface NativeFrameColors {
   ground: string
+  foreground?: string
+  background?: string
+  lightCollision?: string
+  darkCollision?: string
+  sampledForegrounds?: string[]
   model?: string
   directory?: string
   composer?: string
@@ -93,7 +98,19 @@ export async function sampleNativeTerminalTheme(
     .locator('[data-terminal-content-ready="true"] .xterm-screen')
     .screenshot({ scale: 'css' })
   const colors: NativeFrameColors = await page.evaluate(
-    async ({ data, columns, height, x, y, blankX, blankY, status, fields, submitted }) => {
+    async ({
+      data,
+      columns,
+      height,
+      x,
+      y,
+      blankX,
+      blankY,
+      status,
+      fields,
+      submitted,
+      swatchCount
+    }) => {
       const image = new Image()
       image.src = 'data:image/png;base64,' + data
       await image.decode()
@@ -121,10 +138,7 @@ export async function sampleNativeTerminalTheme(
           background: cell(x + 14, y),
           lightCollision: cell(x + 19, y),
           darkCollision: cell(x + 24, y),
-          lightModel: cell(x + 29, y),
-          lightDirectory: cell(x + 34, y),
-          darkModel: cell(x + 39, y),
-          darkDirectory: cell(x + 44, y)
+          sampledForegrounds: Array.from({ length: swatchCount }, (_, i) => cell(x + 29 + 5 * i, y))
         }
       }
       function colorCounts(col: number, row: number, length: number) {
@@ -184,7 +198,8 @@ export async function sampleNativeTerminalTheme(
       blankY,
       status,
       fields,
-      submitted
+      submitted,
+      swatchCount: 2 * codexTextRoles.length
     }
   )
   return {

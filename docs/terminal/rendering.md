@@ -135,9 +135,15 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 
 显示调色板、已有搜索命中的配色和阅读留白在同一可绘制帧生效。留白使用 xterm 此帧的实际默认背景，包括 OSC 11 设色和 OSC 111 重置。DEC 2026 同步输出或视图暂停时，上一帧及其留白保留到下一次绘制，热保留视图重挂载时沿用最近绘制的颜色。切换主题只更新可见颜色，原始 cell、快照与 PTY 输出始终保有源颜色。
 
-Codex 0.172.0 在 Windows 浅色终端为状态栏模型名和目录输出的 RGB 与 macOS、Linux 不同。两处均使用显式前景和默认背景，反显与减淡标志均关闭。Codex Provider 按 CLI 的运行平台声明这两对前景色，Run 的 DOM 和 WebGL 渲染器共用同一张按角色匹配的映射表。
+Codex 的输入框、已发送消息继续使用两对固定背景色。Codex Provider 从运行平台对应的生成文件加载七项前景，包括模型名、目录、次要状态文字、快捷键、警告、强调和 `Tip:`。采集器用同一版本的真实 Codex 和隔离配置分别在深浅终端启动，按文字位置读出原始字符格的 RGB。测试配置会触发 Codex 自身的警告，使警告及其 F2 提示稳定出现。每个平台独立采集，例如 0.172.0 在浅色 Windows 与浅色 Linux 上输出的模型名、路径和 `Tip:` 颜色不同。[平台采样文件](../../src/contexts/agent/infrastructure/providers/codex/palettes) · [字符格采集器](../../tests/support/codexStartupColorSamples.ts)
 
-Windows 和 Linux 的原生主题往返测试记录这两处字符格的原始属性，并将模型名、目录和输入框的截图像素与同平台、同渲染器直接在目标主题启动的结果对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。每个 PR 和推送到 `main` 的提交都会运行这套检查并保存截图。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
+在 Windows、Linux 或 macOS 上设置 `CLEANCODE_REAL_CODEX_BINARY` 指向原生可执行文件，设置 `CLEANCODE_UPDATE_CODEX_PALETTE=1` 后运行以下命令即可重新生成本平台文件。常规 CI 重新采集并核对仓库里的版本和色值。升级 CLI 时也可以手动运行 **Native terminal theme round trips** 工作流，填写 `codex_version`，从三个平台的产物取回 `codex-*.json`，并同步更新工作流固定版本。字段消失、字符格不再使用原始 RGB 或两种颜色无法双向配对时，采集会报告失败。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
+
+```sh
+pnpm exec vitest run --environment node tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts -t 'captures native Codex foregrounds'
+```
+
+DOM 和 WebGL 分别比较同平台直接启动与切换后的七项文字、输入框和已发送消息的截图像素。另一个独立的程序输出与采样表相同的 RGB，检查已有内容和切换后新输出的字色与底色。工作流保留原始截图、并排图和字符格报告。
 
 ## Agent 会话源主题与重挂载
 

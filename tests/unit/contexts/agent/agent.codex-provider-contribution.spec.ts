@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { readNativeCodexPalette } from '../../../support/codexStartupColorSamples'
 
 import { AgentLaunchArtifactScope } from '../../../../src/contexts/agent/application/services/AgentLaunchArtifactScope'
 import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
@@ -12,22 +13,37 @@ import { NodeAgentProviderCliDetector } from '../../../../src/contexts/agent/inf
 import { canvasExecutionSemanticInstructions } from '../../../../src/shared-kernel/domain/policies/CanvasExecutionSemantics'
 
 describe('Codex Agent Provider contribution', () => {
-  it.each([
-    ['win32', 0x786e59, 0x5b7759],
-    ['darwin', 0x966521, 0x3b7e2c],
-    ['linux', 0x966521, 0x3b7e2c]
-  ] as const)(
-    'declares the native model and path foregrounds on %s',
-    (runtimePlatform, model, directory) => {
-      const { descriptor } = new CodexAgentProviderContribution({ runtimePlatform })
-      expect(descriptor.terminalColorPairs).toEqual(
-        expect.arrayContaining([
-          { role: 'foreground', light: model, dark: 0xf6e2b7 },
-          { role: 'foreground', light: directory, dark: 0xabdfa7 }
-        ])
+  it.each(['win32', 'darwin', 'linux'] as const)(
+    'declares only the two backgrounds and the sampled foregrounds on %s',
+    (runtimePlatform) => {
+      const sample = readNativeCodexPalette(runtimePlatform)
+      expect(sample.platform).toBe(runtimePlatform)
+      expect(Object.keys(sample.foregrounds).sort()).toEqual(
+        ['model', 'directory', 'secondary', 'keyHint', 'warning', 'accent', 'tip'].sort()
       )
+      const { descriptor } = new CodexAgentProviderContribution({ runtimePlatform })
+      const recorded = Object.values(sample.foregrounds).map(({ dark, light }) => ({
+        role: 'foreground',
+        dark: Number.parseInt(dark.slice(1), 16),
+        light: Number.parseInt(light.slice(1), 16)
+      }))
+      expect(descriptor.terminalColorPairs).toEqual([
+        { role: 'background', dark: 0x3a3d40, light: 0xe8eaeb },
+        { role: 'background', dark: 0x434648, light: 0xedeff0 },
+        ...recorded.filter(
+          (p, i, all) => p.dark !== p.light && all.findIndex((q) => q.dark === p.dark) === i
+        )
+      ])
     }
   )
+
+  it('uses only the background exceptions on a platform without a native capture', () => {
+    const { descriptor } = new CodexAgentProviderContribution({ runtimePlatform: 'freebsd' })
+    expect(descriptor.terminalColorPairs.map((pair) => pair.role)).toEqual([
+      'background',
+      'background'
+    ])
+  })
 
   it.each([
     ['resume', 'available', true, 'profile'],

@@ -19,6 +19,9 @@ import {
 import { CodexThreadIdentityReporter } from '../../pty/CodexThreadIdentityReporter'
 import { resolveAgentProviderInstallCommand } from '../shared/AgentProviderInstallation'
 import { createAgentProviderLoopbackEnvironment } from '../shared/AgentProviderLoopbackEnvironment'
+import darwinPalette from './palettes/codex-darwin.json'
+import linuxPalette from './palettes/codex-linux.json'
+import windowsPalette from './palettes/codex-win32.json'
 import { codexProviderIcon } from '../shared/AgentProviderBrandIcons'
 import { NodeAgentProviderCliDetector } from '../shared/NodeAgentProviderCliDetector'
 import { createTemporaryProviderConfig } from '../shared/TemporaryProviderConfig'
@@ -79,21 +82,20 @@ export interface CodexAgentProviderContributionOptions {
 }
 
 function codexTerminalColorPairs(runtimePlatform: NodeJS.Platform) {
-  // Native Codex 0.172.0 uses different light status foregrounds on Windows.
-  const lightStatus =
-    runtimePlatform === 'win32'
-      ? { model: 0x786e59, directory: 0x5b7759 }
-      : { model: 0x966521, directory: 0x3b7e2c }
+  const palettes: Partial<Record<NodeJS.Platform, typeof darwinPalette>> = {
+    darwin: darwinPalette,
+    linux: linuxPalette,
+    win32: windowsPalette
+  }
+  const foregrounds = new Map<number, number>()
+  for (const { dark, light } of Object.values(palettes[runtimePlatform]?.foregrounds ?? {})) {
+    if (dark !== light)
+      foregrounds.set(Number.parseInt(dark.slice(1), 16), Number.parseInt(light.slice(1), 16))
+  }
   return [
     { role: 'background', dark: 0x3a3d40, light: 0xe8eaeb }, // composer
     { role: 'background', dark: 0x434648, light: 0xedeff0 }, // submitted prompt
-    { role: 'foreground', dark: 0xf6e2b7, light: lightStatus.model },
-    { role: 'foreground', dark: 0xabdfa7, light: lightStatus.directory },
-    { role: 'foreground', dark: 0x8d939a, light: 0x6a707c }, // secondary status text
-    { role: 'foreground', dark: 0xd6dee8, light: 0x373f50 }, // key hint
-    { role: 'foreground', dark: 0xc4a767, light: 0x8b6214 }, // warning
-    { role: 'foreground', dark: 0x63a8f8, light: 0x1c64c8 }, // accent
-    { role: 'foreground', dark: 0xf38ba8, light: 0xd20f39 } // tip
+    ...Array.from(foregrounds, ([dark, light]) => ({ role: 'foreground' as const, dark, light }))
   ] as const
 }
 

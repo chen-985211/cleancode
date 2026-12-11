@@ -3,6 +3,11 @@ name: Native terminal theme round trips
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      codex_version:
+        description: 'Codex release to resample (leave empty to verify the pinned release)'
+        type: string
+        required: false
   push:
     branches: [main, codex/terminal-theme-colors]
 
@@ -17,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, ubuntu-24.04]
+        os: [windows-2025, ubuntu-24.04, macos-15]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,30 +40,38 @@ jobs:
         run: pnpm prepare:native
       - name: Install the pinned real CLI in the runner's temporary directory
         shell: bash
+        env:
+          CODEX_VERSION: ${{ inputs.codex_version || '0.172.0' }}
         run: |
-          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cc-test-cli" @openai/codex@0.172.0
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cc-test-cli" "@openai/codex@$CODEX_VERSION"
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
-            const win = process.platform === "win32";
-            const packageName = win ? "codex-win32-x64" : "codex-linux-x64";
-            const target = win ? "x86_64-pc-windows-msvc" : "x86_64-unknown-linux-musl";
-            const binary = path.join(process.env.RUNNER_TEMP, "cc-test-cli", "node_modules", "@openai", packageName, "vendor", target, "bin", win ? "codex.exe" : "codex");
-            fs.accessSync(binary);
+            const pkg = "codex-" + process.platform + "-" + process.arch;
+            const vendor = path.join(process.env.RUNNER_TEMP, "cc-test-cli", "node_modules", "@openai", pkg, "vendor");
+            const exe = process.platform === "win32" ? "codex.exe" : "codex";
+            const binaries = fs.readdirSync(vendor).map(dir => path.join(vendor, dir, "bin", exe)).filter(fs.existsSync);
+            if (binaries.length !== 1) throw new Error("Expected one native Codex executable in " + vendor);
+            const [binary] = binaries;
             fs.appendFileSync(process.env.GITHUB_ENV, "CLEANCODE_REAL_CODEX_BINARY=" + binary + "\n");
           '
       - name: Exercise the native CLI and compare renderer pixels
         shell: bash
+        env:
+          CLEANCODE_UPDATE_CODEX_PALETTE: ${{ inputs.codex_version && '1' || '0' }}
         run: |
           display=()
           if [[ "$RUNNER_OS" == Linux ]]; then
             display=(xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24")
           fi
+          "${display[@]}" pnpm exec vitest run --environment node \
+            tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts \
+            --testNamePattern='captures native Codex foregrounds' --reporter=default
           "${display[@]}" pnpm exec vitest run --environment node --no-file-parallelism \
             tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts \
             tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts \
             tests/integration/contexts/run/run.terminal-projection-transitions.spec.ts \
-            --testNamePattern='real CLI theme round trips|matches native|paints existing and new Agent|keeps program colors|preserves manual and empty selections|recolors search hits|commits search decorations|reading insets with the OSC' \
+            --testNamePattern='preserves explicit foreground and background from a separate program|matches native|paints existing and new Agent|keeps program colors|preserves manual and empty selections|recolors search hits|commits search decorations|reading insets with the OSC' \
             --reporter=default --reporter=json --outputFile=test-results/native-terminal-roundtrip/ci/vitest.json
       - uses: actions/upload-artifact@v7
         if: always()
