@@ -1,8 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
-import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { arch, release, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -16,86 +14,37 @@ import { sampleNativeTerminalTheme, terminalRows } from '../../../support/native
 import { useTerminalPresentationWindow } from '../../../support/terminalPresentationWindow'
 
 const cli = process.env.CLEANCODE_REAL_CODEX_BINARY
-const claudeCli = process.env.CLEANCODE_REAL_CLAUDE_BINARY
 const require = createRequire(import.meta.url)
 const { Terminal: OutputObserver } = require('@xterm/headless') as { Terminal: typeof Terminal }
 const output = resolve('test-results/native-terminal-roundtrip/ci')
-const labels = { model: 'gpt-6-astra', directory: 'theme-check', submitted: 'ThemeMessage24' }
-const reply = 'Theme reply received.'
+const statusLabels = { model: 'gpt-6-astra', directory: 'theme-check' }
 type Theme = 'light' | 'dark'
 type Renderer = 'webgl' | 'dom'
-type Program = 'codex' | 'claude' | 'program'
-type Frame = Omit<Awaited<ReturnType<typeof sampleNativeTerminalTheme>>, 'png'> & {
+type Program = 'codex' | 'program'
+type Frame = {
   theme: Theme
   file: string
+  sourceBackground: string | null
+  sourceStatus: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['sourceStatus']
+  colors: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['colors']
 }
 
 describe.skipIf(!cli)('real CLI theme round trips', () => {
   // A developer or CI shell can explicitly request monochrome output for its own commands.
   let codexVersion: string
-  let claudeVersion: string | undefined
-  let activeModel: HeadlessTerminalModelAdapter | undefined
-  let deliveredTheme: Theme | undefined
-  let baseUrl: string
-  // Complete one real CLI submission locally so the message and draft appear in the same frame.
-  const server = createServer((request, response) => {
-    request.resume()
-    if (request.method !== 'POST' || request.url !== '/v1/responses') {
-      response.writeHead(404).end()
-      return
-    }
-    const item = {
-      id: 'msg_theme',
-      type: 'message',
-      role: 'assistant',
-      content: [{ type: 'output_text', text: reply }]
-    }
-    const events = [
-      { type: 'response.created', response: { id: 'resp_theme' } },
-      { type: 'response.output_item.done', item, output_index: 0 },
-      { type: 'response.completed', response: { id: 'resp_theme', status: 'completed' } }
-    ]
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
-    response.end(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
-  })
-  beforeAll(async () => {
+  beforeAll(() => {
     vi.stubEnv('NO_COLOR', undefined)
     codexVersion = execFileSync(cli!, ['--version'], { encoding: 'utf8' }).trim()
-    if (claudeCli)
-      claudeVersion = execFileSync(claudeCli, ['--version'], { encoding: 'utf8' }).trim()
-    server.listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    const address = server.address()
-    if (!address || typeof address === 'string') throw new Error('Expected a loopback TCP port')
-    baseUrl = 'http://127.0.0.1:' + address.port + '/v1'
   })
-  afterAll(async () => {
-    vi.unstubAllEnvs()
-    if (server.listening) await server[Symbol.asyncDispose]()
-  })
+  afterAll(() => vi.unstubAllEnvs())
   const desktop = useTerminalPresentationWindow()
-  beforeAll(async () => {
-    await desktop.page.exposeFunction('sendTestTerminalTheme', ({ theme }: { theme: Theme }) => {
-      deliveredTheme = theme
-      activeModel?.setDisplayTheme(theme)
-    })
-    await desktop.page.addInitScript(() => {
-      Object.defineProperty(window, 'cleancode', {
-        value: {
-          updateTerminalDisplayTheme: Reflect.get(window, 'sendTestTerminalTheme')
-        }
-      })
-    })
-  })
   const codex = new CodexAgentProviderContribution()
   async function captureSession(program: Program, source: Theme, renderer: Renderer) {
-    const agent = program !== 'program'
-    const isCodex = program === 'codex'
-    const isClaude = program === 'claude'
+    const agent = program === 'codex'
     const target: Theme = source === 'light' ? 'dark' : 'light'
     const page = desktop.page
     const temp = await realpath(await mkdtemp(join(tmpdir(), 'cc-colors-')))
-    const project = join(temp, labels.directory)
+    const project = join(temp, statusLabels.directory)
     const home = join(temp, 'codex')
     const name = [program, renderer, source].join('-')
     const scope = {
@@ -112,9 +61,6 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     }
     const processes = new NodePtyTerminalProcessAdapter()
     const model = new HeadlessTerminalModelAdapter()
-    activeModel = model
-    deliveredTheme = undefined
-    const themeReplies: { theme: Theme; reply: string }[] = []
     const frames: Frame[] = []
     let observer: Terminal | undefined
     let processId: number | undefined
@@ -130,23 +76,12 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         release: release(),
         arch: arch(),
         electron: require('electron/package.json').version,
-        codex: codexVersion,
-        claude: claudeVersion
+        codex: codexVersion
       }
       await writeFile(
         join(output, name + '.json'),
         JSON.stringify(
-          {
-            environment,
-            program,
-            renderer,
-            source,
-            processId,
-            dimensions,
-            frames,
-            rows,
-            themeReplies
-          },
+          { environment, program, renderer, source, processId, dimensions, frames, rows },
           null,
           2
         )
@@ -156,29 +91,16 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
       await mkdir(project)
       await mkdir(home)
       await mkdir(output, { recursive: true })
-      if (isClaude) {
-        await writeFile(
-          join(home, '.claude.json'),
-          JSON.stringify({
-            hasCompletedOnboarding: true,
-            theme: 'auto',
-            numStartups: 5,
-            projects: { [project.replaceAll('\\', '/')]: { hasTrustDialogAccepted: true } }
-          })
-        )
-        await writeFile(join(home, 'settings.json'), JSON.stringify({ theme: 'auto' }))
-      }
       await writeFile(
         join(home, 'config.toml'),
         [
           'check_for_update_on_startup = false',
-          'model = ' + JSON.stringify(labels.model),
+          'model = ' + JSON.stringify(statusLabels.model),
           'model_provider = "local"',
           '[model_providers.local]',
           'name = "Local renderer test"',
-          'base_url = ' + JSON.stringify(baseUrl),
+          'base_url = "http://127.0.0.1:1/v1"',
           'wire_api = "responses"',
-          'supports_websockets = false',
           '[analytics]',
           'enabled = false',
           '[tui]',
@@ -206,7 +128,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           window.terminalIndexedFixture.setColorPairs(pairs)
           await window.terminalIndexedFixture.restoreContent('')
         },
-        isCodex ? codex.descriptor.terminalColorPairs : []
+        agent ? codex.descriptor.terminalColorPairs : []
       )
       const viewport = page.locator('[data-terminal-content-ready="true"]')
       await viewport.waitFor()
@@ -218,15 +140,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         ...dims,
         workingDirectory: project,
         terminalSourceTheme: source,
-        onQueryResponse: (response) => {
-          if (
-            ['\x1b]10;rgb:', '\x1b]11;rgb:', '\x1b[?997;', '\x1b[?2031;'].some((prefix) =>
-              response.startsWith(prefix)
-            )
-          )
-            themeReplies.push({ theme: deliveredTheme ?? source, reply: response })
-          write(response)
-        },
+        onQueryResponse: write,
         onFlowControlChange: () => {}
       })
       await model.attachView({
@@ -263,16 +177,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           USERPROFILE: home,
           CODEX_HOME: home,
           OPENAI_API_KEY: 'local-render-fixture',
-          OPENAI_BASE_URL: baseUrl,
-          ...(isClaude
-            ? {
-                CLAUDE_CONFIG_DIR: home,
-                CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-                DISABLE_AUTOUPDATER: '1',
-                ANTHROPIC_BASE_URL: baseUrl.replace(/\/v1$/, ''),
-                ANTHROPIC_AUTH_TOKEN: 'local-render-fixture'
-              }
-            : {}),
+          OPENAI_BASE_URL: 'http://127.0.0.1:1/v1',
           NO_PROXY: '127.0.0.1,localhost'
         },
         ...(agent ? {} : { launchCommand: 'node swatches.mjs' }),
@@ -287,10 +192,8 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           generation: 1,
           sessionId: scope.sessionId,
           launchId: name,
-          executable: isClaude ? claudeCli! : cli!,
-          args: isClaude
-            ? ['--model', 'sonnet']
-            : ['--no-daemon', '--no-alt-screen', '-C', project],
+          executable: cli!,
+          args: ['--no-daemon', '--no-alt-screen', '-C', project],
           workingDirectory: project,
           environment: {},
           onStarted: () => {},
@@ -312,31 +215,16 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           accept,
           timeoutMs: 30000
         })
-      if (isCodex) {
+      if (agent) {
         await waitForRows(
           'real Codex composer and model',
           (rows) =>
             rows.some((line) => line.includes('›') || line.includes('❯')) &&
             rows.some(
-              (line) => line.toLowerCase().includes(labels.model) && line.endsWith(labels.directory)
+              (line) =>
+                line.toLowerCase().includes(statusLabels.model) &&
+                line.endsWith(statusLabels.directory)
             )
-        )
-        write('\x1b[200~' + labels.submitted + '\x1b[201~')
-        await waitForRows('Codex draft before submission', (rows) =>
-          rows.some((line) => line.includes(labels.submitted))
-        )
-        write('\r')
-        await waitForRows('Codex completed the local test turn', (rows) =>
-          rows.some((line) => line.includes(reply))
-        )
-        write('ThemeDraft37')
-      }
-      if (isClaude) {
-        await waitForRows(
-          'real Claude Code composer',
-          (rows) =>
-            rows.some((line) => line.includes('❯')) &&
-            rows.some((line) => /Claude Code|for shortcuts/i.test(line))
         )
         write('ThemeDraft37')
       }
@@ -357,7 +245,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
               page,
               screen,
               marker,
-              isCodex ? labels : isClaude ? 'claude' : undefined
+              agent ? statusLabels : undefined
             )
             // A Codex redraw can move the status line while Electron takes the screenshot.
             return { sample, stable: pending === queue }
@@ -370,18 +258,17 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           timeoutMs: 8000
         })
         const file = name + '-' + stage + '.png'
-        const { png, ...measurements } = sample
-        await writeFile(join(output, file), png)
-        frames.push({ theme, file, ...measurements })
+        await writeFile(join(output, file), sample.png)
+        frames.push({
+          theme,
+          file,
+          sourceBackground: sample.sourceBackground,
+          sourceStatus: sample.sourceStatus,
+          colors: sample.colors
+        })
       }
       for (const [i, theme] of ([source, target, source, target, source] as const).entries()) {
         await page.evaluate((t) => window.terminalIndexedFixture.theme(t), theme)
-        await pollUntilState({
-          description: 'display theme delivered to Run',
-          observe: () => deliveredTheme,
-          accept: (current) => current === theme,
-          timeoutMs: 5000
-        })
         await page
           .locator(
             '[data-terminal-projected="' +
@@ -389,16 +276,6 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
               '"] [data-terminal-content-ready="true"]'
           )
           .waitFor()
-        if (agent && i > 0) {
-          write('x')
-          await waitForRows('CLI edited the draft after the theme change', (rows) =>
-            rows.some((line) => line.includes(marker + 'x'))
-          )
-          write('\x7f')
-          await waitForRows('CLI repainted the original draft', (rows) =>
-            rows.some((line) => line.includes(marker) && !line.includes(marker + 'x'))
-          )
-        }
         await record(theme, String(i))
         if (i === 1) {
           if (agent) {
@@ -417,7 +294,6 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
       failures.push(error)
       await page.screenshot({ path: join(output, name + '-failure.png') }).catch(() => {})
     } finally {
-      activeModel = undefined
       for (const finish of [
         writeReport,
         () => processes.disposeAll(),
@@ -440,52 +316,30 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
   }
 
   it.each(['dom', 'webgl'] as const)(
-    'rethemes Codex backgrounds and preserves CLI status colors using %s',
+    'matches the native Codex composer, model and directory after theme changes using %s',
     async (renderer) => {
       const light = await captureSession('codex', 'light', renderer)
       const dark = await captureSession('codex', 'dark', renderer)
-      const native = { light: light[0]!.colors, dark: dark[0]!.colors }
-      for (const field of ['composer', 'submitted'] as const) {
-        expect(native.light[field]).toBeDefined()
-        expect(native.dark[field]).toBeDefined()
-        expect(native.light[field]).not.toBe(native.dark[field])
-      }
       for (const direct of [light[0]!, dark[0]!]) {
-        expect(direct.colors.composer).toBe(direct.sourceBackground)
-        expect(direct.colors.submitted).toBe(direct.sourceSubmittedBackground)
-        expect(
-          new Set([direct.colors.ground, direct.colors.composer, direct.colors.submitted]).size
-        ).toBe(3)
-      }
-      for (const frame of [...light, ...dark]) {
-        expect(frame.colors.ground, frame.file).toBe(native[frame.theme].ground)
-        expect(frame.colors.composer, frame.file).toBe(native[frame.theme].composer)
-        expect(frame.colors.submitted, frame.file).toBe(native[frame.theme].submitted)
         for (const field of ['model', 'directory'] as const) {
-          const cell = frame.sourceStatus?.[field]
-          expect(cell, frame.file).toMatchObject({
+          expect(direct.sourceStatus?.[field]).toMatchObject({
+            foreground: direct.colors[field],
             background: 'default',
             inverse: false,
             dim: false
           })
-          expect(frame.colors[field], frame.file).toBe(cell?.foreground)
         }
       }
-    },
-    150000
-  )
-  it.skipIf(!claudeCli).each(['dom', 'webgl'] as const)(
-    'compares real Claude Code Auto with direct starts using %s',
-    async (renderer) => {
-      const light = await captureSession('claude', 'light', renderer)
-      const dark = await captureSession('claude', 'dark', renderer)
-      const direct = { light: light[0]!.colors, dark: dark[0]!.colors }
-      for (const field of ['ground', 'title', 'secondary', 'draft'] as const) {
-        expect(direct.light[field]).toMatch(/^#[a-f\d]{6}$/)
-        expect(direct.dark[field]).toMatch(/^#[a-f\d]{6}$/)
+      const native = { light: light[0]!.colors, dark: dark[0]!.colors }
+      for (const field of ['composer', 'model', 'directory'] as const) {
+        expect(native.light[field]).toBeDefined()
+        expect(native.dark[field]).toBeDefined()
+        expect(native.light[field]).not.toBe(native.dark[field])
       }
-      for (const frame of [...light, ...dark])
-        expect(frame.colors, frame.file).toEqual(direct[frame.theme])
+      for (const frame of [...light, ...dark]) {
+        expect(frame.colors, frame.file).toEqual(native[frame.theme])
+        expect(frame.colors.composer, frame.file).not.toBe(frame.colors.ground)
+      }
     },
     150000
   )

@@ -26,7 +26,6 @@ import {
   readTerminalSourceTheme,
   type TerminalColorPair
 } from './terminalTheme'
-import { installTerminalThemeQueries } from './terminalThemeQueries'
 import { TerminalProjectionFrames } from './terminalProjectionFrames'
 import { TerminalRendererController } from './terminalRendererController'
 import { createTerminalFileLinkProvider, hasOpenModifier } from './terminalFileLinks'
@@ -118,7 +117,6 @@ class XtermTerminalSurface implements TerminalSurface {
   private onRestoreRequired: () => void = () => undefined
   private onSearchResultsChange: (results: TerminalSearchResults) => void = () => undefined
   private searchQuery = ''
-  private readonly consumesThemeReply: (input: string) => boolean
 
   constructor(private readonly terminalSourceTheme: TerminalSourceTheme) {
     this.terminal = new XTerm({
@@ -147,7 +145,8 @@ class XtermTerminalSurface implements TerminalSurface {
     this.terminal.loadAddon(this.unicodeAddon)
     this.terminal.loadAddon(this.webLinksAddon)
     this.terminal.unicode.activeVersion = '11'
-    this.consumesThemeReply = installTerminalThemeQueries(this.terminal)
+    this.registerColorQueryHandler(10)
+    this.registerColorQueryHandler(11)
     this.fileLinkProviderSubscription = this.terminal.registerLinkProvider(
       createTerminalFileLinkProvider(this.terminal, (target) => this.onOpenLink(target))
     )
@@ -187,7 +186,6 @@ class XtermTerminalSurface implements TerminalSurface {
       this.terminal.open(attachment.element)
       installTerminalSelectionCopy(this.terminal, { onOpenSearch: () => this.onOpenSearch() })
       this.dataSubscription = this.terminal.onData((input) => {
-        if (this.consumesThemeReply(input)) return
         if (this.element) for (const listener of this.terminalInputListeners) listener()
         this.onInput(input)
       })
@@ -523,6 +521,10 @@ class XtermTerminalSurface implements TerminalSurface {
       !this.isRendererActivationStarted &&
       !this.isRendererActivationSettled
     )
+  }
+
+  private registerColorQueryHandler(code: 10 | 11): void {
+    this.terminal.parser.registerOscHandler(code, (data) => data === '?')
   }
 
   private async activateRenderer(): Promise<boolean> {

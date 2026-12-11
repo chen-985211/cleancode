@@ -6,10 +6,7 @@ import type {
   LaunchForegroundJobProcessCommand,
   StartTerminalProcessCommand
 } from '../../application/ports/TerminalProcessPort'
-import type {
-  TerminalRetentionPolicy,
-  TerminalSourceTheme
-} from '../../domain/aggregates/TerminalSession'
+import type { TerminalRetentionPolicy } from '../../domain/aggregates/TerminalSession'
 import type { ActualServiceEndpoint } from '../../domain/value-objects/ActualServiceEndpoint'
 import type { TerminalRunScope } from '../../domain/value-objects/TerminalRunScope'
 import type { TerminalProviderSessionPersistence } from './TerminalProviderSessionPersistence'
@@ -56,7 +53,6 @@ export interface TerminalProviderRequestParams {
   readonly input: string
   readonly columns: number
   readonly rows: TerminalScrollbackRows
-  readonly displayTheme?: TerminalSourceTheme
   readonly identity: TerminalRunScope
   readonly viewId: string
   readonly workingDirectory: string

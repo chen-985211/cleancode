@@ -468,9 +468,9 @@ const terminalViewLifecycle = registerTerminalIpcHandlers({
     terminalSessionService.setRetentionPolicy(sessionId, retentionPolicy),
   terminateTerminal: (sessionId) => terminalSessionService.terminate(sessionId),
   updateTerminalScrollback: (rows) => terminalSessionService.updateTerminalScrollback(rows),
-  updateTerminalDisplayTheme: (theme) => terminalSessionService.updateTerminalDisplayTheme(theme),
   writeTerminal: (sessionId, input) => terminalSessionService.write(sessionId, input)
 })
+
 registerTerminalWorkflowIpcHandlers({
   ipcMain,
   logger: consoleLogger,

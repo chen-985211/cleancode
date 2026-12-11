@@ -54,7 +54,6 @@ export interface TerminalModelPort {
   readWorkingDirectory(identity: TerminalModelIdentity): string
   resize(identity: TerminalModelIdentity, columns: number, rows: number): void
   setScrollbackRows(rows: TerminalScrollbackRows): void
-  setDisplayTheme(theme: TerminalSourceTheme): void
   updateWorkingDirectory(identity: TerminalModelIdentity, workingDirectory: string): void
   retire(identity: TerminalModelIdentity): void
   disposeAll(): void

@@ -78,8 +78,27 @@ export interface CodexAgentProviderContributionOptions {
   readonly threadResumabilityInspector?: CodexThreadResumabilityInspector
 }
 
+function codexTerminalColorPairs(runtimePlatform: NodeJS.Platform) {
+  // Native Codex 0.172.0 uses different light status foregrounds on Windows.
+  const lightStatus =
+    runtimePlatform === 'win32'
+      ? { model: 0x786e59, directory: 0x5b7759 }
+      : { model: 0x966521, directory: 0x3b7e2c }
+  return [
+    { role: 'background', dark: 0x3a3d40, light: 0xe8eaeb }, // composer
+    { role: 'background', dark: 0x434648, light: 0xedeff0 }, // submitted prompt
+    { role: 'foreground', dark: 0xf6e2b7, light: lightStatus.model },
+    { role: 'foreground', dark: 0xabdfa7, light: lightStatus.directory },
+    { role: 'foreground', dark: 0x8d939a, light: 0x6a707c }, // secondary status text
+    { role: 'foreground', dark: 0xd6dee8, light: 0x373f50 }, // key hint
+    { role: 'foreground', dark: 0xc4a767, light: 0x8b6214 }, // warning
+    { role: 'foreground', dark: 0x63a8f8, light: 0x1c64c8 }, // accent
+    { role: 'foreground', dark: 0xf38ba8, light: 0xd20f39 } // tip
+  ] as const
+}
+
 export class CodexAgentProviderContribution implements AgentProviderContribution {
-  readonly descriptor = {
+  private static readonly descriptor = {
     capabilities: {
       imagePasteLabel: '[Image #n]',
       activityTracking: false,
@@ -100,12 +119,9 @@ export class CodexAgentProviderContribution implements AgentProviderContribution
       defaultEnvironment: {},
       executable: 'codex',
       permission: { arguments: ['--dangerously-bypass-approvals-and-sandbox'] }
-    },
-    terminalColorPairs: [
-      { role: 'background', dark: 0x3a3d40, light: 0xe8eaeb }, // composer
-      { role: 'background', dark: 0x434648, light: 0xedeff0 } // submitted message
-    ]
+    }
   } as const
+  readonly descriptor
   readonly detector: AgentProviderDetector
   readonly sessionRefCodec: AgentProviderSessionRefCodec = new CodexSessionRefCodec()
   readonly resume: AgentResumeStrategy = new CodexResumeStrategy(this.sessionRefCodec)
@@ -118,6 +134,10 @@ export class CodexAgentProviderContribution implements AgentProviderContribution
     const baseArgs = options.baseArgs ?? []
     const runtimeExecutable = options.runtimeExecutable ?? process.execPath
     const runtimePlatform = options.runtimePlatform ?? process.platform
+    this.descriptor = {
+      ...CodexAgentProviderContribution.descriptor,
+      terminalColorPairs: codexTerminalColorPairs(runtimePlatform)
+    }
     const inspectThread = options.threadResumabilityInspector ?? inspectCodexThreadResumability
     this.detector =
       options.detector ??

@@ -114,10 +114,7 @@ vi.mock('@xterm/xterm', () => ({
     })
 
     readonly onData = vi.fn(() => ({ dispose: vi.fn() }))
-    readonly parser = {
-      registerOscHandler: vi.fn(() => ({ dispose: vi.fn() })),
-      registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() }))
-    }
+    readonly parser = { registerOscHandler: vi.fn(() => ({ dispose: vi.fn() })) }
     readonly dispose = vi.fn()
     readonly refresh = vi.fn()
     readonly registerLinkProvider = vi.fn(

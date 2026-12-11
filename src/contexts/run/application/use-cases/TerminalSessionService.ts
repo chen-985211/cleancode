@@ -37,10 +37,7 @@ import type {
   TerminalRuntimeProviderPort,
   TerminalRuntimeRecoveryResult
 } from '../ports/TerminalRuntimeProviderPort'
-import type {
-  TerminalRetentionPolicy,
-  TerminalSourceTheme
-} from '../../domain/aggregates/TerminalSession'
+import type { TerminalRetentionPolicy } from '../../domain/aggregates/TerminalSession'
 import type { ActualServiceEndpoint } from '../../domain/value-objects/ActualServiceEndpoint'
 import type {
   AttachTerminalViewCommand,
@@ -518,10 +515,6 @@ export class TerminalSessionService {
 
   updateTerminalScrollback(rows: TerminalScrollbackRows): void {
     this.terminalModelPort?.setScrollbackRows(rows)
-  }
-
-  updateTerminalDisplayTheme(theme: TerminalSourceTheme): void {
-    this.terminalModelPort?.setDisplayTheme(theme)
   }
 
   async listWorkingDirectories(

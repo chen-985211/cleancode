@@ -30,10 +30,7 @@ import type {
   TerminalRuntimeRecoveryIssue,
   TerminalRuntimeRecoveryResult
 } from '../../application/ports/TerminalRuntimeProviderPort'
-import type {
-  TerminalRetentionPolicy,
-  TerminalSourceTheme
-} from '../../domain/aggregates/TerminalSession'
+import type { TerminalRetentionPolicy } from '../../domain/aggregates/TerminalSession'
 import {
   isBlockTerminalOwner,
   type TerminalRunScope
@@ -111,9 +108,7 @@ export class PersistentTerminalProviderClient
   private connectedMetadata: TerminalProviderMetadata | null = null
   private isDetaching = false
   private recoveryIssueHandler: ((issue: TerminalRuntimeRecoveryIssue) => void) | null = null
-  private settings: { rows: TerminalScrollbackRows; displayTheme?: TerminalSourceTheme } = {
-    rows: 1000
-  }
+  private scrollbackRows: TerminalScrollbackRows = 1000
   private readonly controllerId = randomUUID()
 
   constructor(private readonly options: PersistentTerminalProviderClientOptions) {}
@@ -293,13 +288,9 @@ export class PersistentTerminalProviderClient
   }
 
   setScrollbackRows(rows: TerminalScrollbackRows): void {
-    this.settings.rows = rows
-    if (this.connection) this.backgroundRequest('setScrollbackRows', this.settings)
-  }
-  setDisplayTheme(theme: TerminalSourceTheme): void {
-    this.settings.displayTheme = theme
-    // Older retained providers accept the same settings frame and ignore the optional theme.
-    if (this.connection) this.backgroundRequest('setScrollbackRows', this.settings)
+    this.scrollbackRows = rows
+    if (!this.connection) return
+    this.backgroundRequest('setScrollbackRows', { rows })
   }
   updateWorkingDirectory(identity: TerminalRunScope, workingDirectory: string): void {
     this.workingDirectories.update(identity.sessionId, workingDirectory)
@@ -378,7 +369,9 @@ export class PersistentTerminalProviderClient
     const tracked = (async () => {
       try {
         const metadata = await this.connectOrLaunchProvider()
-        await this.requireConnection().request('setScrollbackRows', this.settings)
+        await this.requireConnection().request('setScrollbackRows', {
+          rows: this.scrollbackRows
+        })
         this.connectedMetadata = metadata
         return metadata
       } finally {

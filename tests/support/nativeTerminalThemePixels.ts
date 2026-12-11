@@ -40,34 +40,17 @@ export async function sampleNativeTerminalTheme(
   page: Page,
   terminal: Terminal,
   marker: string,
-  labels?: { model: string; directory: string; submitted: string } | 'claude'
+  statusLabels?: { model: string; directory: string }
 ) {
   const buffer = terminal.buffer.active
   const rows = terminalRows(terminal)
-  function locateText(text: string) {
-    const row = rows.findLastIndex((line) => line.includes(text))
-    if (row < 0) throw new Error('Missing terminal marker ' + text)
-    const column = rows[row]!.indexOf(text)
-    const cell = buffer.getLine(buffer.viewportY + row)!.getCell(column)!
-    return {
-      row,
-      column,
-      length: text.length,
-      background: cell.isBgRGB() ? '#' + cell.getBgColor().toString(16).padStart(6, '0') : null
-    }
-  }
-  const draft = locateText(marker)
-  const claude =
-    labels === 'claude'
-      ? { title: locateText('Claude Code'), secondary: locateText('API Usage Billing') }
-      : undefined
-  const codex =
-    labels && labels !== 'claude'
-      ? {
-          status: locateStatusLine(terminal, rows, labels.model, labels.directory),
-          submitted: locateText(labels.submitted)
-        }
-      : undefined
+  const status = statusLabels
+    ? locateStatusLine(terminal, rows, statusLabels.model, statusLabels.directory)
+    : undefined
+  const y = rows.findLastIndex((line) => line.includes(marker))
+  if (y < 0) throw new Error('Missing terminal marker ' + marker)
+  const x = rows[y]!.indexOf(marker)
+  const bg = buffer.getLine(buffer.viewportY + y)!.getCell(x)!
   const blankX = terminal.cols - 5
   const blankY = rows.findIndex((line, row) => {
     const cell = buffer.getLine(buffer.viewportY + row)?.getCell(blankX)
@@ -83,7 +66,7 @@ export async function sampleNativeTerminalTheme(
     .locator('[data-terminal-content-ready="true"] .xterm-screen')
     .screenshot({ scale: 'css' })
   const colors = await page.evaluate(
-    async ({ data, columns, height, x, y, markerLength, blankX, blankY, codex, claude }) => {
+    async ({ data, columns, height, x, y, blankX, blankY, status }) => {
       const image = new Image()
       image.src = 'data:image/png;base64,' + data
       await image.decode()
@@ -103,7 +86,7 @@ export async function sampleNativeTerminalTheme(
       const cell = (col: number, row: number) => hex(pixel((col + 0.5) * cw, (row + 0.5) * ch))
       const backdrop = pixel((blankX + 0.5) * cw, (blankY + 0.5) * ch)
       const ground = hex(backdrop)
-      if (!codex && !claude) {
+      if (!status) {
         // RGB-old and RGB-new both precede the equal-width swatches with eight cells.
         return {
           ground,
@@ -128,11 +111,11 @@ export async function sampleNativeTerminalTheme(
         return frequency
       }
       // Antialiased edges can outnumber solid strokes. Sample the pixel furthest
-      // from the background, then validate it against that frame's raw CLI foreground.
-      const inkOnGround = (row: number, field: { column: number; length: number }) => {
+      // from the background, then validate it against the real CLI on direct startup.
+      const statusInk = (field: typeof status.model) => {
         let ink = backdrop
         let maxDistance = 0
-        for (const rgb of colorCounts(field.column, row, field.length).keys()) {
+        for (const rgb of colorCounts(field.column, status.row, field.length).keys()) {
           const red = (rgb >>> 16) - (backdrop >>> 16)
           const green = ((rgb >>> 8) & 255) - ((backdrop >>> 8) & 255)
           const blue = (rgb & 255) - (backdrop & 255)
@@ -144,42 +127,29 @@ export async function sampleNativeTerminalTheme(
         }
         return hex(ink)
       }
-      if (claude)
-        return {
-          ground,
-          title: inkOnGround(claude.title.row, claude.title),
-          secondary: inkOnGround(claude.secondary.row, claude.secondary),
-          draft: inkOnGround(y, { column: x, length: markerLength })
-        }
-      const { status, submitted } = codex!
-      const background = (col: number, row: number, length: number) =>
-        hex([...colorCounts(col, row, length)].sort((a, b) => b[1] - a[1])[0]![0])
+      const composer = [...colorCounts(x, y, 8)].sort((a, b) => b[1] - a[1])[0]![0]
       return {
         ground,
-        composer: background(x, y, markerLength),
-        submitted: background(submitted.column, submitted.row, submitted.length),
-        model: inkOnGround(status.row, status.model),
-        directory: inkOnGround(status.row, status.directory)
+        composer: hex(composer),
+        model: statusInk(status.model),
+        directory: statusInk(status.directory)
       }
     },
     {
       data: png.toString('base64'),
       columns: terminal.cols,
       height: terminal.rows,
-      x: draft.column,
-      y: draft.row,
-      markerLength: draft.length,
+      x,
+      y,
       blankX,
       blankY,
-      codex,
-      claude
+      status
     }
   )
   return {
     png,
     colors,
-    sourceStatus: codex?.status,
-    sourceBackground: draft.background,
-    sourceSubmittedBackground: codex?.submitted.background
+    sourceStatus: status,
+    sourceBackground: bg.isBgRGB() ? '#' + bg.getBgColor().toString(16).padStart(6, '0') : null
   }
 }

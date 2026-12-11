@@ -33,10 +33,10 @@ jobs:
       - run: node node_modules/electron/install.js
       - if: runner.os == 'Windows'
         run: pnpm prepare:native
-      - name: Install the pinned Codex and Claude Code binaries in the runner's temporary directory
+      - name: Install the pinned real CLI in the runner's temporary directory
         shell: bash
         run: |
-          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cc-test-cli" @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.263
+          npm install --no-audit --no-fund --ignore-scripts --prefix "$RUNNER_TEMP/cc-test-cli" @openai/codex@0.172.0
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
@@ -46,9 +46,6 @@ jobs:
             const binary = path.join(process.env.RUNNER_TEMP, "cc-test-cli", "node_modules", "@openai", packageName, "vendor", target, "bin", win ? "codex.exe" : "codex");
             fs.accessSync(binary);
             fs.appendFileSync(process.env.GITHUB_ENV, "CLEANCODE_REAL_CODEX_BINARY=" + binary + "\n");
-            const claude = path.join(process.env.RUNNER_TEMP, "cc-test-cli", "node_modules", "@anthropic-ai", win ? "claude-code-win32-x64" : "claude-code-linux-x64", win ? "claude.exe" : "claude");
-            fs.accessSync(claude);
-            fs.appendFileSync(process.env.GITHUB_ENV, "CLEANCODE_REAL_CLAUDE_BINARY=" + claude + "\n");
           '
       - name: Exercise the native CLI and compare renderer pixels
         shell: bash
