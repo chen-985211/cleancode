@@ -597,6 +597,7 @@ declare global {
         readonly generation: number
         readonly viewId: string
       }): Promise<void>
+      updateTerminalDisplayTheme(command: { readonly theme: TerminalSourceTheme }): Promise<void>
       updateTerminalScrollback(command: {
         readonly scrollbackRows: 1000 | 5000 | 10000
       }): Promise<void>

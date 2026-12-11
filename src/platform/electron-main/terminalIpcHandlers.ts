@@ -126,6 +126,7 @@ export interface TerminalIpcHandlersInput {
   ) => Promise<TerminalWorkingDirectorySnapshot[]>
   readonly terminateTerminal: (sessionId: string) => Promise<TerminalSessionSnapshot | null>
   readonly updateTerminalScrollback: (rows: TerminalScrollbackRows) => void
+  readonly updateTerminalDisplayTheme: (theme: TerminalSourceTheme) => void
   readonly setTerminalRetention?: (
     sessionId: string,
     retentionPolicy: TerminalRetentionPolicy
@@ -431,6 +432,20 @@ export function registerTerminalIpcHandlers(
     scope: 'run.terminal-view',
     shouldLogFailure: (error) =>
       error.code !== 'RUN_SCOPE_STALE' && error.code !== 'TERMINAL_RUNTIME_NOT_READY'
+  })
+
+  registerIpcHandler<{ readonly theme: TerminalSourceTheme }, void>({
+    channel: 'cleancode:update-terminal-display-theme',
+    handler: (command) => {
+      if (!isRecord(command) || !isTerminalSourceTheme(command.theme)) {
+        throw createIpcError('INVALID_IPC_COMMAND', 'Invalid terminal display theme.')
+      }
+      input.updateTerminalDisplayTheme(command.theme)
+    },
+    ipcMain: input.ipcMain,
+    logger: input.logger,
+    operation: 'updateTerminalDisplayTheme',
+    scope: 'run.terminal-model'
   })
 
   registerIpcHandler<{ readonly scrollbackRows: TerminalScrollbackRows }, void>({

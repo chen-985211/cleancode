@@ -4,7 +4,7 @@ import { TerminalPaletteCheckpoint } from '../../../../src/contexts/run/infrastr
 
 const { Terminal } = createRequire(import.meta.url)('@xterm/headless')
 const terminal = new Terminal({ allowProposedApi: true })
-const checkpoint = new TerminalPaletteCheckpoint(terminal)
+const checkpoint = new TerminalPaletteCheckpoint(terminal, () => {})
 const write = (command) =>
   new Promise((resolve) => terminal.write('\x1b]' + command + '\x07', resolve))
 const heap = () => {

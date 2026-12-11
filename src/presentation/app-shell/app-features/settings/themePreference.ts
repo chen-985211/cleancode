@@ -40,6 +40,9 @@ export function applyEffectiveTheme(
   root.style.colorScheme = effectiveTheme
 
   if (didThemeChange) {
+    void window.cleancode
+      ?.updateTerminalDisplayTheme?.({ theme: effectiveTheme })
+      .catch(() => undefined)
     window.dispatchEvent(
       new CustomEvent(effectiveThemeChangeEventName, { detail: { effectiveTheme } })
     )

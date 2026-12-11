@@ -129,7 +129,7 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 每个 terminal generation 固定创建时的源调色板。Run 的 `TerminalProjectionFrames` 在应用主题变化时把目标调色板和 Provider 声明的 RGB 色对交给可见 xterm。DOM 和 WebGL 共用 xterm ThemeService 的取色规则，通过各自的原生绘制路径完成一帧。
 
 - 默认前景、背景、光标、选区和 ANSI 色号采用目标主题。粗体按提亮后的有效色号取色。
-- OSC 显式设置的调色板项或默认色使用程序指定的值，包括值恰好等于源主题默认色的赋值。OSC 重置后，该项重新跟随显示主题。查询 ANSI 色号（OSC 4）时，回复包含源调色板上该色号当前的 OSC 赋值。默认前景和背景查询（OSC 10/11）由权威终端模型回复会话启动时的前景和背景，即使程序随后显式设置了这两项，查询结果仍取固定源主题。
+- OSC 显式设置的调色板项或默认色使用程序指定的值，包括值恰好等于源主题默认色的赋值。OSC 重置后，该项重新跟随显示主题。查询 ANSI 色号（OSC 4）时，回复包含源调色板上该色号当前的 OSC 赋值。权威模型用显示主题回答默认前景和背景查询（OSC 10/11）。程序有显式赋值时优先回复实际默认色，重置后恢复主题值。
 - 程序指定的 RGB 原样绘制。运行中的 Agent Provider 可以声明深浅 RGB 对。对未反显的字符，xterm 按原始前景或背景角色精确匹配。Codex 输入框中有字和空白的单元格采用同一目标背景，减淡（SGR 2）的默认文字和显式 RGB 文字都与实际显示的背景混色。相同 RGB 在另一角色继续使用原色。普通 shell 和已退出的 Provider 共用通用规则。
 - 程序开启反显（SGR 7）时，DOM 和 WebGL 都跳过 Provider 色对匹配，由 xterm 交换前景与背景。例如，程序指定的 RGB 前景会成为相同 RGB 的背景。光标、选区、搜索装饰和链接下划线按原生层级绘制。输入法预编辑由 xterm 定位、显示和提交。切换主题时，search addon 只重绘已有命中项的装饰，保留手动选区和视口。
 
@@ -137,7 +137,7 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 
 Codex Provider 在三个平台只声明两对背景色，分别用于输入框和已发送的用户消息。模型名、目录、次要状态、快捷键、警告、强调和提示文字均按 CLI 输出取色。Codex 0.172.0 在 Windows 和 Unix 平台上给浅色状态栏选择的 RGB 有所不同。切换后，显式字色仍对应会话中实际收到的 RGB，因此可能与直接在目标主题启动时的字色不同。
 
-Windows 和 Linux 的原生主题往返测试在 DOM 和 WebGL 中采样截图。输入框和已发送消息的底色与同平台目标主题直启的画面对照，模型名和目录的字色与该帧 CLI 实际输出的 RGB 对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。每个 PR 和推送到 `main` 的提交都会运行这套检查并保存截图。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
+Windows 和 Linux 的原生主题往返测试在 DOM 和 WebGL 中分别启动 Codex 和使用 Auto 主题的 Claude Code。每端以同平台、同 CLI 的深浅直启截图作为对照。输入框和已发送消息的底色与同平台目标主题直启的画面对照，模型名和目录的字色与该帧 CLI 实际输出的 RGB 对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。每个 PR 和推送到 `main` 的提交都会运行这套检查并保存截图。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
 
 ## Agent 会话源主题与重挂载
 
@@ -149,7 +149,7 @@ Run 为普通 terminal 和 Agent foreground launch 都固定 `TERM=xterm-256colo
 
 完整 canonical terminal palette 的手写来源只有 [`theme.css`](../../src/presentation/app-shell/styles/theme.css)。`node scripts/check-theme.mjs --write-terminal-palette` 生成 [`TerminalPalette.generated.ts`](../../src/contexts/run/application/dto/TerminalPalette.generated.ts)，renderer xterm 和隐藏 headless model 都消费这一产物。Windows Agent foreground transport 与普通终端 Codex 的单次 probe bridge 只为 Win32 screen buffer 选择 ConsoleColor 索引；这些 setter 产生的 SGR 不得进入 xterm，不能把 ConsoleColor index 0/15 当成 canonical default RGB。`pnpm check:theme` 在生成文件缺失、手改或落后于 CSS 时失败。
 
-部分 Windows TUI 可以通过 Console handle 发出 OSC 10/11；旧版系统 ConPTY 会在 `node-pty.onData` 之前消费查询和鼠标模式。Run 固定使用 node-pty 随包的 ConPTY DLL，使完整 VT 序列进入既有模型/视图链路。OSC 10/11 始终由权威 headless model 回答，不依赖 renderer workload 或 attach/detach 时序；可见 renderer 消费查询但不再次响应，其他 terminal query 继续遵守既有响应权交接，SGR mouse 模式也继续到达可见 xterm。
+部分 Windows TUI 可以通过 Console handle 发出 OSC 10/11；旧版系统 ConPTY 会在 `node-pty.onData` 之前消费查询和鼠标模式。Run 固定使用 node-pty 随包的 ConPTY DLL，使完整 VT 序列进入既有模型/视图链路。OSC 10/11、CSI ? 996 n 和 DEC 2031 状态查询由权威模型回答。可见 renderer 处理其他查询时遵守视图租约，SGR mouse 模式也继续到达可见 xterm。
 
 截图对应的 Codex 0.148 Windows 路径不发 OSC 10/11，也不存在 100 ms 响应竞态；它直接调用 `GetConsoleScreenBufferInfoEx`，从 current attributes 的前景/背景索引读取 Win32 color table。直接创建的 Agent 已在 foreground `started` 前设置浅色 `Black`/`White` 或深色 `Gray`/`Black`，准备输出由既有 transport 丢弃。普通 PowerShell 中手动输入 `codex` 则只允许在 Codex launch shim 的单次调用边界做同样的设置与 `finally` 恢复：Agent spec 声明 probe，Run 传入固定源主题，Agent 生成随机 token 并返回 descriptor，NodePty 激活后由 shim 用 `OSC 633 begin/end` 分别包住 setup/restore；NodePty 在输出进入 headless model、持久化和 renderer 前删除精确 span。Provider 自身 ANSI 位于两个 span 之间，必须原样保留；Provider 返回后的可见 `SGR 0` 先恢复 xterm default rendition，随后私有 restore span 只恢复 Win32 attributes，避免 ConsoleColor 索引污染浅色 xterm。token/theme 在真实 Provider 调用期间移除。不得在常驻 PowerShell bootstrap 中设置 ConsoleColor，也不得通过修改 xterm ANSI 0/15 palette、CSS filter 或预置 OSC 响应补偿。
 
@@ -187,7 +187,7 @@ Agent 路径还必须覆盖 session binding 在 surface 之前的生命周期：
 
 普通终端的 PTY 和权威屏幕模型由 Run 上下文按完整运行身份持有，React 画布只负责当前工作区的可见投影。工作区切换可以卸载 `TerminalViewport` 并最终销毁 renderer xterm；隐藏期间的 ANSI 解析、滚动历史、终端模式和输出序号继续由主进程模型维护。
 
-普通终端内手动启动的 TUI 可以查询默认颜色并缓存主题判断，但普通终端还存在 renderer 未挂载的隐藏阶段。每个 terminal generation 因此固定创建时的 `terminalSourceTheme`：各平台在没有 renderer 租约时由 headless 模型按 canonical palette 回答 terminal query，可见或热保留 xterm 持有租约时使用同一 palette，attach/detach 交接保证两者不会同时响应；OSC 10/11 始终由模型唯一响应。Windows 随包 ConPTY DLL 负责把查询交给这条链路；不发查询而直接读取 Win32 attributes 的 Codex 0.148 只在稳定 command shim 内获得 invocation-scoped ConsoleColor bridge，直接 Agent 则使用 foreground `started` 前的既有准备。应用主题变化由可见 xterm 切换显示调色板，运行中 CLI 继续查询会话源调色板。新 generation 可以采用新的当前主题，恢复的同一 generation 必须沿用 checkpoint record 中的原主题。
+普通终端内手动启动的 TUI 可以查询默认颜色并缓存主题判断，但普通终端还存在 renderer 未挂载的隐藏阶段。每个 terminal generation 固定创建时的 `terminalSourceTheme` 供启动和快照回放。权威模型独立接收应用有效主题。Windows 随包 ConPTY DLL 负责把查询交给这条链路；不发查询而直接读取 Win32 attributes 的 Codex 0.148 只在稳定 command shim 内获得 invocation-scoped ConsoleColor bridge，直接 Agent 则使用 foreground `started` 前的既有准备。应用主题变化时，可见 xterm 更新显示调色板，运行中的 CLI 可以查询新的默认颜色。模型只向启用 DEC 2031 的程序报告深浅变化，取消订阅或重置终端后停止通知。新 generation 可以采用新的当前主题，恢复的同一 generation 必须沿用 checkpoint record 中的原主题。
 
 普通终端命中热保留时按上节延续原租约；未命中时必须保持以下恢复顺序：
 
@@ -198,7 +198,7 @@ Agent 路径还必须覆盖 session binding 在 surface 之前的生命周期：
 5. worktree 切走时优先转入有界热保留；不满足热保留条件时先从 DOM detach，但在主进程确认响应权已经交回隐藏模型前暂不 dispose xterm，确认后释放租约，surface 按有界冷缓存策略保留或销毁。该动作不终止 PTY，也不撤销自然退出模型的进程内恢复资格。
 6. session replacement、显式终止、终端删除、工作区归档、项目移除、默认工作区 checkout 成功和应用退出必须释放对应 PTY、模型、视图租约和缓冲。
 
-未热保留的隐藏普通终端不接收逐字节 IPC 输出。PTY 输出通过当前运行身份检查后只进入主进程模型一次；可见或热保留视图持有定向租约时接收带 sequence 的低延迟事件。OSC 10/11 始终由模型唯一响应，其他 terminal query 由当前租约的 renderer xterm 响应，无租约时由模型响应；attach/detach 使用 PTY pause、模型 flush 和确认后释放视图租约，保证同一查询不会由两端重复响应。Windows 随包 ConPTY DLL 保留这类查询。Agent foreground 与普通 Codex shim 的 ConsoleColor bridge 只改变同一 Console 的短期 Win32 probe 事实，私有输出 gate 在这条唯一输出流进入模型前消费 host 控制 span，不建立第二套响应权。
+未热保留的隐藏普通终端不接收逐字节 IPC 输出。PTY 输出通过当前运行身份检查后只进入主进程模型一次；可见或热保留视图持有定向租约时接收带 sequence 的低延迟事件。OSC 10/11 和深浅模式查询始终由模型唯一响应，其他 terminal query 由当前租约的 renderer xterm 响应，无租约时由模型响应；attach/detach 使用 PTY pause、模型 flush 和确认后释放视图租约，保证同一查询不会由两端重复响应。Windows 随包 ConPTY DLL 保留这类查询。Agent foreground 与普通 Codex shim 的 ConsoleColor bridge 只改变同一 Console 的短期 Win32 probe 事实，私有输出 gate 在这条唯一输出流进入模型前消费 host 控制 span，不建立第二套响应权。
 
 快照还必须包含尚未结束的控制序列前缀：例如切走时输出停在 `ESC [`，重新挂载后必须把下一块的 `2;1H` 接成光标指令，不能把它绘制成文字。这个前缀由 Run 模型统一维护，已执行的控制字符不重复回放；相关跨块与恢复矩阵由 [`run.terminal-view-stream-continuity.spec.ts`](../../tests/integration/contexts/run/run.terminal-view-stream-continuity.spec.ts) 使用真实 xterm 与未中断输出对比验证。
 

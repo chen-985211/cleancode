@@ -40,7 +40,7 @@ export async function sampleNativeTerminalTheme(
   page: Page,
   terminal: Terminal,
   marker: string,
-  labels?: { model: string; directory: string; submitted: string }
+  labels?: { model: string; directory: string; submitted: string } | 'claude'
 ) {
   const buffer = terminal.buffer.active
   const rows = terminalRows(terminal)
@@ -57,12 +57,17 @@ export async function sampleNativeTerminalTheme(
     }
   }
   const draft = locateText(marker)
-  const codex = labels
-    ? {
-        status: locateStatusLine(terminal, rows, labels.model, labels.directory),
-        submitted: locateText(labels.submitted)
-      }
-    : undefined
+  const claude =
+    labels === 'claude'
+      ? { title: locateText('Claude Code'), secondary: locateText('API Usage Billing') }
+      : undefined
+  const codex =
+    labels && labels !== 'claude'
+      ? {
+          status: locateStatusLine(terminal, rows, labels.model, labels.directory),
+          submitted: locateText(labels.submitted)
+        }
+      : undefined
   const blankX = terminal.cols - 5
   const blankY = rows.findIndex((line, row) => {
     const cell = buffer.getLine(buffer.viewportY + row)?.getCell(blankX)
@@ -78,7 +83,7 @@ export async function sampleNativeTerminalTheme(
     .locator('[data-terminal-content-ready="true"] .xterm-screen')
     .screenshot({ scale: 'css' })
   const colors = await page.evaluate(
-    async ({ data, columns, height, x, y, markerLength, blankX, blankY, codex }) => {
+    async ({ data, columns, height, x, y, markerLength, blankX, blankY, codex, claude }) => {
       const image = new Image()
       image.src = 'data:image/png;base64,' + data
       await image.decode()
@@ -98,7 +103,7 @@ export async function sampleNativeTerminalTheme(
       const cell = (col: number, row: number) => hex(pixel((col + 0.5) * cw, (row + 0.5) * ch))
       const backdrop = pixel((blankX + 0.5) * cw, (blankY + 0.5) * ch)
       const ground = hex(backdrop)
-      if (!codex) {
+      if (!codex && !claude) {
         // RGB-old and RGB-new both precede the equal-width swatches with eight cells.
         return {
           ground,
@@ -112,7 +117,6 @@ export async function sampleNativeTerminalTheme(
           darkDirectory: cell(x + 44, y)
         }
       }
-      const { status, submitted } = codex
       function colorCounts(col: number, row: number, length: number) {
         const frequency = new Map<number, number>()
         for (let py = Math.ceil(row * ch); py < Math.floor((row + 1) * ch); py++) {
@@ -125,10 +129,10 @@ export async function sampleNativeTerminalTheme(
       }
       // Antialiased edges can outnumber solid strokes. Sample the pixel furthest
       // from the background, then validate it against that frame's raw CLI foreground.
-      const statusInk = (field: typeof status.model) => {
+      const inkOnGround = (row: number, field: { column: number; length: number }) => {
         let ink = backdrop
         let maxDistance = 0
-        for (const rgb of colorCounts(field.column, status.row, field.length).keys()) {
+        for (const rgb of colorCounts(field.column, row, field.length).keys()) {
           const red = (rgb >>> 16) - (backdrop >>> 16)
           const green = ((rgb >>> 8) & 255) - ((backdrop >>> 8) & 255)
           const blue = (rgb & 255) - (backdrop & 255)
@@ -140,14 +144,22 @@ export async function sampleNativeTerminalTheme(
         }
         return hex(ink)
       }
+      if (claude)
+        return {
+          ground,
+          title: inkOnGround(claude.title.row, claude.title),
+          secondary: inkOnGround(claude.secondary.row, claude.secondary),
+          draft: inkOnGround(y, { column: x, length: markerLength })
+        }
+      const { status, submitted } = codex!
       const background = (col: number, row: number, length: number) =>
         hex([...colorCounts(col, row, length)].sort((a, b) => b[1] - a[1])[0]![0])
       return {
         ground,
         composer: background(x, y, markerLength),
         submitted: background(submitted.column, submitted.row, submitted.length),
-        model: statusInk(status.model),
-        directory: statusInk(status.directory)
+        model: inkOnGround(status.row, status.model),
+        directory: inkOnGround(status.row, status.directory)
       }
     },
     {
@@ -159,7 +171,8 @@ export async function sampleNativeTerminalTheme(
       markerLength: draft.length,
       blankX,
       blankY,
-      codex
+      codex,
+      claude
     }
   )
   return {

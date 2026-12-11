@@ -390,6 +390,8 @@ const cleancodeApi = {
     invokeCleancode('cleancode:detach-terminal-view', command),
   updateTerminalScrollback: (command: unknown) =>
     invokeCleancode('cleancode:update-terminal-scrollback', command),
+  updateTerminalDisplayTheme: (command: unknown) =>
+    invokeCleancode('cleancode:update-terminal-display-theme', command),
   startTerminalWorkflow: (command: unknown) =>
     invokeCleancode('cleancode:start-terminal-workflow', command),
   stopTerminalWorkflow: (command: unknown) =>

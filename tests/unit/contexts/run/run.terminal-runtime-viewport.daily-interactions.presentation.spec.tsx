@@ -59,6 +59,7 @@ vi.mock('@xterm/xterm', () => ({
     readonly scrollToLine = vi.fn()
     readonly focus = vi.fn()
     readonly parser = {
+      registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() })),
       registerOscHandler: vi.fn(() => ({ dispose: vi.fn() }))
     }
 

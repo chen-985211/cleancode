@@ -323,6 +323,9 @@ export class TerminalProviderServer {
         return null
       case 'setScrollbackRows':
         this.models.setScrollbackRows(input.rows)
+        if (input.displayTheme === 'light' || input.displayTheme === 'dark') {
+          this.models.setDisplayTheme(input.displayTheme)
+        }
         return null
       case 'updateWorkingDirectory':
         this.models.updateWorkingDirectory(input.identity, input.workingDirectory)

@@ -5,7 +5,7 @@ export class TerminalPaletteCheckpoint {
   private readonly indexed = new Map<number, string>()
   private readonly defaults = new Map<number, string>()
 
-  constructor(terminal: Terminal) {
+  constructor(terminal: Terminal, reportDefault: (code: 10 | 11, override?: string) => void) {
     terminal.parser.registerOscHandler(4, (data) => {
       const fields = data.split(';')
       for (let i = 1; i < fields.length; i += 2) {
@@ -29,7 +29,12 @@ export class TerminalPaletteCheckpoint {
       terminal.parser.registerOscHandler(code, (data) => {
         // OSC 10/11 may set consecutive default slots in a single command.
         for (const [i, color] of data.split(';', 13 - code).entries()) {
-          storeColor(this.defaults, code + i, color)
+          const slot = code + i
+          if (color === '?' && (slot === 10 || slot === 11)) {
+            reportDefault(slot, this.defaults.get(slot))
+          } else {
+            storeColor(this.defaults, slot, color)
+          }
         }
         return false
       })

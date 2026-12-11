@@ -435,6 +435,7 @@ class RecordingModelPort implements TerminalModelPort {
   }
 
   setScrollbackRows(): void {}
+  setDisplayTheme(): void {}
 
   updateWorkingDirectory(identity: TerminalRunScope, workingDirectory: string): void {
     this.workingDirectories.push({ identity, workingDirectory })

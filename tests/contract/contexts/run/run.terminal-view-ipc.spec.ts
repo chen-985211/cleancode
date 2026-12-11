@@ -277,6 +277,21 @@ describe('terminal view IPC contract', () => {
     expect(updateTerminalScrollback).toHaveBeenCalledWith(5000)
   })
 
+  it('only forwards the resolved light or dark display theme to Run', async () => {
+    const ipcMain = new FakeIpcMain()
+    const updateTerminalDisplayTheme = vi.fn()
+    registerTerminalIpcHandlers(createInput({ ipcMain, updateTerminalDisplayTheme }))
+    for (const theme of ['light', 'dark', 'system']) {
+      const result = await ipcMain.invoke(
+        'cleancode:update-terminal-display-theme',
+        { theme },
+        new FakeSender()
+      )
+      expect(result).toMatchObject({ ok: theme !== 'system' })
+    }
+    expect(updateTerminalDisplayTheme.mock.calls).toEqual([['light'], ['dark']])
+  })
+
   it('forwards a bounded link target with the exact terminal view identity', async () => {
     const ipcMain = new FakeIpcMain()
     const openTerminalLink = vi.fn(async () => ({
@@ -371,6 +386,7 @@ function createInput(input: {
   readonly detachTerminalView?: TerminalIpcHandlersInput['detachTerminalView']
   readonly openTerminalLink?: TerminalIpcHandlersInput['openTerminalLink']
   readonly updateTerminalScrollback?: TerminalIpcHandlersInput['updateTerminalScrollback']
+  readonly updateTerminalDisplayTheme?: TerminalIpcHandlersInput['updateTerminalDisplayTheme']
   readonly logger?: Logger
 }): TerminalIpcHandlersInput {
   return {
@@ -388,6 +404,7 @@ function createInput(input: {
     startTerminal: vi.fn(),
     terminateTerminal: vi.fn(),
     updateTerminalScrollback: input.updateTerminalScrollback ?? vi.fn(),
+    updateTerminalDisplayTheme: input.updateTerminalDisplayTheme ?? vi.fn(),
     writeTerminal: vi.fn()
   }
 }

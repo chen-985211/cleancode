@@ -246,6 +246,7 @@ function createTerminalIpcHandlersInput(input: {
     startTerminal: vi.fn(),
     terminateTerminal: vi.fn(),
     updateTerminalScrollback: vi.fn(),
+    updateTerminalDisplayTheme: vi.fn(),
     writeTerminal: vi.fn()
   }
 }

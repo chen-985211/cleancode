@@ -188,7 +188,7 @@ describe('headless terminal model', () => {
       theme: 'light' as const
     }
   ])(
-    'answers OSC foreground and background queries from the pinned $theme source theme across view ownership',
+    'answers from the displayed $theme palette and respects OSC overrides across view ownership',
     async ({ background, foreground, theme }) => {
       const queryResponses: string[] = []
       const adapter = new HeadlessTerminalModelAdapter()
@@ -218,15 +218,70 @@ describe('headless terminal model', () => {
       await adapter.flush(identity)
 
       expect(snapshot.terminalSourceTheme).toBe(theme)
-      expect(queryResponses).toEqual([foreground, background, foreground, background])
+      const explicitForeground = '\x1b]10;rgb:ffff/eeee/dddd\x1b\\'
+      const explicitBackground = '\x1b]11;rgb:1212/3434/5656\x1b\\'
+      expect(queryResponses).toEqual([
+        foreground,
+        background,
+        explicitForeground,
+        explicitBackground
+      ])
 
       await adapter.detachView(identity, 'view-1')
       adapter.acceptOutput(identity, '\u001b]11;?\u001b\\')
       await adapter.flush(identity)
 
-      expect(queryResponses).toEqual([foreground, background, foreground, background, background])
+      expect(queryResponses.at(-1)).toBe(explicitBackground)
+      adapter.acceptOutput(identity, '\x1b]110;\x07\x1b]111;\x07\x1b]10;?;?\x07')
+      await adapter.flush(identity)
+      expect(queryResponses.slice(-2)).toEqual([foreground, background])
+      adapter.disposeAll()
     }
   )
+
+  it('reports the current theme once to subscribed programs, including with an attached view', async () => {
+    const adapter = new HeadlessTerminalModelAdapter()
+    const identity = createIdentity()
+    const replies: string[] = []
+    adapter.create({
+      identity,
+      columns: 80,
+      rows: 24,
+      workingDirectory: '/work/app',
+      terminalSourceTheme: 'dark',
+      onQueryResponse: (reply) => replies.push(reply),
+      onFlowControlChange: () => {}
+    })
+    try {
+      const send = async (output: string) => {
+        adapter.acceptOutput(identity, output)
+        await adapter.flush(identity)
+      }
+      await send('\x1b[?996n\x1b[?2031$p')
+      expect(replies.splice(0)).toEqual(['\x1b[?997;1n', '\x1b[?2031;2$y'])
+      adapter.setDisplayTheme('light')
+      expect(replies).toEqual([])
+      await send('\x1b]11;?\x07\x1b[?2004;2031h')
+      expect(replies.splice(0)).toEqual(['\x1b]11;rgb:f2f2/f4f4/f5f5\x1b\\'])
+      const snapshot = await adapter.attachView({ identity, viewId: 'v', onOutput: () => {} })
+      expect(snapshot.terminalSourceTheme).toBe('dark')
+      expect(snapshot.modes.bracketedPasteMode).toBe(true)
+      await send('\x1b[?2031$p\x1b[?996n')
+      adapter.setDisplayTheme('dark')
+      adapter.setDisplayTheme('dark')
+      expect(replies.splice(0)).toEqual(['\x1b[?2031;1$y', '\x1b[?997;2n', '\x1b[?997;1n'])
+      await adapter.detachView(identity, 'v')
+      adapter.setDisplayTheme('light')
+      await send('\x1b[?2031l')
+      adapter.setDisplayTheme('dark')
+      expect(replies.splice(0)).toEqual(['\x1b[?997;2n'])
+      await send('\x1b[?2031h\x1bc')
+      adapter.setDisplayTheme('light')
+      expect(replies).toEqual([])
+    } finally {
+      adapter.disposeAll()
+    }
+  })
 
   it('rejects stale identities and releases every model idempotently', async () => {
     const adapter = new HeadlessTerminalModelAdapter()

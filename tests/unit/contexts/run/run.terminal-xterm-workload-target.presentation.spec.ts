@@ -37,6 +37,7 @@ vi.mock('@xterm/xterm', () => ({
     })
     readonly options: Record<string, unknown>
     readonly parser = {
+      registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() })),
       registerOscHandler: vi.fn((code: number, handler: (data: string) => boolean) => {
         this.oscHandlers.set(code, handler)
         return { dispose: vi.fn() }

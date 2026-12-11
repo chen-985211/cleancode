@@ -56,12 +56,13 @@ export class HeadlessTerminalModelAdapter implements TerminalModelRecoveryPort {
   private readonly models = new Map<string, ManagedTerminalModel>()
   private lastRestoreDurationMs = 0
   private scrollbackRows: TerminalScrollbackRows = defaultTerminalScrollbackRows
+  private displayTheme?: TerminalSourceTheme
 
   create(command: CreateTerminalModelCommand): void {
     const key = createModelKey(command.identity)
     this.models.get(key)?.dispose()
     this.models.delete(key)
-    this.models.set(key, new ManagedTerminalModel(command, this.scrollbackRows))
+    this.models.set(key, new ManagedTerminalModel(command, this.scrollbackRows, this.displayTheme))
   }
 
   acceptOutput(identity: TerminalRunScope, data: string): SequencedTerminalOutput {
@@ -88,7 +89,8 @@ export class HeadlessTerminalModelAdapter implements TerminalModelRecoveryPort {
         onFlowControlChange: command.onFlowControlChange,
         onWorkingDirectoryChanged: command.onWorkingDirectoryChanged
       },
-      normalizeScrollbackRows(checkpoint.scrollbackRows)
+      normalizeScrollbackRows(checkpoint.scrollbackRows),
+      this.displayTheme
     )
     this.models.set(key, model)
     try {
@@ -126,6 +128,11 @@ export class HeadlessTerminalModelAdapter implements TerminalModelRecoveryPort {
   setScrollbackRows(rows: TerminalScrollbackRows): void {
     this.scrollbackRows = rows
     for (const model of this.models.values()) model.setScrollbackRows(rows)
+  }
+
+  setDisplayTheme(theme: TerminalSourceTheme): void {
+    this.displayTheme = theme
+    for (const model of this.models.values()) model.setDisplayTheme(theme)
   }
 
   updateWorkingDirectory(identity: TerminalRunScope, workingDirectory: string): void {
@@ -188,6 +195,8 @@ class ManagedTerminalModel {
   private readonly onFlowControlChange: (isPaused: boolean) => void
   private readonly onWorkingDirectoryChanged?: (workingDirectory: string) => void
   private readonly terminalSourceTheme: TerminalSourceTheme
+  private displayTheme: TerminalSourceTheme
+  private reportsThemeChanges = false
   private readonly flowControlReasons = new Set<'backpressure' | 'view-handoff'>()
   private activeView: AttachTerminalViewCommand | null = null
   private sequence = 0
@@ -198,7 +207,11 @@ class ManagedTerminalModel {
   private disposed = false
   pendingOutputBytes = 0
 
-  constructor(command: CreateTerminalModelCommand, scrollbackRows: TerminalScrollbackRows) {
+  constructor(
+    command: CreateTerminalModelCommand,
+    scrollbackRows: TerminalScrollbackRows,
+    displayTheme?: TerminalSourceTheme
+  ) {
     this.identity = command.identity
     this.workingDirectory = command.workingDirectory
     this.lastObservedWorkingDirectory = command.workingDirectory
@@ -206,6 +219,7 @@ class ManagedTerminalModel {
     this.onFlowControlChange = command.onFlowControlChange
     this.onWorkingDirectoryChanged = command.onWorkingDirectoryChanged
     this.terminalSourceTheme = command.terminalSourceTheme ?? 'dark'
+    this.displayTheme = displayTheme ?? this.terminalSourceTheme
     this.terminal = new HeadlessTerminal({
       allowProposedApi: true,
       cols: command.columns,
@@ -214,7 +228,9 @@ class ManagedTerminalModel {
       rows: command.rows,
       scrollback: scrollbackRows
     })
-    this.palette = new TerminalPaletteCheckpoint(this.terminal)
+    this.palette = new TerminalPaletteCheckpoint(this.terminal, (code, override) =>
+      this.onQueryResponse(createTerminalOscColorResponse(code, this.displayTheme, override))
+    )
     this.serializeAddon = new SerializeAddon()
     const unicodeAddon = new Unicode11Addon()
     this.terminal.loadAddon(
@@ -234,8 +250,27 @@ class ManagedTerminalModel {
       if (workingDirectory) this.observeWorkingDirectory(workingDirectory)
       return true
     })
-    this.registerColorQueryHandler(10)
-    this.registerColorQueryHandler(11)
+    const parser = this.terminal.parser
+    for (const final of ['h', 'l']) {
+      parser.registerCsiHandler({ prefix: '?', final }, (params) => {
+        if (params.includes(2031)) this.reportsThemeChanges = final === 'h'
+        return false // Let xterm apply any other modes in this DECSET/DECRST.
+      })
+    }
+    parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
+      if (params[0] !== 2031) return false
+      this.onQueryResponse(`\x1b[?2031;${this.reportsThemeChanges ? 1 : 2}$y`)
+      return true
+    })
+    parser.registerCsiHandler({ prefix: '?', final: 'n' }, (params) => {
+      if (params[0] !== 996) return false
+      this.reportTheme()
+      return true
+    })
+    parser.registerEscHandler({ final: 'c' }, () => {
+      this.reportsThemeChanges = false
+      return false
+    })
   }
 
   get hasAttachedView(): boolean {
@@ -422,12 +457,14 @@ class ManagedTerminalModel {
     if (wasPaused !== isPaused) this.onFlowControlChange(isPaused)
   }
 
-  private registerColorQueryHandler(code: 10 | 11): void {
-    this.terminal.parser.registerOscHandler(code, (data) => {
-      if (data !== '?') return false
-      this.onQueryResponse(createTerminalOscColorResponse(code, this.terminalSourceTheme))
-      return true
-    })
+  setDisplayTheme(theme: TerminalSourceTheme): void {
+    if (theme === this.displayTheme) return
+    this.displayTheme = theme
+    if (this.reportsThemeChanges) this.reportTheme()
+  }
+
+  private reportTheme(): void {
+    this.onQueryResponse(this.displayTheme === 'dark' ? '\x1b[?997;1n' : '\x1b[?997;2n')
   }
 
   private assertActive(): void {
