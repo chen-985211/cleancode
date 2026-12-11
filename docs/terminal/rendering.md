@@ -135,9 +135,9 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 
 显示调色板、已有搜索命中的配色和阅读留白在同一可绘制帧生效。留白使用 xterm 此帧的实际默认背景，包括 OSC 11 设色和 OSC 111 重置。DEC 2026 同步输出或视图暂停时，上一帧及其留白保留到下一次绘制，热保留视图重挂载时沿用最近绘制的颜色。切换主题只更新可见颜色，原始 cell、快照与 PTY 输出始终保有源颜色。
 
-Codex 0.172.0 在 Windows 浅色终端为状态栏模型名和目录输出的 RGB 与 macOS、Linux 不同。两处均使用显式前景和默认背景，反显与减淡标志均关闭。Codex Provider 按 CLI 的运行平台声明这两对前景色，Run 的 DOM 和 WebGL 渲染器共用同一张按角色匹配的映射表。
+Codex Provider 在三个平台只声明两对背景色，分别用于输入框和已发送的用户消息。模型名、目录、次要状态、快捷键、警告、强调和提示文字均按 CLI 输出取色。Codex 0.172.0 在 Windows 和 Unix 平台上给浅色状态栏选择的 RGB 有所不同。切换后，显式字色仍对应会话中实际收到的 RGB，因此可能与直接在目标主题启动时的字色不同。
 
-Windows 和 Linux 的原生主题往返测试记录这两处字符格的原始属性，并将模型名、目录和输入框的截图像素与同平台、同渲染器直接在目标主题启动的结果对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。每个 PR 和推送到 `main` 的提交都会运行这套检查并保存截图。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
+Windows 和 Linux 的原生主题往返测试在 DOM 和 WebGL 中采样截图。输入框和已发送消息的底色与同平台目标主题直启的画面对照，模型名和目录的字色与该帧 CLI 实际输出的 RGB 对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。每个 PR 和推送到 `main` 的提交都会运行这套检查并保存截图。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
 
 ## Agent 会话源主题与重挂载
 
@@ -510,7 +510,7 @@ xterm 提供过针对重叠字形和不同 renderer 的能力，但不能代替�
 - [ ] attach 失败可见且可重试；替代 attach 失败不丢失原 terminal binding。
 - [ ] 子进程收到 Run 保留的 `TERM`、`COLORTERM`、`TERM_PROGRAM` 和 source-theme `COLORFGBG`，并保留明确的 `NO_COLOR`。
 - [ ] 修改终端色板后重新生成 palette，隐藏 OSC 与可见 xterm 使用同一份生成值，`pnpm check:theme` 通过。
-- [ ] 默认背景与阅读留白同时采用已绘制的主题，Codex 输入框采用匹配色对，其他程序指定的 RGB 保留原色。
+- [ ] 默认背景与阅读留白同时采用已绘制的主题，Codex 输入框和已发送消息使用目标背景色，Codex 文字和普通程序的显式 RGB 取自 CLI 输出。
 - [ ] 主题切换后内容中心与上、左、下留白处于同一视觉平面，没有三侧异色带。
 - [ ] 足量 scrollback 下滚动条贴住用户看到的右侧外框。
 - [ ] 单个与重复 `，。！？（）【】` 的宽度保持稳定。

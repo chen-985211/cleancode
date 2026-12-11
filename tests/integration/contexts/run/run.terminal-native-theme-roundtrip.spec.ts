@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
 import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { arch, release, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -17,26 +19,54 @@ const cli = process.env.CLEANCODE_REAL_CODEX_BINARY
 const require = createRequire(import.meta.url)
 const { Terminal: OutputObserver } = require('@xterm/headless') as { Terminal: typeof Terminal }
 const output = resolve('test-results/native-terminal-roundtrip/ci')
-const statusLabels = { model: 'gpt-6-astra', directory: 'theme-check' }
+const labels = { model: 'gpt-6-astra', directory: 'theme-check', submitted: 'ThemeMessage24' }
+const reply = 'Theme reply received.'
 type Theme = 'light' | 'dark'
 type Renderer = 'webgl' | 'dom'
 type Program = 'codex' | 'program'
-type Frame = {
+type Frame = Omit<Awaited<ReturnType<typeof sampleNativeTerminalTheme>>, 'png'> & {
   theme: Theme
   file: string
-  sourceBackground: string | null
-  sourceStatus: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['sourceStatus']
-  colors: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['colors']
 }
 
 describe.skipIf(!cli)('real CLI theme round trips', () => {
   // A developer or CI shell can explicitly request monochrome output for its own commands.
   let codexVersion: string
-  beforeAll(() => {
+  let baseUrl: string
+  // Complete one real CLI submission locally so the message and draft appear in the same frame.
+  const server = createServer((request, response) => {
+    request.resume()
+    if (request.method !== 'POST' || request.url !== '/v1/responses') {
+      response.writeHead(404).end()
+      return
+    }
+    const item = {
+      id: 'msg_theme',
+      type: 'message',
+      role: 'assistant',
+      content: [{ type: 'output_text', text: reply }]
+    }
+    const events = [
+      { type: 'response.created', response: { id: 'resp_theme' } },
+      { type: 'response.output_item.done', item, output_index: 0 },
+      { type: 'response.completed', response: { id: 'resp_theme', status: 'completed' } }
+    ]
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    response.end(events.map((event) => 'data: ' + JSON.stringify(event) + '\n\n').join(''))
+  })
+  beforeAll(async () => {
     vi.stubEnv('NO_COLOR', undefined)
     codexVersion = execFileSync(cli!, ['--version'], { encoding: 'utf8' }).trim()
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Expected a loopback TCP port')
+    baseUrl = 'http://127.0.0.1:' + address.port + '/v1'
   })
-  afterAll(() => vi.unstubAllEnvs())
+  afterAll(async () => {
+    vi.unstubAllEnvs()
+    if (server.listening) await server[Symbol.asyncDispose]()
+  })
   const desktop = useTerminalPresentationWindow()
   const codex = new CodexAgentProviderContribution()
   async function captureSession(program: Program, source: Theme, renderer: Renderer) {
@@ -44,7 +74,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     const target: Theme = source === 'light' ? 'dark' : 'light'
     const page = desktop.page
     const temp = await realpath(await mkdtemp(join(tmpdir(), 'cc-colors-')))
-    const project = join(temp, statusLabels.directory)
+    const project = join(temp, labels.directory)
     const home = join(temp, 'codex')
     const name = [program, renderer, source].join('-')
     const scope = {
@@ -95,12 +125,13 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         join(home, 'config.toml'),
         [
           'check_for_update_on_startup = false',
-          'model = ' + JSON.stringify(statusLabels.model),
+          'model = ' + JSON.stringify(labels.model),
           'model_provider = "local"',
           '[model_providers.local]',
           'name = "Local renderer test"',
-          'base_url = "http://127.0.0.1:1/v1"',
+          'base_url = ' + JSON.stringify(baseUrl),
           'wire_api = "responses"',
+          'supports_websockets = false',
           '[analytics]',
           'enabled = false',
           '[tui]',
@@ -177,7 +208,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           USERPROFILE: home,
           CODEX_HOME: home,
           OPENAI_API_KEY: 'local-render-fixture',
-          OPENAI_BASE_URL: 'http://127.0.0.1:1/v1',
+          OPENAI_BASE_URL: baseUrl,
           NO_PROXY: '127.0.0.1,localhost'
         },
         ...(agent ? {} : { launchCommand: 'node swatches.mjs' }),
@@ -221,10 +252,16 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           (rows) =>
             rows.some((line) => line.includes('›') || line.includes('❯')) &&
             rows.some(
-              (line) =>
-                line.toLowerCase().includes(statusLabels.model) &&
-                line.endsWith(statusLabels.directory)
+              (line) => line.toLowerCase().includes(labels.model) && line.endsWith(labels.directory)
             )
+        )
+        write('\x1b[200~' + labels.submitted + '\x1b[201~')
+        await waitForRows('Codex draft before submission', (rows) =>
+          rows.some((line) => line.includes(labels.submitted))
+        )
+        write('\r')
+        await waitForRows('Codex completed the local test turn', (rows) =>
+          rows.some((line) => line.includes(reply))
         )
         write('ThemeDraft37')
       }
@@ -245,7 +282,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
               page,
               screen,
               marker,
-              agent ? statusLabels : undefined
+              agent ? labels : undefined
             )
             // A Codex redraw can move the status line while Electron takes the screenshot.
             return { sample, stable: pending === queue }
@@ -258,14 +295,9 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           timeoutMs: 8000
         })
         const file = name + '-' + stage + '.png'
-        await writeFile(join(output, file), sample.png)
-        frames.push({
-          theme,
-          file,
-          sourceBackground: sample.sourceBackground,
-          sourceStatus: sample.sourceStatus,
-          colors: sample.colors
-        })
+        const { png, ...measurements } = sample
+        await writeFile(join(output, file), png)
+        frames.push({ theme, file, ...measurements })
       }
       for (const [i, theme] of ([source, target, source, target, source] as const).entries()) {
         await page.evaluate((t) => window.terminalIndexedFixture.theme(t), theme)
@@ -316,29 +348,36 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
   }
 
   it.each(['dom', 'webgl'] as const)(
-    'matches the native Codex composer, model and directory after theme changes using %s',
+    'rethemes Codex backgrounds and preserves CLI status colors using %s',
     async (renderer) => {
       const light = await captureSession('codex', 'light', renderer)
       const dark = await captureSession('codex', 'dark', renderer)
-      for (const direct of [light[0]!, dark[0]!]) {
-        for (const field of ['model', 'directory'] as const) {
-          expect(direct.sourceStatus?.[field]).toMatchObject({
-            foreground: direct.colors[field],
-            background: 'default',
-            inverse: false,
-            dim: false
-          })
-        }
-      }
       const native = { light: light[0]!.colors, dark: dark[0]!.colors }
-      for (const field of ['composer', 'model', 'directory'] as const) {
+      for (const field of ['composer', 'submitted'] as const) {
         expect(native.light[field]).toBeDefined()
         expect(native.dark[field]).toBeDefined()
         expect(native.light[field]).not.toBe(native.dark[field])
       }
+      for (const direct of [light[0]!, dark[0]!]) {
+        expect(direct.colors.composer).toBe(direct.sourceBackground)
+        expect(direct.colors.submitted).toBe(direct.sourceSubmittedBackground)
+        expect(
+          new Set([direct.colors.ground, direct.colors.composer, direct.colors.submitted]).size
+        ).toBe(3)
+      }
       for (const frame of [...light, ...dark]) {
-        expect(frame.colors, frame.file).toEqual(native[frame.theme])
-        expect(frame.colors.composer, frame.file).not.toBe(frame.colors.ground)
+        expect(frame.colors.ground, frame.file).toBe(native[frame.theme].ground)
+        expect(frame.colors.composer, frame.file).toBe(native[frame.theme].composer)
+        expect(frame.colors.submitted, frame.file).toBe(native[frame.theme].submitted)
+        for (const field of ['model', 'directory'] as const) {
+          const cell = frame.sourceStatus?.[field]
+          expect(cell, frame.file).toMatchObject({
+            background: 'default',
+            inverse: false,
+            dim: false
+          })
+          expect(frame.colors[field], frame.file).toBe(cell?.foreground)
+        }
       }
     },
     150000
