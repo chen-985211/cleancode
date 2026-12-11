@@ -1,5 +1,6 @@
 import type { Page } from 'playwright'
 import type { Terminal } from '@xterm/headless'
+import { locateCodexStartupFields } from './codexStartupColorSamples'
 
 export function terminalRows(terminal: Terminal): string[] {
   const buffer = terminal.buffer.active
@@ -36,16 +37,42 @@ function locateStatusLine(terminal: Terminal, rows: string[], model: string, dir
   }
 }
 
+interface NativeFrameColors {
+  ground: string
+  model?: string
+  directory?: string
+  composer?: string
+  submitted?: string
+  foregrounds?: Record<string, string>
+}
+
 export async function sampleNativeTerminalTheme(
   page: Page,
   terminal: Terminal,
   marker: string,
-  statusLabels?: { model: string; directory: string }
+  statusLabels?: { model: string; directory: string },
+  phase?: 'startup' | { submitted: string }
 ) {
   const buffer = terminal.buffer.active
   const rows = terminalRows(terminal)
   const status = statusLabels
     ? locateStatusLine(terminal, rows, statusLabels.model, statusLabels.directory)
+    : undefined
+  const fields =
+    phase === 'startup' && statusLabels
+      ? locateCodexStartupFields(terminal, rows, statusLabels)
+      : undefined
+  const submittedText = typeof phase === 'object' ? phase.submitted : undefined
+  const submittedRow = submittedText
+    ? rows.findLastIndex((line) => line.includes(submittedText))
+    : -1
+  if (submittedText && submittedRow < 0) throw new Error('Missing submitted Codex message')
+  const submitted = submittedText
+    ? {
+        row: submittedRow,
+        column: rows[submittedRow]!.indexOf(submittedText),
+        length: submittedText.length
+      }
     : undefined
   const y = rows.findLastIndex((line) => line.includes(marker))
   if (y < 0) throw new Error('Missing terminal marker ' + marker)
@@ -65,8 +92,8 @@ export async function sampleNativeTerminalTheme(
   const png = await page
     .locator('[data-terminal-content-ready="true"] .xterm-screen')
     .screenshot({ scale: 'css' })
-  const colors = await page.evaluate(
-    async ({ data, columns, height, x, y, blankX, blankY, status }) => {
+  const colors: NativeFrameColors = await page.evaluate(
+    async ({ data, columns, height, x, y, blankX, blankY, status, fields, submitted }) => {
       const image = new Image()
       image.src = 'data:image/png;base64,' + data
       await image.decode()
@@ -112,10 +139,10 @@ export async function sampleNativeTerminalTheme(
       }
       // Antialiased edges can outnumber solid strokes. Sample the pixel furthest
       // from the background, then validate it against the real CLI on direct startup.
-      const statusInk = (field: typeof status.model) => {
+      const inkOnGround = (field: { column: number; length: number }, row: number) => {
         let ink = backdrop
         let maxDistance = 0
-        for (const rgb of colorCounts(field.column, status.row, field.length).keys()) {
+        for (const rgb of colorCounts(field.column, row, field.length).keys()) {
           const red = (rgb >>> 16) - (backdrop >>> 16)
           const green = ((rgb >>> 8) & 255) - ((backdrop >>> 8) & 255)
           const blue = (rgb & 255) - (backdrop & 255)
@@ -131,8 +158,20 @@ export async function sampleNativeTerminalTheme(
       return {
         ground,
         composer: hex(composer),
-        model: statusInk(status.model),
-        directory: statusInk(status.directory)
+        model: inkOnGround(status.model, status.row),
+        directory: inkOnGround(status.directory, status.row),
+        ...(fields && {
+          foregrounds: Object.fromEntries(
+            Object.entries(fields).map(([role, field]) => [role, inkOnGround(field, field.row)])
+          )
+        }),
+        ...(submitted && {
+          submitted: hex(
+            [...colorCounts(submitted.column, submitted.row, submitted.length)].sort(
+              (a, b) => b[1] - a[1]
+            )[0]![0]
+          )
+        })
       }
     },
     {
@@ -143,13 +182,16 @@ export async function sampleNativeTerminalTheme(
       y,
       blankX,
       blankY,
-      status
+      status,
+      fields,
+      submitted
     }
   )
   return {
     png,
     colors,
     sourceStatus: status,
+    fields,
     sourceBackground: bg.isBgRGB() ? '#' + bg.getBgColor().toString(16).padStart(6, '0') : null
   }
 }
