@@ -1,9 +1,10 @@
 name: Native terminal theme round trips
 
 on:
+  pull_request:
   workflow_dispatch:
   push:
-    branches: [codex/terminal-theme-colors]
+    branches: [main, codex/terminal-theme-colors]
 
 permissions:
   contents: read
@@ -57,12 +58,21 @@ jobs:
             tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts \
             tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts \
             tests/integration/contexts/run/run.terminal-projection-transitions.spec.ts \
-            --testNamePattern='real CLI theme round trips|matches native|paints existing and new Agent|keeps program colors|preserves manual and empty selections' \
+            --testNamePattern='real CLI theme round trips|matches native|paints existing and new Agent|keeps program colors|preserves manual and empty selections|recolors search hits|commits search decorations|reading insets with the OSC' \
             --reporter=default --reporter=json --outputFile=test-results/native-terminal-roundtrip/ci/vitest.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: terminal-colors-${{ runner.os }}
           path: test-results/native-terminal-roundtrip/ci/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal-search-and-insets-${{ runner.os }}
+          path: |
+            test-results/terminal-projection-review/*-osc-*-reading-insets.png
+            test-results/terminal-projection-transitions/*-light-search-selection.png
           retention-days: 14
           if-no-files-found: warn

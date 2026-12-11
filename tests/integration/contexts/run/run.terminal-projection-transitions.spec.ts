@@ -2,7 +2,10 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
 import { useTerminalPresentationWindow } from '../../../support/terminalPresentationWindow'
-import { captureTerminalGlyphs } from '../../../support/terminalProjectionChecks'
+import {
+  captureTerminalGlyphs,
+  expectProjectionColorContinuity
+} from '../../../support/terminalProjectionChecks'
 
 const electron = useTerminalPresentationWindow()
 const output = join(process.cwd(), 'test-results', 'terminal-projection-transitions')
@@ -24,6 +27,118 @@ async function projectedFrame(renderer: string) {
 }
 
 beforeAll(() => mkdir(output, { recursive: true }))
+
+it.each(['dom', 'webgl'])(
+  'recolors search hits at their reflowed positions when a %s terminal narrows',
+  async (renderer) => {
+    await electron.mountIndexedGlyphs(renderer, 'dark')
+    const page = electron.page
+    const errors: Error[] = []
+    const onError = (error: Error) => errors.push(error)
+    page.on('pageerror', onError)
+    try {
+      await page.evaluate(async () => {
+        const f = window.terminalIndexedFixture
+        await f.restoreContent('x'.repeat(60) + 'needle\r\nnext line\r\n')
+        f.findNext('needle')
+      })
+      const hits = page.locator('.xterm-find-result-decoration')
+      await hits.first().waitFor()
+      const columns = await page.evaluate(async () => {
+        const f = window.terminalIndexedFixture
+        document.getElementById('root')!.style.width = '300px'
+        while (f.dimensions().columns >= 60) await new Promise(requestAnimationFrame)
+        f.theme('light')
+        return f.dimensions().columns
+      })
+      await page.locator('[data-terminal-projected="true"]').waitFor()
+      const columnOfHits = () =>
+        hits.evaluateAll((elements) => {
+          const screen = document.querySelector('.xterm-screen')!.getBoundingClientRect()
+          const width = screen.width / window.terminalIndexedFixture.dimensions().columns
+          return elements.map((el) =>
+            Math.round((el.getBoundingClientRect().left - screen.left) / width)
+          )
+        })
+      await expect.poll(columnOfHits).toEqual([60 % columns, 60 % columns])
+      expect(errors.map((error) => error.message)).toEqual([])
+    } finally {
+      page.off('pageerror', onError)
+    }
+  }
+)
+
+it.each(['dom', 'webgl'])(
+  'commits search decorations with the synchronized %s theme frame',
+  async (renderer) => {
+    await electron.mountIndexedGlyphs(renderer, 'dark')
+    const page = electron.page
+    await page.evaluate(async () => {
+      const f = window.terminalIndexedFixture
+      await f.restoreContent('\x1b[?25l    needle one\r\n    needle two\r\n')
+      f.findNext('    needle')
+    })
+    const hits = page.locator('.xterm-find-result-decoration')
+    const outlines = () =>
+      hits.evaluateAll((elements) => elements.map((el) => getComputedStyle(el).outlineColor).sort())
+    await expect.poll(() => hits.count()).toBe(3)
+    const before = await outlines()
+    // A space inside the inactive hit exposes its fill independently of the glyph and border.
+    const matchFill = async () => (await captureTerminalGlyphs(page, renderer)).grid[32]
+    const expectedFill = () =>
+      page
+        .locator('.terminal-theme-projection')
+        .evaluate((el) =>
+          Number.parseInt(
+            getComputedStyle(el).getPropertyValue('--cc-terminal-search-match').trim().slice(1),
+            16
+          )
+        )
+    await expect.poll(matchFill).toBe(await expectedFill())
+    await write('\x1b[?2026h')
+    await page.evaluate(async () => {
+      window.terminalIndexedFixture.theme('light')
+      await new Promise(requestAnimationFrame)
+    })
+    expect(await outlines()).toEqual(before)
+    await write('\x1b[?2026l')
+    await page.locator('[data-terminal-projected="true"]').waitFor()
+    const light = await page.locator('.terminal-theme-projection').evaluate((el) => {
+      const style = getComputedStyle(el)
+      const probe = document.createElement('span')
+      return ['match', 'match', 'border']
+        .map((name) => {
+          probe.style.color = style.getPropertyValue('--cc-terminal-search-' + name).trim()
+          return probe.style.color
+        })
+        .sort()
+    })
+    expect(light).not.toEqual(before)
+    await expect.poll(outlines).toEqual(light)
+    await expect.poll(matchFill).toBe(await expectedFill())
+  }
+)
+
+it.each(['dom', 'webgl'])(
+  'paints the %s reading insets with the OSC default background through theme changes and reset',
+  async (renderer) => {
+    await electron.mountIndexedGlyphs(renderer, 'dark', 'terminal')
+    const page = electron.page
+    await page.evaluate(async () => {
+      const f = window.terminalIndexedFixture
+      await f.restoreContent('ready\x1b]11;#202326\x07')
+      f.theme('light')
+    })
+    const projection = page.locator('.terminal-theme-projection')
+    await expectProjectionColorContinuity(page, projection, renderer + '-osc-source', 0x202326)
+    await write('\x1b[?2026h\x1b]11;#315b42\x07')
+    await expectProjectionColorContinuity(page, projection, renderer + '-osc-held', 0x202326)
+    await write('\x1b[?2026l')
+    await expectProjectionColorContinuity(page, projection, renderer + '-osc-changed', 0x315b42)
+    await write('\x1b]111;\x07')
+    await expectProjectionColorContinuity(page, projection, renderer + '-osc-reset', 0xf2f4f5)
+  }
+)
 
 it.each(['dom', 'webgl'])(
   'preserves manual and empty selections when recoloring search matches in %s',
@@ -113,6 +228,9 @@ it.each(['dom', 'webgl'])(
     await expect.poll(() => ink(renderer)).toEqual(expected)
     await write(query)
     expect(await reports()).toEqual([...sourceReports, ...sourceReports])
+    await write('\x1b[?2026h\x1b]4;7;#123456\x07' + query)
+    expect((await reports()).at(-1)).toBe('\x1b]4;7;rgb:1212/3434/5656\x1b\\')
+    await write('\x1b[?2026l')
     await write('\x1b]11;#202326\x07')
     await expect.poll(() => ink(renderer)).toEqual([0x202326, ...expected.slice(1)])
     await write('\x1b]111;\x07')

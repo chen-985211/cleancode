@@ -9,12 +9,12 @@ export interface TerminalColorPair {
   readonly light: number
 }
 
-export function readTerminalSearchTheme(): {
+export function readTerminalSearchTheme(element: HTMLElement = document.documentElement): {
   readonly active: string
   readonly border: string
   readonly match: string
 } {
-  const styles = getComputedStyle(document.documentElement)
+  const styles = getComputedStyle(element)
   return {
     active: styles.getPropertyValue('--cc-terminal-search-active').trim(),
     border: styles.getPropertyValue('--cc-terminal-search-border').trim(),

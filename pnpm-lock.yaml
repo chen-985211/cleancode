@@ -6,13 +6,13 @@ settings:
 
 patchedDependencies:
   '@xterm/addon-search@0.16.0':
-    hash: 30091f58193ec9a27279e5d5ea8b1ba4395e8bbe0c7206e3b8e486e0c098decc
+    hash: 54a326036ff4d187137780fd3d82bceb2671aeb7bb2f731cb95691e641e30f32
     path: patches/@xterm__addon-search@0.16.0.patch
   '@xterm/addon-webgl@0.19.0':
     hash: acc5ab8ba082132b090ca3e11423f13a60e3669c0b4993f20d1495b5b20a0ac2
     path: patches/@xterm__addon-webgl@0.19.0.patch
   '@xterm/xterm@6.0.0':
-    hash: a8e32ec970099cf22762a2f701e9bc7f28c292f12dc3f668624c7c03b96066db
+    hash: 45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404
     path: patches/@xterm__xterm@6.0.0.patch
   node-pty@1.1.0:
     hash: cd22b37e3ea1792204d1a9ef5546ba8e21ba70167ae6e35c67b4774ba5c54bd2
@@ -54,7 +54,7 @@ importers:
         version: 0.11.0
       '@xterm/addon-search':
         specifier: 0.16.0
-        version: 0.16.0(patch_hash=30091f58193ec9a27279e5d5ea8b1ba4395e8bbe0c7206e3b8e486e0c098decc)
+        version: 0.16.0(patch_hash=54a326036ff4d187137780fd3d82bceb2671aeb7bb2f731cb95691e641e30f32)
       '@xterm/addon-serialize':
         specifier: 0.14.0
         version: 0.14.0
@@ -72,7 +72,7 @@ importers:
         version: 6.0.0
       '@xterm/xterm':
         specifier: 6.0.0
-        version: 6.0.0(patch_hash=a8e32ec970099cf22762a2f701e9bc7f28c292f12dc3f668624c7c03b96066db)
+        version: 6.0.0(patch_hash=45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404)
       '@xyflow/react':
         specifier: 12.11.1
         version: 12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -7252,7 +7252,7 @@ snapshots:
 
   '@xterm/addon-fit@0.11.0': {}
 
-  '@xterm/addon-search@0.16.0(patch_hash=30091f58193ec9a27279e5d5ea8b1ba4395e8bbe0c7206e3b8e486e0c098decc)': {}
+  '@xterm/addon-search@0.16.0(patch_hash=54a326036ff4d187137780fd3d82bceb2671aeb7bb2f731cb95691e641e30f32)': {}
 
   '@xterm/addon-serialize@0.14.0': {}
 
@@ -7264,7 +7264,7 @@ snapshots:
 
   '@xterm/headless@6.0.0': {}
 
-  '@xterm/xterm@6.0.0(patch_hash=a8e32ec970099cf22762a2f701e9bc7f28c292f12dc3f668624c7c03b96066db)': {}
+  '@xterm/xterm@6.0.0(patch_hash=45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404)': {}
 
   '@xyflow/react@12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:

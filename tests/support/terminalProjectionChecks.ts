@@ -190,7 +190,8 @@ export async function captureTerminalGlyphs(page: Page, renderer: string) {
 export async function expectProjectionColorContinuity(
   page: Page,
   projection: Locator,
-  kind: 'agent' | 'terminal'
+  scenario: string,
+  expectedBackground?: number
 ): Promise<void> {
   const content = projection
     .locator(':scope > .agent-terminal-viewport, :scope > .terminal-viewport')
@@ -203,13 +204,17 @@ export async function expectProjectionColorContinuity(
   expect(await content.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
   expect(await projection.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
 
-  const colors = await readProjectionColors(page, projection, kind)
+  const colors = await readProjectionColors(page, projection, scenario)
+  if (expectedBackground !== undefined) {
+    const { red, green, blue } = colors.content
+    expect((red << 16) | (green << 8) | blue, scenario).toBe(expectedBackground)
+  }
   const distances = {
     bottom: maximumColorDistance(colors.content, colors.bottom),
     left: maximumColorDistance(colors.content, colors.left),
     top: maximumColorDistance(colors.content, colors.top)
   }
-  const message = `${kind} projection colors: ${JSON.stringify(colors)}`
+  const message = `${scenario} projection colors: ${JSON.stringify(colors)}`
   expect(distances.bottom, message).toBeLessThanOrEqual(2)
   expect(distances.left, message).toBeLessThanOrEqual(2)
   expect(distances.top, message).toBeLessThanOrEqual(2)

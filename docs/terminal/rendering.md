@@ -129,15 +129,15 @@ Agent 控制台旧的 PTY attach fallback 是 `88 x 24`。旧实现会直接拿�
 每个 terminal generation 固定创建时的源调色板。Run 的 `TerminalProjectionFrames` 在应用主题变化时把目标调色板和 Provider 声明的 RGB 色对交给可见 xterm。DOM 和 WebGL 共用 xterm ThemeService 的取色规则，通过各自的原生绘制路径完成一帧。
 
 - 默认前景、背景、光标、选区和 ANSI 色号采用目标主题。粗体按提亮后的有效色号取色。
-- OSC 显式设置的调色板项或默认色使用程序指定的值，包括值恰好等于源主题默认色的赋值。OSC 重置后，该项重新跟随显示主题。终端协议查询始终回答源调色板及其当前 OSC 赋值。
+- OSC 显式设置的调色板项或默认色使用程序指定的值，包括值恰好等于源主题默认色的赋值。OSC 重置后，该项重新跟随显示主题。查询 ANSI 色号（OSC 4）时，回复包含源调色板上该色号当前的 OSC 赋值。默认前景和背景查询（OSC 10/11）由权威终端模型回复会话启动时的前景和背景，即使程序随后显式设置了这两项，查询结果仍取固定源主题。
 - 程序指定的 RGB 原样绘制。运行中的 Agent Provider 可以声明深浅 RGB 对。对未反显的字符，xterm 按原始前景或背景角色精确匹配。Codex 输入框中有字和空白的单元格采用同一目标背景，减淡（SGR 2）的默认文字和显式 RGB 文字都与实际显示的背景混色。相同 RGB 在另一角色继续使用原色。普通 shell 和已退出的 Provider 共用通用规则。
 - 程序开启反显（SGR 7）时，DOM 和 WebGL 都跳过 Provider 色对匹配，由 xterm 交换前景与背景。例如，程序指定的 RGB 前景会成为相同 RGB 的背景。光标、选区、搜索装饰和链接下划线按原生层级绘制。输入法预编辑由 xterm 定位、显示和提交。切换主题时，search addon 只重绘已有命中项的装饰，保留手动选区和视口。
 
-显示调色板在可绘制的整帧生效。DEC 2026 同步输出、视图暂停或热保留时，上一帧及其阅读留白共同保留到下一次绘制。切换主题只更新可见颜色，原始 cell、快照与 PTY 输出始终保有源颜色。
+显示调色板、已有搜索命中的配色和阅读留白在同一可绘制帧生效。留白使用 xterm 此帧的实际默认背景，包括 OSC 11 设色和 OSC 111 重置。DEC 2026 同步输出或视图暂停时，上一帧及其留白保留到下一次绘制，热保留视图重挂载时沿用最近绘制的颜色。切换主题只更新可见颜色，原始 cell、快照与 PTY 输出始终保有源颜色。
 
 Codex 0.172.0 在 Windows 浅色终端为状态栏模型名和目录输出的 RGB 与 macOS、Linux 不同。两处均使用显式前景和默认背景，反显与减淡标志均关闭。Codex Provider 按 CLI 的运行平台声明这两对前景色，Run 的 DOM 和 WebGL 渲染器共用同一张按角色匹配的映射表。
 
-Windows 和 Linux 的原生主题往返测试记录这两处字符格的原始属性，并将模型名、目录和输入框的截图像素与同平台、同渲染器直接在目标主题启动的结果对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts)
+Windows 和 Linux 的原生主题往返测试记录这两处字符格的原始属性，并将模型名、目录和输入框的截图像素与同平台、同渲染器直接在目标主题启动的结果对照。普通程序也输出与这些字段同值的 RGB，覆盖已有内容和切换后的新输出。每个 PR 和推送到 `main` 的提交都会运行这套检查并保存截图。[原生主题往返测试](../../tests/integration/contexts/run/run.terminal-native-theme-roundtrip.spec.ts) · [CI 工作流](../../.github/workflows/terminal-theme-roundtrip.yml)
 
 ## Agent 会话源主题与重挂载
 
