@@ -134,8 +134,17 @@ export async function checkTerminalPreedit(
       const reference = await page.screenshot({ clip })
       await setInkVisible(true)
       if (!actual.equals(reference)) {
-        await writeFile(join(output, `${source}-${renderer}-actual.png`), actual)
-        await writeFile(join(output, `${source}-${renderer}-reference.png`), reference)
+        const failure = join(
+          process.cwd(),
+          'test-results',
+          'integration-failures',
+          'terminal-preedit'
+        )
+        const stem = join(failure, `${source}-${renderer}-${text}`)
+        await mkdir(failure, { recursive: true })
+        await writeFile(stem + '-actual.png', actual)
+        await writeFile(stem + '-reference.png', reference)
+        await page.screenshot({ path: stem + '-viewport.png' })
         expect(actual.equals(reference), JSON.stringify({ text, clip })).toBe(true)
       }
       expect((await shot(neighbor!)).equals(adjacentInk)).toBe(true)

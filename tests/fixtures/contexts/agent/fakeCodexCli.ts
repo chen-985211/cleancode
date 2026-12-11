@@ -86,25 +86,12 @@ export async function installFakeCodexCli(appStateDirectory: string): Promise<Fa
     await chmod(executablePath, 0o755)
   }
 
-  // Finish the newly written executable's first launch before Electron starts discovery.
-  // A version probe that is still cold can exceed the application's inspection deadline.
+  // Probe the installed npm entry point directly on Windows. The application exercises
+  // the Windows launchers during discovery and session startup.
   const { stdout } = await execFileAsync(
-    process.platform === 'win32' ? 'powershell.exe' : executablePath,
-    process.platform === 'win32'
-      ? [
-          '-NoLogo',
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-File',
-          join(binDirectory, 'codex.ps1'),
-          '--version'
-        ]
-      : ['--version'],
-    // Hosted Windows cold PowerShell startup exceeded 10s before any application launch.
-    // Keep this a single checked invocation and leave room in the 30s scenario setup budget.
-    { timeout: process.platform === 'win32' ? 20_000 : 10_000 }
+    process.platform === 'win32' ? process.execPath : executablePath,
+    process.platform === 'win32' ? [programPath, '--version'] : ['--version'],
+    { timeout: 10_000 }
   ).catch((error: Error & { killed?: boolean; signal?: string; stderr?: string }) => {
     throw new Error(
       `Fake Codex first launch failed: killed=${Boolean(error.killed)}; ` +
