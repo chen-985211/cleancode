@@ -73,12 +73,18 @@ export async function checkTerminalPreedit(
   renderer: string,
   source: 'dark' | 'light'
 ): Promise<void> {
-  await page.evaluate(async (theme) => {
-    const f = window.terminalIndexedFixture
-    await f.restoreContent('\x1b[?25l\x1b[2;1H\x1b[38;5;9m████████████████████████\x1b[0m\x1b[2;3H')
-    f.theme(theme === 'dark' ? 'light' : 'dark')
-    if (theme === 'light') f.zoom(1.25)
-  }, source)
+  const zoom = source === 'light' ? 1.25 : 1
+  await page.evaluate(
+    async ({ source, zoom }) => {
+      const f = window.terminalIndexedFixture
+      await f.restoreContent(
+        '\x1b[?25l\x1b[2;1H\x1b[38;5;9m████████████████████████\x1b[0m\x1b[2;3H'
+      )
+      f.theme(source === 'dark' ? 'light' : 'dark')
+      if (zoom !== 1) f.zoom(zoom)
+    },
+    { source, zoom }
+  )
   const cdp = await page.context().newCDPSession(page)
   const setInkVisible = (visible: boolean) =>
     page
@@ -108,6 +114,7 @@ export async function checkTerminalPreedit(
   const cursorInk = await shot(cursor!)
   await setInkVisible(false)
   expect((await shot(neighbor!)).equals(adjacentInk)).toBe(false)
+  expect((await shot(cursor!)).equals(cursorInk)).toBe(false)
   await setInkVisible(true)
   try {
     for (const text of ['に', '日本語']) {
@@ -121,14 +128,20 @@ export async function checkTerminalPreedit(
         text
       )
       await composition.screenshot({ path: join(output, `${source}-${renderer}-preedit.png`) })
-      // A locator screenshot rounds outwards and includes neighboring screen pixels.
-      // Compare only whole CSS pixels inside the opaque composition rectangle.
-      const clip = await composition.evaluate((el) => {
+      const clip = await composition.evaluate((el, zoom) => {
         const r = el.getBoundingClientRect()
-        const x = Math.ceil(r.left),
-          y = Math.ceil(r.top)
-        return { x, y, width: Math.floor(r.right) - x, height: Math.floor(r.bottom) - y }
-      })
+        // At fractional zoom the compositor blends the outer device pixel with the ink below.
+        // Compare whole CSS pixels inside the fully covered part of the composition.
+        const inset = Number.isInteger(zoom) ? 0 : 1 / window.devicePixelRatio
+        const x = Math.ceil(r.left + inset)
+        const y = Math.ceil(r.top + inset)
+        return {
+          x,
+          y,
+          width: Math.floor(r.right - inset) - x,
+          height: Math.floor(r.bottom - inset) - y
+        }
+      }, zoom)
       const actual = await page.screenshot({ clip })
       await setInkVisible(false)
       const reference = await page.screenshot({ clip })
