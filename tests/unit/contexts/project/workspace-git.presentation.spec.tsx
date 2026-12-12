@@ -150,7 +150,7 @@ it('folds the history section and individual commits while keeping the selected 
   expect(api.commitFiles).toHaveBeenCalledTimes(1)
   fireEvent.click(commit)
   expect(commit).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByTitle(change.path)).toBeNull()
+  await waitFor(() => expect(screen.queryByTitle(change.path)).toBeNull())
   expect(screen.getByText('after')).toBeVisible()
 })
 

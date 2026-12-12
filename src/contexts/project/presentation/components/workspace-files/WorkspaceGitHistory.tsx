@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import type { Icon } from '@phosphor-icons/react'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { GitCommitIcon } from '@phosphor-icons/react/dist/csr/GitCommit'
@@ -14,6 +14,7 @@ import {
   type WorkspaceGitUpstream,
   type WorkspaceGitSelection
 } from '../../../application/dto/WorkspaceGit'
+import { useCommitFilesMotion } from '../../motion/useCommitFilesMotion'
 import { FileRequest } from './FileRequest'
 import { WorkspaceGitFiles } from './WorkspaceGitFiles'
 import type { WorkspaceFileLayout } from './WorkspaceFileLayoutToggle'
@@ -223,6 +224,8 @@ function CommitRow({
 }: Props & { row: ReturnType<typeof layoutCommits>['rows'][number] }) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
+  const filesId = useId()
+  const { viewportRef, contentRef, isPresent, surfaceProps } = useCommitFilesMotion(expanded)
   const { commit } = row
   const load = useCallback(
     () => api.commitFiles({ ...scope, commit: commit.id }),
@@ -242,6 +245,7 @@ function CommitRow({
         className="workspace-file-row workspace-git__commit-button"
         data-head={checkedOut || undefined}
         aria-expanded={expanded}
+        aria-controls={isPresent ? filesId : undefined}
         aria-description={description}
         title={[commit.subject, commit.id, description].filter(Boolean).join('\n')}
         onClick={() => setExpanded((open) => !open)}
@@ -294,8 +298,11 @@ function CommitRow({
         )}
         <code>{commit.id.slice(0, 7)}</code>
       </button>
-      {expanded && (
+      {isPresent && (
         <div
+          ref={viewportRef}
+          id={filesId}
+          {...surfaceProps}
           className="workspace-git__commit-files"
           style={{ gridTemplateColumns: `${row.width}px minmax(0, 1fr)` }}
         >
@@ -309,7 +316,7 @@ function CommitRow({
               <path key={d} d={d} data-lane={role} />
             ))}
           </svg>
-          <div>
+          <div ref={contentRef} className="workspace-git__commit-content">
             <FileRequest load={load} kind="revision">
               {(changes) =>
                 changes.length ? (
