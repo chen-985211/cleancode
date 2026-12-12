@@ -35,6 +35,93 @@ describe('workspace Git review', () => {
     return (await git(['rev-parse', 'HEAD'])).trim()
   }
 
+  it('resolves the actual upstream independently from origin/main and ignores missing tracking refs', async () => {
+    await git(['remote', 'add', 'origin', pathToFileURL(root).href])
+    await git(['commit', '--allow-empty', '-m', 'main'])
+    const main = (await git(['rev-parse', 'HEAD'])).trim()
+    await git(['update-ref', 'refs/remotes/origin/main', main])
+    await expect(reader.overview(repository)).resolves.not.toHaveProperty('upstream')
+    await git(['branch', '--set-upstream-to=origin/main'])
+    await expect(reader.overview(repository)).resolves.toMatchObject({
+      head: main,
+      originMain: main,
+      upstream: { name: 'origin/main', id: main }
+    })
+    await git(['checkout', '-b', 'local-topic'])
+    await git(['commit', '--allow-empty', '-m', 'published'])
+    const published = (await git(['rev-parse', 'HEAD'])).trim()
+    await git(['update-ref', 'refs/remotes/origin/review', published])
+    await git(['branch', '--set-upstream-to=origin/review'])
+    await git(['commit', '--allow-empty', '-m', 'local'])
+    await expect(reader.overview(repository)).resolves.toMatchObject({
+      originMain: main,
+      upstream: { name: 'origin/review', id: published }
+    })
+    await git(['update-ref', '-d', 'refs/remotes/origin/review'])
+    await expect(reader.overview(repository)).resolves.not.toHaveProperty('upstream')
+  })
+
+  it('compares the pinned origin/main even after the tracking ref moves and excludes remote-only commits', async () => {
+    await writeFile(join(repository, 'file'), 'original')
+    await git(['add', '.'])
+    const base = await commit('base')
+    await git(['checkout', '-b', 'topic'])
+    await git(['commit', '--allow-empty', '-m', 'topic'])
+    const head = (await git(['rev-parse', 'HEAD'])).trim()
+    await git(['update-ref', 'refs/remotes/origin/topic', head])
+    await git(['branch', 'origin/main', head])
+    await expect(reader.overview(repository)).resolves.not.toHaveProperty('originMain')
+    const main = (await git(['commit-tree', 'HEAD^{tree}', '-p', base, '-m', 'advanced'])).trim()
+    await git(['update-ref', 'refs/remotes/origin/main', main])
+    const nested = join(repository, 'nested')
+    await mkdir(nested)
+    await expect(reader.overview(nested)).resolves.toMatchObject({ head, originMain: main })
+    await git(['update-ref', 'refs/remotes/origin/main', head])
+    await expect(reader.overview(repository)).resolves.toMatchObject({ head, originMain: head })
+    const page = await reader.history(nested, head, 0, main)
+    expect(page.commits.map((commit) => commit.id)).toEqual([head, base])
+    expect(page.originMain).toEqual({ id: main, shared: [base], shallow: false })
+    await expect(reader.history(repository, head, 0, head)).resolves.toMatchObject({
+      originMain: { id: head, shared: [head] }
+    })
+    await expect(reader.history(repository, head, 0, 'f'.repeat(40))).resolves.not.toHaveProperty(
+      'originMain'
+    )
+  })
+
+  it('reports both common ancestors when neither side of a merge contains the other', async () => {
+    await git(['commit', '--allow-empty', '-m', 'base'])
+    const create = async (name: string, ...parents: string[]) =>
+      (
+        await git([
+          'commit-tree',
+          'HEAD^{tree}',
+          ...parents.flatMap((id) => ['-p', id]),
+          '-m',
+          name
+        ])
+      ).trim()
+    const left = await create('left', 'HEAD')
+    const right = await create('right', 'HEAD')
+    const head = await create('ours', left, right)
+    const main = await create('theirs', right, left)
+    const page = await reader.history(repository, head, 0, main)
+    expect(page.originMain?.shared.toSorted()).toEqual([left, right].toSorted())
+  })
+
+  it('leaves unknown ancestry unclassified when a shallow checkout hides the common parent', async () => {
+    await git(['commit', '--allow-empty', '-m', 'base'])
+    const base = (await git(['rev-parse', 'HEAD'])).trim()
+    await git(['commit', '--allow-empty', '-m', 'topic'])
+    const head = (await git(['rev-parse', 'HEAD'])).trim()
+    const shallow = join(root, 'limited')
+    await git(['branch', 'base', base])
+    await git(['clone', '--depth=1', '--no-single-branch', pathToFileURL(repository).href, shallow])
+    await expect(reader.history(shallow, head, 0, base)).resolves.toMatchObject({
+      originMain: { id: base, shared: [], shallow: true }
+    })
+  })
+
   it('isolates an exact path when a directory replaces a file or a file replaces a directory', async () => {
     const folder = '配置[1]'
     await writeFile(join(repository, folder), 'only in the file\n')

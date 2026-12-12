@@ -39,9 +39,14 @@ export function registerWorkspaceGitHandlers(
         const scope = parseWorkspaceFileScope(input)
         if (operation === 'overview') return git.overview(scope)
         if (operation === 'history') {
-          const { skip } = input
+          const { skip, originMain } = input
           if (typeof skip !== 'number' || !Number.isSafeInteger(skip) || skip < 0) return invalid()
-          return git.history({ ...scope, head: oid(input.head), skip })
+          return git.history({
+            ...scope,
+            head: oid(input.head),
+            skip,
+            ...(originMain === undefined ? {} : { originMain: oid(originMain) })
+          })
         }
         if (operation === 'commitFiles')
           return git.commitFiles({ ...scope, commit: oid(input.commit) })

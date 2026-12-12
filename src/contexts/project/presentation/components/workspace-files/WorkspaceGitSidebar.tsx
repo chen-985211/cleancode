@@ -133,6 +133,8 @@ export function WorkspaceGitSidebar({ api, scope, selected, onSelect, overview }
               api={api}
               scope={scope}
               head={overview.head}
+              originMain={overview.originMain}
+              upstream={overview.upstream}
               branch={overview.branch}
               selected={selected}
               onSelect={onSelect}

@@ -5,6 +5,8 @@ export const zhCNProjectMessages = {
   'workspaceGit.changes': '更改',
   'workspaceGit.staged': '已暂存的更改',
   'workspaceGit.history': '提交历史',
+  'workspaceGit.inMain': '{branch} 已包含此提交',
+  'workspaceGit.outsideMain': '{branch} 未包含此提交',
   'workspaceGit.resizeHistory': '调整提交历史高度',
   'workspaceGit.clean': '没有更改',
   'workspaceGit.noHistory': '还没有提交',

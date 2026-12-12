@@ -1,4 +1,5 @@
 import { FakeIpcMain } from '../../../support/fakeIpcMain'
+import type { WorkspaceGitOverview } from '../../../../src/contexts/project/application/dto/WorkspaceGit'
 import { EventEmitter } from 'node:events'
 import type {
   WorkspaceFileChangeListener,
@@ -42,7 +43,7 @@ it('exposes read-only Git queries for the selected workspace and validates paths
     await import('../../../../src/platform/electron-main/workspaceGitIpcHandlers')
   const ipc = new FakeIpcMain()
   const git = {
-    overview: vi.fn(async () => ({ kind: 'non-repository' as const })),
+    overview: vi.fn(async (): Promise<WorkspaceGitOverview> => ({ kind: 'non-repository' })),
     history: vi.fn(async () => ({ commits: [], more: false })),
     commitFiles: vi.fn(async () => []),
     diff: vi.fn(async () => ({ kind: 'patch' as const, text: '' }))
@@ -54,13 +55,37 @@ it('exposes read-only Git queries for the selected workspace and validates paths
   )
   bridge.invoke.mockImplementation((channel, command) => ipc.invoke(channel, command))
   const commit = 'a'.repeat(40)
+  const originMain = 'b'.repeat(40)
+  const comparison = { id: originMain, shared: [commit], shallow: false }
   const target = { ...scope, comparison: { commit }, change: { path: 'src/a.ts', status: 'M' } }
   await expect(api.overview(scope)).resolves.toEqual({ kind: 'non-repository' })
+  const tracked = {
+    kind: 'repository' as const,
+    head: commit,
+    branch: scope.gitBranch,
+    staged: [],
+    working: [],
+    upstream: { name: 'origin/feature', id: commit },
+    originMain
+  }
+  git.overview.mockResolvedValueOnce(tracked)
+  await expect(api.overview(scope)).resolves.toEqual(tracked)
   await api.history({ ...scope, head: commit, skip: 0 })
   await api.commitFiles({ ...scope, commit })
   await api.diff(target)
   expect(git.overview).toHaveBeenCalledWith(scope)
   expect(git.history).toHaveBeenCalledWith({ ...scope, head: commit, skip: 0 })
+  const pinned = { ...scope, head: commit, skip: 0, originMain }
+  const page = { commits: [], more: false, originMain: comparison }
+  git.history.mockResolvedValueOnce(page)
+  await expect(api.history(pinned)).resolves.toEqual(page)
+  expect(git.history).toHaveBeenLastCalledWith(pinned)
+  for (const invalid of ['origin/main', '--all', 'abc', null, {}]) {
+    await expect(api.history({ ...pinned, originMain: invalid })).rejects.toMatchObject({
+      code: 'INVALID_IPC_COMMAND'
+    })
+  }
+  expect(git.history).toHaveBeenCalledTimes(2)
   expect(git.commitFiles).toHaveBeenCalledWith({ ...scope, commit })
   expect(git.diff).toHaveBeenCalledWith(target)
   for (const path of ['../other', '.git/HEAD', '/outside']) {
