@@ -11,6 +11,8 @@ import { WorkbenchCanvas } from '../../../src/presentation/app-shell/workbench/W
 import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 
 const reactFlowProps = vi.hoisted(() => ({
+  viewport: { x: 0, y: 0, zoom: 1 },
+  renders: 0,
   latest: null as MockReactFlowProps | null
 }))
 
@@ -24,13 +26,17 @@ vi.mock('@xyflow/react', async (importOriginal) => {
     Panel: ({ children }: { readonly children?: ReactNode }) =>
       React.createElement('div', null, children),
     ReactFlow: (props: MockReactFlowProps) => {
+      reactFlowProps.renders++
       reactFlowProps.latest = props
       const { onInit } = props
       React.useEffect(() => {
         onInit?.({
-          getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
+          getViewport: () => reactFlowProps.viewport,
           setViewport: async () => undefined,
-          screenToFlowPosition: (position: { readonly x: number; readonly y: number }) => position
+          screenToFlowPosition: (position) => ({
+            x: (position.x - reactFlowProps.viewport.x) / reactFlowProps.viewport.zoom,
+            y: (position.y - reactFlowProps.viewport.y) / reactFlowProps.viewport.zoom
+          })
         })
       }, [onInit])
       return React.createElement(
@@ -52,6 +58,8 @@ vi.mock('@xyflow/react', async (importOriginal) => {
 describe('workbench canvas Command selection and block template placement', () => {
   beforeEach(() => {
     reactFlowProps.latest = null
+    reactFlowProps.viewport = { x: 0, y: 0, zoom: 1 }
+    reactFlowProps.renders = 0
   })
 
   it('replaces Command-drag favorite with restrained stack and grid actions', () => {
@@ -162,7 +170,7 @@ describe('workbench canvas Command selection and block template placement', () =
     })
   })
 
-  it('places the whole template at the nearest free origin and stays quiet', () => {
+  it('places the whole template at the nearest free origin and stays quiet', async () => {
     const onPlaceBlockTemplate = vi.fn(async () => undefined)
     const onPaneClick = vi.fn()
     renderCanvas({
@@ -173,12 +181,131 @@ describe('workbench canvas Command selection and block template placement', () =
     const pane = screen.getByTestId('pane')
 
     fireEvent.pointerMove(pane, { clientX: 500, clientY: 400 })
-    fireEvent.click(pane, { clientX: 500, clientY: 400 })
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '614px', top: '350px' })
+    expect(document.querySelector('.block-template-placement-preview__requested')).toHaveStyle({
+      left: '450px',
+      top: '350px'
+    })
+    await act(async () => {
+      fireEvent.click(pane, { clientX: 500, clientY: 400 })
+    })
 
     expect(onPlaceBlockTemplate).toHaveBeenCalledWith({ x: 614, y: 350 })
     expect(onPaneClick).not.toHaveBeenCalled()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.queryByText(/碰撞|重叠|避让/)).not.toBeInTheDocument()
+  })
+
+  it('tracks the pointer without asking React Flow to redraw the entire workbench', () => {
+    renderCanvas({ placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    const before = reactFlowProps.renders
+    for (const clientX of [720, 770, 800]) {
+      fireEvent.pointerMove(pane, { clientX, clientY: 250 })
+      expect(screen.getByText('New').parentElement).toHaveStyle({
+        left: `${clientX - 50}px`,
+        top: '200px'
+      })
+    }
+    expect(reactFlowProps.renders).toBe(before)
+  })
+
+  it('refreshes the preview at a still pointer when an occupied area clears', () => {
+    const onPlaceBlockTemplate = vi.fn()
+    const store = renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    const point = { clientX: 500, clientY: 400 }
+    fireEvent.pointerMove(pane, point)
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '614px' })
+    act(() => store.setNodes((nodes) => nodes.filter((node) => node.id !== 'terminal-b')))
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '450px', top: '350px' })
+    expect(document.querySelector('.block-template-placement-preview__requested')).toBeNull()
+    fireEvent.click(pane, point)
+    expect(onPlaceBlockTemplate).toHaveBeenCalledExactlyOnceWith({ x: 450, y: 350 })
+  })
+
+  it('uses the actual click even when the last move was over a different obstacle', () => {
+    const onPlaceBlockTemplate = vi.fn()
+    renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    fireEvent.pointerMove(pane, { clientX: 500, clientY: 400 })
+    fireEvent.click(pane, { clientX: 950, clientY: 520 })
+    expect(onPlaceBlockTemplate).toHaveBeenCalledExactlyOnceWith({ x: 900, y: 470 })
+  })
+
+  it('pins the submitted preview until placement settles and resumes if still in placement mode', async () => {
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const onPlaceBlockTemplate = vi.fn(() => pending)
+    renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    fireEvent.pointerMove(pane, { clientX: 500, clientY: 400 })
+    fireEvent.click(pane, { clientX: 500, clientY: 400 })
+    fireEvent.pointerMove(pane, { clientX: 950, clientY: 520 })
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '614px', top: '350px' })
+    expect(document.querySelector('.block-template-placement-preview__requested')).toBeNull()
+    act(() => {
+      reactFlowProps.viewport = { x: 100, y: 40, zoom: 0.5 }
+      reactFlowProps.latest?.onMove?.(null, reactFlowProps.viewport)
+    })
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '407px', top: '215px' })
+    await act(async () => {
+      finish()
+      await pending
+    })
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '925px', top: '495px' })
+  })
+
+  it('reprojects a still pointer after a pan and zoom, and places where the preview is', () => {
+    const onPlaceBlockTemplate = vi.fn()
+    renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    const point = { clientX: 860, clientY: 400 }
+    fireEvent.pointerMove(pane, point)
+    act(() => {
+      reactFlowProps.viewport = { x: 100, y: 40, zoom: 0.5 }
+      reactFlowProps.latest?.onMove?.(null, reactFlowProps.viewport)
+    })
+    expect(screen.getByText('New').parentElement).toHaveStyle({
+      left: '835px',
+      top: '375px',
+      width: '50px',
+      height: '50px'
+    })
+    fireEvent.click(pane, point)
+    expect(onPlaceBlockTemplate).toHaveBeenCalledExactlyOnceWith({ x: 1470, y: 670 })
+  })
+
+  it('projects from the spatial surface when the sidebar offsets the canvas', () => {
+    const onPlaceBlockTemplate = vi.fn()
+    renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    const surface = pane.closest('.workbench-canvas__spatial-motion-surface')!
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue(createRect(280, 44, 1100, 750))
+    const point = { clientX: 1080, clientY: 424 }
+    fireEvent.pointerMove(pane, point)
+    expect(screen.getByText('New').parentElement).toHaveStyle({ left: '750px', top: '330px' })
+    fireEvent.click(pane, point)
+    expect(onPlaceBlockTemplate).toHaveBeenCalledExactlyOnceWith({ x: 750, y: 330 })
+  })
+
+  it('hides the preview over controls and outside the canvas and resumes on re-entry', () => {
+    const onPlaceBlockTemplate = vi.fn()
+    renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+    const pane = screen.getByTestId('pane')
+    const controls = document.querySelector<HTMLElement>('[data-workbench-canvas-obstruction]')!
+    fireEvent.pointerMove(pane, { clientX: 800, clientY: 380 })
+    expect(screen.getByText('New')).toBeInTheDocument()
+    fireEvent.pointerMove(controls, { clientX: 810, clientY: 20 })
+    expect(screen.queryByText('New')).not.toBeInTheDocument()
+    fireEvent.click(controls)
+    expect(onPlaceBlockTemplate).not.toHaveBeenCalled()
+    fireEvent.pointerMove(pane, { clientX: 800, clientY: 380 })
+    expect(screen.getByText('New')).toBeInTheDocument()
+    fireEvent.pointerLeave(pane)
+    expect(screen.queryByText('New')).not.toBeInTheDocument()
   })
 
   it('previews a stack as one draggable object and restores every member when commit fails', async () => {
@@ -246,6 +373,7 @@ describe('workbench canvas Command selection and block template placement', () =
 })
 
 interface MockReactFlowProps {
+  readonly onMove?: ReactFlowModule.OnMove
   readonly children?: ReactNode
   readonly nodes?: readonly WorkbenchFlowNode[]
   readonly onInit?: (instance: {

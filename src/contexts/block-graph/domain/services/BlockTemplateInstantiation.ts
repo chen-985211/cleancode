@@ -14,6 +14,7 @@ import type {
   InstantiatedBlockTemplateSnapshot
 } from '../aggregates/BlockTemplateTypes'
 import { normalizeBlockTemplate } from './BlockTemplateProjection'
+import { resolveWorkspaceTemplateLayout } from './WorkspaceTemplateLayout'
 
 interface TemplateInstanceEditor {
   createTerminalBlock(input: CreateTerminalBlockInput): TerminalBlockSnapshot
@@ -27,7 +28,7 @@ export function instantiateBlockTemplate(
   sourceTemplate: BlockTemplateSnapshot,
   origin: BlockPositionSnapshot
 ): InstantiatedBlockTemplateSnapshot {
-  const template = normalizeBlockTemplate(sourceTemplate)
+  const template = resolveWorkspaceTemplateLayout(normalizeBlockTemplate(sourceTemplate))
   const blockIdByTemplateNodeId = new Map<string, string>()
 
   for (const node of template.nodes) {

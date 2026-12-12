@@ -14,6 +14,7 @@ import {
   terminalGroupPadding
 } from './TerminalGroupRules'
 import { createTerminalFlowRowLayouts } from './TerminalDependencyLayout'
+import { compactTerminalDefault } from './TerminalExpansionSize'
 
 interface ApplyTerminalGroupMembershipMoveInput {
   readonly blockId: string
@@ -36,6 +37,17 @@ interface TerminalGroupMemberLayoutResult {
   readonly group: TerminalGroupSnapshot
 }
 
+function applyCompactTerminalDefaults(
+  blocks: readonly TerminalBlockSnapshot[],
+  memberIds: ReadonlySet<string>
+) {
+  return blocks.map((block) => {
+    if (!memberIds.has(block.id)) return block
+    const size = compactTerminalDefault(block.size)
+    return size === block.size ? block : { ...block, size }
+  })
+}
+
 export function createTerminalGroupLayout(
   input: CreateTerminalGroupInput & {
     readonly id: string
@@ -45,7 +57,8 @@ export function createTerminalGroupLayout(
   connections: readonly TerminalConnectionSnapshot[],
   memberLayout: 'flow-rows' | 'preserve' = 'flow-rows'
 ): TerminalGroupMemberLayoutResult {
-  const bounds = createTerminalGroupBounds(input.memberBlockIds, blocks)
+  const sizedBlocks = applyCompactTerminalDefaults(blocks, new Set(input.memberBlockIds))
+  const bounds = createTerminalGroupBounds(input.memberBlockIds, sizedBlocks)
   const group: TerminalGroupSnapshot = {
     id: input.id,
     type: 'terminal-group',
@@ -56,8 +69,8 @@ export function createTerminalGroupLayout(
     memberBlockIds: input.memberBlockIds
   }
   return memberLayout === 'preserve' || group.memberBlockIds.length === 0
-    ? { blocks: [...blocks], group }
-    : layoutTerminalGroupMembers(group, blocks, connections)
+    ? { blocks: sizedBlocks, group }
+    : layoutTerminalGroupMembers(group, sizedBlocks, connections)
 }
 
 export function layoutTerminalGroups(
@@ -66,13 +79,29 @@ export function layoutTerminalGroups(
   connections: readonly TerminalConnectionSnapshot[],
   mode: 'flow-rows' | 'preserve-valid' = 'flow-rows'
 ): { readonly blocks: TerminalBlockSnapshot[]; readonly groups: TerminalGroupSnapshot[] } {
+  const restoring = mode === 'preserve-valid'
   let nextBlocks = [...blocks]
+  const resized = new Set<string>()
+  if (restoring) {
+    // Normalize connected and grouped terminals together so a frame can detect
+    // all resized members before deciding to preserve its stored bounds.
+    const compactIds = new Set(groups.flatMap((group) => group.memberBlockIds))
+    for (const edge of connections) {
+      compactIds.add(edge.sourceBlockId)
+      compactIds.add(edge.targetBlockId)
+    }
+    nextBlocks = applyCompactTerminalDefaults(blocks, compactIds)
+    nextBlocks.forEach((block, index) => {
+      if (block.size !== blocks[index].size) resized.add(block.id)
+    })
+  }
   const nextGroups = groups.map((group) => {
-    if (
-      group.memberBlockIds.length === 0 ||
-      (mode === 'preserve-valid' && hasValidMemberLayout(group, nextBlocks))
-    )
-      return group
+    if (group.memberBlockIds.length === 0) return group
+    if (restoring && hasValidMemberLayout(group, nextBlocks)) {
+      return group.memberBlockIds.some((id) => resized.has(id))
+        ? normalizeTerminalGroupBounds(group, nextBlocks)
+        : group
+    }
     const layout = layoutTerminalGroupMembers(group, nextBlocks, connections)
     nextBlocks = layout.blocks
     return layout.group
@@ -115,7 +144,7 @@ export function applyTerminalGroupMembershipMove({
   }
 
   let nextBlocks = targetTerminalGroupId
-    ? [...blocks]
+    ? applyCompactTerminalDefaults(blocks, movedBlockIds)
     : position
       ? moveTerminalWorkflowToPosition(blocks, movedBlockIds, blockId, position)
       : [...blocks]

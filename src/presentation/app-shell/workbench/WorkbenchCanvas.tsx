@@ -22,7 +22,10 @@ import { WorkbenchToolbar } from './toolbar/WorkbenchToolbar'
 import { workbenchEdgeTypes } from './nodes/workbenchNodeTypes'
 import { useI18n } from '../../i18n/useI18n'
 import { useWorkbenchNodes } from './nodes/workbenchNodeStore'
-import { LiveBlockTemplatePlacementPreview } from './creation/LiveBlockTemplatePlacementPreview'
+import {
+  LiveBlockTemplatePlacementPreview,
+  type PlacementPreviewHandle
+} from './creation/LiveBlockTemplatePlacementPreview'
 import { useBlockTemplateCanvasInteraction } from './creation/useBlockTemplateCanvasInteraction'
 import { CanvasArrangementSelectionOverlay } from '../../../contexts/canvas-arrangement/presentation/components/CanvasArrangementOverlay'
 import { projectCanvasArrangementSelectionOntoNodes } from '../projections/workbenchCanvasArrangementSelection'
@@ -299,6 +302,7 @@ export function WorkbenchCanvas({
   const terminalZoomRasterCoordinatorRef = useRef(terminalZoomRasterCoordinator)
   const viewportMoveCompletionRef = useRef<'controller' | 'node-drag' | null>(null)
   const unsubscribeViewportMotionRef = useRef<(() => void) | null>(null)
+  const placementPreviewRef = useRef<PlacementPreviewHandle>(null)
   const templateInteraction = useBlockTemplateCanvasInteraction({
     arrangement: canvasArrangement.arrangement,
     items: canvasArrangement.items,
@@ -306,6 +310,7 @@ export function WorkbenchCanvas({
     nodes,
     onCancelPlacement: onCancelBlockTemplatePlacement,
     onPlace: onPlaceBlockTemplate,
+    placementPreviewRef,
     placementTemplate,
     reactFlowInstanceRef,
     shortcutPlatform
@@ -426,6 +431,8 @@ export function WorkbenchCanvas({
           onPointerMoveCapture={(event) => {
             if (!workflowDragging.preview(event)) templateInteraction.continueInteraction(event)
           }}
+          onPointerEnter={placementTemplate ? templateInteraction.continueInteraction : undefined}
+          onPointerLeave={templateInteraction.hidePlacementPreview}
           onPointerUpCapture={(event) => {
             if (!workflowDragging.commit(event)) templateInteraction.completeSelection(event)
           }}
@@ -621,9 +628,11 @@ export function WorkbenchCanvas({
                   navigationLayer
                 )}
             </ReactFlow>
-            {placementTemplate && templateInteraction.placementOrigin ? (
+            {placementTemplate && templateInteraction.resolvePlacement ? (
               <LiveBlockTemplatePlacementPreview
-                origin={templateInteraction.placementOrigin}
+                key={`${graph?.id}:${placementTemplate.id}`}
+                ref={placementPreviewRef}
+                resolvePlacement={templateInteraction.resolvePlacement}
                 template={placementTemplate}
                 viewportStore={viewportStore}
               />

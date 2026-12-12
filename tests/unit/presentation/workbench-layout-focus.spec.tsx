@@ -19,6 +19,78 @@ describe('workbench layout focus', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([
+    // A two-row group fits beside the minimap and below the toolbar.
+    { width: 968, height: 776, expectedZoom: 752 / 968, center: [640, 434] },
+    // A tall layout fits best beside both corner controls.
+    { width: 520, height: 960, expectedZoom: 720 / 960, center: [605, 384] },
+    { width: 520, height: 432, expectedZoom: 1, center: [760, 360] },
+    { width: 3600, height: 1800, expectedZoom: 0.35, center: [760, 360] }
+  ])(
+    'frames the placed $width × $height template using the available area around canvas controls',
+    async ({ width, height, expectedZoom, center }) => {
+      const surface = document.createElement('div')
+      function insertRect(x: number, y: number, w: number, h: number, canvas = false) {
+        const element = document.createElement('div')
+        if (canvas) element.className = 'react-flow'
+        else element.dataset.workbenchCanvasObstruction = ''
+        element.getBoundingClientRect = () => new DOMRect(x, y, w, h)
+        surface.append(element)
+      }
+      insertRect(60, 30, 1280, 800, true)
+      insertRect(60, 30, 240, 800)
+      insertRect(1030, 30, 290, 100)
+      insertRect(1100, 650, 220, 144)
+      insertRect(60, 798, 1280, 32)
+      document.body.append(surface)
+      try {
+        const position = { x: 1370, y: -951 }
+        const group = createGroupNode(position, { width, height })
+        const setViewport = vi.fn<ReactFlowInstance['setViewport']>().mockResolvedValue(true)
+        const instance = createReactFlowInstance(
+          new Map([[group.id, group]]),
+          vi.fn(() => ({ x: 0, y: 0, width: 0, height: 0 })),
+          setViewport
+        )
+        const request: WorkbenchLayoutFocusRequest = {
+          operationId: 'placed-combination',
+          affectedNodeIds: [group.id],
+          expectedNodeLayouts: [{ nodeId: group.id, position, size: { width, height } }],
+          focusNodeIds: [group.id],
+          focusTarget: 'placed-template'
+        }
+        render(
+          <Harness
+            instance={instance}
+            nodes={[group]}
+            onHandled={vi.fn()}
+            protectedNodeIds={new Set()}
+            request={request}
+          />
+        )
+        await waitFor(() => expect(setViewport).toHaveBeenCalledOnce())
+        const { x, y, zoom } = setViewport.mock.calls[0][0]
+        expect(zoom).toBeCloseTo(expectedZoom)
+        expect(x + (position.x + width / 2) * zoom).toBeCloseTo(center[0])
+        expect(y + (position.y + height / 2) * zoom).toBeCloseTo(center[1])
+        if (zoom > 0.35) {
+          const left = x + position.x * zoom
+          const top = y + position.y * zoom
+          const right = left + width * zoom
+          const bottom = top + height * zoom
+          expect(left).toBeGreaterThanOrEqual(264 - 0.01)
+          expect(top).toBeGreaterThanOrEqual(24 - 0.01)
+          expect(right).toBeLessThanOrEqual(1256 + 0.01)
+          expect(bottom).toBeLessThanOrEqual(744 + 0.01)
+          expect(right <= 946.01 || top >= 123.99).toBe(true)
+          expect(right <= 1016.01 || bottom <= 596.01).toBe(true)
+        }
+      } finally {
+        surface.remove()
+      }
+    }
+  )
+
   it('waits for every focus node to reach the arranged geometry, then fits exactly once', async () => {
     const getNodesBounds = vi.fn(() => ({ height: 1_180, width: 1_180, x: 40, y: 40 }))
     const setViewport = vi.fn(async () => true)

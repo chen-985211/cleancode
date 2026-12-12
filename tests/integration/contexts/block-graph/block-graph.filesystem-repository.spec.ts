@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import {
   BlockGraph,
   defaultCanvasViewport,
-  defaultTerminalBlockSize,
   defaultTerminalExecutionConfig,
   type BlockGraphSnapshot
 } from '../../../../src/contexts/block-graph/domain/aggregates/BlockGraph'
@@ -199,7 +198,7 @@ describe('block graph filesystem repository', () => {
           launchCommand: 'pnpm dev',
           executionConfig: defaultTerminalExecutionConfig,
           position: { x: 240, y: 180 },
-          size: defaultTerminalBlockSize
+          size: { width: 420, height: 280 }
         },
         {
           id: secondTerminalBlock.id,
@@ -208,8 +207,8 @@ describe('block graph filesystem repository', () => {
           description: 'Local shell',
           launchCommand: '',
           executionConfig: defaultTerminalExecutionConfig,
-          position: { x: 240, y: 704 },
-          size: defaultTerminalBlockSize
+          position: { x: 240, y: 524 },
+          size: { width: 420, height: 280 }
         }
       ],
       terminalGroups: [
@@ -218,7 +217,7 @@ describe('block graph filesystem repository', () => {
           type: 'terminal-group',
           name: '启动项目',
           position: { x: 208, y: 104 },
-          size: { width: 784, height: 1136 },
+          size: { width: 520, height: 776 },
           isCollapsed: false,
           memberBlockIds: [terminalBlock.id, secondTerminalBlock.id]
         }

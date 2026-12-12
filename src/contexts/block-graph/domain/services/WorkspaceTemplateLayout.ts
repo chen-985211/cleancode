@@ -1,34 +1,60 @@
 import type { BlockTemplateSnapshot } from '../aggregates/BlockTemplateTypes'
 import { createTerminalFlowRowLayouts } from './TerminalDependencyLayout'
-import { terminalExpansionSize } from './TerminalExpansionSize'
+import { compactTerminalDefault, defaultWorkflowTerminalSize } from './TerminalExpansionSize'
 
-// Placement and instantiation both consume the prepared copy of a workspace template.
+// Preview, placement and frozen workspace templates resolve the same copy before
+// measuring its footprint. Never rearrange the source library snapshot.
 export function resolveWorkspaceTemplateLayout(
   template: BlockTemplateSnapshot
 ): BlockTemplateSnapshot {
-  if (!template.connections.length) return template
+  const grouped = template.type === 'combination'
+  if (!grouped && !template.connections.length) return template
+
   const connections = template.connections.map((edge) => ({
     sourceBlockId: edge.sourceTemplateNodeId,
     targetBlockId: edge.targetTemplateNodeId
   }))
-  const blocks = template.nodes.map((node) => {
-    const block = { ...node, type: 'terminal' as const, id: node.templateNodeId }
-    return { ...block, size: terminalExpansionSize(block, connections) }
+  const connected = new Set(connections.flatMap((edge) => [edge.sourceBlockId, edge.targetBlockId]))
+  const nodes = template.nodes.map((node) => {
+    if (!grouped && !connected.has(node.templateNodeId)) return node
+    const size = compactTerminalDefault(node.size)
+    return size === node.size ? node : { ...node, size }
   })
-  const converted = blocks.filter((block, index) => block.size !== template.nodes[index].size)
-  if (!converted.length) return template
+  const converted = nodes.filter((node, index) => node !== template.nodes[index])
+  const mixed = connected.size > 0 && connected.size < nodes.length
+  const legacy = converted.some((node) => node.isCollapsed === undefined)
+  const defaultGroup =
+    grouped &&
+    nodes.every(
+      ({ size }) =>
+        size.width === defaultWorkflowTerminalSize.width &&
+        size.height === defaultWorkflowTerminalSize.height
+    )
+  if (!defaultGroup || (!mixed && !legacy)) {
+    return converted.length ? { ...template, nodes } : template
+  }
 
+  // Create the blocks in row order too. Subsequent resize and disclosure use
+  // graph order, so the independent terminals must stay below the workflows.
+  const ordered = [
+    ...nodes.filter((node) => connected.has(node.templateNodeId)),
+    ...nodes.filter((node) => !connected.has(node.templateNodeId))
+  ]
+  const blocks = ordered.map((node) => ({
+    ...node,
+    type: 'terminal' as const,
+    id: node.templateNodeId
+  }))
   const positions = new Map(
-    (template.type === 'combination' && converted.some((block) => block.isCollapsed === undefined)
-      ? createTerminalFlowRowLayouts(blocks, connections)
-      : []
-    ).map((layout) => [layout.blockId, layout.position])
+    createTerminalFlowRowLayouts(blocks, connections).map((layout) => [
+      layout.blockId,
+      layout.position
+    ])
   )
   return {
     ...template,
-    nodes: template.nodes.map((node, index) => ({
+    nodes: ordered.map((node) => ({
       ...node,
-      size: blocks[index].size,
       position: positions.get(node.templateNodeId) ?? node.position
     }))
   }

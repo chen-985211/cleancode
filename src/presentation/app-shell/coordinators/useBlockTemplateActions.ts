@@ -182,7 +182,7 @@ function createBlockTemplateFocusRequest(
     ],
     expectedNodeLayouts,
     focusNodeIds,
-    focusTarget: 'projected-nodes',
+    focusTarget: 'placed-template',
     operationId: `block-template:${
       result.instance.terminalGroupId ?? result.instance.blockIds.join(':')
     }`

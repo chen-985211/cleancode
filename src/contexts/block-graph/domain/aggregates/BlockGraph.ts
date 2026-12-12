@@ -35,7 +35,11 @@ import {
   createTerminalGroupLayout,
   layoutTerminalGroups
 } from '../services/TerminalGroupMemberLayout'
-import { resizedTerminalBlock, terminalExpansionSize } from '../services/TerminalExpansionSize'
+import {
+  compactTerminalDefault,
+  resizedTerminalBlock,
+  terminalExpansionSize
+} from '../services/TerminalExpansionSize'
 import {
   expandTerminalGroupLayout,
   reflowTerminalDisclosure
@@ -133,7 +137,7 @@ export class BlockGraph {
   }
 
   static fromSnapshot(snapshot: RestorableBlockGraphSnapshot): BlockGraph {
-    let blocks = [...snapshot.blocks.map(normalizeTerminalBlock)]
+    const blocks = snapshot.blocks.map(normalizeTerminalBlock)
     const groups = normalizeTerminalGroups(snapshot.terminalGroups, blocks, createTerminalGroupId)
     const connections = normalizeRestoredTerminalConnections(
       snapshot.connections?.filter(
@@ -148,7 +152,6 @@ export class BlockGraph {
       ),
       blocks
     )
-    blocks = blocks.map((block) => ({ ...block, size: terminalExpansionSize(block, connections) }))
     const layout = layoutTerminalGroups(groups, blocks, connections, 'preserve-valid')
 
     return new BlockGraph(
@@ -235,6 +238,7 @@ export class BlockGraph {
   createTerminalBlock(input: CreateTerminalBlockInput): TerminalBlockSnapshot {
     if (input.terminalGroupId) this.requireTerminalGroup(input.terminalGroupId)
 
+    const size = normalizeTerminalBlockSize(input.size)
     const block: TerminalBlockSnapshot = {
       id: input.id ?? createBlockId(),
       type: 'terminal',
@@ -246,7 +250,7 @@ export class BlockGraph {
         successExitCodes: [...defaultTerminalExecutionConfig.successExitCodes]
       },
       position: input.position,
-      size: normalizeTerminalBlockSize(input.size),
+      size: input.terminalGroupId ? compactTerminalDefault(size) : size,
       ...(input.isCollapsed === undefined ? {} : { isCollapsed: input.isCollapsed })
     }
 
