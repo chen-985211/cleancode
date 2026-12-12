@@ -22,7 +22,11 @@ export function ProjectSidebarToggle({
   const controls = window.cleancode?.desktopWindowControls
 
   return (
-    <nav className="app-shell__titlebar-navigation" aria-label={t('app.windowNavigation')}>
+    <nav
+      className="app-shell__titlebar-navigation"
+      aria-label={t('app.windowNavigation')}
+      data-workbench-canvas-obstruction
+    >
       <div
         ref={motionSurfaceRef}
         className="app-shell__titlebar-navigation-surface"

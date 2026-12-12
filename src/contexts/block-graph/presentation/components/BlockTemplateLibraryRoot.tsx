@@ -1,12 +1,15 @@
-import { FolderSimplePlusIcon } from '@phosphor-icons/react/dist/csr/FolderSimplePlus'
-import { GlobeHemisphereWestIcon } from '@phosphor-icons/react/dist/csr/GlobeHemisphereWest'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
-import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
-import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
-import { StarIcon } from '@phosphor-icons/react/dist/csr/Star'
-import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent
+} from 'react'
 
 import type {
   BlockTemplateScope,
@@ -15,12 +18,15 @@ import type {
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { OverlaySurfaceMotion } from '../../../../presentation/shared/components/SurfaceMotion'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
+import { WorkbenchIcon } from '../../../../presentation/shared/components/WorkbenchIcons'
 import { useInterruptibleSurfaceFocusRestore } from '../../../../presentation/shared/hooks/useInterruptibleSurfaceFocusRestore'
 import { useSelectionIndicatorMotion } from '../../../../presentation/shared/hooks/useSelectionMotion'
 import { useToolbarUtilityButtonMotion } from '../../../../presentation/shared/hooks/useToolbarUtilityButtonMotion'
 import type { BlockTemplateLibraryActions } from '../view-models/BlockTemplatePresentationActions'
+import { BlockTemplateMenu } from './BlockTemplateMenu'
 
 type LibraryScopeKind = BlockTemplateScope['type']
+type RowAction = 'edit' | 'delete'
 
 export function BlockTemplateLibraryRoot({
   actions,
@@ -34,14 +40,13 @@ export function BlockTemplateLibraryRoot({
   const { t } = useI18n()
   const [isOpen, setIsOpen] = useState(false)
   const [scopeKind, setScopeKind] = useState<LibraryScopeKind>('project')
-  const [templates, setTemplates] = useState<readonly BlockTemplateSnapshot[]>([])
+  const [templates, setTemplates] = useState<readonly BlockTemplateSnapshot[] | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null)
-  const [deleteTemplateId, setDeleteTemplateId] = useState<string | null>(null)
+  const [activeRow, setActiveRow] = useState<{ id: string; action: RowAction } | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [loadRevision, setLoadRevision] = useState(0)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
   const triggerMotionProps = useToolbarUtilityButtonMotion(triggerRef)
   const [scopeSelectionContainerRef, scopeSelectionIndicatorRef] =
@@ -51,8 +56,7 @@ export function BlockTemplateLibraryRoot({
   const closeLibrary = useCallback((): void => {
     beginFocusRestore()
     setIsOpen(false)
-    setEditingTemplateId(null)
-    setDeleteTemplateId(null)
+    setActiveRow(null)
     setSearchQuery('')
   }, [beginFocusRestore])
   const scope = useMemo(
@@ -64,9 +68,9 @@ export function BlockTemplateLibraryRoot({
   useEffect(() => {
     if (!isOpen) return undefined
 
-    closeButtonRef.current?.focus()
+    searchRef.current?.focus()
     const closeOnEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') closeLibrary()
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) closeLibrary()
     }
     document.addEventListener('keydown', closeOnEscape)
 
@@ -93,12 +97,39 @@ export function BlockTemplateLibraryRoot({
   }, [isOpen, listTemplates, loadRevision, scope, t])
 
   const visibleTemplates = useMemo(() => {
+    if (!templates) return []
     const normalizedQuery = searchQuery.trim().toLocaleLowerCase()
     if (!normalizedQuery) return templates
     return templates.filter((template) =>
       `${template.name}\n${template.description}`.toLocaleLowerCase().includes(normalizedQuery)
     )
   }, [searchQuery, templates])
+
+  useLayoutEffect(() => {
+    // A move, deletion or rename can remove the row that held keyboard focus.
+    if (isOpen && document.activeElement === document.body) searchRef.current?.focus()
+  }, [isOpen, visibleTemplates])
+
+  function selectScope(next: LibraryScopeKind) {
+    if (next === scopeKind) return
+    setActiveRow(null)
+    setErrorMessage(null)
+    setTemplates(null)
+    setScopeKind(next)
+  }
+
+  function navigateScopes(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (!currentProjectId) return
+    let next: LibraryScopeKind
+    if (event.key === 'Home') next = 'project'
+    else if (event.key === 'End') next = 'global'
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      next = scopeKind === 'project' ? 'global' : 'project'
+    } else return
+    event.preventDefault()
+    selectScope(next)
+    event.currentTarget.querySelector<HTMLButtonElement>(`#block-template-tab-${next}`)?.focus()
+  }
 
   return (
     <>
@@ -116,11 +147,12 @@ export function BlockTemplateLibraryRoot({
           onClick={() => {
             cancelFocusRestore()
             setErrorMessage(null)
+            setTemplates(null)
             setScopeKind(currentProjectId ? 'project' : 'global')
             setIsOpen(true)
           }}
         >
-          <StarIcon size={18} weight="bold" aria-hidden="true" />
+          <WorkbenchIcon role="favorite" size={18} />
         </button>
       </TooltipLabel>
       <OverlaySurfaceMotion
@@ -134,27 +166,28 @@ export function BlockTemplateLibraryRoot({
         aria-modal="true"
         aria-labelledby="block-template-library-title"
         onMouseDown={closeFromBackdrop}
+        onKeyDown={keepFocusInLibrary}
       >
         <aside className="block-template-library-drawer overlay-surface-motion__content">
           <header className="block-template-library-header">
-            <h2 id="block-template-library-title">{t('templates.title')}</h2>
-            <TooltipLabel content={t('templates.close')} side="left">
-              <button
-                ref={closeButtonRef}
-                className="block-template-library-close"
-                type="button"
-                aria-label={t('templates.close')}
-                onClick={closeLibrary}
-              >
-                <XIcon size={18} weight="bold" aria-hidden="true" />
-              </button>
-            </TooltipLabel>
-          </header>
-          <div className="block-template-library-controls">
+            <div className="block-template-library-title">
+              <WorkbenchIcon role="favorite" size={17} />
+              <h2 id="block-template-library-title">{t('templates.title')}</h2>
+              {templates && (
+                <span
+                  role="status"
+                  aria-label={t('templates.count', { count: visibleTemplates.length })}
+                >
+                  {visibleTemplates.length}
+                </span>
+              )}
+            </div>
             <div
               ref={scopeSelectionContainerRef}
               className="block-template-library-tabs"
               role="tablist"
+              aria-label={t('templates.scope')}
+              onKeyDown={navigateScopes}
             >
               <span
                 ref={scopeSelectionIndicatorRef}
@@ -162,51 +195,78 @@ export function BlockTemplateLibraryRoot({
                 data-selection-motion-target={scopeKind}
                 aria-hidden="true"
               />
-              <button
-                type="button"
-                data-selection-motion-option="project"
-                role="tab"
-                aria-selected={scopeKind === 'project'}
-                disabled={!currentProjectId}
-                onClick={() => {
-                  setErrorMessage(null)
-                  setScopeKind('project')
-                }}
-              >
-                {t('templates.scope.project')}
-              </button>
-              <button
-                type="button"
-                data-selection-motion-option="global"
-                role="tab"
-                aria-selected={scopeKind === 'global'}
-                onClick={() => {
-                  setErrorMessage(null)
-                  setScopeKind('global')
-                }}
-              >
-                {t('templates.scope.global')}
-              </button>
+              {(['project', 'global'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  id={`block-template-tab-${kind}`}
+                  data-selection-motion-option={kind}
+                  role="tab"
+                  aria-label={t(`templates.scope.${kind}`)}
+                  aria-controls="block-template-panel"
+                  aria-selected={scopeKind === kind}
+                  tabIndex={scopeKind === kind ? 0 : -1}
+                  disabled={kind === 'project' && !currentProjectId}
+                  onClick={() => selectScope(kind)}
+                >
+                  {t(kind === 'project' ? 'templates.projectTab' : 'templates.scope.global')}
+                </button>
+              ))}
             </div>
-            <label className="block-template-library-search">
-              <MagnifyingGlassIcon size={15} aria-hidden="true" />
+            <TooltipLabel content={t('templates.close')} side="left">
+              <button
+                className="block-template-library-close"
+                type="button"
+                aria-label={t('templates.close')}
+                onClick={closeLibrary}
+              >
+                <WorkbenchIcon role="close" size={16} />
+              </button>
+            </TooltipLabel>
+            <div className="block-template-library-search">
+              <MagnifyingGlassIcon size={16} aria-hidden="true" />
               <input
+                ref={searchRef}
                 type="search"
                 value={searchQuery}
                 aria-label={t('templates.search')}
                 placeholder={t('templates.search')}
                 onChange={(event) => setSearchQuery(event.target.value)}
               />
-            </label>
-          </div>
-          <div className="block-template-library-list">
+              {searchQuery && (
+                <TooltipLabel content={t('templates.clearSearch')}>
+                  <button
+                    className="block-template-button"
+                    type="button"
+                    aria-label={t('templates.clearSearch')}
+                    onClick={() => {
+                      setSearchQuery('')
+                      searchRef.current?.focus()
+                    }}
+                  >
+                    <WorkbenchIcon role="close" size={13} />
+                  </button>
+                </TooltipLabel>
+              )}
+            </div>
+          </header>
+          <div
+            id="block-template-panel"
+            className="block-template-library-list"
+            role="tabpanel"
+            tabIndex={-1}
+            aria-labelledby={`block-template-tab-${scopeKind}`}
+          >
             {errorMessage ? (
               <div className="block-template-library-error" role="alert">
+                <WorkbenchIcon role="error" size={16} />
                 <span>{errorMessage}</span>
                 <button
+                  className="block-template-button"
                   type="button"
                   onClick={() => {
                     setErrorMessage(null)
+                    searchRef.current?.focus()
                     setLoadRevision((revision) => revision + 1)
                   }}
                 >
@@ -214,28 +274,42 @@ export function BlockTemplateLibraryRoot({
                 </button>
               </div>
             ) : null}
-            {!errorMessage && visibleTemplates.length === 0 ? (
-              <p className="block-template-library-empty">
-                {searchQuery ? t('templates.searchEmpty') : t('templates.empty')}
+            {!errorMessage && !templates && (
+              <p className="block-template-library-empty" role="status">
+                {t('templates.loading')}
               </p>
+            )}
+            {!errorMessage && templates && visibleTemplates.length === 0 ? (
+              <div className="block-template-library-empty">
+                {searchQuery.trim() ? (
+                  <>
+                    <MagnifyingGlassIcon size={26} aria-hidden="true" />
+                    <strong>{t('templates.searchEmpty')}</strong>
+                  </>
+                ) : (
+                  <>
+                    <WorkbenchIcon role="favorite" size={26} />
+                    <strong>{t('templates.empty')}</strong>
+                    <span>{t('templates.emptyHint')}</span>
+                  </>
+                )}
+              </div>
             ) : null}
             {visibleTemplates.map((template) => (
               <TemplateLibraryItem
                 key={template.id}
                 template={template}
                 currentProjectId={currentProjectId}
-                isEditing={editingTemplateId === template.id}
-                isDeletePending={deleteTemplateId === template.id}
+                action={activeRow?.id === template.id ? activeRow.action : null}
                 onBeginPlacement={(runAfterPlacement) => {
                   onBeginPlacement(template, runAfterPlacement)
                   closeLibrary()
                 }}
-                onCancelDelete={() => setDeleteTemplateId(null)}
-                onCancelEdit={() => setEditingTemplateId(null)}
+                onCancel={() => setActiveRow(null)}
                 onDelete={() => void deleteTemplate(template)}
-                onEdit={() => setEditingTemplateId(template.id)}
+                onEdit={() => setActiveRow({ id: template.id, action: 'edit' })}
                 onMove={() => void moveTemplate(template)}
-                onRequestDelete={() => setDeleteTemplateId(template.id)}
+                onRequestDelete={() => setActiveRow({ id: template.id, action: 'delete' })}
                 onSave={(name, description) => void updateTemplate(template, name, description)}
               />
             ))}
@@ -261,8 +335,10 @@ export function BlockTemplateLibraryRoot({
         name,
         description
       })
-      setTemplates((items) => items.map((item) => (item.id === updated.id ? updated : item)))
-      setEditingTemplateId(null)
+      setTemplates(
+        (items) => items?.map((item) => (item.id === updated.id ? updated : item)) ?? null
+      )
+      setActiveRow((row) => (row?.id === template.id ? null : row))
     } catch {
       setErrorMessage(t('templates.updateFailed'))
     }
@@ -283,7 +359,7 @@ export function BlockTemplateLibraryRoot({
         templateId: template.id,
         scope: nextScope
       })
-      setTemplates((items) => items.filter((item) => item.id !== template.id))
+      setTemplates((items) => items?.filter((item) => item.id !== template.id) ?? null)
     } catch {
       setErrorMessage(t('templates.moveFailed'))
     }
@@ -293,8 +369,8 @@ export function BlockTemplateLibraryRoot({
     if (!actions) return
     try {
       await actions.deleteTemplate({ templateId: template.id })
-      setTemplates((items) => items.filter((item) => item.id !== template.id))
-      setDeleteTemplateId(null)
+      setTemplates((items) => items?.filter((item) => item.id !== template.id) ?? null)
+      setActiveRow((row) => (row?.id === template.id ? null : row))
     } catch {
       setErrorMessage(t('templates.deleteFailed'))
     }
@@ -303,11 +379,9 @@ export function BlockTemplateLibraryRoot({
 
 function TemplateLibraryItem({
   currentProjectId,
-  isDeletePending,
-  isEditing,
+  action,
   onBeginPlacement,
-  onCancelDelete,
-  onCancelEdit,
+  onCancel,
   onDelete,
   onEdit,
   onMove,
@@ -316,11 +390,9 @@ function TemplateLibraryItem({
   template
 }: {
   readonly currentProjectId: string | null
-  readonly isDeletePending: boolean
-  readonly isEditing: boolean
+  readonly action: RowAction | null
   readonly onBeginPlacement: (runAfterPlacement: boolean) => void
-  readonly onCancelDelete: () => void
-  readonly onCancelEdit: () => void
+  readonly onCancel: () => void
   readonly onDelete: () => void
   readonly onEdit: () => void
   readonly onMove: () => void
@@ -329,98 +401,82 @@ function TemplateLibraryItem({
   readonly template: BlockTemplateSnapshot
 }) {
   const { t } = useI18n()
-  const [name, setName] = useState(template.name)
-  const [description, setDescription] = useState(template.description)
-  const typeLabel = t(`templates.type.${template.type}`)
-  const renameLabel = t('templates.rename', { name: template.name })
-  const moveLabel = t(
-    template.scope.type === 'project' ? 'templates.moveToGlobal' : 'templates.moveToProject',
-    { name: template.name }
-  )
-  const deleteLabel = t('templates.delete', { name: template.name })
+  const rowRef = useRef<HTMLElement>(null)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const wasActive = useRef(false)
+  const active = action !== null
+  const titleId = useId()
+
+  useLayoutEffect(() => {
+    if (active) rowRef.current?.scrollIntoView?.({ block: 'nearest' })
+    else if (wasActive.current && document.activeElement === document.body) {
+      moreRef.current?.focus({ preventScroll: true })
+    }
+    wasActive.current = active
+  }, [active])
 
   return (
-    <article className="block-template-card" data-template-type={template.type}>
-      {isEditing ? (
-        <form
-          className="block-template-card-edit"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (name.trim()) onSave(name.trim(), description.trim())
-          }}
-        >
-          <label>
-            <span>{t('templates.name')}</span>
-            <input
-              aria-label={t('templates.name')}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>{t('templates.templateDescription')}</span>
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </label>
-          <div>
-            <button type="button" onClick={onCancelEdit}>
-              {t('common.cancel')}
-            </button>
-            <button type="submit" disabled={!name.trim()}>
-              {t('templates.saveName')}
-            </button>
-          </div>
-        </form>
+    <article
+      ref={rowRef}
+      className="block-template-row"
+      aria-labelledby={action === 'edit' ? undefined : titleId}
+      onKeyDown={(event) => {
+        if (!active || event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        event.stopPropagation()
+        onCancel()
+      }}
+    >
+      {action === 'edit' ? (
+        <TemplateEditor template={template} onSave={onSave} onCancel={onCancel} />
       ) : (
         <>
-          <div className="block-template-card-heading">
-            <div>
-              <span className="block-template-card-type">{typeLabel}</span>
-              <h3>{template.name}</h3>
-              {template.description ? <p>{template.description}</p> : null}
-            </div>
-            <div className="block-template-card-tools">
-              <TooltipLabel content={renameLabel}>
-                <button type="button" aria-label={renameLabel} onClick={onEdit}>
-                  <PencilSimpleIcon size={14} weight="bold" aria-hidden="true" />
-                </button>
-              </TooltipLabel>
-              <TooltipLabel content={moveLabel}>
-                <button
-                  type="button"
-                  aria-label={moveLabel}
-                  disabled={template.scope.type === 'global' && !currentProjectId}
-                  onClick={onMove}
-                >
-                  {template.scope.type === 'project' ? (
-                    <GlobeHemisphereWestIcon size={14} weight="bold" aria-hidden="true" />
-                  ) : (
-                    <FolderSimplePlusIcon size={14} weight="bold" aria-hidden="true" />
-                  )}
-                </button>
-              </TooltipLabel>
-              <TooltipLabel content={deleteLabel}>
-                <button type="button" aria-label={deleteLabel} onClick={onRequestDelete}>
-                  <TrashIcon size={14} weight="bold" aria-hidden="true" />
-                </button>
-              </TooltipLabel>
+          <div className="block-template-icon">
+            <WorkbenchIcon
+              role={template.type === 'combination' ? 'terminal-group' : template.type}
+              size={19}
+            />
+          </div>
+          <div className="block-template-details">
+            <h3 title={template.name} id={titleId}>
+              {template.name}
+            </h3>
+            <div className="block-template-meta">
+              <span>{t(`templates.type.${template.type}`)}</span>
+              {template.nodes.length > 1 && (
+                <span>{t('templates.terminalCount', { count: template.nodes.length })}</span>
+              )}
             </div>
           </div>
-          {isDeletePending ? (
-            <div className="block-template-card-delete">
+          {template.description && (
+            <p className="block-template-description" title={template.description}>
+              {template.description}
+            </p>
+          )}
+          {action === 'delete' ? (
+            <div className="block-template-delete">
               <span>{t('templates.deleteQuestion')}</span>
-              <button type="button" onClick={onCancelDelete}>
-                {t('common.cancel')}
-              </button>
-              <button type="button" onClick={onDelete}>
-                {t('templates.confirmDelete')}
-              </button>
+              <div>
+                <button
+                  className="block-template-button"
+                  autoFocus
+                  type="button"
+                  onClick={onCancel}
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="block-template-button block-template-confirm"
+                  onClick={onDelete}
+                >
+                  {t('templates.confirmDelete')}
+                </button>
+              </div>
             </div>
           ) : (
-            <div className="block-template-card-actions">
+            <div className="block-template-actions">
               <button
+                className="block-template-button"
                 type="button"
                 aria-label={t('templates.placeNamed', { name: template.name })}
                 onClick={() => onBeginPlacement(false)}
@@ -429,18 +485,87 @@ function TemplateLibraryItem({
               </button>
               <button
                 type="button"
+                className="block-template-button block-template-run"
                 aria-label={t('templates.placeRunNamed', { name: template.name })}
                 onClick={() => onBeginPlacement(true)}
               >
-                <PlayIcon size={14} weight="fill" aria-hidden="true" />
+                <WorkbenchIcon role="launch" size={12} />
                 {t('templates.placeAndRun')}
               </button>
+              <BlockTemplateMenu
+                currentProjectId={currentProjectId}
+                template={template}
+                triggerRef={moreRef}
+                onEdit={onEdit}
+                onMove={onMove}
+                onRequestDelete={onRequestDelete}
+              />
             </div>
           )}
         </>
       )}
     </article>
   )
+}
+
+function TemplateEditor({
+  template,
+  onCancel,
+  onSave
+}: {
+  readonly template: BlockTemplateSnapshot
+  readonly onCancel: () => void
+  readonly onSave: (name: string, description: string) => void
+}) {
+  const { t } = useI18n()
+  const [name, setName] = useState(template.name)
+  const [description, setDescription] = useState(template.description)
+
+  return (
+    <form
+      className="block-template-edit"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (name.trim()) onSave(name.trim(), description.trim())
+      }}
+    >
+      <label>
+        <span>{t('templates.name')}</span>
+        <input
+          autoFocus
+          value={name}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </label>
+      <label>
+        <span>{t('templates.templateDescription')}</span>
+        <textarea value={description} onChange={(event) => setDescription(event.target.value)} />
+      </label>
+      <div>
+        <button className="block-template-button" type="button" onClick={onCancel}>
+          {t('common.cancel')}
+        </button>
+        <button className="block-template-button" type="submit" disabled={!name.trim()}>
+          {t('templates.saveChanges')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function keepFocusInLibrary(event: ReactKeyboardEvent<HTMLDivElement>) {
+  if (event.key !== 'Tab') return
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+    'button:enabled:not([tabindex="-1"]), input:enabled, textarea:enabled'
+  )
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (document.activeElement === (event.shiftKey ? first : last)) {
+    event.preventDefault()
+    const destination = event.shiftKey ? last : first
+    destination?.focus()
+  }
 }
 
 function resolveScope(

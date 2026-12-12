@@ -5,13 +5,15 @@ import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import type { WorkbenchNodeStore } from '../nodes/workbenchNodeStore'
 import { transitionWorkbenchViewport } from './workbenchViewportMotion'
 import { resolveNodeSize } from '../nodes/resolveNodeSize'
+import { resolveWorkbenchNodeCreationViewport } from '../creation/workbenchNodeCreationPolicy'
+import { readWorkbenchCanvasCreationGeometry } from './workbenchCanvasSafeViewport'
 
 export interface WorkbenchLayoutFocusRequest {
   readonly operationId: string
   readonly affectedNodeIds: readonly string[]
   readonly expectedNodeLayouts: readonly WorkbenchExpectedNodeLayout[]
   readonly focusNodeIds: readonly string[]
-  readonly focusTarget: 'committed-layouts' | 'projected-nodes'
+  readonly focusTarget: 'committed-layouts' | 'projected-nodes' | 'placed-template'
 }
 
 interface WorkbenchExpectedNodeLayout {
@@ -86,21 +88,24 @@ export function useWorkbenchLayoutFocus({
           ? resolveCommittedFocusBounds(resolvedFocusNodes, request.expectedNodeLayouts)
           : null
 
-      const focusCompletion = committedBounds
-        ? transitionWorkbenchViewport(reactFlowInstance, {
-            bounds: committedBounds,
-            intent: { type: 'spatial' },
-            maxZoom: maximumWorkbenchLayoutFocusZoom,
-            padding: 0.24,
-            type: 'fit-bounds'
-          })
-        : transitionWorkbenchViewport(reactFlowInstance, {
-            intent: { type: 'spatial' },
-            maxZoom: maximumWorkbenchLayoutFocusZoom,
-            nodes: resolvedFocusNodes,
-            padding: 0.24,
-            type: 'fit-view'
-          })
+      const focusCompletion =
+        request.focusTarget === 'placed-template'
+          ? focusPlacedTemplate(reactFlowInstance, resolvedFocusNodes)
+          : committedBounds
+            ? transitionWorkbenchViewport(reactFlowInstance, {
+                bounds: committedBounds,
+                intent: { type: 'spatial' },
+                maxZoom: maximumWorkbenchLayoutFocusZoom,
+                padding: 0.24,
+                type: 'fit-bounds'
+              })
+            : transitionWorkbenchViewport(reactFlowInstance, {
+                intent: { type: 'spatial' },
+                maxZoom: maximumWorkbenchLayoutFocusZoom,
+                nodes: resolvedFocusNodes,
+                padding: 0.24,
+                type: 'fit-view'
+              })
 
       void focusCompletion
         .catch(() => false)
@@ -118,7 +123,7 @@ export function useWorkbenchLayoutFocus({
 
       if (
         !request.focusNodeIds.every((nodeId) => projectedNodesById.has(nodeId)) ||
-        (request.focusTarget === 'projected-nodes' &&
+        (request.focusTarget !== 'committed-layouts' &&
           !deferredOperationIdsRef.current.has(request.operationId) &&
           !request.expectedNodeLayouts.every((layout) =>
             hasExpectedLayout(projectedNodesById.get(layout.nodeId), layout)
@@ -141,6 +146,32 @@ export function useWorkbenchLayoutFocus({
       window.cancelAnimationFrame(animationFrame)
     }
   }, [nodeStore, onHandled, protectedNodeIds, reactFlowInstanceRef, request])
+}
+
+function focusPlacedTemplate(
+  instance: ReactFlowInstance<WorkbenchFlowNode, Edge>,
+  nodes: readonly WorkbenchFlowNode[]
+): Promise<boolean> {
+  // The group's outer frame or the visible shells of a workflow are final
+  // before React Flow has populated its measurement cache for the new nodes.
+  const bounds = boundsOfWorkbenchLayouts(nodes.flatMap(resolveCurrentNodeLayout))
+  if (!bounds) return Promise.resolve(false)
+  let geometry: ReturnType<typeof readWorkbenchCanvasCreationGeometry>
+  try {
+    geometry = readWorkbenchCanvasCreationGeometry(bounds)
+  } catch {
+    return Promise.resolve(false)
+  }
+  return transitionWorkbenchViewport(instance, {
+    type: 'set-viewport',
+    intent: { type: 'spatial' },
+    viewport: resolveWorkbenchNodeCreationViewport({
+      ...geometry,
+      nodePosition: bounds,
+      nodeSize: bounds,
+      oversized: 'center-at-minimum'
+    })
+  })
 }
 
 function resolveCommittedFocusBounds(

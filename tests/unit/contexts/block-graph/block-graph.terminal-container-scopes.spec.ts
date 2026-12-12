@@ -64,7 +64,7 @@ describe('terminal combination container scopes', () => {
       expect.objectContaining({
         id: 'shell-space',
         position: { x: 400, y: 300 },
-        size: { width: 624, height: 492 },
+        size: { width: 520, height: 432 },
         memberBlockIds: ['shell']
       })
     ])
@@ -192,7 +192,7 @@ describe('terminal combination container scopes', () => {
 
     const current = graph.toSnapshot().terminalGroups[0]!
     expect(current.size.height).toBeLessThan(initial.size.height)
-    expect(current.size).toEqual({ width: 624, height: 492 })
+    expect(current.size).toEqual({ width: 520, height: 432 })
     expect(current.position).toEqual({ x: 500, y: 400 })
     expect(graph.toSnapshot().blocks.find((block) => block.id === 'left')?.position).toEqual({
       x: 532,
@@ -217,7 +217,7 @@ describe('terminal combination container scopes', () => {
     const contracted = graph.toSnapshot().terminalGroups[0]!
     expect(contracted.position).toEqual({ x: 68, y: 24 })
     expect(contracted.size.width).toBeLessThan(expandedWidth)
-    expect(contracted.size).toEqual({ width: 1_424, height: 492 })
+    expect(contracted.size).toEqual({ width: 1_284, height: 432 })
   })
 
   it('reflows existing terminals around the combination anchor when another unit joins', () => {
@@ -235,12 +235,12 @@ describe('terminal combination container scopes', () => {
 
     expect(graph.toSnapshot().blocks).toEqual([
       expect.objectContaining({ id: 'left', position: { x: 100, y: 100 } }),
-      expect.objectContaining({ id: 'right', position: { x: 100, y: 504 } }),
-      expect.objectContaining({ id: 'incoming', position: { x: 100, y: 908 } })
+      expect.objectContaining({ id: 'right', position: { x: 100, y: 444 } }),
+      expect.objectContaining({ id: 'incoming', position: { x: 100, y: 788 } })
     ])
     expect(graph.toSnapshot().terminalGroups[0]).toMatchObject({
       position: { x: 68, y: 24 },
-      size: { width: 624, height: 1_300 },
+      size: { width: 520, height: 1_120 },
       memberBlockIds: ['left', 'right', 'incoming']
     })
   })

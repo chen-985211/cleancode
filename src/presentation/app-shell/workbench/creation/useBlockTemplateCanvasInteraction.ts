@@ -1,14 +1,19 @@
 import type { Edge, ReactFlowInstance } from '@xyflow/react'
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type MouseEvent,
   type MutableRefObject,
+  type RefObject,
   type PointerEvent as ReactPointerEvent
 } from 'react'
 
-import type { BlockGraphSnapshot } from '../../../../contexts/block-graph/application/dto/BlockGraphSnapshot'
+import type {
+  BlockGraphSnapshot,
+  CanvasViewportSnapshot
+} from '../../../../contexts/block-graph/application/dto/BlockGraphSnapshot'
 import type { BlockTemplateSnapshot } from '../../../../contexts/block-graph/application/dto/BlockTemplateSnapshot'
 import type { CanvasArrangementSnapshot } from '../../../../contexts/canvas-arrangement/application/dto/CanvasArrangementSnapshot'
 import {
@@ -19,7 +24,8 @@ import {
   type CanvasArrangementSelectionItem
 } from '../../../../contexts/canvas-arrangement/presentation/view-models/canvasArrangementSelection'
 import type { ShortcutPlatform } from '../../app-features/shortcuts/applicationShortcuts'
-import { resolveBlockTemplatePlacement } from './blockTemplatePlacement'
+import { createBlockTemplatePlacementResolver } from './blockTemplatePlacement'
+import type { PlacementPointer, PlacementPreviewHandle } from './LiveBlockTemplatePlacementPreview'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import { createWorkbenchNodeOccupancy } from '../../projections/workbenchNodeOccupancy'
 
@@ -30,6 +36,7 @@ export function useBlockTemplateCanvasInteraction({
   nodes,
   onCancelPlacement,
   onPlace,
+  placementPreviewRef,
   placementTemplate,
   reactFlowInstanceRef,
   shortcutPlatform
@@ -40,6 +47,7 @@ export function useBlockTemplateCanvasInteraction({
   readonly nodes: readonly WorkbenchFlowNode[]
   readonly onCancelPlacement?: () => void
   readonly onPlace?: (origin: { readonly x: number; readonly y: number }) => Promise<void> | void
+  readonly placementPreviewRef: RefObject<PlacementPreviewHandle | null>
   readonly placementTemplate?: BlockTemplateSnapshot
   readonly reactFlowInstanceRef: MutableRefObject<ReactFlowInstance<WorkbenchFlowNode, Edge> | null>
   readonly shortcutPlatform: ShortcutPlatform
@@ -52,19 +60,22 @@ export function useBlockTemplateCanvasInteraction({
     readonly startLocal: { readonly x: number; readonly y: number }
   } | null>(null)
   const [canvasSelection, setCanvasSelection] = useState<CanvasArrangementSelection | null>(null)
-  const [placementOrigin, setPlacementOrigin] = useState<{
-    readonly x: number
-    readonly y: number
-  } | null>(null)
+  const resolvePlacement = useMemo(() => {
+    if (!placementTemplate) return null
+    const resolve = createBlockTemplatePlacementResolver({
+      template: placementTemplate,
+      occupiedRects: createWorkbenchNodeOccupancy(nodes)
+    })
+    return ({ clientX, clientY, bounds }: PlacementPointer, viewport: CanvasViewportSnapshot) =>
+      resolve({
+        x: (clientX - bounds.left - viewport.x) / viewport.zoom,
+        y: (clientY - bounds.top - viewport.y) / viewport.zoom
+      })
+  }, [nodes, placementTemplate])
 
   useEffect(() => {
     setCanvasSelection(null)
-    setPlacementOrigin(null)
   }, [graph?.id])
-
-  useEffect(() => {
-    if (!placementTemplate) setPlacementOrigin(null)
-  }, [placementTemplate])
 
   useEffect(() => {
     if (!graph) return
@@ -132,12 +143,11 @@ export function useBlockTemplateCanvasInteraction({
       return
     }
 
-    if (
-      placementTemplate &&
-      !(event.target as Element).closest('[data-workbench-canvas-obstruction]')
-    ) {
-      setPlacementOrigin(resolvePlacementOrigin({ x: event.clientX, y: event.clientY }))
-    }
+    placementPreviewRef.current?.moveTo(placementPoint(event))
+  }
+
+  function hidePlacementPreview(): void {
+    placementPreviewRef.current?.moveTo(null)
   }
 
   function completeSelection(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -172,39 +182,24 @@ export function useBlockTemplateCanvasInteraction({
   }
 
   function cancelSelection(event: ReactPointerEvent<HTMLDivElement>): void {
+    hidePlacementPreview()
     if (selectionDragRef.current?.pointerId !== event.pointerId) return
     selectionDragRef.current = null
     setCanvasSelection(null)
   }
 
   function placeFromCanvasClick(event: MouseEvent<HTMLDivElement>): void {
-    if (
-      !placementTemplate ||
-      !onPlace ||
-      (event.target as Element).closest('[data-workbench-canvas-obstruction]')
-    ) {
-      return
-    }
-    const origin = placementOrigin ?? resolvePlacementOrigin({ x: event.clientX, y: event.clientY })
-    if (!origin) return
+    if (!resolvePlacement || !onPlace || event.button !== 0) return
+    const point = placementPoint(event)
+    const instance = reactFlowInstanceRef.current
+    if (!point || !instance) return
+    const placement = resolvePlacement(point, instance.getViewport())
 
     event.preventDefault()
     event.stopPropagation()
-    void onPlace(origin)
-  }
-
-  function resolvePlacementOrigin(screenPoint: {
-    readonly x: number
-    readonly y: number
-  }): { readonly x: number; readonly y: number } | null {
-    const instance = reactFlowInstanceRef.current
-    if (!instance || !placementTemplate) return null
-
-    return resolveBlockTemplatePlacement({
-      desiredCenter: instance.screenToFlowPosition(screenPoint),
-      occupiedRects: createWorkbenchNodeOccupancy(nodes),
-      template: placementTemplate
-    })
+    placementPreviewRef.current?.moveTo(point)
+    const operation = onPlace(placement.origin)
+    if (operation) placementPreviewRef.current?.pinUntilSettled(placement.origin, operation)
   }
 
   function resolveSelectionItems(
@@ -231,8 +226,20 @@ export function useBlockTemplateCanvasInteraction({
     clearSelection: () => setCanvasSelection(null),
     completeSelection,
     continueInteraction,
-    placementOrigin,
+    hidePlacementPreview,
+    resolvePlacement,
     placeFromCanvasClick
+  }
+}
+
+function placementPoint(event: MouseEvent<HTMLDivElement>): PlacementPointer | null {
+  if ((event.target as Element).closest('[data-workbench-canvas-obstruction]')) return null
+  const surface = resolveCanvasSelectionSurface(event.currentTarget)
+  return {
+    clientX: event.clientX,
+    clientY: event.clientY,
+    surface,
+    bounds: surface.getBoundingClientRect()
   }
 }
 

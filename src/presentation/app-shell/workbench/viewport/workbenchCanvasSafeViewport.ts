@@ -80,7 +80,47 @@ export function resolveWorkbenchSafeViewport({
   }
 }
 
-export function readWorkbenchCanvasCreationGeometry(): {
+// A template can fill the space beside a corner tool as well as above it.
+// For each possible horizontal span, scan the visible gaps from top to bottom.
+// Only the canvas chrome participates, regardless of the number of graph nodes.
+function resolvePlacedTemplateViewport(
+  canvas: ClientRect,
+  obstructions: readonly ClientRect[],
+  size: WorkbenchNodeSize
+): WorkbenchScreenRect {
+  const margin = workbenchViewportSafeMargin
+  const controls = obstructions
+    .filter(
+      (rect) => intersectsCanvas(rect, canvas) && rect.right > rect.left && rect.bottom > rect.top
+    )
+    .sort((a, b) => a.top - b.top)
+  const starts = new Set([canvas.left, ...controls.map((rect) => rect.right)])
+  const ends = new Set([canvas.right, ...controls.map((rect) => rect.left)])
+  const scan = [...controls, { ...canvas, top: canvas.bottom }]
+  let best: WorkbenchScreenRect | undefined
+  let bestFit = 0
+  for (const left of starts) {
+    for (const right of ends) {
+      const width = right - left - 2 * margin
+      if (width <= 0 || width / size.width < bestFit) continue
+      let top = canvas.top
+      for (const control of scan) {
+        if (control.right <= left || control.left >= right) continue
+        const height = control.top - top - 2 * margin
+        const fit = Math.min(1, width / size.width, height / size.height)
+        if (fit > bestFit || (fit === bestFit && best && width > best.width)) {
+          best = { x: left - canvas.left + margin, y: top - canvas.top + margin, width, height }
+          bestFit = fit
+        }
+        top = Math.max(top, control.bottom)
+      }
+    }
+  }
+  if (!best) throw new RangeError('Canvas chrome leaves no visible area for a placed template.')
+  return best
+}
+
+export function readWorkbenchCanvasCreationGeometry(templateSize?: WorkbenchNodeSize): {
   readonly canvasSize: WorkbenchNodeSize
   readonly safeViewport: WorkbenchScreenRect
 } {
@@ -110,7 +150,9 @@ export function readWorkbenchCanvasCreationGeometry(): {
       width: canvasRect.width,
       height: canvasRect.height
     },
-    safeViewport: resolveWorkbenchSafeViewport({ canvasRect, obstructionRects })
+    safeViewport: templateSize
+      ? resolvePlacedTemplateViewport(canvasRect, obstructionRects, templateSize)
+      : resolveWorkbenchSafeViewport({ canvasRect, obstructionRects })
   }
 }
 

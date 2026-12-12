@@ -1,7 +1,6 @@
 import {
   BlockGraph,
-  defaultTerminalGroupSize,
-  defaultTerminalBlockSize
+  defaultTerminalGroupSize
 } from '../../../../src/contexts/block-graph/domain/aggregates/BlockGraph'
 
 describe('terminal groups in the default block graph', () => {
@@ -36,8 +35,8 @@ describe('terminal groups in the default block graph', () => {
         name: '启动项目',
         position: { x: 288, y: 164 },
         size: {
-          width: defaultTerminalBlockSize.width + 64,
-          height: 2 * defaultTerminalBlockSize.height + 64 + 152
+          width: 520,
+          height: 2 * 280 + 64 + 152
         },
         isCollapsed: false,
         memberBlockIds: [backend.id, frontend.id]
@@ -127,7 +126,7 @@ describe('terminal groups in the default block graph', () => {
     })
     expect(graph.toSnapshot().blocks).toEqual([
       expect.objectContaining({ id: 'backend-terminal', position: { x: 432, y: 376 } }),
-      expect.objectContaining({ id: 'frontend-terminal', position: { x: 432, y: 900 } })
+      expect.objectContaining({ id: 'frontend-terminal', position: { x: 432, y: 720 } })
     ])
   })
 

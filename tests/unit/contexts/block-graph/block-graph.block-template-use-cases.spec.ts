@@ -10,6 +10,47 @@ import { InstantiateBlockTemplateUseCase } from '../../../../src/contexts/block-
 import { PrepareBlockTemplateUseCase } from '../../../../src/contexts/block-graph/application/use-cases/PrepareBlockTemplateUseCase'
 
 describe('block template use cases', () => {
+  it('prepares standalone group members at workflow size without rewriting the library', async () => {
+    const source = createGraph('project-1')
+    const saved = createBlockTemplate({
+      graph: source.toSnapshot(),
+      id: 'pair',
+      name: 'Pair',
+      description: '',
+      scope: { type: 'global' },
+      createdAt: '2026-08-06',
+      selectedBlockIds: ['install', 'build']
+    })
+    const template = {
+      ...saved,
+      type: 'combination' as const,
+      connections: [],
+      nodes: saved.nodes.map((node, index) => ({
+        ...node,
+        position: { x: index * 850, y: 0 },
+        size: index ? { width: 615, height: 383 } : { width: 720, height: 460 },
+        isCollapsed: false
+      }))
+    }
+    const templates = new InMemoryTemplateRepository()
+    await templates.transact((library) => library.add(template))
+    const prepare = new PrepareBlockTemplateUseCase(templates, new InMemoryTemplateRepository())
+    const frozen = await prepare.execute({
+      operationId: 'item',
+      templateId: 'pair',
+      projectId: 'project-1'
+    })
+    expect(frozen.nodes.map((n) => n.size)).toEqual([
+      { width: 420, height: 280 },
+      { width: 615, height: 383 }
+    ])
+    expect(frozen.nodes.map((n) => n.position)).toEqual(template.nodes.map((n) => n.position))
+    expect((await templates.get()).templates[0]).toEqual(template)
+    const target = BlockGraph.createDefault({ projectId: 'project-1', workspaceId: 'new' })
+    target.instantiateBlockTemplate(frozen, { x: 0, y: 0 })
+    expect(target.blocks.map((b) => b.size)).toEqual(frozen.nodes.map((n) => n.size))
+  })
+
   it('freezes a selected template independently of later source deletion', async () => {
     const templates = new InMemoryTemplateRepository()
     await new SaveBlockTemplateUseCase(

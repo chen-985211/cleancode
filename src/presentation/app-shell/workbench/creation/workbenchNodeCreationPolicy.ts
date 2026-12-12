@@ -42,6 +42,7 @@ interface ResolveWorkbenchNodeCreationViewportInput {
   readonly nodePosition: WorkbenchNodePosition
   readonly nodeSize: WorkbenchNodeSize
   readonly safeViewport: WorkbenchScreenRect
+  readonly oversized?: 'center-at-minimum'
 }
 
 export function resolveWorkbenchNodeCreationPlan({
@@ -88,6 +89,7 @@ export function resolveWorkbenchNodeCreationViewport({
   canvasSize,
   nodePosition,
   nodeSize,
+  oversized,
   safeViewport
 }: ResolveWorkbenchNodeCreationViewportInput): CanvasViewportSnapshot {
   const normalizedNodeSize = normalizeSize(nodeSize)
@@ -97,11 +99,11 @@ export function resolveWorkbenchNodeCreationViewport({
     normalizedSafeViewport.height / normalizedNodeSize.height
   )
 
-  if (fitZoom < minimumCanvasZoom) {
+  if (fitZoom < minimumCanvasZoom && oversized !== 'center-at-minimum') {
     throw new RangeError('The created workbench node cannot fit inside the safe canvas viewport.')
   }
 
-  const zoom = Math.min(maximumCanvasZoom, 1, fitZoom)
+  const zoom = Math.max(minimumCanvasZoom, Math.min(maximumCanvasZoom, 1, fitZoom))
   const safeCenter = centerOf(normalizedSafeViewport)
   const nodeCenter = {
     x: nodePosition.x + normalizedNodeSize.width / 2,

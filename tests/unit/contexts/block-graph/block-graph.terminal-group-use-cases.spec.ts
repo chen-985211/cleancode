@@ -168,14 +168,14 @@ describe('terminal group use cases', () => {
   })
 
   it.each([
-    { obstacle: 'Agent', canvasRegions: [region(700, 100, 500, 600)] },
+    { obstacle: 'Agent', canvasRegions: [region(200, 510, 500, 600)] },
     {
       createObstacle(graph: BlockGraph) {
         graph.createTerminalBlock({
           description: '',
           id: 'external-terminal',
           name: 'External terminal',
-          position: { x: 700, y: 100 }
+          position: { x: 200, y: 510 }
         })
       },
       canvasRegions: [],
@@ -186,7 +186,7 @@ describe('terminal group use cases', () => {
         graph.createTerminalGroup({
           id: 'external-group',
           name: 'External group',
-          position: { x: 700, y: 100 }
+          position: { x: 200, y: 510 }
         })
       },
       canvasRegions: [],

@@ -9,95 +9,122 @@ import {
   type WorkbenchNodePosition
 } from './workbenchNodeCreationPolicy'
 
-export function resolveBlockTemplatePlacement({
-  desiredCenter,
-  occupiedRects,
-  template
-}: {
-  readonly desiredCenter: WorkbenchNodePosition
+interface PlacementGeometry {
   readonly occupiedRects: readonly WorkbenchCanvasRect[]
   readonly template: BlockTemplateSnapshot
-}): WorkbenchNodePosition {
-  const relativeFootprint = projectBlockTemplateRects(template, { x: 0, y: 0 })
-  const footprintBounds = resolveBlockTemplateBounds(template, { x: 0, y: 0 })
-  const desiredOrigin = {
-    x: desiredCenter.x - (footprintBounds.x + footprintBounds.width / 2),
-    y: desiredCenter.y - (footprintBounds.y + footprintBounds.height / 2)
-  }
+}
 
-  if (isOriginAvailable(relativeFootprint, desiredOrigin, occupiedRects)) {
-    return desiredOrigin
-  }
+interface Exclusion {
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly bottom: number
+}
 
-  const xCandidates = new Set([desiredOrigin.x])
-  const yCandidates = new Set([desiredOrigin.y])
+export function resolveBlockTemplatePlacement({
+  desiredCenter,
+  ...geometry
+}: PlacementGeometry & { readonly desiredCenter: WorkbenchNodePosition }): WorkbenchNodePosition {
+  return createBlockTemplatePlacementResolver(geometry)(desiredCenter).origin
+}
 
-  for (const templateRect of relativeFootprint) {
+export function createBlockTemplatePlacementResolver({
+  occupiedRects,
+  template
+}: PlacementGeometry) {
+  const zero = { x: 0, y: 0 }
+  const footprint = projectBlockTemplateRects(template, zero)
+  const bounds = resolveBlockTemplateBounds(template, zero)
+  // Group anchors are read back on whole canvas coordinates. Align the outside
+  // edge before subtracting the template offset so members keep their positions.
+  // At an obstacle, round away from it to preserve the full gap.
+  const group = template.type === 'combination'
+  const align = (value: number, round: (value: number) => number) => (group ? round(value) : value)
+
+  // Each pair excludes an open rectangle of template origins. Its edges are legal
+  // placements, including a gap that fits the template exactly.
+  const exclusions: Exclusion[] = []
+  const edges = new Set<number>()
+  for (const rect of footprint) {
     for (const occupied of occupiedRects) {
-      xCandidates.add(
-        occupied.position.x -
-          workbenchNodePlacementGap -
-          templateRect.position.x -
-          templateRect.size.width
-      )
-      xCandidates.add(
-        occupied.position.x +
-          occupied.size.width +
-          workbenchNodePlacementGap -
-          templateRect.position.x
-      )
-      yCandidates.add(
-        occupied.position.y -
-          workbenchNodePlacementGap -
-          templateRect.position.y -
-          templateRect.size.height
-      )
-      yCandidates.add(
-        occupied.position.y +
-          occupied.size.height +
-          workbenchNodePlacementGap -
-          templateRect.position.y
-      )
+      const left =
+        align(occupied.position.x - workbenchNodePlacementGap - rect.size.width, Math.floor) -
+        rect.position.x
+      const right =
+        align(occupied.position.x + occupied.size.width + workbenchNodePlacementGap, Math.ceil) -
+        rect.position.x
+      exclusions.push({
+        left,
+        right,
+        top:
+          align(occupied.position.y - workbenchNodePlacementGap - rect.size.height, Math.floor) -
+          rect.position.y,
+        bottom:
+          align(occupied.position.y + occupied.size.height + workbenchNodePlacementGap, Math.ceil) -
+          rect.position.y
+      })
+      edges.add(left)
+      edges.add(right)
     }
   }
+  exclusions.sort((a, b) => a.top - b.top)
 
-  const candidates = [...xCandidates].flatMap((x) => [...yCandidates].map((y) => ({ x, y })))
-
-  return (
-    candidates
-      .filter((origin) => isOriginAvailable(relativeFootprint, origin, occupiedRects))
-      .sort((left, right) => compareOrigins(left, right, desiredOrigin))[0] ?? desiredOrigin
-  )
+  return (center: WorkbenchNodePosition) => {
+    const left = center.x - bounds.width / 2
+    const top = center.y - bounds.height / 2
+    // Round candidate anchors, never the reference point used to rank them.
+    const target = { x: left - bounds.x, y: top - bounds.y }
+    const desiredOrigin = group
+      ? { x: Math.round(left) - bounds.x, y: Math.round(top) - bounds.y }
+      : target
+    const origin = nearestAvailableOrigin(desiredOrigin, target, exclusions, edges)
+    return { desiredOrigin, origin }
+  }
 }
 
-function isOriginAvailable(
-  relativeRects: readonly WorkbenchCanvasRect[],
-  origin: WorkbenchNodePosition,
-  occupiedRects: readonly WorkbenchCanvasRect[]
-): boolean {
-  return relativeRects.every((relativeRect) =>
-    occupiedRects.every((occupiedRect) =>
-      haveRequiredGap(
-        {
-          ...relativeRect,
-          position: {
-            x: relativeRect.position.x + origin.x,
-            y: relativeRect.position.y + origin.y
-          }
-        },
-        occupiedRect
-      )
-    )
-  )
+function nearestAvailableOrigin(
+  desired: WorkbenchNodePosition,
+  target: WorkbenchNodePosition,
+  exclusions: readonly Exclusion[],
+  edges: ReadonlySet<number>
+): WorkbenchNodePosition {
+  const y = nearestAvailableY(desired.x, desired.y, target.y, exclusions)
+  if (y === desired.y) return desired
+
+  // Between consecutive vertical edges the blocked Y intervals are constant.
+  // Only the requested X and edges within the best distance can improve the result.
+  let best = { x: desired.x, y }
+  let distanceSquared = (desired.x - target.x) ** 2 + (y - target.y) ** 2
+  for (const x of edges) {
+    const dxSquared = (x - target.x) ** 2
+    if (dxSquared > distanceSquared) continue
+    const candidate = { x, y: nearestAvailableY(x, desired.y, target.y, exclusions) }
+    if (compareOrigins(candidate, best, target) < 0) {
+      best = candidate
+      distanceSquared = dxSquared + (best.y - target.y) ** 2
+    }
+  }
+  return best
 }
 
-function haveRequiredGap(left: WorkbenchCanvasRect, right: WorkbenchCanvasRect): boolean {
-  return (
-    left.position.x + left.size.width + workbenchNodePlacementGap <= right.position.x ||
-    right.position.x + right.size.width + workbenchNodePlacementGap <= left.position.x ||
-    left.position.y + left.size.height + workbenchNodePlacementGap <= right.position.y ||
-    right.position.y + right.size.height + workbenchNodePlacementGap <= left.position.y
-  )
+function nearestAvailableY(
+  x: number,
+  y: number,
+  targetY: number,
+  exclusions: readonly Exclusion[]
+): number {
+  let top = -Infinity
+  let bottom = -Infinity
+  for (const rect of exclusions) {
+    if (rect.top >= bottom && rect.top >= y) break
+    if (x <= rect.left || x >= rect.right) continue
+    // Merge only strictly overlapping intervals. Touching endpoints must stay free.
+    if (rect.top >= bottom) top = rect.top
+    bottom = Math.max(bottom, rect.bottom)
+  }
+
+  if (bottom <= y) return y
+  return targetY - top < bottom - targetY ? top : bottom
 }
 
 function compareOrigins(

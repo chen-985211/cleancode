@@ -2,7 +2,10 @@ import { BaseEdge, useReactFlow, type EdgeProps, type InternalNode } from '@xyfl
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { WorkbenchFlowNode } from '../../../types/workbenchFlowNode'
 import { readTerminalEdgeMotionGeometry } from './terminalEdgeMotionGeometry'
-import { terminalDependencyPath, terminalDependencyPortRadius } from './terminalDependencyPath'
+import {
+  terminalDependencyPath,
+  terminalDependencyPortRadius
+} from '../../../../../contexts/block-graph/presentation/view-models/terminalDependencyPath'
 
 export function TerminalDependencyEdge(props: EdgeProps) {
   const markerId = useId()
