@@ -83,6 +83,9 @@
   --cc-primary-hover: #2458bd;
   --cc-link: #2b60cc;
   --cc-link-hover: #2458bd;
+  --cc-git-local: #2462c4;
+  --cc-git-upstream: #8344b2;
+  --cc-git-main: #b84c06;
   --cc-file-code-foreground: #0d0d0d;
   --cc-file-code-keyword: #d53538;
   --cc-file-code-property: #bd5800;
@@ -228,6 +231,9 @@
   --cc-primary-hover: #91b3f8;
   --cc-link: #75a0f5;
   --cc-link-hover: #91b3f8;
+  --cc-git-local: #58a6ff;
+  --cc-git-upstream: #b180d7;
+  --cc-git-main: #ea5c00;
   --cc-file-code-foreground: #fcfcfc;
   --cc-file-code-keyword: #f67576;
   --cc-file-code-property: #fa994c;

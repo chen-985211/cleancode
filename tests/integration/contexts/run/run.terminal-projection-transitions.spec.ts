@@ -28,10 +28,11 @@ async function projectedFrame(renderer: string) {
 
 beforeAll(() => mkdir(output, { recursive: true }))
 
-it.each(['dom', 'webgl'])(
-  'recolors search hits at their reflowed positions when a %s terminal narrows',
-  async (renderer) => {
-    await electron.mountIndexedGlyphs(renderer, 'dark')
+describe.each(['dom', 'webgl'])('%s terminal reflow', (renderer) => {
+  // Compile the fixture and initialize the renderer outside the search assertion's time budget.
+  beforeEach(() => electron.mountIndexedGlyphs(renderer, 'dark'), 30_000)
+
+  it('recolors search hits at their reflowed positions when the terminal narrows', async () => {
     const page = electron.page
     const errors: Error[] = []
     const onError = (error: Error) => errors.push(error)
@@ -65,8 +66,8 @@ it.each(['dom', 'webgl'])(
     } finally {
       page.off('pageerror', onError)
     }
-  }
-)
+  })
+})
 
 it.each(['dom', 'webgl'])(
   'commits search decorations with the synchronized %s theme frame',
@@ -261,8 +262,7 @@ it.each(['dom', 'webgl'])(
     await write('\x1b[?2026l')
     await expect.poll(() => ink(renderer)).toEqual([0x4e9a06, 0xcc0000, 0x202326])
   },
-  // The first navigation compiles the fixture and initializes the native renderer.
-  15000
+  15_000
 )
 
 it.each(['dom', 'webgl'])(
@@ -430,3 +430,23 @@ describe.each(['dark', 'light'] as const)('DOM interaction while leaving a %s fr
     }
   )
 })
+
+it.each(['dom', 'webgl'])(
+  'keeps a pending terminal mount from continuing in the next %s document',
+  async (renderer) => {
+    const { page } = electron
+    // The first document loads, but its terminal never becomes ready.
+    await page.route(
+      '**/terminalIndexedGlyphs.html?*',
+      (route) => route.fulfill({ contentType: 'text/plain', body: 'Waiting for terminal' }),
+      { times: 1 }
+    )
+    const pending = electron.mountIndexedGlyphs('dom', 'dark')
+    await page.getByText('Waiting for terminal').waitFor()
+    await Promise.all([
+      expect(pending).rejects.toThrow('Terminal fixture mount was superseded'),
+      electron.mountIndexedGlyphs(renderer, 'dark')
+    ])
+  },
+  30_000
+)

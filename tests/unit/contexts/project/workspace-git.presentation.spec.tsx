@@ -5,6 +5,7 @@ import { WorkspaceFilesPanel } from '../../../../src/contexts/project/presentati
 import type { WorkspaceFilesApi } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 import type {
   WorkspaceGitApi,
+  WorkspaceGitHistory,
   WorkspaceGitOverview
 } from '../../../../src/contexts/project/application/dto/WorkspaceGit'
 
@@ -149,8 +150,41 @@ it('folds the history section and individual commits while keeping the selected 
   expect(api.commitFiles).toHaveBeenCalledTimes(1)
   fireEvent.click(commit)
   expect(commit).toHaveAttribute('aria-expanded', 'false')
-  expect(screen.queryByTitle(change.path)).toBeNull()
+  await waitFor(() => expect(screen.queryByTitle(change.path)).toBeNull())
   expect(screen.getByText('after')).toBeVisible()
+})
+
+it('reverses a partial history fold without hiding or reloading the graph mid-motion', async () => {
+  const api = openPanel()
+  fireEvent.click(screen.getByRole('button', { name: 'Source control' }))
+  const commit = await screen.findByRole('button', { name: /First change/ })
+  const toggle = screen.getByRole('button', { name: 'Commit history' })
+  const region = screen.getByRole('region', { name: 'Commit history' })
+  const graph = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  const progress = () => Number(region.style.getPropertyValue('--project-disclosure-progress'))
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  expect(graph).toBeVisible()
+  fireEvent.click(toggle)
+  expect(graph).not.toHaveAttribute('hidden')
+  expect(graph).toHaveAttribute('inert')
+  expect(graph).toHaveAttribute('aria-hidden', 'true')
+  act(() => vi.advanceTimersByTime(80))
+  const halfway = progress()
+  expect(halfway).toBeGreaterThan(0)
+  expect(halfway).toBeLessThan(1)
+  fireEvent.click(toggle)
+  expect(progress()).toBe(halfway)
+  expect(graph).not.toHaveAttribute('inert')
+  act(() => vi.runAllTimers())
+  expect(progress()).toBe(1)
+  expect(screen.getByRole('button', { name: /First change/ })).toBe(commit)
+  expect(api.history).toHaveBeenCalledTimes(1)
+  fireEvent.click(toggle)
+  act(() => vi.runAllTimers())
+  expect(progress()).toBe(0)
 })
 
 it('resizes history from its top edge and restores the chosen height after folding', async () => {
@@ -502,4 +536,164 @@ it('loads older nodes against the same tip and discards a late page after the ti
   fireEvent.click(screen.getByRole('button', { name: 'Load older commits' }))
   expect(await screen.findByRole('button', { name: /Stale node/ })).toBeVisible()
   expect(history).toHaveBeenLastCalledWith({ ...scope, head: later, skip: 1 })
+})
+
+it.each([
+  ['main', 'origin/main', 0, 0, ['current', 'current', 'current', 'current']],
+  ['topic', 'origin/topic', 0, 2, ['current', 'current', 'base', 'base']],
+  ['topic', 'origin/topic', 0, 0, ['current', 'current', 'current', 'current']],
+  ['topic', 'origin/review', 1, 2, ['current', 'upstream', 'base', 'base']],
+  ['main', 'origin/main', 1, 1, ['current', 'upstream', 'upstream', 'upstream']]
+] as const)(
+  'colors %s tracking %s at offset %i by graph role',
+  async (branch, name, tip, base, colors) => {
+    const ids = [head, 'b'.repeat(40), 'c'.repeat(40), 'd'.repeat(40)]
+    const originMain = ids[base]
+    const commits = ids.map((id, index) => ({
+      id,
+      parents: ids.slice(index + 1, index + 2),
+      subject: 'Item ' + index
+    }))
+    openPanel({
+      overview: async () => ({ ...snapshot, branch, originMain, upstream: { name, id: ids[tip] } }),
+      history: async ({ skip }) => ({
+        commits: skip ? commits.slice(1) : commits.slice(0, 1),
+        originMain: skip ? undefined : { id: originMain, shared: [originMain], shallow: false },
+        more: !skip
+      })
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Source control' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load older commits' }))
+    await screen.findByText('Item 3')
+    const rows = screen.getAllByRole('button', { name: /Item / })
+    expect(
+      rows.map((row) => row.querySelector('.workspace-git__graph')?.getAttribute('data-lane'))
+    ).toEqual(colors)
+    expect(within(rows[tip]).getByTitle(name)).toHaveAttribute('data-lane', 'upstream')
+    expect(rows[tip]).toHaveAccessibleName(expect.stringContaining(name))
+    expect(rows[base]).toHaveAccessibleDescription('In origin/main')
+    if (tip === 0) expect(within(rows[tip]).queryByText(name)).toBeNull()
+    if (name === 'origin/main') {
+      expect(screen.getAllByTitle('origin/main')).toHaveLength(1)
+    } else if (base === 0) {
+      expect(rows[0]).toHaveAccessibleName(expect.stringContaining('origin/main'))
+      expect(within(rows[0]).getByTitle('origin/main')).toHaveAttribute('role', 'img')
+    } else expect(within(rows[base]).getByText('origin/main')).toBeVisible()
+  }
+)
+
+it.each(['main', 'topic'])(
+  'keeps lanes distinct across files and pages when %s is visited first',
+  async (first) => {
+    const topic = 'b'.repeat(40)
+    const main = 'c'.repeat(40)
+    const base = 'd'.repeat(40)
+    const upstream = { id: main, parents: [base], subject: 'Upstream work' }
+    const local = { id: topic, parents: [base], subject: 'Topic work' }
+    const history: WorkspaceGitApi['history'] = vi.fn(async ({ skip }) =>
+      skip === 0
+        ? {
+            commits: [
+              { id: head, parents: [topic, main], subject: 'Merge upstream' },
+              first === 'main' ? upstream : local
+            ],
+            originMain: { id: main, shared: [main], shallow: false },
+            more: true
+          }
+        : {
+            commits: [
+              first === 'main' ? local : upstream,
+              { id: base, parents: [], subject: 'Shared ancestor' }
+            ],
+            more: false
+          }
+    )
+    openPanel({
+      overview: async () => ({ ...snapshot, originMain: main, branch: 'topic' }),
+      history
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Source control' }))
+    const merge = await screen.findByRole('button', { name: /Merge upstream/ })
+    expect(history).toHaveBeenCalledWith({ ...scope, head, skip: 0, originMain: main })
+    expect(merge).toHaveAccessibleDescription('Not in origin/main')
+    expect(within(merge).getByText('topic')).toBeVisible()
+    async function expandedLanes(row: HTMLElement) {
+      fireEvent.click(row)
+      await within(row.parentElement!).findByTitle(change.path)
+      const lanes = row.parentElement!.querySelectorAll('.workspace-git__continuation path')
+      return Array.from(lanes, (line) => line.getAttribute('data-lane'))
+    }
+    expect(await expandedLanes(merge)).toEqual(['current', 'base'])
+    if (first === 'topic') expect(screen.queryByText('origin/main')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Load older commits' }))
+    const remote = await screen.findByRole('button', { name: /Upstream work/ })
+    const older = await screen.findByRole('button', { name: /Topic work/ })
+    expect(remote).toHaveAccessibleDescription('In origin/main')
+    expect(within(remote).getByText('origin/main')).toBeVisible()
+    expect(older).toHaveAccessibleDescription('Not in origin/main')
+    const [beforeJoin, join] = first === 'main' ? [remote, older] : [older, remote]
+    expect(await expandedLanes(beforeJoin)).toEqual(['current', 'base'])
+    expect(await expandedLanes(join)).toEqual(['base'])
+    expect(screen.getByRole('button', { name: /Shared ancestor/ })).toHaveAccessibleDescription(
+      'In origin/main'
+    )
+    expect(screen.getAllByText('origin/main')).toHaveLength(1)
+  }
+)
+
+it('refreshes the comparison without losing expanded files or applying stale main labels', async () => {
+  const base = 'b'.repeat(40)
+  const moved = 'c'.repeat(40)
+  const pending = createDeferred<WorkspaceGitHistory>()
+  const commits = [
+    { id: head, parents: [base], subject: 'Current commit' },
+    { id: base, parents: [], subject: 'Older commit' }
+  ]
+  let ref: string | undefined = moved
+  const history: WorkspaceGitApi['history'] = vi.fn(async ({ originMain }) => {
+    if (originMain === base) return pending.promise
+    return {
+      commits,
+      more: false,
+      originMain: originMain
+        ? { id: originMain, shared: [originMain === moved ? base : head], shallow: false }
+        : undefined
+    }
+  })
+  openPanel({ overview: async () => ({ ...snapshot, originMain: ref }), history })
+  fireEvent.click(screen.getByRole('button', { name: 'Source control' }))
+  const current = await screen.findByRole('button', { name: /Current commit/ })
+  expect(current).toHaveAccessibleDescription('Not in origin/main')
+  expect(screen.getByRole('button', { name: /Older commit/ })).toHaveAccessibleDescription(
+    'In origin/main'
+  )
+  expect(screen.queryByText('origin/main')).toBeNull()
+  fireEvent.click(current)
+  await screen.findByTitle(change.path)
+
+  ref = base
+  fireEvent(window, new Event('focus'))
+  await waitFor(() =>
+    expect(history).toHaveBeenLastCalledWith({ ...scope, head, skip: 0, originMain: base })
+  )
+  ref = head
+  fireEvent(window, new Event('focus'))
+  await within(current).findByText('origin/main')
+  expect(within(current).getByText('main')).toBeVisible()
+  expect(current).toHaveAccessibleDescription('In origin/main')
+  await act(async () =>
+    pending.resolve({
+      commits,
+      more: false,
+      originMain: { id: base, shared: [base], shallow: false }
+    })
+  )
+  expect(within(current).getByText('origin/main')).toBeVisible()
+  expect(screen.getByTitle(change.path)).toBeVisible()
+
+  ref = undefined
+  fireEvent(window, new Event('focus'))
+  await waitFor(() => expect(screen.queryByText('origin/main')).toBeNull())
+  expect(current.querySelector('.workspace-git__graph')).toHaveAttribute('data-lane', 'unknown')
+  expect(screen.getByTitle(change.path)).toBeVisible()
 })

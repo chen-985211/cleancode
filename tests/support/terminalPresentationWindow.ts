@@ -19,10 +19,20 @@ export function useTerminalPresentationWindow() {
     })
   }, 30_000)
 
+  let mountId = 0
   async function mountIndexedGlyphs(renderer: string, source: string, host = 'agent') {
-    const params = new URLSearchParams({ renderer, source, host })
-    await fixture.page.goto(`${fixture.baseUrl}tests/fixtures/terminalIndexedGlyphs.html?${params}`)
-    await fixture.page.waitForFunction(() => Boolean(window.terminalIndexedFixture))
+    const params = new URLSearchParams({ renderer, source, host, mount: String(++mountId) })
+    const url = `${fixture.baseUrl}tests/fixtures/terminalIndexedGlyphs.html?${params}`
+    await fixture.page.goto(url, { timeout: 15_000 })
+    // Playwright can resume a pending waitForFunction in the next document on this page.
+    await fixture.page.waitForFunction(
+      (expectedUrl) => {
+        if (location.href !== expectedUrl) throw new Error('Terminal fixture mount was superseded')
+        return Boolean(window.terminalIndexedFixture)
+      },
+      url,
+      { timeout: 10_000 }
+    )
   }
 
   return {

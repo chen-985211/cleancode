@@ -7,6 +7,8 @@ export const enProjectMessages = {
   'workspaceGit.changes': 'Changes',
   'workspaceGit.staged': 'Staged changes',
   'workspaceGit.history': 'Commit history',
+  'workspaceGit.inMain': 'In {branch}',
+  'workspaceGit.outsideMain': 'Not in {branch}',
   'workspaceGit.resizeHistory': 'Resize commit history',
   'workspaceGit.clean': 'No changes',
   'workspaceGit.noHistory': 'No commits yet',

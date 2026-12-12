@@ -11,7 +11,11 @@ import type { ProjectRegistryRepository } from '../ports/ProjectRegistryReposito
 import type { ProjectRepository } from '../ports/ProjectRepository'
 import type { WorkspaceFilesPort } from '../ports/WorkspaceFilesPort'
 import type { CurrentGitBranchPort } from '../ports/GitWorkspacePort'
-import type { WorkspaceGitApi, WorkspaceGitSelection } from '../dto/WorkspaceGit'
+import type {
+  WorkspaceGitApi,
+  WorkspaceGitHistoryQuery,
+  WorkspaceGitSelection
+} from '../dto/WorkspaceGit'
 import type { WorkspaceGitPort } from '../ports/WorkspaceGitPort'
 import type { ProjectWorkspaceTransactionCoordinator } from './ProjectWorkspaceTransactionCoordinator'
 
@@ -36,8 +40,13 @@ export class BrowseWorkspaceFiles implements WorkspaceFilesApi, WorkspaceGitApi 
     return result
   }
 
-  async history(target: WorkspaceFileScope & { head: string; skip: number }) {
-    return this.review.history(await this.workspaceDirectory(target), target.head, target.skip)
+  async history(target: WorkspaceGitHistoryQuery) {
+    return this.review.history(
+      await this.workspaceDirectory(target),
+      target.head,
+      target.skip,
+      target.skip === 0 ? target.originMain : undefined
+    )
   }
 
   async commitFiles(target: WorkspaceFileScope & { commit: string }) {

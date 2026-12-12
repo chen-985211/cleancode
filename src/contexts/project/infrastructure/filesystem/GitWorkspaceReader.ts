@@ -5,10 +5,13 @@ import {
   type WorkspaceFilePreview
 } from '../../application/dto/WorkspaceFiles'
 import {
+  isGitObjectId,
   isWorkspaceGitStatus,
+  workspaceGitMainBranch,
   type WorkspaceGitChange,
   type WorkspaceGitCommit,
   type WorkspaceGitDiff,
+  type WorkspaceGitHistory,
   type WorkspaceGitOverview,
   type WorkspaceGitSelection
 } from '../../application/dto/WorkspaceGit'
@@ -46,9 +49,31 @@ function git(directory: string, args: string[]) {
   return runGit(directory, [...gitReadOptions, ...args])
 }
 
-async function workspacePrefix(directory: string) {
-  const prefix = await git(directory, ['rev-parse', '--show-prefix'])
-  return prefix.replace(/\n$/, '')
+async function workspaceLocation(directory: string, includeMain = false) {
+  // --revs-only omits a missing ref. Read it with the prefix to avoid spawning
+  // another process on every status refresh. A directory can itself contain LF.
+  const args = ['rev-parse', '--show-prefix']
+  if (includeMain) args.push('--revs-only', `refs/remotes/${workspaceGitMainBranch}^{commit}`)
+  const lines = (await git(directory, args)).replace(/\n$/, '').split('\n')
+  const originMain = isGitObjectId(lines.at(-1)) ? lines.pop() : undefined
+  return { prefix: lines.join('\n'), originMain }
+}
+
+async function readMainAncestry(directory: string, head: string, id: string) {
+  try {
+    const shallow =
+      (await git(directory, ['rev-parse', '--is-shallow-repository'])).trim() === 'true'
+    if (head === id) return { id, shared: [id], shallow }
+    const bases = await git(directory, ['merge-base', '--all', head, id]).catch((error) => {
+      // Exit 1 means the two visible histories have no common ancestor.
+      if (error.code === 1) return ''
+      throw error
+    })
+    return { id, shared: bases.split('\n').filter(Boolean), shallow }
+  } catch {
+    // A removed tracking ref or unavailable object must not hide the checkout history.
+    return undefined
+  }
 }
 
 function unavailable(): never {
@@ -117,14 +142,20 @@ async function workingFilePatch(directory: string, path: string, added: boolean)
 export class GitWorkspaceReader implements WorkspaceGitPort {
   async overview(directory: string): Promise<WorkspaceGitOverview> {
     try {
-      return await readStatus(directory, await workspacePrefix(directory))
+      const { prefix, originMain } = await workspaceLocation(directory, true)
+      return await readStatus(directory, prefix, originMain)
     } catch (error) {
       if (isConfirmedNonRepositoryError(error)) return { kind: 'non-repository' }
       return unavailable()
     }
   }
 
-  async history(directory: string, head: string, skip: number) {
+  async history(
+    directory: string,
+    head: string,
+    skip: number,
+    originMain?: string
+  ): Promise<WorkspaceGitHistory> {
     const output = await git(directory, [
       'log',
       '--no-show-signature',
@@ -148,7 +179,12 @@ export class GitWorkspaceReader implements WorkspaceGitPort {
         subject: fields[i + 2]
       })
     }
-    return { commits: commits.slice(0, pageSize), more: commits.length > pageSize }
+    const ancestry = originMain && (await readMainAncestry(directory, head, originMain))
+    return {
+      commits: commits.slice(0, pageSize),
+      more: commits.length > pageSize,
+      ...(ancestry ? { originMain: ancestry } : {})
+    }
   }
 
   async commitFiles(directory: string, commit: string) {
@@ -196,7 +232,7 @@ export class GitWorkspaceReader implements WorkspaceGitPort {
           ? ['diff', '--cached']
           : ['diff']
     if (conflict) command.push('-c') // Include resolutions that match just one parent.
-    const prefix = await workspacePrefix(directory).catch(unavailable)
+    const { prefix } = await workspaceLocation(directory).catch(unavailable)
     const paths = change.previousPath ? [change.previousPath, change.path] : [change.path]
     const pathspecs = paths.map((path) => exactFilePathspec(prefix + path))
     const readPatch = async (args: string[]) =>
@@ -255,9 +291,14 @@ export class GitWorkspaceReader implements WorkspaceGitPort {
   }
 }
 
-async function readStatus(directory: string, prefix: string): Promise<WorkspaceGitOverview> {
+async function readStatus(
+  directory: string,
+  prefix: string,
+  originMain?: string
+): Promise<WorkspaceGitOverview> {
   let head: string | null = null
   let branch: string | null = null
+  let upstream: string | undefined
   const staged: WorkspaceGitChange[] = []
   const working: WorkspaceGitChange[] = []
   let renameRecord: string | undefined
@@ -291,6 +332,8 @@ async function readStatus(directory: string, prefix: string): Promise<WorkspaceG
       } else if (record.startsWith('# branch.head ')) {
         const value = record.slice(14)
         branch = value === '(detached)' ? null : value
+      } else if (record.startsWith('# branch.upstream ')) {
+        upstream = record.slice('# branch.upstream '.length)
       } else if (record.startsWith('? ')) {
         const path = relative(record.slice(2))
         if (isWorkspaceFilePath(path)) working.push({ path, status: '?' })
@@ -315,5 +358,18 @@ async function readStatus(directory: string, prefix: string): Promise<WorkspaceG
       }
     }
   )
-  return { kind: 'repository', branch, head, staged, working }
+  // Status may still name a deleted upstream. Only decorate resolved remote refs.
+  const upstreamId =
+    upstream === workspaceGitMainBranch
+      ? originMain
+      : upstream && (await readGitCommit(directory, 'refs/remotes/' + upstream))
+  return {
+    kind: 'repository',
+    branch,
+    head,
+    staged,
+    working,
+    ...(originMain ? { originMain } : {}),
+    ...(upstream && upstreamId ? { upstream: { name: upstream, id: upstreamId } } : {})
+  }
 }

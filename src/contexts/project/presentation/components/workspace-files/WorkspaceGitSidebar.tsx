@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
 import { RightPanelResizeHandle } from '../../../../../presentation/shared/components/RightPanelResizeHandle'
@@ -9,6 +9,7 @@ import type {
   WorkspaceGitOverview,
   WorkspaceGitSelection
 } from '../../../application/dto/WorkspaceGit'
+import { useProjectDisclosureMotion } from '../../motion/useProjectDisclosureMotion'
 import { WorkspaceGitFiles } from './WorkspaceGitFiles'
 import { WorkspaceGitHistory } from './WorkspaceGitHistory'
 import { WorkspaceFileLayoutToggle, type WorkspaceFileLayout } from './WorkspaceFileLayoutToggle'
@@ -23,6 +24,32 @@ interface Props {
 
 const defaultHistoryRatio = 0.5
 const minimumSectionHeight = 64
+
+function HistorySection({
+  id,
+  height,
+  open,
+  children
+}: {
+  readonly id: string
+  readonly height: number
+  readonly open: boolean
+  readonly children: ReactNode
+}) {
+  const { t } = useI18n()
+  const historyRef = useProjectDisclosureMotion(open)
+  return (
+    <section
+      ref={historyRef}
+      className="workspace-git__history"
+      id={id}
+      aria-label={t('workspaceGit.history')}
+      style={{ '--history-height': height + 'px' } as CSSProperties}
+    >
+      {children}
+    </section>
+  )
+}
 
 export function WorkspaceGitSidebar({ api, scope, selected, onSelect, overview }: Props) {
   const { t } = useI18n()
@@ -89,12 +116,7 @@ export function WorkspaceGitSidebar({ api, scope, selected, onSelect, overview }
         {overview.staged.length > 0 && group(t('workspaceGit.staged'), overview.staged, 'staged')}
         {group(t('workspaceGit.changes'), overview.working, 'working')}
       </div>
-      <section
-        className="workspace-git__history"
-        id={historyId}
-        aria-label={t('workspaceGit.history')}
-        style={historyOpen ? { flexBasis: historyHeight || historyRatio * 100 + '%' } : undefined}
-      >
+      <HistorySection id={historyId} height={historyHeight} open={historyOpen}>
         {historyOpen && maxHeight > minHeight && (
           <RightPanelResizeHandle
             edge="top"
@@ -121,27 +143,42 @@ export function WorkspaceGitSidebar({ api, scope, selected, onSelect, overview }
               {t('workspaceGit.history')}
             </button>
           </h3>
-          {overview.head && historyOpen && (
-            <WorkspaceFileLayoutToggle layout={historyLayout} onChange={setHistoryLayout} />
+          {overview.head && (
+            <div
+              className="workspace-git__history-layout"
+              inert={!historyOpen}
+              aria-hidden={!historyOpen}
+            >
+              <WorkspaceFileLayoutToggle layout={historyLayout} onChange={setHistoryLayout} />
+            </div>
           )}
         </div>
-        <div className="workspace-git__commits" id={historyId + '-commits'} hidden={!historyOpen}>
-          {overview.head ? (
-            <WorkspaceGitHistory
-              layout={historyLayout}
-              key={overview.head}
-              api={api}
-              scope={scope}
-              head={overview.head}
-              branch={overview.branch}
-              selected={selected}
-              onSelect={onSelect}
-            />
-          ) : (
-            <p className="workspace-files__notice">{t('workspaceGit.noHistory')}</p>
-          )}
+        <div
+          className="workspace-git__history-body"
+          id={historyId + '-commits'}
+          inert={!historyOpen}
+          aria-hidden={!historyOpen}
+        >
+          <div className="workspace-git__commits">
+            {overview.head ? (
+              <WorkspaceGitHistory
+                layout={historyLayout}
+                key={overview.head}
+                api={api}
+                scope={scope}
+                head={overview.head}
+                originMain={overview.originMain}
+                upstream={overview.upstream}
+                branch={overview.branch}
+                selected={selected}
+                onSelect={onSelect}
+              />
+            ) : (
+              <p className="workspace-files__notice">{t('workspaceGit.noHistory')}</p>
+            )}
+          </div>
         </div>
-      </section>
+      </HistorySection>
     </div>
   )
 }

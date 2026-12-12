@@ -228,29 +228,46 @@ it(
     ).toBe('rgb(213, 53, 56)')
     await historyToggle.press('Space')
     await merge.waitFor({ state: 'hidden' })
-    const folded = (await history.boundingBox())!
-    expect(folded.height).toBeLessThanOrEqual((await historyToggle.boundingBox())!.height + 2)
+    const headingHeight = (await historyToggle.boundingBox())!.height
+    const folded = await pollUntilState({
+      description: 'only the history heading to remain after the fold',
+      observe: async () => (await history.boundingBox())!,
+      accept: (box) => box.height <= headingHeight + 2,
+      timeoutMs: 5000
+    })
     expect(folded.y + folded.height).toBeCloseTo(sidebarBox.y + sidebarBox.height, 0)
     await gitSidebar.screenshot({ path: 'test-results/workspace-git/history-folded.png' })
     expect(await diff.isVisible()).toBe(true)
     await historyToggle.press('Enter')
     await history.getByTitle(path, { exact: true }).waitFor()
-    expect((await history.boundingBox())!.height).toBeCloseTo(resizedHeight, 0)
+    await pollUntilState({
+      description: 'history to return to the height chosen with the divider',
+      observe: async () => (await history.boundingBox())!.height,
+      accept: (height) => Math.abs(height - resizedHeight) < 0.5,
+      timeoutMs: 5000
+    })
     await merge.press('Space')
     await history.getByTitle(path, { exact: true }).waitFor({ state: 'hidden' })
     await merge.press('Enter')
     await history.getByTitle(path, { exact: true }).waitFor()
-    const graphContinuesAcrossFiles = await history
-      .locator('.workspace-git__commit-files')
-      .evaluate((element) => {
-        const track = element
-          .querySelector('svg.workspace-git__continuation')
-          ?.getBoundingClientRect()
-        const tree = element.getBoundingClientRect()
-        return (
-          track && Math.abs(track.top - tree.top) < 1 && Math.abs(track.bottom - tree.bottom) < 1
-        )
-      })
+    const files = history.locator('.workspace-git__commit-files')
+    await pollUntilState({
+      description: 'all files of the merge commit to fit in the expanded row',
+      observe: () =>
+        files.evaluate((element) => ({
+          visible: element.clientHeight,
+          content: element.scrollHeight
+        })),
+      accept: ({ visible, content }) => visible > 0 && visible === content,
+      timeoutMs: 5000
+    })
+    const graphContinuesAcrossFiles = await files.evaluate((element) => {
+      const track = element
+        .querySelector('svg.workspace-git__continuation')
+        ?.getBoundingClientRect()
+      const tree = element.getBoundingClientRect()
+      return track && Math.abs(track.top - tree.top) < 1 && Math.abs(track.bottom - tree.bottom) < 1
+    })
     expect(graphContinuesAcrossFiles).toBe(true)
     await fileList.click()
     expect(await diff.isVisible()).toBe(true)

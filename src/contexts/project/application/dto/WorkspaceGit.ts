@@ -1,4 +1,17 @@
 import type { WorkspaceFileScope } from './WorkspaceFiles'
+import type { WorkspaceGitAncestry } from '../../domain/services/WorkspaceGitAncestry'
+
+export {
+  classifyGitHistory,
+  type WorkspaceGitAncestry
+} from '../../domain/services/WorkspaceGitAncestry'
+
+export const workspaceGitMainBranch = 'origin/main'
+
+export interface WorkspaceGitUpstream {
+  readonly name: string
+  readonly id: string
+}
 
 export type WorkspaceGitStatus = 'A' | 'C' | 'D' | 'M' | 'R' | 'T' | 'U' | '?'
 export interface WorkspaceGitChange {
@@ -13,6 +26,8 @@ export type WorkspaceGitOverview =
       readonly kind: 'repository'
       readonly head: string | null
       readonly branch: string | null
+      readonly originMain?: string
+      readonly upstream?: WorkspaceGitUpstream
       readonly staged: readonly WorkspaceGitChange[]
       readonly working: readonly WorkspaceGitChange[]
     }
@@ -23,9 +38,16 @@ export interface WorkspaceGitCommit {
   readonly subject: string
 }
 
+export interface WorkspaceGitHistoryQuery extends WorkspaceFileScope {
+  readonly head: string
+  readonly skip: number
+  readonly originMain?: string
+}
+
 export interface WorkspaceGitHistory {
   readonly commits: readonly WorkspaceGitCommit[]
   readonly more: boolean
+  readonly originMain?: WorkspaceGitAncestry & { readonly id: string }
 }
 
 export type WorkspaceGitComparison = 'working' | 'staged' | { readonly commit: string }
@@ -38,9 +60,7 @@ export type WorkspaceGitDiff =
 
 export interface WorkspaceGitApi {
   overview(scope: WorkspaceFileScope): Promise<WorkspaceGitOverview>
-  history(
-    target: WorkspaceFileScope & { readonly head: string; readonly skip: number }
-  ): Promise<WorkspaceGitHistory>
+  history(target: WorkspaceGitHistoryQuery): Promise<WorkspaceGitHistory>
   commitFiles(
     target: WorkspaceFileScope & { readonly commit: string }
   ): Promise<readonly WorkspaceGitChange[]>
