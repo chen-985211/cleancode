@@ -7,20 +7,17 @@ export async function expectTerminalPresentation(
   page: Page,
   viewport: Locator,
   visualTheme: 'dark' | 'light',
-  shouldBeFiltered: boolean
+  projected: boolean
 ): Promise<void> {
   const projection = viewport.locator('..')
 
-  await waitForComputedFilterState(
-    projection,
-    false,
-    'terminal projection filter to remain neutral'
-  )
-  await waitForComputedFilterState(
-    viewport,
-    shouldBeFiltered,
-    'terminal viewport filter to match the source and application themes'
-  )
+  await pollUntilState({
+    description: 'terminal frame to present the expected theme',
+    observe: () => projection.getAttribute('data-terminal-projected'),
+    accept: (value) => value === String(projected),
+    timeoutMs: 5000
+  })
+  expect(await viewport.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
 
   const luminance = await pollUntilState({
     description: `${visualTheme} terminal center luminance`,
@@ -71,20 +68,4 @@ async function readCenterLuminance(page: Page, viewport: Locator): Promise<numbe
 
     return luminance / (pixels.length / 4)
   }, screenshot.toString('base64'))
-}
-
-async function waitForComputedFilterState(
-  locator: Locator,
-  expected: boolean,
-  description: string
-): Promise<void> {
-  const filtered = await pollUntilState({
-    description,
-    observe: () => locator.evaluate((element) => getComputedStyle(element).filter !== 'none'),
-    accept: (value) => value === expected,
-    intervalMs: 50,
-    timeoutMs: 5_000
-  })
-
-  expect(filtered).toBe(expected)
 }

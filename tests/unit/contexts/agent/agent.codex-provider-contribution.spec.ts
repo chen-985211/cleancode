@@ -13,6 +13,23 @@ import { canvasExecutionSemanticInstructions } from '../../../../src/shared-kern
 
 describe('Codex Agent Provider contribution', () => {
   it.each([
+    ['win32', 0x786e59, 0x5b7759],
+    ['darwin', 0x966521, 0x3b7e2c],
+    ['linux', 0x966521, 0x3b7e2c]
+  ] as const)(
+    'declares the native model and path foregrounds on %s',
+    (runtimePlatform, model, directory) => {
+      const { descriptor } = new CodexAgentProviderContribution({ runtimePlatform })
+      expect(descriptor.terminalColorPairs).toEqual(
+        expect.arrayContaining([
+          { role: 'foreground', light: model, dark: 0xf6e2b7 },
+          { role: 'foreground', light: directory, dark: 0xabdfa7 }
+        ])
+      )
+    }
+  )
+
+  it.each([
     ['resume', 'available', true, 'profile'],
     ['resume', 'available', true, 'base'],
     ['new', 'available', false, 'profile'],

@@ -78,7 +78,7 @@ export const projectionFrameChecks = {
     })
     expect(frame[2]).not.toBe(frame[0])
     await evidence(page, renderer + '-saturated')
-    // A viewport containing only spaces still needs an opaque, unfiltered matte.
+    // Spaces also carry the mapped background.
     await restore(page, matte + '   ')
     await pollUntilState({
       description: 'blank mapped cells to retain the target background',
@@ -89,29 +89,25 @@ export const projectionFrameChecks = {
   },
   async bitmap(page: Page, renderer: string) {
     await restore(page, '██')
-    const raster = () => page.evaluate(() => window.terminalIndexedFixture.raster())
-    const base = await raster()
-    expect(base.cost).toBeGreaterThan(0)
+    const rasterCost = () => page.evaluate(() => window.terminalIndexedFixture.rasterCost())
+    const base = await rasterCost()
+    expect(base).toBeGreaterThan(0)
     await theme(page, 'light')
-    const child = page
-      .locator('.terminal-indexed-glyph-layer')
-      .locator(renderer === 'dom' ? '.xterm-rows' : 'canvas:not(.xterm-link-layer)')
-    await child.waitFor()
-    const projected = await raster()
-    expect(projected.cost).toBe(base.cost * (renderer === 'dom' ? 1 : 2))
-    if (renderer === 'webgl') expect(projected.changes).toBeGreaterThan(base.changes)
-    await page.evaluate(() => window.terminalIndexedFixture.write('\x1b[2J\x1b[H'))
-    if (renderer === 'webgl') await child.waitFor({ state: 'detached' })
-    expect((await raster()).cost).toBe(base.cost)
-    if (renderer !== 'webgl') return
-    expect((await raster()).changes).toBeGreaterThan(projected.changes)
-    await page.evaluate(() => window.terminalIndexedFixture.write('██'))
-    await child.waitFor()
+    const waitForForeground = (value: 'light' | 'dark', backend = renderer) =>
+      pollUntilState({
+        description: `${backend} terminal to paint the ${value} foreground`,
+        timeoutMs: 5000,
+        observe: async () => (await ink(page, backend))[0],
+        accept: (pixel) =>
+          pixel === Number.parseInt(canonicalTerminalPalettes[value].foreground.slice(1), 16)
+      })
+    await waitForForeground('light')
+    expect(await rasterCost()).toBe(base)
     await theme(page, 'dark')
-    await child.waitFor({ state: 'detached' })
-    expect((await raster()).cost).toBe(base.cost)
+    await waitForForeground('dark')
+    if (renderer !== 'webgl') return
     await theme(page, 'light')
-    await child.waitFor()
+    await waitForForeground('light')
     await page.locator('.xterm-screen canvas').evaluateAll((canvases) => {
       for (const canvas of canvases) {
         const gl = (canvas as HTMLCanvasElement).getContext('webgl2')
@@ -119,6 +115,7 @@ export const projectionFrameChecks = {
       }
     })
     await page.locator('[data-terminal-renderer="dom"]').waitFor()
-    expect((await raster()).cost).toBe(base.cost)
+    await waitForForeground('light', 'dom')
+    expect(await rasterCost()).toBe(base)
   }
 }

@@ -18,6 +18,7 @@ import {
   createWorkbenchSnapshot
 } from '../../fixtures/presentation/appShellFixtures'
 
+const colorPairs = [{ role: 'background', dark: 0x3a3d40, light: 0xe8eaeb }] as const
 const terminalViewMockState = vi.hoisted(() => ({ surfaces: [] as TerminalSurface[] }))
 
 vi.mock('../../../src/contexts/run/presentation/terminal-surface/terminalXtermSurface', () => ({
@@ -35,6 +36,7 @@ vi.mock('../../../src/contexts/run/presentation/terminal-surface/terminalXtermSu
       park: vi.fn(),
       onOutputSettled: vi.fn(() => () => undefined),
       restore: vi.fn(async () => 'ready'),
+      setColorPairs: vi.fn(),
       setResizeSuspended: vi.fn(),
       setScrollbackRows: vi.fn(),
       write: vi.fn()
@@ -213,6 +215,7 @@ describe('Agent shared terminal view', () => {
     })
     expect(surface.write).toHaveBeenCalledWith({ data: 'live output', sequence: 5 })
 
+    expect(surface.setColorPairs).toHaveBeenLastCalledWith(colorPairs)
     const exitedSession = createSession()
     view.rerender(
       <TerminalSurfaceRegistryProvider registry={registry}>
@@ -231,6 +234,7 @@ describe('Agent shared terminal view', () => {
 
     expect(attachTerminalView).toHaveBeenCalledTimes(1)
     expect(surface.detach).not.toHaveBeenCalled()
+    expect(surface.setColorPairs).toHaveBeenLastCalledWith(undefined)
 
     view.unmount()
     await waitFor(() => expect(detachTerminalView).toHaveBeenCalledTimes(1))
@@ -436,6 +440,7 @@ function Harness({
   const dimensionsRef = useRef(null)
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
   useAgentTerminalView({
+    colorPairs,
     dimensionsRef,
     enabled: true,
     onDimensionsChange,

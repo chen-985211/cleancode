@@ -48,7 +48,7 @@ export async function checkTerminalPunctuation(
     await f.restoreContent('\x1b[?25l\x1b[31m，，，，\x1b[0;48;2;68;70;73mMARK\x1b[0m')
     f.theme(theme === 'dark' ? 'light' : 'dark')
   }, source)
-  await page.locator('.terminal-indexed-glyph-layer .xterm-rows').waitFor()
+  await page.locator('[data-terminal-projected="true"] .xterm-rows').waitFor()
   await mkdir(output, { recursive: true })
   await page
     .locator('.terminal-theme-projection')
@@ -58,18 +58,14 @@ export async function checkTerminalPunctuation(
       .querySelector('.terminal-viewport .xterm-screen')!
       .getBoundingClientRect()
     const grid = (screen.width / window.terminalIndexedFixture.dimensions().columns) * 8
-    const [base, ink] = ['.terminal-viewport', '.terminal-indexed-glyph-layer'].map((selector) => {
-      const row = document.querySelector(selector + ' .xterm-rows')!
-      const mark = Array.from(row.querySelectorAll('span')).find((span) =>
-        span.textContent.includes('MARK')
-      )!
-      return mark.getBoundingClientRect().left - screen.left
-    })
-    return { base: base!, ink: ink!, grid }
+    const row = document.querySelector('.terminal-viewport .xterm-rows')!
+    const mark = Array.from(row.querySelectorAll('span')).find((span) =>
+      span.textContent.includes('MARK')
+    )!
+    return { marker: mark.getBoundingClientRect().left - screen.left, grid }
   })
   await writeFile(join(output, source + '-punctuation.json'), JSON.stringify(positions, null, 2))
-  expect(Math.abs(positions.base - positions.ink)).toBeLessThan(0.1)
-  expect(Math.abs(positions.base - positions.grid)).toBeLessThan(1)
+  expect(Math.abs(positions.marker - positions.grid)).toBeLessThan(1)
 }
 
 export async function checkTerminalPreedit(
@@ -77,19 +73,31 @@ export async function checkTerminalPreedit(
   renderer: string,
   source: 'dark' | 'light'
 ): Promise<void> {
-  await page.evaluate(async (theme) => {
-    const f = window.terminalIndexedFixture
-    await f.restoreContent('\x1b[?25l\x1b[2;1H\x1b[38;5;9m████████████████████████\x1b[0m\x1b[2;3H')
-    f.theme(theme === 'dark' ? 'light' : 'dark')
-    if (theme === 'light') f.zoom(1.25)
-  }, source)
+  const zoom = source === 'light' ? 1.25 : 1
+  await page.evaluate(
+    async ({ source, zoom }) => {
+      const f = window.terminalIndexedFixture
+      await f.restoreContent(
+        '\x1b[?25l\x1b[2;1H\x1b[38;5;9m████████████████████████\x1b[0m\x1b[2;3H'
+      )
+      f.theme(source === 'dark' ? 'light' : 'dark')
+      if (zoom !== 1) f.zoom(zoom)
+    },
+    { source, zoom }
+  )
   const cdp = await page.context().newCDPSession(page)
-  const layer = page.locator('.terminal-indexed-glyph-layer')
+  const setInkVisible = (visible: boolean) =>
+    page
+      .locator('.xterm-screen canvas, .xterm-screen .xterm-rows')
+      .evaluateAll((elements, show) => {
+        for (const element of elements)
+          (element as HTMLElement).style.visibility = show ? '' : 'hidden'
+      }, visible)
   const composition = page.locator('.composition-view.active')
   await mkdir(output, { recursive: true })
   await page.locator('.xterm-helper-textarea').focus()
   const screen = page.locator('.xterm-screen')
-  await layer.waitFor({ state: 'visible' })
+  await page.locator('[data-terminal-projected="true"] .xterm-screen').waitFor()
   const [neighbor, cursor] = await screen.evaluate((el) => {
     const r = el.getBoundingClientRect()
     const { columns, rows } = window.terminalIndexedFixture.dimensions()
@@ -104,9 +112,10 @@ export async function checkTerminalPreedit(
   const shot = (clip: typeof neighbor) => page.screenshot({ clip })
   const adjacentInk = await shot(neighbor!)
   const cursorInk = await shot(cursor!)
-  await layer.evaluate((el) => (el.style.visibility = 'hidden'))
+  await setInkVisible(false)
   expect((await shot(neighbor!)).equals(adjacentInk)).toBe(false)
-  await layer.evaluate((el) => el.style.removeProperty('visibility'))
+  expect((await shot(cursor!)).equals(cursorInk)).toBe(false)
+  await setInkVisible(true)
   try {
     for (const text of ['に', '日本語']) {
       await cdp.send('Input.imeSetComposition', {
@@ -119,26 +128,37 @@ export async function checkTerminalPreedit(
         text
       )
       await composition.screenshot({ path: join(output, `${source}-${renderer}-preedit.png`) })
-      // A locator screenshot rounds outwards and includes neighboring screen pixels.
-      // Compare only whole CSS pixels inside the opaque composition rectangle.
-      const clip = await composition.evaluate((el) => {
+      const clip = await composition.evaluate((el, zoom) => {
         const r = el.getBoundingClientRect()
-        const x = Math.ceil(r.left),
-          y = Math.ceil(r.top)
-        return { x, y, width: Math.floor(r.right) - x, height: Math.floor(r.bottom) - y }
-      })
+        // At fractional zoom the compositor blends the outer device pixel with the ink below.
+        // Compare whole CSS pixels inside the fully covered part of the composition.
+        const inset = Number.isInteger(zoom) ? 0 : 1 / window.devicePixelRatio
+        const x = Math.ceil(r.left + inset)
+        const y = Math.ceil(r.top + inset)
+        return {
+          x,
+          y,
+          width: Math.floor(r.right - inset) - x,
+          height: Math.floor(r.bottom - inset) - y
+        }
+      }, zoom)
       const actual = await page.screenshot({ clip })
-      await layer.evaluate((el) => (el.style.visibility = 'hidden'))
+      await setInkVisible(false)
       const reference = await page.screenshot({ clip })
-      await layer.evaluate((el) => el.style.removeProperty('visibility'))
+      await setInkVisible(true)
       if (!actual.equals(reference)) {
-        await writeFile(join(output, `${source}-${renderer}-actual.png`), actual)
-        await writeFile(join(output, `${source}-${renderer}-reference.png`), reference)
-        const details = await layer.evaluate((el) => ({
-          clip: el.style.clipPath,
-          rect: el.getBoundingClientRect().toJSON()
-        }))
-        expect(actual.equals(reference), JSON.stringify({ text, clip, details })).toBe(true)
+        const failure = join(
+          process.cwd(),
+          'test-results',
+          'integration-failures',
+          'terminal-preedit'
+        )
+        const stem = join(failure, `${source}-${renderer}-${text}`)
+        await mkdir(failure, { recursive: true })
+        await writeFile(stem + '-actual.png', actual)
+        await writeFile(stem + '-reference.png', reference)
+        await page.screenshot({ path: stem + '-viewport.png' })
+        expect(actual.equals(reference), JSON.stringify({ text, clip })).toBe(true)
       }
       expect((await shot(neighbor!)).equals(adjacentInk)).toBe(true)
     }
@@ -192,7 +212,8 @@ export async function captureTerminalGlyphs(page: Page, renderer: string) {
 export async function expectProjectionColorContinuity(
   page: Page,
   projection: Locator,
-  kind: 'agent' | 'terminal'
+  scenario: string,
+  expectedBackground?: number
 ): Promise<void> {
   const content = projection
     .locator(':scope > .agent-terminal-viewport, :scope > .terminal-viewport')
@@ -202,16 +223,20 @@ export async function expectProjectionColorContinuity(
       '[data-terminal-projected="true"] > [data-terminal-content-ready="true"]'
     )
   )
-  expect(await content.evaluate((element) => getComputedStyle(element).filter)).not.toBe('none')
+  expect(await content.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
   expect(await projection.evaluate((element) => getComputedStyle(element).filter)).toBe('none')
 
-  const colors = await readProjectionColors(page, projection, kind)
+  const colors = await readProjectionColors(page, projection, scenario)
+  if (expectedBackground !== undefined) {
+    const { red, green, blue } = colors.content
+    expect((red << 16) | (green << 8) | blue, scenario).toBe(expectedBackground)
+  }
   const distances = {
     bottom: maximumColorDistance(colors.content, colors.bottom),
     left: maximumColorDistance(colors.content, colors.left),
     top: maximumColorDistance(colors.content, colors.top)
   }
-  const message = `${kind} projection colors: ${JSON.stringify(colors)}`
+  const message = `${scenario} projection colors: ${JSON.stringify(colors)}`
   expect(distances.bottom, message).toBeLessThanOrEqual(2)
   expect(distances.left, message).toBeLessThanOrEqual(2)
   expect(distances.top, message).toBeLessThanOrEqual(2)

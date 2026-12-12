@@ -212,6 +212,7 @@ describe('headless terminal model', () => {
         viewId: 'view-1',
         onOutput: () => undefined
       })
+      adapter.acceptOutput(identity, '\u001b]10;#ffeedd\u0007\u001b]11;#123456\u0007')
       adapter.acceptOutput(identity, '\u001b]10;')
       adapter.acceptOutput(identity, '?\u001b\\\u001b]11;?\u0007')
       await adapter.flush(identity)

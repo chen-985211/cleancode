@@ -5,11 +5,14 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
+  '@xterm/addon-search@0.16.0':
+    hash: 54a326036ff4d187137780fd3d82bceb2671aeb7bb2f731cb95691e641e30f32
+    path: patches/@xterm__addon-search@0.16.0.patch
   '@xterm/addon-webgl@0.19.0':
-    hash: 86b81c65f5cdd588ad7490223f9a9e9a081bbbba32b631dfe4badf6adec4126c
+    hash: acc5ab8ba082132b090ca3e11423f13a60e3669c0b4993f20d1495b5b20a0ac2
     path: patches/@xterm__addon-webgl@0.19.0.patch
   '@xterm/xterm@6.0.0':
-    hash: a5b871d1230e16f3e0ceb412c1877b68d4468b8af0733ed864d74ac48ade78f7
+    hash: 45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404
     path: patches/@xterm__xterm@6.0.0.patch
   node-pty@1.1.0:
     hash: cd22b37e3ea1792204d1a9ef5546ba8e21ba70167ae6e35c67b4774ba5c54bd2
@@ -51,7 +54,7 @@ importers:
         version: 0.11.0
       '@xterm/addon-search':
         specifier: 0.16.0
-        version: 0.16.0
+        version: 0.16.0(patch_hash=54a326036ff4d187137780fd3d82bceb2671aeb7bb2f731cb95691e641e30f32)
       '@xterm/addon-serialize':
         specifier: 0.14.0
         version: 0.14.0
@@ -63,13 +66,13 @@ importers:
         version: 0.12.0
       '@xterm/addon-webgl':
         specifier: 0.19.0
-        version: 0.19.0(patch_hash=86b81c65f5cdd588ad7490223f9a9e9a081bbbba32b631dfe4badf6adec4126c)
+        version: 0.19.0(patch_hash=acc5ab8ba082132b090ca3e11423f13a60e3669c0b4993f20d1495b5b20a0ac2)
       '@xterm/headless':
         specifier: 6.0.0
         version: 6.0.0
       '@xterm/xterm':
         specifier: 6.0.0
-        version: 6.0.0(patch_hash=a5b871d1230e16f3e0ceb412c1877b68d4468b8af0733ed864d74ac48ade78f7)
+        version: 6.0.0(patch_hash=45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404)
       '@xyflow/react':
         specifier: 12.11.1
         version: 12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -7249,7 +7252,7 @@ snapshots:
 
   '@xterm/addon-fit@0.11.0': {}
 
-  '@xterm/addon-search@0.16.0': {}
+  '@xterm/addon-search@0.16.0(patch_hash=54a326036ff4d187137780fd3d82bceb2671aeb7bb2f731cb95691e641e30f32)': {}
 
   '@xterm/addon-serialize@0.14.0': {}
 
@@ -7257,11 +7260,11 @@ snapshots:
 
   '@xterm/addon-web-links@0.12.0': {}
 
-  '@xterm/addon-webgl@0.19.0(patch_hash=86b81c65f5cdd588ad7490223f9a9e9a081bbbba32b631dfe4badf6adec4126c)': {}
+  '@xterm/addon-webgl@0.19.0(patch_hash=acc5ab8ba082132b090ca3e11423f13a60e3669c0b4993f20d1495b5b20a0ac2)': {}
 
   '@xterm/headless@6.0.0': {}
 
-  '@xterm/xterm@6.0.0(patch_hash=a5b871d1230e16f3e0ceb412c1877b68d4468b8af0733ed864d74ac48ade78f7)': {}
+  '@xterm/xterm@6.0.0(patch_hash=45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404)': {}
 
   '@xyflow/react@12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:

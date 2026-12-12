@@ -83,8 +83,6 @@ async function restoreContent(content: string): Promise<void> {
     }
   })
 }
-let costChanges = 0
-surface.rasterTarget?.onRasterCostChange?.(() => costChanges++)
 const fixture = {
   switchWorkspaceAway() {
     if (!surface.retain?.(attachment)) throw new Error('Expected a hot terminal view')
@@ -94,9 +92,10 @@ const fixture = {
     mountWorkspace()
     surface.attach({ ...attachment, element: ref.current!, resume: true })
   },
-  raster: () => ({ cost: surface.rasterTarget!.getRasterCost(1), changes: costChanges }),
+  rasterCost: () => surface.rasterTarget!.getRasterCost(1),
   restoreContent,
   input: () => [...input],
+  findNext: (query: string) => surface.find(query, 'next'),
   setColorPairs: (pairs: readonly TerminalColorPair[]) => surface.setColorPairs?.(pairs),
   theme: (value: 'light' | 'dark') => applyEffectiveTheme(value),
   dimensions: () => dimensions,

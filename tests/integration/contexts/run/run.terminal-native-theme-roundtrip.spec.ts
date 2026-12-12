@@ -1,0 +1,366 @@
+// @vitest-environment node
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { arch, release, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { Terminal } from '@xterm/headless'
+import { canonicalTerminalPalettes } from '../../../../src/contexts/run/application/dto/TerminalPalette.generated'
+import { NodePtyTerminalProcessAdapter } from '../../../../src/contexts/run/infrastructure/pty/NodePtyTerminalProcessAdapter'
+import { HeadlessTerminalModelAdapter } from '../../../../src/contexts/run/infrastructure/terminal-model/HeadlessTerminalModelAdapter'
+import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
+import { pollUntilState } from '../../../support/e2ePolling'
+import { sampleNativeTerminalTheme, terminalRows } from '../../../support/nativeTerminalThemePixels'
+import { useTerminalPresentationWindow } from '../../../support/terminalPresentationWindow'
+
+const cli = process.env.CLEANCODE_REAL_CODEX_BINARY
+const require = createRequire(import.meta.url)
+const { Terminal: OutputObserver } = require('@xterm/headless') as { Terminal: typeof Terminal }
+const output = resolve('test-results/native-terminal-roundtrip/ci')
+const statusLabels = { model: 'gpt-6-astra', directory: 'theme-check' }
+type Theme = 'light' | 'dark'
+type Renderer = 'webgl' | 'dom'
+type Program = 'codex' | 'program'
+type Frame = {
+  theme: Theme
+  file: string
+  sourceBackground: string | null
+  sourceStatus: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['sourceStatus']
+  colors: Awaited<ReturnType<typeof sampleNativeTerminalTheme>>['colors']
+}
+
+describe.skipIf(!cli)('real CLI theme round trips', () => {
+  // A developer or CI shell can explicitly request monochrome output for its own commands.
+  let codexVersion: string
+  beforeAll(() => {
+    vi.stubEnv('NO_COLOR', undefined)
+    codexVersion = execFileSync(cli!, ['--version'], { encoding: 'utf8' }).trim()
+  })
+  afterAll(() => vi.unstubAllEnvs())
+  const desktop = useTerminalPresentationWindow()
+  const codex = new CodexAgentProviderContribution()
+  async function captureSession(program: Program, source: Theme, renderer: Renderer) {
+    const agent = program === 'codex'
+    const target: Theme = source === 'light' ? 'dark' : 'light'
+    const page = desktop.page
+    const temp = await realpath(await mkdtemp(join(tmpdir(), 'cc-colors-')))
+    const project = join(temp, statusLabels.directory)
+    const home = join(temp, 'codex')
+    const name = [program, renderer, source].join('-')
+    const scope = {
+      projectId: 'test',
+      projectDirectory: project,
+      workspaceId: 'w',
+      workspaceDirectory: project,
+      gitBranch: null,
+      blockId: 'b',
+      sessionId: name,
+      runId: name,
+      generation: 1,
+      ...(agent ? { owner: { kind: 'agent' as const, id: 'b' } } : {})
+    }
+    const processes = new NodePtyTerminalProcessAdapter()
+    const model = new HeadlessTerminalModelAdapter()
+    const frames: Frame[] = []
+    let observer: Terminal | undefined
+    let processId: number | undefined
+    let exited = false
+    let queue = Promise.resolve()
+    let rendererError: unknown
+    const failures: unknown[] = []
+    async function writeReport() {
+      const rows = observer ? terminalRows(observer) : []
+      const dimensions = observer && { columns: observer.cols, rows: observer.rows }
+      const environment = {
+        platform: process.platform,
+        release: release(),
+        arch: arch(),
+        electron: require('electron/package.json').version,
+        codex: codexVersion
+      }
+      await writeFile(
+        join(output, name + '.json'),
+        JSON.stringify(
+          { environment, program, renderer, source, processId, dimensions, frames, rows },
+          null,
+          2
+        )
+      )
+    }
+    try {
+      await mkdir(project)
+      await mkdir(home)
+      await mkdir(output, { recursive: true })
+      await writeFile(
+        join(home, 'config.toml'),
+        [
+          'check_for_update_on_startup = false',
+          'model = ' + JSON.stringify(statusLabels.model),
+          'model_provider = "local"',
+          '[model_providers.local]',
+          'name = "Local renderer test"',
+          'base_url = "http://127.0.0.1:1/v1"',
+          'wire_api = "responses"',
+          '[analytics]',
+          'enabled = false',
+          '[tui]',
+          'status_line = ["model","current-dir"]',
+          'status_line_use_colors = true',
+          '[projects.' + JSON.stringify(project) + ']',
+          'trust_level = "trusted"'
+        ].join('\n')
+      )
+      await writeFile(
+        join(home, 'auth.json'),
+        JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'local-render-fixture' }),
+        { mode: 0o600 }
+      )
+      await copyFile(
+        resolve('tests/fixtures/contexts/run/terminalThemeSwatches.mjs'),
+        join(project, 'swatches.mjs')
+      )
+      await desktop.mountIndexedGlyphs(renderer, source, agent ? 'agent' : 'terminal')
+      const dims = await page.evaluate(() => window.terminalIndexedFixture.dimensions())
+      observer = new OutputObserver({ cols: dims.columns, rows: dims.rows, allowProposedApi: true })
+      const screen = observer
+      await page.evaluate(
+        async (pairs) => {
+          window.terminalIndexedFixture.setColorPairs(pairs)
+          await window.terminalIndexedFixture.restoreContent('')
+        },
+        agent ? codex.descriptor.terminalColorPairs : []
+      )
+      const viewport = page.locator('[data-terminal-content-ready="true"]')
+      await viewport.waitFor()
+      expect(await viewport.getAttribute('data-terminal-renderer')).toBe(renderer)
+      let inputOffset = 0
+      const write = (s: string) => processes.write(scope.sessionId, s)
+      model.create({
+        identity: scope,
+        ...dims,
+        workingDirectory: project,
+        terminalSourceTheme: source,
+        onQueryResponse: write,
+        onFlowControlChange: () => {}
+      })
+      await model.attachView({
+        identity: scope,
+        viewId: 'v',
+        onOutput: ({ output }) => {
+          queue = queue
+            .then(async () => {
+              await new Promise<void>((parsed) => screen.write(output.data, parsed))
+              const inputs = await page.evaluate(
+                async ({ data, offset }) => {
+                  const fixture = window.terminalIndexedFixture
+                  await fixture.write(data)
+                  return fixture.input().slice(offset)
+                },
+                { data: output.data, offset: inputOffset }
+              )
+              inputOffset += inputs.length
+              if (!exited) inputs.forEach(write)
+            })
+            .catch((error) => {
+              rendererError = error
+            })
+        }
+      })
+      const processHandle = await processes.start({
+        scope,
+        workingDirectory: project,
+        terminalSourceTheme: source,
+        ...dims,
+        shell: process.platform === 'win32' ? 'powershell.exe' : '/bin/sh',
+        environment: {
+          HOME: home,
+          USERPROFILE: home,
+          CODEX_HOME: home,
+          OPENAI_API_KEY: 'local-render-fixture',
+          OPENAI_BASE_URL: 'http://127.0.0.1:1/v1',
+          NO_PROXY: '127.0.0.1,localhost'
+        },
+        ...(agent ? {} : { launchCommand: 'node swatches.mjs' }),
+        onOutput: (event) => model.acceptOutput(scope, event.data),
+        onExit: () => {
+          exited = true
+        }
+      })
+      processId = processHandle.processId
+      if (agent) {
+        processes.launchForegroundJob({
+          generation: 1,
+          sessionId: scope.sessionId,
+          launchId: name,
+          executable: cli!,
+          args: ['--no-daemon', '--no-alt-screen', '-C', project],
+          workingDirectory: project,
+          environment: {},
+          onStarted: () => {},
+          onExit: () => {
+            exited = true
+          }
+        })
+      }
+      const waitForRows = (description: string, accept: (rows: string[]) => boolean) =>
+        pollUntilState({
+          description,
+          observe: async () => {
+            await queue
+            if (rendererError) throw rendererError
+            if (exited)
+              throw new Error('The test program exited: ' + terminalRows(screen).join('\n'))
+            return terminalRows(screen)
+          },
+          accept,
+          timeoutMs: 30000
+        })
+      if (agent) {
+        await waitForRows(
+          'real Codex composer and model',
+          (rows) =>
+            rows.some((line) => line.includes('›') || line.includes('❯')) &&
+            rows.some(
+              (line) =>
+                line.toLowerCase().includes(statusLabels.model) &&
+                line.endsWith(statusLabels.directory)
+            )
+        )
+        write('ThemeDraft37')
+      }
+      let marker = agent ? 'ThemeDraft37' : 'RGB-old'
+      const waitForMarker = () =>
+        waitForRows('terminal marker ' + marker, (rows) =>
+          rows.some((line) => line.includes(marker))
+        )
+      await waitForMarker()
+      async function record(theme: Theme, stage: string) {
+        const { sample } = await pollUntilState({
+          description: 'stable terminal frame painted in ' + theme,
+          observe: async () => {
+            const pending = queue
+            await pending
+            if (rendererError) throw rendererError
+            const sample = await sampleNativeTerminalTheme(
+              page,
+              screen,
+              marker,
+              agent ? statusLabels : undefined
+            )
+            // A Codex redraw can move the status line while Electron takes the screenshot.
+            return { sample, stable: pending === queue }
+          },
+          accept: ({ sample, stable }) =>
+            stable && sample.colors.ground === canonicalTerminalPalettes[theme].background,
+          describeObservation: ({ sample, stable }) =>
+            JSON.stringify({ colors: sample.colors, stable }),
+          retryObservationErrors: true,
+          timeoutMs: 8000
+        })
+        const file = name + '-' + stage + '.png'
+        await writeFile(join(output, file), sample.png)
+        frames.push({
+          theme,
+          file,
+          sourceBackground: sample.sourceBackground,
+          sourceStatus: sample.sourceStatus,
+          colors: sample.colors
+        })
+      }
+      for (const [i, theme] of ([source, target, source, target, source] as const).entries()) {
+        await page.evaluate((t) => window.terminalIndexedFixture.theme(t), theme)
+        await page
+          .locator(
+            '[data-terminal-projected="' +
+              String(theme !== source) +
+              '"] [data-terminal-content-ready="true"]'
+          )
+          .waitFor()
+        await record(theme, String(i))
+        if (i === 1) {
+          if (agent) {
+            write('AfterSwitch')
+            marker = 'ThemeDraft37AfterSwitch'
+          } else {
+            write('new\r')
+            marker = 'RGB-new'
+          }
+          await waitForMarker()
+          await record(theme, 'new-output')
+        }
+        expect(exited).toBe(false)
+      }
+    } catch (error) {
+      failures.push(error)
+      await page.screenshot({ path: join(output, name + '-failure.png') }).catch(() => {})
+    } finally {
+      for (const finish of [
+        writeReport,
+        () => processes.disposeAll(),
+        () => queue,
+        () => model.disposeAll(),
+        () => observer?.dispose(),
+        () => rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 })
+      ]) {
+        try {
+          await finish()
+        } catch (error) {
+          failures.push(error)
+        }
+      }
+    }
+    if (failures.length === 1) throw failures[0]
+    if (failures.length > 1)
+      throw new AggregateError(failures, `Failed to finish ${name}`, { cause: failures[0] })
+    return frames
+  }
+
+  it.each(['dom', 'webgl'] as const)(
+    'matches the native Codex composer, model and directory after theme changes using %s',
+    async (renderer) => {
+      const light = await captureSession('codex', 'light', renderer)
+      const dark = await captureSession('codex', 'dark', renderer)
+      for (const direct of [light[0]!, dark[0]!]) {
+        for (const field of ['model', 'directory'] as const) {
+          expect(direct.sourceStatus?.[field]).toMatchObject({
+            foreground: direct.colors[field],
+            background: 'default',
+            inverse: false,
+            dim: false
+          })
+        }
+      }
+      const native = { light: light[0]!.colors, dark: dark[0]!.colors }
+      for (const field of ['composer', 'model', 'directory'] as const) {
+        expect(native.light[field]).toBeDefined()
+        expect(native.dark[field]).toBeDefined()
+        expect(native.light[field]).not.toBe(native.dark[field])
+      }
+      for (const frame of [...light, ...dark]) {
+        expect(frame.colors, frame.file).toEqual(native[frame.theme])
+        expect(frame.colors.composer, frame.file).not.toBe(frame.colors.ground)
+      }
+    },
+    150000
+  )
+  it.each(['dom', 'webgl'] as const)(
+    'preserves explicit foreground and background from a separate program using %s',
+    async (renderer) => {
+      for (const source of ['light', 'dark'] as const) {
+        const frames = await captureSession('program', source, renderer)
+        for (const frame of frames)
+          expect(frame.colors, frame.file).toMatchObject({
+            foreground: '#d97520',
+            background: '#24959c',
+            lightCollision: '#e8eaeb',
+            darkCollision: '#3a3d40',
+            lightModel: '#786e59',
+            lightDirectory: '#5b7759',
+            darkModel: '#f6e2b7',
+            darkDirectory: '#abdfa7'
+          })
+      }
+    },
+    120000
+  )
+})
