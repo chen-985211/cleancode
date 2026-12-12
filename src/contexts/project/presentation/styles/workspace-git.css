@@ -21,8 +21,7 @@
   pointer-events: none;
 }
 .workspace-files__file-list,
-.workspace-git,
-.workspace-git__history {
+.workspace-git {
   display: flex;
   min-height: 0;
   flex: 1;
@@ -31,20 +30,35 @@
 .workspace-git__changes,
 .workspace-git__commits {
   min-height: 0;
-  flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--cc-scrollbar) transparent;
   scrollbar-width: thin;
 }
 .workspace-git__changes {
+  flex: 1;
   padding-bottom: 8px;
 }
 .workspace-git__history {
+  --history-heading-height: 26px;
+  --history-body-height: max(0px, var(--history-height) - var(--history-heading-height) - 1px);
   position: relative;
-  box-sizing: border-box;
   flex: none;
   border-top: 1px solid var(--cc-border);
+}
+.workspace-git__history-body {
+  height: calc(var(--history-body-height) * var(--project-disclosure-progress, 1));
+  overflow: clip;
+}
+.workspace-git__history-layout {
+  display: flex;
+}
+.workspace-git__history-body,
+.workspace-git__history-layout {
+  opacity: var(--project-disclosure-progress, 1);
+}
+.workspace-git__history[data-project-disclosure-state='closed'] .workspace-git__history-layout {
+  display: none;
 }
 .workspace-git__resize {
   position: absolute;
@@ -78,6 +92,8 @@
   margin: 0;
 }
 .workspace-git__commits {
+  /* Reveal a fixed scroll viewport so the scrollbar and current commit stay in place. */
+  height: var(--history-body-height);
   container-type: inline-size;
   padding-bottom: 8px;
 }
@@ -99,10 +115,13 @@
   color: var(--cc-muted);
 }
 .workspace-git__history .workspace-git__heading {
-  height: 26px;
-  min-height: 26px;
+  height: var(--history-heading-height);
+  min-height: var(--history-heading-height);
   gap: 4px;
   padding-inline-start: 5px;
+}
+.workspace-git__history .workspace-git__heading[aria-expanded] .workspace-file-row__caret {
+  transform: rotate(calc((var(--project-disclosure-progress, 1) - 1) * 90deg));
 }
 .workspace-git ul {
   list-style: none;
