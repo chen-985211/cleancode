@@ -70,40 +70,49 @@ export function createBlockTemplatePlacementResolver({
   exclusions.sort((a, b) => a.top - b.top)
 
   return (center: WorkbenchNodePosition) => {
-    const desiredOrigin = {
-      x: align(center.x - bounds.width / 2, Math.round) - bounds.x,
-      y: align(center.y - bounds.height / 2, Math.round) - bounds.y
-    }
-    const origin = nearestAvailableOrigin(desiredOrigin, exclusions, edges)
+    const left = center.x - bounds.width / 2
+    const top = center.y - bounds.height / 2
+    // Round candidate anchors, never the reference point used to rank them.
+    const target = { x: left - bounds.x, y: top - bounds.y }
+    const desiredOrigin = group
+      ? { x: Math.round(left) - bounds.x, y: Math.round(top) - bounds.y }
+      : target
+    const origin = nearestAvailableOrigin(desiredOrigin, target, exclusions, edges)
     return { desiredOrigin, origin }
   }
 }
 
 function nearestAvailableOrigin(
   desired: WorkbenchNodePosition,
+  target: WorkbenchNodePosition,
   exclusions: readonly Exclusion[],
   edges: ReadonlySet<number>
 ): WorkbenchNodePosition {
-  const y = nearestAvailableY(desired.x, desired.y, exclusions)
+  const y = nearestAvailableY(desired.x, desired.y, target.y, exclusions)
   if (y === desired.y) return desired
 
   // Between consecutive vertical edges the blocked Y intervals are constant.
   // Only the requested X and edges within the best distance can improve the result.
   let best = { x: desired.x, y }
-  let distanceSquared = (y - desired.y) ** 2
+  let distanceSquared = (desired.x - target.x) ** 2 + (y - target.y) ** 2
   for (const x of edges) {
-    const dxSquared = (x - desired.x) ** 2
+    const dxSquared = (x - target.x) ** 2
     if (dxSquared > distanceSquared) continue
-    const candidate = { x, y: nearestAvailableY(x, desired.y, exclusions) }
-    if (compareOrigins(candidate, best, desired) < 0) {
+    const candidate = { x, y: nearestAvailableY(x, desired.y, target.y, exclusions) }
+    if (compareOrigins(candidate, best, target) < 0) {
       best = candidate
-      distanceSquared = dxSquared + (best.y - desired.y) ** 2
+      distanceSquared = dxSquared + (best.y - target.y) ** 2
     }
   }
   return best
 }
 
-function nearestAvailableY(x: number, y: number, exclusions: readonly Exclusion[]): number {
+function nearestAvailableY(
+  x: number,
+  y: number,
+  targetY: number,
+  exclusions: readonly Exclusion[]
+): number {
   let top = -Infinity
   let bottom = -Infinity
   for (const rect of exclusions) {
@@ -115,7 +124,7 @@ function nearestAvailableY(x: number, y: number, exclusions: readonly Exclusion[
   }
 
   if (bottom <= y) return y
-  return y - top < bottom - y ? top : bottom
+  return targetY - top < bottom - targetY ? top : bottom
 }
 
 function compareOrigins(

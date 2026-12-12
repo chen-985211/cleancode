@@ -291,6 +291,42 @@ describe('workbench canvas Command selection and block template placement', () =
     expect(onPlaceBlockTemplate).toHaveBeenCalledExactlyOnceWith({ x: 750, y: 330 })
   })
 
+  it.each([false, true])(
+    'keeps the preview under a stationary pointer through sidebar motion, reduced=%s',
+    async (reduced) => {
+      const onPlaceBlockTemplate = vi.fn()
+      renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })
+      const pane = screen.getByTestId('pane')
+      const surface = pane.closest<HTMLElement>('.workbench-canvas__spatial-motion-surface')!
+      const measure = vi.spyOn(surface, 'getBoundingClientRect')
+      measure.mockReturnValue(createRect(280, 44, 1100, 750))
+      surface.dataset.projectSidebarMotionState = 'expanded'
+      const point = { clientX: 1080, clientY: 424 }
+      fireEvent.pointerMove(pane, point)
+      expect(screen.getByText('New').parentElement).toHaveStyle({ left: '750px', top: '330px' })
+      const renders = reactFlowProps.renders
+      if (!reduced) {
+        await act(async () => {
+          surface.dataset.projectSidebarMotionState = 'closing'
+        })
+        await act(async () => {
+          measure.mockReturnValue(createRect(110.25, 44, 1380, 750))
+          surface.style.transform = 'translate3d(110.25px, 0, 0)'
+        })
+        expect(screen.getByText('New').parentElement).toHaveStyle({ left: '919.75px' })
+      }
+      await act(async () => {
+        measure.mockReturnValue(createRect(0, 44, 1380, 750))
+        surface.style.removeProperty('transform')
+        surface.dataset.projectSidebarMotionState = 'collapsed'
+      })
+      expect(screen.getByText('New').parentElement).toHaveStyle({ left: '1030px', top: '330px' })
+      expect(reactFlowProps.renders).toBe(renders)
+      fireEvent.click(pane, point)
+      expect(onPlaceBlockTemplate).toHaveBeenCalledExactlyOnceWith({ x: 1030, y: 330 })
+    }
+  )
+
   it('hides the preview over controls and outside the canvas and resumes on re-entry', () => {
     const onPlaceBlockTemplate = vi.fn()
     renderCanvas({ onPlaceBlockTemplate, placementTemplate: createTemplate() })

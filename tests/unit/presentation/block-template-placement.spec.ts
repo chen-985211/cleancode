@@ -210,6 +210,38 @@ describe('block template placement', () => {
     }
   )
 
+  it.each([
+    { x: 260, y: 215.75, extraHeight: 0, left: 0, top: -496 },
+    { x: 260, y: 216.25, extraHeight: 0, left: 0, top: 496 },
+    { x: 259.75, y: 216, extraHeight: 200, left: -584, top: 0 },
+    { x: 260.25, y: 216, extraHeight: 200, left: 584, top: 0 },
+    { x: 260.125, y: 215.625, extraHeight: 88, left: 0, top: -584 },
+    { x: 260, y: 216, extraHeight: 88, left: 584, top: 0 }
+  ])(
+    'ranks aligned combination anchors by the exact click ($x, $y), padding $extraHeight',
+    ({ x, y, extraHeight, left, top }) => {
+      const source = createWorkflowTemplate()
+      const template: BlockTemplateSnapshot = {
+        ...source,
+        type: 'combination',
+        nodes: [{ ...source.nodes[0], size: { width: 420, height: 280 } }],
+        connections: []
+      }
+      const origin = resolveBlockTemplatePlacement({
+        template,
+        desiredCenter: { x, y },
+        occupiedRects: [
+          {
+            id: 'center',
+            position: { x: 0, y: -extraHeight },
+            size: { width: 520, height: 432 + 2 * extraHeight }
+          }
+        ]
+      })
+      expect(projectBlockTemplateRects(template, origin)[0].position).toEqual({ x: left, y: top })
+    }
+  )
+
   it('uses the complete combination boundary as one unchanged collision footprint', () => {
     const template: BlockTemplateSnapshot = {
       ...createWorkflowTemplate(),

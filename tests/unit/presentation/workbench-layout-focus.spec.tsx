@@ -9,6 +9,9 @@ import {
 } from '../../../src/presentation/app-shell/workbench/viewport/useWorkbenchLayoutFocus'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
+import { ProjectSidebarToggle } from '../../../src/presentation/app-shell/shell/project-sidebar/ProjectSidebarToggle'
+import { readWorkbenchCanvasCreationGeometry } from '../../../src/presentation/app-shell/workbench/viewport/workbenchCanvasSafeViewport'
+import { TooltipProvider } from '../../../src/presentation/shared/components/Tooltip'
 
 describe('workbench layout focus', () => {
   beforeEach(() => {
@@ -88,6 +91,37 @@ describe('workbench layout focus', () => {
       } finally {
         surface.remove()
       }
+    }
+  )
+
+  it.each([true, false])(
+    'reserves the visible window navigation when framing a template, collapsed=%s',
+    (isCollapsed) => {
+      const { container, getByRole } = render(
+        <TooltipProvider>
+          <ProjectSidebarToggle
+            isCollapsed={isCollapsed}
+            motionSurfaceRef={null}
+            buttonRef={null}
+            shortcutTooltip="Toggle sidebar"
+            onToggle={vi.fn()}
+          />
+          <div className="react-flow" />
+        </TooltipProvider>
+      )
+      const left = isCollapsed ? 0 : 280
+      const canvas = container.querySelector('.react-flow')!
+      vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 0, 840, 660))
+      vi.spyOn(getByRole('navigation'), 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, isCollapsed ? 112 : 280, 36)
+      )
+      const { safeViewport } = readWorkbenchCanvasCreationGeometry({ width: 968, height: 776 })
+      expect(safeViewport).toEqual({
+        x: 24,
+        y: isCollapsed ? 60 : 24,
+        width: 792,
+        height: isCollapsed ? 576 : 612
+      })
     }
   )
 

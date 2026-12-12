@@ -25,8 +25,7 @@ import {
 } from '../../../../contexts/canvas-arrangement/presentation/view-models/canvasArrangementSelection'
 import type { ShortcutPlatform } from '../../app-features/shortcuts/applicationShortcuts'
 import { createBlockTemplatePlacementResolver } from './blockTemplatePlacement'
-import type { PlacementPreviewHandle } from './LiveBlockTemplatePlacementPreview'
-import type { WorkbenchNodePosition } from './workbenchNodeCreationPolicy'
+import type { PlacementPointer, PlacementPreviewHandle } from './LiveBlockTemplatePlacementPreview'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import { createWorkbenchNodeOccupancy } from '../../projections/workbenchNodeOccupancy'
 
@@ -67,10 +66,10 @@ export function useBlockTemplateCanvasInteraction({
       template: placementTemplate,
       occupiedRects: createWorkbenchNodeOccupancy(nodes)
     })
-    return (localPoint: WorkbenchNodePosition, viewport: CanvasViewportSnapshot) =>
+    return ({ clientX, clientY, bounds }: PlacementPointer, viewport: CanvasViewportSnapshot) =>
       resolve({
-        x: (localPoint.x - viewport.x) / viewport.zoom,
-        y: (localPoint.y - viewport.y) / viewport.zoom
+        x: (clientX - bounds.left - viewport.x) / viewport.zoom,
+        y: (clientY - bounds.top - viewport.y) / viewport.zoom
       })
   }, [nodes, placementTemplate])
 
@@ -233,10 +232,15 @@ export function useBlockTemplateCanvasInteraction({
   }
 }
 
-function placementPoint(event: MouseEvent<HTMLDivElement>): WorkbenchNodePosition | null {
+function placementPoint(event: MouseEvent<HTMLDivElement>): PlacementPointer | null {
   if ((event.target as Element).closest('[data-workbench-canvas-obstruction]')) return null
-  const bounds = resolveCanvasSelectionSurface(event.currentTarget).getBoundingClientRect()
-  return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+  const surface = resolveCanvasSelectionSurface(event.currentTarget)
+  return {
+    clientX: event.clientX,
+    clientY: event.clientY,
+    surface,
+    bounds: surface.getBoundingClientRect()
+  }
 }
 
 function hasSameGeometry(

@@ -1,4 +1,5 @@
-import { useImperativeHandle, useState, type Ref } from 'react'
+import { useImperativeHandle, useLayoutEffect, useState, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 
 import type {
   BlockPositionSnapshot,
@@ -11,8 +12,15 @@ import {
   type WorkbenchCanvasViewportStore
 } from '../viewport/workbenchCanvasViewportStore'
 
+export interface PlacementPointer {
+  readonly clientX: number
+  readonly clientY: number
+  readonly surface: HTMLElement
+  readonly bounds: Pick<DOMRect, 'left' | 'top'>
+}
+
 export interface PlacementPreviewHandle {
-  readonly moveTo: (point: BlockPositionSnapshot | null) => void
+  readonly moveTo: (pointer: PlacementPointer | null) => void
   readonly pinUntilSettled: (origin: BlockPositionSnapshot, placement: Promise<void>) => void
 }
 
@@ -24,7 +32,7 @@ export function LiveBlockTemplatePlacementPreview({
 }: {
   readonly ref: Ref<PlacementPreviewHandle>
   readonly resolvePlacement: (
-    point: BlockPositionSnapshot,
+    pointer: PlacementPointer,
     viewport: CanvasViewportSnapshot
   ) => {
     readonly origin: BlockPositionSnapshot
@@ -33,10 +41,34 @@ export function LiveBlockTemplatePlacementPreview({
   readonly template: BlockTemplateSnapshot
   readonly viewportStore: WorkbenchCanvasViewportStore
 }) {
-  // Keep the pointer local to this layer. A viewport update must reproject even
-  // when the pointer hasn't moved since the last pan or zoom.
-  const [pointer, setPointer] = useState<BlockPositionSnapshot | null>(null)
+  const [pointer, setPointer] = useState<PlacementPointer | null>(null)
   const [pinnedOrigin, setPinnedOrigin] = useState<BlockPositionSnapshot | null>(null)
+  const surface = pointer?.surface
+  useLayoutEffect(() => {
+    if (!surface) return
+    const refresh = () => {
+      const bounds = surface.getBoundingClientRect()
+      // The sidebar already moved this frame. Correct its local offset before
+      // paint so the preview doesn't trail the cursor by one animation frame.
+      flushSync(() => {
+        setPointer((current) => {
+          if (current?.surface !== surface) return current
+          if (current.bounds.left === bounds.left && current.bounds.top === bounds.top)
+            return current
+          return { ...current, bounds }
+        })
+      })
+    }
+    // Sidebar motion translates the canvas without resizing it until the end.
+    const motion = new MutationObserver(refresh)
+    motion.observe(surface, { attributeFilter: ['style', 'data-project-sidebar-motion-state'] })
+    const resize = new ResizeObserver(refresh)
+    resize.observe(surface)
+    return () => {
+      motion.disconnect()
+      resize.disconnect()
+    }
+  }, [surface])
   useImperativeHandle(
     ref,
     () => ({
