@@ -32,7 +32,12 @@ const node = objectSchema(
         path: { ...text, description: 'Workspace-relative path, using /.' },
         symbol: text,
         line: positive,
-        endLine: positive
+        endLine: positive,
+        focus: {
+          ...objectSchema({ line: positive, endLine: positive }, ['line']),
+          description:
+            'Optional key implementation lines inside source.line..source.endLine, inclusive and 1-based. Omit focus.endLine for one line. Keep the symbol in the enclosing range.'
+        }
       },
       ['path']
     )
@@ -66,8 +71,11 @@ const list = objectSchema(
   },
   ['type', 'items', 'unreadableCount']
 )
+const sourceGuidance =
+  'Read the current file before linking code. Use source.line and endLine for the enclosing function and source.focus for the few lines that implement this node. Example source {"path":"src/store.ts","symbol":"save","line":11,"endLine":61,"focus":{"line":52,"endLine":56}}. Omit focus if uncertain.'
 export const diagramInstructions =
-  'Draw explanatory diagrams with canvas_create action=create_diagram. Start with one clear path, typically 3–6 shapes. Pick semantic shapes, group related components, use short verb labels for links and move detail into notes and child views. Use 1–80 nodes and up to 160 edges. Limits: title 140, node label 96, note 480, group 48, link label 64 characters. Use status=implemented for verified code with source, proposed for design ideas. Omit status for general concepts. Verify workspace paths and 1-based lines. Supply lines when a symbol occurs more than once. Sequence edges follow array order. Use parentId for drill-down. IDs are stable, positions automatic. Never use executable terminals as illustrations.'
+  'Draw explanatory diagrams with canvas_create action=create_diagram. Start with one clear path, typically 3–6 shapes. Pick semantic shapes, group related components, use short verb labels for links and move detail into notes and child views. Use 1–80 nodes and up to 160 edges. Limits: title 140, node label 96, note 480, group 48, link label 64 characters. Use status=implemented for verified code with source, proposed for design ideas. Omit status for general concepts. Verify workspace paths and 1-based lines. Supply lines when a symbol occurs more than once. Sequence edges follow array order. Use parentId for drill-down. IDs are stable, positions automatic. Never use executable terminals as illustrations. ' +
+  sourceGuidance
 const definitions = [
   {
     name: 'inspect_diagram',
@@ -92,7 +100,8 @@ const definitions = [
       ['id', 'revision']
     ),
     description:
-      'Use the latest inspect_diagram revision. Upsert complete nodes by id; omitted nodes remain. removeNodeIds removes nodes and incident edges. If supplied, edges replaces all edges including those in other views. Preserve original IDs, references and unrelated views.'
+      'Use the latest inspect_diagram revision. Upsert complete nodes by id; omitted nodes remain. removeNodeIds removes nodes and incident edges. If supplied, edges replaces all edges including those in other views. Preserve original IDs, references and unrelated views. ' +
+      sourceGuidance
   }
 ] as const
 

@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -45,6 +46,7 @@ const FileEditor = memo(function FileEditor({
 }) {
   const { t } = useI18n()
   const input = useRef<HTMLTextAreaElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const paused = useSyncExternalStore(workspaceFileEditing.subscribe, workspaceFileEditing.isPaused)
   const lines = text.split('\n')
   const wrapped = lines.length <= 2000
@@ -52,31 +54,40 @@ const FileEditor = memo(function FileEditor({
     // Native edits already have the right value and selection. Replace it only on a disk refresh.
     if (input.current && input.current.value !== text) input.current.value = text
   }, [text])
+  const [edited, setEdited] = useState<WorkspaceSourceLocation>()
+  const match = useMemo(
+    () => (location && location !== edited ? locateWorkspaceSource(text, location) : undefined),
+    [location, text, edited]
+  )
+  const range = match?.range
   const visited = useRef<WorkspaceSourceLocation>(undefined)
-  const [unresolved, setUnresolved] = useState<WorkspaceSourceLocation>()
   useLayoutEffect(() => {
     const editor = input.current
-    if (!editor || !location || visited.current === location) return
+    const container = scroll.current
+    if (!editor || !container || !location || visited.current === location) return
     visited.current = location
-    const match = locateWorkspaceSource(editor.value, location)
-    setUnresolved(match ? undefined : location)
-    if (!match) return
-    editor.focus({ preventScroll: true })
-    editor.setSelectionRange(match.start, match.end)
-    const container = editor.closest('.workspace-file-editor__scroll')
-    const row = container?.querySelector('[data-line="' + match.line + '"]')
-    if (row) row.scrollIntoView?.({ block: 'center' })
-    else if (container)
-      container.scrollTop = Math.max(
-        0,
-        (match.line - 1) * parseFloat(getComputedStyle(editor).lineHeight) -
-          container.clientHeight / 2
-      )
-  }, [location])
-  const plain = <FileSourceLines lines={lines} />
+    // Keep the caret collapsed. Highlighting belongs to the syntax layer so typing
+    // cannot replace the referenced block and native selection still works.
+    if (match) {
+      editor.focus({ preventScroll: true })
+      editor.setSelectionRange(match.start, match.start)
+    }
+    container.scrollLeft = 0
+    const row = container.querySelector<HTMLElement>('[data-source-line="start"]')
+    if (!row) {
+      container.scrollTop = 0
+      return
+    }
+    // Measure the rendered offset, including any wrapped lines above the target.
+    const top =
+      row.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 0
+    container.scrollTop = Math.max(0, top - Math.min(2 * lineHeight, container.clientHeight * 0.18))
+  }, [location, match])
+  const plain = <FileSourceLines lines={lines} range={range} />
   return (
-    <div className="workspace-file-editor__scroll">
-      {location && unresolved === location && (
+    <div className="workspace-file-editor__scroll" ref={scroll}>
+      {match === null && (
         <div role="alert" className="workspace-files__notice">
           {t('workspaceFiles.locationUnavailable')}
         </div>
@@ -98,7 +109,7 @@ const FileEditor = memo(function FileEditor({
               plain
             ) : (
               <Suspense fallback={plain}>
-                <HighlightedSource path={path} text={text} />
+                <HighlightedSource path={path} text={text} range={range} />
               </Suspense>
             )
           ) : (
@@ -109,6 +120,16 @@ const FileEditor = memo(function FileEditor({
               <pre className="workspace-file-code__source">
                 <code>{text}</code>
               </pre>
+              {range && (
+                <div
+                  data-source-line="start"
+                  className="workspace-file-source-band"
+                  style={{
+                    top: `calc(8px + ${range.line - 1}lh)`,
+                    height: `${range.endLine - range.line + 1}lh`
+                  }}
+                />
+              )}
             </div>
           )}
         </div>
@@ -124,6 +145,7 @@ const FileEditor = memo(function FileEditor({
           wrap={wrapped ? 'soft' : 'off'}
           onChange={(event) => {
             if (!model.edit(event.currentTarget.value)) event.currentTarget.value = text
+            else if (location) setEdited(location)
           }}
           onCompositionStart={() => model.setComposing(true)}
           onCompositionEnd={() => model.setComposing(false)}

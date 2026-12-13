@@ -44,7 +44,9 @@ function Tool({
     </button>
   )
 }
-function sourceLabel({ path, line, endLine, symbol }: DiagramSource) {
+function sourceLabel(source: DiagramSource) {
+  const { path, symbol } = source
+  const { line, endLine } = source.focus ?? source
   return (
     path +
     (line ? ':' + line + (endLine && endLine !== line ? '–' + endLine : '') : '') +

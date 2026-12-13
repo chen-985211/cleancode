@@ -35,6 +35,84 @@ it.each(['svgl', 'lobe'] as const)('decodes every bundled %s brand and alternate
   )
 })
 
+it.each(['light', 'dark'])(
+  'highlights the implementation in the regular %s workspace editor',
+  async (theme) => {
+    const { page } = host
+    const en = theme === 'dark'
+    await setElectronContentSize(host.application, {
+      width: en ? 1000 : 1740,
+      height: en ? 636 : 750
+    })
+    await page.goto(
+      host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?source&theme=' + theme
+    )
+    await page.getByRole('button', { name: 'Provider CLI' }).click()
+    const link = page.getByRole('button', { name: /AgentProviderLaunchPlanFactory.ts:52–56/ })
+    await link.click()
+    const region = page.locator('#workspace-files-panel')
+    const editor = region.getByRole('textbox', { name: /AgentProviderLaunchPlanFactory.ts/ })
+    await editor.waitFor()
+    await region.locator('.workspace-file-line[data-source-line] .hljs-attr').first().waitFor()
+    expect(await link.isVisible()).toBe(true)
+    expect(
+      await editor.evaluate(
+        (el: HTMLTextAreaElement) =>
+          el === document.activeElement && el.selectionStart === el.selectionEnd
+      )
+    ).toBe(true)
+    const check = await region.evaluate((el) => {
+      const rows = Array.from(el.querySelectorAll('.workspace-file-line[data-source-line]'))
+      const first = rows[0]!,
+        last = rows.at(-1)!
+      const scroll = el.querySelector('.workspace-file-editor__scroll')!
+      const frame = scroll.getBoundingClientRect()
+      const color = (element: Element) => getComputedStyle(element).backgroundColor
+      return {
+        lines: rows.map((row) => row.querySelector('[data-line]')!.getAttribute('data-line')),
+        visible:
+          first.getBoundingClientRect().top >= frame.top &&
+          last.getBoundingClientRect().bottom <= frame.bottom,
+        tint: color(first) !== color(last) && color(last) !== color(last.nextElementSibling!),
+        fullWidth: Math.abs(first.getBoundingClientRect().width - scroll.clientWidth) < 1,
+        rail: getComputedStyle(first).boxShadow !== 'none'
+      }
+    })
+    await region.screenshot({
+      path: join(directory, 'source-highlight-' + theme + '.png'),
+      scale: 'css'
+    })
+    expect(check).toEqual({
+      lines: ['52', '53', '54', '55', '56'],
+      visible: true,
+      tint: true,
+      fullWidth: true,
+      rail: true
+    })
+  }
+)
+
+it('keeps the highlight aligned with source text after two thousand unwrapped lines', async () => {
+  const { page } = host
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?source&large')
+  await page.getByRole('button', { name: 'Provider CLI' }).click()
+  await page.getByRole('button', { name: /AgentProviderLaunchPlanFactory.ts:2100–2104/ }).click()
+  const band = page.locator('.workspace-file-source-band')
+  await band.waitFor()
+  const offset = await band.evaluate((el) => {
+    const text = el.parentElement!.querySelector('code')!.firstChild!
+    const start = text.textContent!.indexOf('cleancodeMcp')
+    const range = document.createRange()
+    range.setStart(text, start)
+    range.setEnd(text, start + 1)
+    const glyph = range.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
+    return Math.abs(glyph.y + glyph.height / 2 - (rect.y + lineHeight / 2))
+  })
+  expect(offset).toBeLessThan(2)
+})
+
 it('loads local diagram icons and swaps theme variants without moving any labels', async () => {
   const { page } = host
   await setElectronContentSize(host.application, { width: 910, height: 440 })

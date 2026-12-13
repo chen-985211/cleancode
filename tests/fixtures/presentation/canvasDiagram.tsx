@@ -1,6 +1,12 @@
 import '@xyflow/react/dist/style.css'
 import { ReactFlow } from '@xyflow/react'
-import { useState } from 'react'
+import { createRef, useState } from 'react'
+import { createWorkbenchSnapshot } from './appShellFixtures'
+import {
+  WorkspaceFilesControl,
+  type WorkspaceFilesTarget
+} from '../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
+import type { WorkspaceFilesApi } from '../../../src/contexts/project/application/dto/WorkspaceFiles'
 import { layoutDiagram } from '../../../src/contexts/canvas-diagram/application/diagramLayout'
 import brandCatalog from '../../../src/contexts/canvas-diagram/presentation/diagramBrands.json'
 import { createRoot } from 'react-dom/client'
@@ -192,6 +198,62 @@ const dense: Diagram = {
   ]
 }
 const query = new URLSearchParams(location.search)
+const files = createRef<WorkspaceFilesTarget>()
+const project = createWorkbenchSnapshot('/work/fixture', 'fixture').project
+const extra = query.has('large') ? 2048 : 0
+// The same five-line implementation is exercised in both editor rendering modes.
+const example =
+  '\n'.repeat(extra + 10) +
+  'export function createLaunchPlan() {' +
+  '\n'.repeat(37) +
+  `  const config = getConfig()
+  const plan = {
+    executable,
+    args,
+    cleancodeMcp: {
+      bearerToken: session.bearerToken,
+      tools: config.tools,
+      serverUrl: session.url
+    }
+  }
+
+  return start(plan)
+}
+
+export function stopSession(id: string) {
+  return sessions.delete(id)
+}` +
+  '\n'.repeat(36)
+const fileApi: WorkspaceFilesApi = {
+  list: async () => [{ kind: 'file', path: 'AgentProviderLaunchPlanFactory.ts' }],
+  search: async () => ({ paths: [], truncated: false }),
+  read: async () => ({ kind: 'text', text: example, revision: 'fixture' }),
+  watch: async () => () => {},
+  save: async () => {
+    throw new Error('Unexpected save')
+  }
+}
+const readerDiagram: Diagram = {
+  ...dense,
+  nodes: dense.nodes.slice(0, 4).map((n) => {
+    if (n.id === 'cli')
+      return {
+        ...n,
+        note: en
+          ? 'Pass the local endpoint and enabled tools to the CLI.'
+          : '把本机服务地址和当前会话可用的工具传给 CLI。',
+        source: {
+          path: 'AgentProviderLaunchPlanFactory.ts',
+          line: extra + 11,
+          endLine: extra + 60,
+          symbol: 'createLaunchPlan',
+          focus: { line: extra + 52, endLine: extra + 56 }
+        }
+      }
+    return n
+  }),
+  edges: dense.edges.slice(0, 4)
+}
 const compact: Diagram = {
   ...diagram,
   title: '保存选中对象的工作区状态与关联代码并更新本地元数据',
@@ -225,6 +287,7 @@ const brands: Diagram = {
   ]
 }
 function sampleDiagram(): Diagram {
+  if (query.has('source')) return readerDiagram
   const catalog = query.get('catalog')
   if (catalog === 'svgl' || catalog === 'lobe') {
     const nodes = Object.entries(brandCatalog[catalog]).map(([id, names]) => ({
@@ -263,7 +326,10 @@ function createNode(
       identity: { ...scope, objectId: diagram.id, objectKind: 'diagram' },
       move: async () => {},
       remove: async () => {},
-      openSource: () => true,
+      openSource: (source) => {
+        files.current?.open(source)
+        return true
+      },
       revealAgent: (id) => {
         document.body.dataset.drafted = id
       }
@@ -298,16 +364,31 @@ function Fixture() {
   const x = (innerWidth - diagramSize.width * zoom) / 2,
     y = (innerHeight - diagramSize.height * zoom) / 2
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'var(--cc-canvas)' }}>
-      <ReactFlow
-        nodes={[node]}
-        onPaneClick={() => select(false)}
-        onNodeClick={() => select(true)}
-        nodeTypes={nodeTypes}
-        defaultViewport={{ x, y, zoom }}
-        zoomOnDoubleClick={false}
-        proOptions={{ hideAttribution: true }}
-      />
+    <div
+      className={query.has('source') ? 'app-shell' : undefined}
+      style={{ position: 'fixed', inset: 0, background: 'var(--cc-canvas)' }}
+    >
+      <div style={{ position: 'relative', minWidth: 0, width: '100%', height: '100%' }}>
+        <ReactFlow
+          nodes={[node]}
+          onPaneClick={() => select(false)}
+          onNodeClick={() => select(true)}
+          nodeTypes={nodeTypes}
+          defaultViewport={{ x, y, zoom }}
+          zoomOnDoubleClick={false}
+          proOptions={{ hideAttribution: true }}
+        />
+        {query.has('source') && (
+          <div style={{ position: 'absolute', bottom: 12, left: 16 }}>
+            <WorkspaceFilesControl
+              ref={files}
+              api={fileApi}
+              project={project}
+              workspace={project.workspaces[0]!}
+            />
+          </div>
+        )}
+      </div>
     </div>
   )
 }

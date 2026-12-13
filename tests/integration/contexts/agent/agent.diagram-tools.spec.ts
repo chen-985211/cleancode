@@ -49,9 +49,10 @@ it('publishes only committed diagram changes from the authenticated workspace an
     expect(findAgentToolJsonSchemaIssue(schema, result)).toBeNull()
     return result
   }
+  const source = { path: 'src/start.ts', line: 11, endLine: 61, focus: { line: 52, endLine: 61 } }
   const created = await call(
     'create_diagram',
-    { title: 'Site', nodes: [{ id: 'web', label: 'Private text' }] },
+    { title: 'Site', nodes: [{ id: 'web', label: 'Private text', source }] },
     'author'
   )
   expect(created).toMatchObject({
@@ -61,6 +62,7 @@ it('publishes only committed diagram changes from the authenticated workspace an
   })
   const [first] = (await diagrams.restore(scope)).diagrams
   const { id, revision } = first!
+  expect(first!.nodes[0]?.source).toEqual(source)
   expect(first!.position.x).toBeGreaterThan(1720)
   expect(first!.position.y).toBe(200)
   expect(await call('inspect_diagram', {})).toMatchObject({
@@ -74,7 +76,7 @@ it('publishes only committed diagram changes from the authenticated workspace an
     })
   ).toMatchObject({ output: { diagram: { id, revision: revision + 1, agentId: 'author' } } })
   expect(await call('inspect_diagram', { id })).toMatchObject({
-    output: { diagram: { nodes: [{ id: 'web' }, { id: 'db' }] } }
+    output: { diagram: { nodes: [{ id: 'web', source }, { id: 'db' }] } }
   })
   expect(await call('inspect_diagram', { id }, 'reader', 'other')).toMatchObject({
     status: 'failed'

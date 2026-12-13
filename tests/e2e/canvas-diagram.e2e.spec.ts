@@ -26,8 +26,11 @@ it(
     const { workbench, fakeCodex, page } = await launchWorkspaceAgentsE2e(resources, 'cc-diagram', {
       capturePrompt: true
     })
-    const line = 'export function saveDocument() {}'
-    await writeFile(join(workbench.projectDirectory, 'store.ts'), '// storage\n' + line + '\n')
+    const line = '  return write()'
+    await writeFile(
+      join(workbench.projectDirectory, 'store.ts'),
+      ['// storage', 'export function saveDocument() {', line, '}'].join('\n')
+    )
     await setElectronContentSize(resources.electronApp!, { width: 1440, height: 990 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await expectDesktopRuntime(page)
@@ -105,7 +108,11 @@ it(
       await source.evaluate((editor: HTMLTextAreaElement) =>
         editor.value.slice(editor.selectionStart, editor.selectionEnd)
       )
-    ).toBe(line)
+    ).toBe('')
+    const marked = page.locator('.workspace-file-line[data-source-line]')
+    await marked.filter({ hasText: line.trim() }).waitFor()
+    expect(await marked.count()).toBe(1)
+    expect(await diagram.getByRole('button', { name: '追问' }).isVisible()).toBe(true)
     await page.getByRole('button', { name: '收起文件侧栏' }).click()
     await diagram.getByRole('button', { name: '追问' }).click()
     await diagram.getByRole('button', { name: '填入草稿' }).click()

@@ -1,11 +1,19 @@
 import { Fragment, type ReactNode } from 'react'
+import type { SourceLineRange } from './workspaceSourceLocation'
+
+function sourceMark(line: number, range?: SourceLineRange) {
+  if (!range || line < range.line || line > range.endLine) return undefined
+  return line === range.line ? 'start' : 'inside'
+}
 
 export function FileSourceLines({
   lines,
-  language
+  language,
+  range
 }: {
   readonly lines: readonly ReactNode[]
   readonly language?: string
+  readonly range?: SourceLineRange
 }) {
   return (
     <pre
@@ -15,7 +23,7 @@ export function FileSourceLines({
       <code>
         {lines.map((line, index) => (
           <Fragment key={index}>
-            <span className="workspace-file-line">
+            <span className="workspace-file-line" data-source-line={sourceMark(index + 1, range)}>
               <span data-line={index + 1} aria-hidden="true" />
               <span className="workspace-file-line__text">{line}</span>
             </span>

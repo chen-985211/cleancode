@@ -31,6 +31,7 @@ export interface DiagramSource {
   readonly symbol?: string
   readonly line?: number
   readonly endLine?: number
+  readonly focus?: { readonly line: number; readonly endLine?: number }
 }
 export interface DiagramNode {
   readonly id: string
@@ -100,9 +101,17 @@ export function isDiagramPoint(p: unknown): p is DiagramPoint {
 function positive(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0
 }
+function validSourceLines({ line, endLine = line, focus }: Record<string, unknown>) {
+  if (line === undefined) return endLine === undefined && focus === undefined
+  if (!positive(line) || !positive(endLine) || line > endLine) return false
+  if (focus === undefined) return true
+  if (!record(focus, ['line', 'endLine'])) return false
+  const { line: first, endLine: last = first } = focus
+  return positive(first) && positive(last) && line <= first && first <= last && last <= endLine
+}
 function validSource(source: unknown) {
-  if (!record(source, ['path', 'symbol', 'line', 'endLine'])) return false
-  const { path, symbol, line, endLine } = source
+  if (!record(source, ['path', 'symbol', 'line', 'endLine', 'focus'])) return false
+  const { path, symbol } = source
   return (
     text(path, 512) &&
     !path.includes('\\') &&
@@ -111,8 +120,7 @@ function validSource(source: unknown) {
       .split('/')
       .every((part) => part && part !== '.' && part !== '..' && part.toLowerCase() !== '.git') &&
     (symbol === undefined || text(symbol, 128)) &&
-    (line === undefined || positive(line)) &&
-    (endLine === undefined || (positive(line) && positive(endLine) && line <= endLine))
+    validSourceLines(source)
   )
 }
 function choice(value: unknown, options: readonly string[]) {
@@ -156,7 +164,9 @@ export function validateDiagram(value: unknown): Diagram {
       (item.note !== undefined && !text(item.note, 480)) ||
       (item.source !== undefined && !validSource(item.source))
     )
-      invalid('Invalid or duplicate node. Use a workspace-relative path and positive line range.')
+      invalid(
+        'Invalid or duplicate node. Use a workspace-relative path, positive line numbers and a focus range within the source lines.'
+      )
     parents.set(item.id, item.parentId)
   }
   // Containment is a forest. Ordinary directed relations may form cycles.

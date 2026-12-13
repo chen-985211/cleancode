@@ -527,7 +527,7 @@ async function drawDiagram() {
     title: 'Storage path',
     nodes: [{
       id: 'save', label: 'Save document', shape:'database',status:'implemented',
-      source: {path:'store.ts',symbol:'saveDocument',line:2}
+      source: {path:'store.ts',symbol:'saveDocument',line:2,endLine:4,focus:{line:3}}
     }]
   }
   const result = await send({id:2,method:'tools/call',params:{

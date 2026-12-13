@@ -216,6 +216,8 @@ Agent 修改终端积木图时应先调用 `inspect_graph` 获得当前 ID、配
 
 ### 图解工具
 
+创建或更新图形的源码引用前，先读取当前工作区文件。用 `source.line` 和 `source.endLine` 标记函数范围，按需用 `source.focus` 指定能说明该图形行为的几行实现。无法确认关键行时省略 `focus`。
+
 图解沿用画布分类权限。项目、工作区和作图者取自当前授权会话。用 `canvas_inspect` 的 `describe` 查看 `diagram` 类型及动作 Schema，`node` 支持图解 ID。创建和更新提交独立的图解版本，返回 `graphChanged: false`，由窗口单独接收刷新通知。图解调用审计只记录输入中的节点数量，不保存标签、注释和文件位置。数据结构、局部更新和示例见[画布图解](../canvas-diagram/canvas-diagram.md)。
 
 ### TODO 工具

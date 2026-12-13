@@ -252,6 +252,25 @@ it('opens source references, distinguishes proposals and drills into a local sub
   fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
   expect(screen.getByText('Input')).toBeVisible()
 })
+it('labels a focused reference with the lines the editor will show and retains the symbol scope', () => {
+  const reference = { ...source, focus: { line: 7, endLine: 8 } }
+  const openSource = vi.fn(() => true)
+  const nodes = diagram.nodes.map((n) => (n.id === 'b' ? { ...n, source: reference } : n))
+  render(
+    <DiagramView
+      diagram={{ ...diagram, nodes }}
+      openSource={openSource}
+      recipients={[]}
+      remove={vi.fn()}
+    />
+  )
+  fireEvent.click(screen.getByText('Storage'))
+  const link = screen.getByRole('button', { name: /src\/save.ts:7–8 · save/ })
+  expect(link).toHaveTextContent('save.ts:7–8')
+  fireEvent.click(link)
+  expect(openSource).toHaveBeenCalledWith(reference)
+  expect(screen.getByText('追问')).toBeVisible()
+})
 it('restores focus after drill-down and dismisses details on Escape or canvas deselection', async () => {
   const { view } = setup()
   fireEvent.click(screen.getByText(/展开/))

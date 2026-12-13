@@ -14,7 +14,7 @@ CanvasDiagram 管理 Agent 为当前物理工作区绘制的图解。产品交�
 
 图解直接显示在工作区主画布上。在任意图形上滚动或捏合可缩放主画布，在图形之间拖动可平移。拖动标题移动整张图。键盘聚焦标题后可用空格或回车拿起和放下图解，方向键调整位置，Escape 取消移动。悬停标题可查看完整名称或删除图解。选中模块后用方向键沿空间位置切换，按 Tab 进入源码、展开或追问操作。按 Escape 逐层返回。
 
-以下是一次 `canvas_create` 的参数。源码行号随版本变化，绘制时应读取当前实现。例中的缓存是提议。
+以下是一次 `canvas_create` 的参数。源码行号随版本变化，绘制时应读取当前实现。例中的缓存是提议。图片存储节点关联完整的 `create` 方法，通过 `source.focus` 标出写入图片、写入元数据和移动目录的三行代码。
 
 ```json
 {
@@ -35,7 +35,8 @@ CanvasDiagram 管理 Agent 为当前物理工作区绘制的图解。产品交�
           "path": "src/contexts/canvas-image/infrastructure/FileCanvasImageRepository.ts",
           "symbol": "create",
           "line": 126,
-          "endLine": 134
+          "endLine": 140,
+          "focus": { "line": 132, "endLine": 134 }
         }
       },
       { "id": "cache", "label": "缩略图缓存", "group": "工作区", "status": "proposed" },
@@ -56,6 +57,7 @@ CanvasDiagram 管理 Agent 为当前物理工作区绘制的图解。产品交�
 - 图解有稳定 ID、作图 Agent ID、画布位置、内容版本和标题。可选 `kind` 为 `architecture`、`flow`、`mind-map` 或 `sequence`。省略时按架构图显示。
 - 整张图有 1 至 80 个图形、最多 160 条关系。图形 ID 在同一图解内唯一。可选形状为 `client`、`service`、`database`、`queue`、`document`、`process`、`decision`、`start`、`note`、`text`。标题、标签、注释与关系标签长度上限分别为 140、96、480、64。客户端只绘制内置图形和纯文本。
 - 每个子项只有一个父级，父级必须存在且不能成环。连线两端必须位于同一层的同一视图中。组名只在当前视图内生效。`implemented` 和 `proposed` 分别表示 Agent 标注的现有实现与提议，省略状态时不推断实现情况。
+- `source.line` 和 `source.endLine` 标明源码范围，`source.focus` 可指定其中一段关键实现。两组行号都从 1 开始，包含首尾，省略各自的 `endLine` 表示单行。指定 `focus` 时必须提供外层 `line`，关键行不得超出外层范围。提供 `symbol` 时在外层范围核对符号。缺少 `focus` 的图解仍按原有范围或唯一符号定位。
 - 用 `canvas_inspect` 的 `inspect_diagram` 取得当前 `id` 和 `revision`。调用 `canvas_update` 的 `update_diagram` 时，提供完整的待改图形，按 ID 新增或替换。省略的图形保留。删除用 `removeNodeIds`，同时清理关联连线。移除有子项的父级时需一并移除或改挂其子项。若传入 `edges`，它会替换包括子视图在内的全部关系。
 - `layoutDiagram` 从当前内容推导各层的尺寸、分组、形状位置和连线路径。创建时以各层共用的左上角为锚点，按各层最大宽高避让已有图解和调用方提供的画布占用。展示和视口定位使用当前层的实际尺寸。更新保留用户摆放的位置，已有对象不会因内容增大被自动挪开。视图层级和当前选中的图形只在界面内保留。
 - 内容版本从 1 起递增。旧版本写入返回 `CANVAS_DIAGRAM_CHANGED`，应重新读取后合并。移动只改变位置。其他 Agent 更新图解也保留作图者身份。
