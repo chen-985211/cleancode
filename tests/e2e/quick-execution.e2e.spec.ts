@@ -27,6 +27,7 @@ import {
   waitForQuickExecutionTargetFocus,
   waitForQuickExecutionVisualToSettle
 } from '../support/quickExecutionVisualE2e'
+import { readWebgl2Availability } from '../support/terminalRasterE2e'
 import { readCanvasViewportTransform } from '../support/terminalSelectionE2e'
 import {
   configureAndStartTerminalLaunchCommand,
@@ -279,66 +280,13 @@ describe('quick execution e2e', () => {
         steps: 8
       })
       await page.getByText('松开以清空 2 号快捷位', { exact: true }).waitFor()
-      const blackHoleVisual = trashTarget.locator('.quick-execution__black-hole-visual')
-      const blackHoleVisualBox = await pollUntilState({
-        description: 'black-hole visual to resolve to a visible rendered size',
-        observe: () => blackHoleVisual.boundingBox(),
-        accept: (box) => Boolean(box && box.width >= 105 && box.height > 36),
-        timeoutMs: 5_000
-      })
-      expect(blackHoleVisualBox?.width).toBeGreaterThanOrEqual(105)
-      expect(blackHoleVisualBox?.height).toBeGreaterThan(36)
-      expect(
-        await trashTarget
-          .locator('[data-quick-execution-black-hole]')
-          .evaluate((element) => element instanceof HTMLImageElement && element.naturalWidth > 0)
-      ).toBe(true)
-      expect(
-        await trashTarget.locator('[data-quick-execution-black-hole]').evaluate((element) => {
-          const style = getComputedStyle(element)
-          return {
-            animationName: style.animationName,
-            opacity: style.opacity,
-            transform: style.transform
-          }
-        })
-      ).toEqual({
-        animationName: 'none',
-        opacity: '1',
-        transform: 'none'
-      })
-      const blackHoleMotion = trashTarget.locator('[data-quick-execution-black-hole-motion]')
-      expect(
-        await blackHoleMotion.evaluate((element) => getComputedStyle(element).animationName)
-      ).toBe('none')
-      const blackHolePlayback = await pollUntilState({
-        description: 'black-hole video to play at its active capture speed',
-        observe: () =>
-          blackHoleMotion.evaluate((element) => {
-            if (!(element instanceof HTMLVideoElement)) throw new Error('Expected black-hole video')
-            return {
-              currentTime: element.currentTime,
-              duration: element.duration,
-              paused: element.paused,
-              playbackRate: element.playbackRate,
-              readyState: element.readyState
-            }
-          }),
-        accept: (playback) =>
-          playback.readyState >= 2 &&
-          !playback.paused &&
-          playback.playbackRate === 1.75 &&
-          playback.duration >= 1.7,
-        timeoutMs: 5_000
-      })
-      const advancedBlackHoleTime = await pollUntilState({
-        description: 'black-hole video timeline to advance visibly',
-        observe: () =>
-          blackHoleMotion.evaluate((element) => (element as HTMLVideoElement).currentTime),
-        accept: (currentTime) => Math.abs(currentTime - blackHolePlayback.currentTime) > 0.08,
-        timeoutMs: 5_000
-      })
-      expect(Math.abs(advancedBlackHoleTime - blackHolePlayback.currentTime)).toBeGreaterThan(0.08)
+      // The built app must expose the live surface when supported. The isolated
+      // Electron test checks its pixels and forces context loss.
+      const blackHole = trashTarget.locator('[data-quick-execution-black-hole]')
+      await blackHole.waitFor({ state: 'visible' })
+      if (await readWebgl2Availability(page)) {
+        await blackHole.locator('canvas').waitFor({ state: 'visible', timeout: 5_000 })
+      }
       if (process.env.CLEANCODE_CAPTURE_QUICK_EXECUTION_VISUAL === '1') {
         await page.screenshot({
           path: join(process.cwd(), 'test-results', 'quick-execution-black-hole-target.png')
@@ -408,6 +356,7 @@ describe('quick execution e2e', () => {
       expect(clearedTarget).toBeNull()
       await restoredSlot.waitFor({ state: 'detached' })
       await clearAnimation.waitFor({ state: 'detached', timeout: 5_000 })
+      await blackHole.waitFor({ state: 'detached' })
       expect(
         await trashTarget.evaluate((element) =>
           element.classList.contains('quick-execution__black-hole--clearing')

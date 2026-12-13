@@ -6,7 +6,7 @@ import { QuickExecutionBar } from '../../../../src/contexts/block-graph/presenta
 
 describe('quick execution bar', () => {
   it.each([false, true])(
-    'keeps hidden black-hole media unmounted after workspace restoration (external drop: %s)',
+    'keeps the hidden black hole unmounted after workspace restoration (external drop: %s)',
     (isExternalDropTarget) => {
       const props = {
         graph: createGraph(),
@@ -19,12 +19,12 @@ describe('quick execution bar', () => {
       }
       const { rerender } = render(<QuickExecutionBar {...props} />)
 
-      expectBlackHoleMediaAbsent()
+      expectBlackHoleAbsent()
 
       rerender(<QuickExecutionBar {...props} open={false} />)
       rerender(<QuickExecutionBar {...props} open />)
 
-      expectBlackHoleMediaAbsent()
+      expectBlackHoleAbsent()
     }
   )
 
@@ -262,7 +262,7 @@ describe('quick execution bar', () => {
       expect(onReorder).toHaveBeenCalledWith(2, 1)
       expect(onFocus).not.toHaveBeenCalled()
       expect(graph).toEqual(originalGraph)
-      expectBlackHoleMediaAbsent()
+      expectBlackHoleAbsent()
     }
   )
 
@@ -334,12 +334,13 @@ describe('quick execution bar', () => {
     expect(dragProxy.querySelector('kbd')).toBeNull()
     expect(dragProxy).not.toHaveClass('quick-execution__drag-proxy--near-black-hole')
     expect(blackHole).toHaveAttribute('data-quick-execution-clear-target', 'black-hole')
-    expect(blackHole.querySelector('[data-quick-execution-black-hole]')).toBeInTheDocument()
-    const blackHoleMotion = blackHole.querySelector('[data-quick-execution-black-hole-motion]')
-    expect(blackHoleMotion).toBeInstanceOf(HTMLVideoElement)
-    expect(blackHoleMotion).toHaveProperty('autoplay', true)
-    expect(blackHoleMotion).toHaveProperty('loop', true)
-    expect(blackHoleMotion).toHaveProperty('muted', true)
+    const visual = blackHole.querySelector('[data-quick-execution-black-hole]')
+    const canvas = visual?.querySelector('canvas')
+    expect(canvas).toBeInstanceOf(HTMLCanvasElement)
+    expect(visual).toHaveAttribute('aria-hidden', 'true')
+    // WebGL is unavailable in jsdom. Clearing must still work on the static target.
+    expect(visual).toHaveAttribute('data-quick-execution-black-hole', 'static')
+    expect(blackHole.querySelector('img, video')).toBeNull()
     expect(blackHole.querySelector('[data-icon-role="delete"]')).not.toBeInTheDocument()
 
     fireEvent.pointerMove(window, { pointerId: 1, clientX: 532, clientY: 109 })
@@ -397,13 +398,11 @@ describe('quick execution bar', () => {
       'quick-execution__black-hole--clearing'
     )
     fireEvent.pointerCancel(window, { pointerId: 1 })
-    expect(blackHole.querySelector('[data-quick-execution-black-hole-motion]')).toBe(
-      blackHoleMotion
-    )
+    expect(blackHole.querySelector('canvas')).toBe(canvas)
 
     finishAnimation()
     expect(clearAnimation).not.toBeInTheDocument()
-    expectBlackHoleMediaAbsent()
+    expectBlackHoleAbsent()
   })
 
   it('starts returning the source slot when a black-hole drag is cancelled', async () => {
@@ -429,11 +428,12 @@ describe('quick execution bar', () => {
     expect(screen.queryByRole('region', { name: '拖到此处清空快捷位 2' })).not.toBeInTheDocument()
     expect(source).toHaveClass('quick-execution__slot--dragging')
     expect(document.querySelector('[data-quick-execution-return-animation]')).toBeInTheDocument()
-    expectBlackHoleMediaAbsent()
+    expectBlackHoleAbsent()
 
     await startReorder(source)
-    expect(document.querySelector('[data-quick-execution-black-hole]')).toBeInTheDocument()
-    expect(document.querySelector('[data-quick-execution-black-hole-motion]')).toBeInTheDocument()
+    expect(document.querySelector('[data-quick-execution-black-hole] canvas')).toBeInstanceOf(
+      HTMLCanvasElement
+    )
   })
 
   it('returns a cancelled drag proxy to its source without changing the binding', async () => {
@@ -464,7 +464,7 @@ describe('quick execution bar', () => {
 
     expect(onClear).not.toHaveBeenCalled()
     expect(onReorder).not.toHaveBeenCalled()
-    expectBlackHoleMediaAbsent()
+    expectBlackHoleAbsent()
     expect(document.querySelector('[data-quick-execution-drag-proxy]')).not.toBeInTheDocument()
     expect(source).toHaveClass('quick-execution__slot--dragging')
     expect(document.querySelector('[data-quick-execution-trash]')).toHaveAttribute(
@@ -552,10 +552,10 @@ async function startReorder(
   )
 }
 
-function expectBlackHoleMediaAbsent(): void {
+function expectBlackHoleAbsent(): void {
   const blackHole = document.querySelector<HTMLElement>('[data-quick-execution-trash]')!
   expect(blackHole).toHaveAttribute('aria-hidden', 'true')
-  expect(blackHole.querySelector('img, video')).not.toBeInTheDocument()
+  expect(blackHole.querySelector('canvas, img, video')).not.toBeInTheDocument()
 }
 
 function createGraph(): BlockGraphSnapshot {

@@ -319,32 +319,26 @@
 }
 
 .quick-execution__black-hole {
+  --quick-execution-hole-width: 112px;
   position: absolute;
   bottom: calc(100% + 36px);
   right: 0;
   z-index: 4;
-  display: grid;
-  width: 112px;
+  width: var(--quick-execution-hole-width);
   height: 58px;
-  align-items: center;
-  justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(4px) scale(0.88);
+  /* A release can lock in the clear animation's destination mid-transition. */
+  transform: scale(0.88);
   transition:
     opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 
 .quick-execution__black-hole--visible {
-  opacity: 0.86;
-  pointer-events: auto;
-  transform: translateY(0) scale(1);
-}
-
-.quick-execution__black-hole--target {
   opacity: 1;
-  transform: translateY(0);
+  pointer-events: auto;
+  transform: scale(1);
 }
 
 .quick-execution__black-hole--clearing {
@@ -353,8 +347,8 @@
 
 .quick-execution__black-hole-hint {
   position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
+  bottom: calc(100% + 20px);
+  right: 0;
   z-index: 2;
   box-sizing: border-box;
   width: max-content;
@@ -371,7 +365,6 @@
   overflow-wrap: anywhere;
   pointer-events: none;
   text-align: center;
-  transform: translateX(-50%);
   user-select: none;
   white-space: normal;
 }
@@ -379,35 +372,27 @@
 .quick-execution__black-hole-hint::before {
   position: absolute;
   bottom: -4px;
-  left: 50%;
+  right: calc(var(--quick-execution-hole-width) / 2);
   width: 8px;
   height: 8px;
   background: var(--cc-tooltip);
   content: '';
-  transform: translateX(-50%) rotate(45deg);
+  transform: translateX(50%) rotate(45deg);
 }
 
 .quick-execution__black-hole-hint::after {
   position: absolute;
   top: calc(100% + 4px);
-  left: 50%;
+  right: calc(var(--quick-execution-hole-width) / 2);
   width: 1px;
-  height: 24px;
+  height: 16px;
   background: var(--cc-border-strong);
   content: '';
   opacity: 0.72;
 }
 
-.quick-execution__black-hole-visual {
-  position: relative;
-  display: block;
-  width: 112px;
-  height: 42px;
-  pointer-events: none;
-}
-
-.quick-execution__black-hole-image,
-.quick-execution__black-hole-motion {
+.quick-execution__black-hole-visual,
+.quick-execution__black-hole-visual canvas {
   position: absolute;
   inset: 0;
   display: block;
@@ -417,20 +402,35 @@
   user-select: none;
 }
 
-.quick-execution__black-hole-image {
-  filter: grayscale(1);
-  opacity: 1;
+[data-quick-execution-black-hole='static'] canvas {
+  visibility: hidden;
 }
 
-.quick-execution__black-hole-motion {
-  filter: grayscale(1) brightness(1.04) drop-shadow(0 0 2px var(--cc-border));
-  object-fit: fill;
-  transition: filter var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-  will-change: filter;
+[data-quick-execution-black-hole='static'] {
+  --hole-shadow: light-dark(var(--cc-foreground), var(--cc-background));
+  --hole-light: light-dark(var(--cc-surface-raised), var(--cc-foreground));
+  background:
+    radial-gradient(
+      ellipse 45px 3px at 50% 56%,
+      var(--hole-light),
+      var(--cc-muted) 60%,
+      transparent
+    ),
+    radial-gradient(ellipse 54px 7px, transparent 30%, var(--cc-muted-strong) 53%, transparent),
+    radial-gradient(
+      circle 25px,
+      var(--hole-shadow) 51%,
+      var(--hole-light) 55%,
+      var(--hole-shadow) 59%,
+      var(--hole-light) 64%,
+      var(--cc-muted) 70%,
+      transparent
+    );
+  transform: rotate(-12deg);
 }
 
-.quick-execution__black-hole--target .quick-execution__black-hole-motion {
-  filter: grayscale(1) brightness(1.2) drop-shadow(0 0 8px var(--cc-muted-strong));
+.quick-execution__black-hole--target [data-quick-execution-black-hole='static'] {
+  filter: drop-shadow(0 0 5px var(--cc-muted-strong));
 }
 
 @starting-style {
