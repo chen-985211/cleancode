@@ -151,7 +151,8 @@ export class WorkspaceFileDocument {
   activate() {
     this.visible = true
     if (this.suspended) this.resume()
-    else if (!this.checkingRestoredDraft) void this.refresh()
+    else if (!this.checkingRestoredDraft) return this.refresh()
+    return this.reading ?? Promise.resolve()
   }
 
   resume() {

@@ -157,7 +157,7 @@ export function useCanvasConnectionInteraction({
       if (
         event.target instanceof Element &&
         event.target.closest(
-          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"], [role="dialog"], [role="alertdialog"], .react-flow__node-image, .xterm'
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="menu"], [role="dialog"], [role="alertdialog"], .react-flow__node-image, .react-flow__node-diagram, .xterm'
         )
       )
         return

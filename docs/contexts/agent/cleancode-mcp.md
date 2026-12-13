@@ -157,35 +157,38 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 设置提供画布、TODO 和 Agent 协作三个分类开关。画布以六个入口公开，下表列出的动作传入 `action`，动作参数传入 `input`。五个协作工具沿用现有名称。旧版缓存的画布动作名可继续调用，权限、审批与审计均按实际动作处理。
 
-| 入口             | 用途                                                                          |
-| ---------------- | ----------------------------------------------------------------------------- |
-| `canvas_inspect` | 查看图、工作流计划、支持的节点与关系类型、指定节点状态或一个动作的详细 Schema |
-| `canvas_create`  | 原子创建空终端、配置终端、依赖工作流、多个独立执行单元或组合                  |
-| `canvas_update`  | 更新终端元数据、执行配置或组合                                                |
-| `canvas_connect` | 建立有向依赖                                                                  |
-| `canvas_act`     | 整理布局、移动完整流程的组合归属                                              |
-| `canvas_remove`  | 审批后删除终端，直接解散组合或断开依赖                                        |
+| 入口             | 用途                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `canvas_inspect` | 查看图解、积木图、工作流计划、支持的节点与关系类型、指定节点状态或一个动作的详细 Schema |
+| `canvas_create`  | 创建图解，原子创建空终端、配置终端、依赖工作流、多个独立执行单元或组合                  |
+| `canvas_update`  | 更新图解、终端元数据、执行配置或组合                                                    |
+| `canvas_connect` | 建立有向依赖                                                                            |
+| `canvas_act`     | 整理布局、移动完整流程的组合归属                                                        |
+| `canvas_remove`  | 审批后删除终端，直接解散组合或断开依赖                                                  |
 
 `canvas_inspect` 的 `types` 返回类型目录，`describe` 接收 `input.type` 或 `input.action`，`node` 接收 `input.id` 及可选的 `input.type`。节点结果带有适用动作、端点明确的依赖和组合归属。终端的 `runtime` 摘要来自当前工作区的 Run 会话，`no_session` 表示当前没有会话记录。扩展类型时提供节点描述、状态读取、关系语义及动作处理，通过同一组入口发现与调用。协作规则可通过 `list_agents` 的 `includeGuidance` 读取。
 
-| 动作                               | 行为                                           | 必填输入                           | 可选输入                                                   | UI 审批 |
-| ---------------------------------- | ---------------------------------------------- | ---------------------------------- | ---------------------------------------------------------- | ------- |
-| `inspect_graph`                    | 读取当前工作区积木图快照                       | 无                                 | `reason`                                                   | 否      |
-| `create_block`                     | 创建终端；省略位置时在现有画布节点附近智能落位 | `type: "terminal"`、`name`         | `description`、`launchCommand`、`position`、`size`         | 否      |
-| `create_terminal`                  | 原子创建、配置、排列并校验一个终端             | `name`、`launchCommand`            | `executionConfig`、明确意图时的 `terminalGroup`            | 否      |
-| `create_terminal_workflow`         | 原子创建、配置、连接、排列并校验一条完整流程   | `terminals`、`connections`         | 明确组合意图时的 `terminalGroup`                           | 否      |
-| `create_terminal_set`              | 原子创建并校验多个独立顶层执行单元             | `terminals`、`connections`         | 明确组合意图时的 `terminalGroup`                           | 否      |
-| `update_block`                     | 更新终端积木元数据、位置或大小                 | `blockId`                          | `name`、`description`、`launchCommand`、`position`、`size` | 否      |
-| `delete_block`                     | 删除终端积木                                   | `blockId`                          | 无                                                         | 是      |
-| `create_terminal_group`            | 创建视觉组合；省略位置的空组合会安全落位       | `name`                             | `memberBlockIds`、`position`                               | 否      |
-| `move_terminal_workflow_to_group`  | 把既有完整流程加入、转移或移出组合             | `blockId`、`targetTerminalGroupId` | 移出时必须提供 `position`                                  | 否      |
-| `update_terminal_group`            | 更新组合名称、位置或折叠状态                   | `terminalGroupId`                  | `name`、`position`、`isCollapsed`                          | 否      |
-| `delete_terminal_group`            | 解散组合并保留成员终端                         | `terminalGroupId`                  | 无                                                         | 否      |
-| `update_terminal_execution_config` | 替换 task/service 配置并声明服务端口意图       | `blockId`、`executionConfig`       | 无                                                         | 否      |
-| `connect_terminal_blocks`          | 建立 source 上游到 target 下游的依赖           | `sourceBlockId`、`targetBlockId`   | 无                                                         | 否      |
-| `disconnect_terminal_blocks`       | 按 `connectionId` 断开一条依赖并保留终端       | `connectionId`                     | 无                                                         | 否      |
-| `inspect_terminal_workflow_plan`   | 构建并校验拓扑计划，不启动任何进程             | `scope`                            | 无                                                         | 否      |
-| `arrange_terminal_layout`          | 确定性排列精确终端作用域及其完整组合           | `blockIds`                         | 无                                                         | 否      |
+| 动作                               | 行为                                           | 必填输入                           | 可选输入                                                    | UI 审批 |
+| ---------------------------------- | ---------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- | ------- |
+| `inspect_diagram`                  | 列出工作区图解或读取完整单图                   | 无                                 | `id`                                                        | 否      |
+| `create_diagram`                   | 绘制图解                                       | `title`、`nodes`                   | `kind`、`edges`                                             | 否      |
+| `update_diagram`                   | 按版本更新图解                                 | `id`、`revision`                   | `title`、`kind`、`nodes`、`removeNodeIds`、`edges` 至少一项 | 否      |
+| `inspect_graph`                    | 读取当前工作区积木图快照                       | 无                                 | `reason`                                                    | 否      |
+| `create_block`                     | 创建终端；省略位置时在现有画布节点附近智能落位 | `type: "terminal"`、`name`         | `description`、`launchCommand`、`position`、`size`          | 否      |
+| `create_terminal`                  | 原子创建、配置、排列并校验一个终端             | `name`、`launchCommand`            | `executionConfig`、明确意图时的 `terminalGroup`             | 否      |
+| `create_terminal_workflow`         | 原子创建、配置、连接、排列并校验一条完整流程   | `terminals`、`connections`         | 明确组合意图时的 `terminalGroup`                            | 否      |
+| `create_terminal_set`              | 原子创建并校验多个独立顶层执行单元             | `terminals`、`connections`         | 明确组合意图时的 `terminalGroup`                            | 否      |
+| `update_block`                     | 更新终端积木元数据、位置或大小                 | `blockId`                          | `name`、`description`、`launchCommand`、`position`、`size`  | 否      |
+| `delete_block`                     | 删除终端积木                                   | `blockId`                          | 无                                                          | 是      |
+| `create_terminal_group`            | 创建视觉组合；省略位置的空组合会安全落位       | `name`                             | `memberBlockIds`、`position`                                | 否      |
+| `move_terminal_workflow_to_group`  | 把既有完整流程加入、转移或移出组合             | `blockId`、`targetTerminalGroupId` | 移出时必须提供 `position`                                   | 否      |
+| `update_terminal_group`            | 更新组合名称、位置或折叠状态                   | `terminalGroupId`                  | `name`、`position`、`isCollapsed`                           | 否      |
+| `delete_terminal_group`            | 解散组合并保留成员终端                         | `terminalGroupId`                  | 无                                                          | 否      |
+| `update_terminal_execution_config` | 替换 task/service 配置并声明服务端口意图       | `blockId`、`executionConfig`       | 无                                                          | 否      |
+| `connect_terminal_blocks`          | 建立 source 上游到 target 下游的依赖           | `sourceBlockId`、`targetBlockId`   | 无                                                          | 否      |
+| `disconnect_terminal_blocks`       | 按 `connectionId` 断开一条依赖并保留终端       | `connectionId`                     | 无                                                          | 否      |
+| `inspect_terminal_workflow_plan`   | 构建并校验拓扑计划，不启动任何进程             | `scope`                            | 无                                                          | 否      |
+| `arrange_terminal_layout`          | 确定性排列精确终端作用域及其完整组合           | `blockIds`                         | 无                                                          | 否      |
 
 `executionConfig` 必须是完整 task 或 service 联合结构。`0.3.0` 在保持 12 个工具名称不变的前提下扩展 service Schema：输出就绪服务可以不声明端口；TCP 就绪以及任何受管服务必须声明 `port`，其中策略为 `fixed(port)`、`preferred(port)` 或 `auto`，协议为 `http`、`https` 或 `tcp`，注入为固定策略可用的 `none`、环境变量或恰好包含一个 `{port}` 的安全参数模板。动态策略不能搭配 `none`。这些字段只是 BlockGraph 持久化意图；工具仍不能分配端口、启动 PTY 或返回实际端点。
 
@@ -193,9 +196,9 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 `0.3.2` 引入共享画布语义投影；当前组合可以为空，也可容纳独立终端和完整流程。依赖的两端必须处于同一组合或同时位于根画布。Agent 的创建和成员动作按完整流程校验并原子提交成员，类型说明按需返回这套语义，BlockGraph 负责最终校验。
 
-`0.4.0` 新增 `create_terminal_workflow`。输入用一次调用内的稳定 `ref` 描述终端、内部连接和仅在用户明确组合意图时提供的可选组合；应用层把当前工作区全部 Agent 的已保存布局作为无优先级 `canvasRegions` 注入，BlockGraph 再与图内顶层对象共同寻找空位。BlockGraph 在一个仓储事务中完成定义校验、终端创建与完整执行配置、内部依赖、可选组合、确定性排列和计划校验；任一环节失败都不提交图。成功结果返回 `ref` 到持久化终端 ID、连接 ID、可选组合 ID、实际排列作用域和已验证计划，并以一次已提交图变更为 Presentation 提供连续演出事实；演出可以逐步或整体呈现，但不得把视觉阶段重新拆成多次工具调用。原有细粒度工具不删除、不改名，继续用于既有图的增量编辑。
+`0.4.0` 新增 `create_terminal_workflow`。输入用一次调用内的稳定 `ref` 描述终端、内部连接和仅在用户明确组合意图时提供的可选组合；应用层把当前工作区内 Agent 和图解的占用区域作为无优先级 `canvasRegions` 注入，BlockGraph 再与图内顶层对象共同寻找空位。BlockGraph 在一个仓储事务中完成定义校验、终端创建与完整执行配置、内部依赖、可选组合、确定性排列和计划校验；任一环节失败都不提交图。成功结果返回 `ref` 到持久化终端 ID、连接 ID、可选组合 ID、实际排列作用域和已验证计划，并以一次已提交图变更为 Presentation 提供连续演出事实；演出可以逐步或整体呈现，但不得把视觉阶段重新拆成多次工具调用。原有细粒度工具不删除、不改名，继续用于既有图的增量编辑。
 
-`0.5.0` 新增 `move_terminal_workflow_to_group`，用一个代表终端把其完整弱连通流程原子加入、转移或移出组合；加入和转移使用目标组合的固定空间锚点自动排版，移出要求新的顶层 `position`，目标作用域与当前作用域相同时返回真正的无变化结果。应用层注入当前工作区全部 Agent 的权威布局，BlockGraph 用最终完整组合外框或移出后的全部流程终端检查 Agent、外部顶层终端和外部组合；有冲突时整体回滚，不能移动组合锚点来掩盖冲突。`create_terminal_group` 现在允许只提供 `name` 创建空组合，省略 `position` 时按同一顶层避障事实安全落位；`memberBlockIds` 只为兼容既有调用保留，不再是推荐的既有流程组装入口。组合创建和成员移动成功时返回精确排列对象 ID，供 Presentation 做一次局部聚焦。
+`0.5.0` 新增 `move_terminal_workflow_to_group`，用一个代表终端把其完整弱连通流程原子加入、转移或移出组合；加入和转移使用目标组合的固定空间锚点自动排版，移出要求新的顶层 `position`，目标作用域与当前作用域相同时返回真正的无变化结果。应用层注入当前工作区内 Agent 和图解的占用区域，BlockGraph 用最终完整组合外框或移出后的全部流程终端检查 Agent、图解、外部顶层终端和外部组合；有冲突时整体回滚，不能移动组合锚点来掩盖冲突。`create_terminal_group` 现在允许只提供 `name` 创建空组合，省略 `position` 时按同一顶层避障事实安全落位；`memberBlockIds` 只为兼容既有调用保留，不再是推荐的既有流程组装入口。组合创建和成员移动成功时返回精确排列对象 ID，供 Presentation 做一次局部聚焦。
 
 `0.6.0` 把原子创建入口按规范结构拆为 `create_terminal`、`create_terminal_workflow` 和 `create_terminal_set`。三者复用同一个 Agent 到 BlockGraph 原子创建端口与事务，但外部 Schema 不再允许模型自报结构：流程工具至少需要两个终端和一条依赖，并由 Agent 应用层继续验证全部 refs 只形成一个完整连通图；集合工具只接受多个独立顶层执行单元；单终端工具没有连接输入。错配以 `AGENT_TOOL_INPUT_INVALID` 失败且不触达 BlockGraph。成功输出仍回显 `structureType`，使 Agent 必须按实际结构说明结果。
 
@@ -203,13 +206,19 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 完整流程移动允许来源成员跨越多个组合及根画布。`move_terminal_workflow_to_group` 先通过共享画布语义取得完整成员，再交给 BlockGraph 在事务内校验该集合；来源组合不同不表示请求陈旧。只有全部成员都已处于目标作用域时才返回无变化，不能只检查代表节点。成员集合在读取与提交之间变化时仍整体拒绝。
 
-`create_block` 显式提供 `position` 时原样采用；省略时，应用层把同工作区全部 Agent 的持久化布局统一注入为 `canvasRegions`，不赋予发起 Agent 特殊方向或距离优先级，模型不能提供或伪造这些区域。`arrange_terminal_layout` 只接受精确 `blockIds`，返回实际排列的终端与组合 ID；部分组合、空或未知作用域由 BlockGraph 拒绝。
+`create_block` 显式提供 `position` 时原样采用；省略时，应用层把同工作区内 Agent 的持久化布局和图解各层的最大占用区域统一注入为 `canvasRegions`，不赋予发起 Agent 特殊方向或距离优先级，模型不能提供或伪造这些区域。`arrange_terminal_layout` 只接受精确 `blockIds`，返回实际排列的终端与组合 ID；部分组合、空或未知作用域由 BlockGraph 拒绝。
 
 `update_terminal_group.isCollapsed` 复用界面的同一个 BlockGraph 折叠用例：`true` 收起，`false` 展开，成员与依赖关系不变；展开后的成员尺寸和排列继续遵循[积木图模型](../block-graph/block-graph.md#终端组合规则)。图快照中的组合 `position` 是已提交的空间锚点，`size` 是保存的展开尺寸，不是折叠图标底板或动画中间帧的尺寸。折叠应用图标、整区点击和展开收起动效由 Presentation 统一投影，无需新增 MCP 参数或由 Agent 模拟点击。`delete_terminal_group` 始终只解散组合并保留成员，不对应界面的“移除组合及其全部成员”；当前 MCP 未暴露该批量移除动作。
 
-Agent 使用画布工具时应先调用 `inspect_graph` 获得当前 ID、配置和依赖，再执行后续变更。完整新建路径按结构选择 `create_terminal`、`create_terminal_workflow` 或 `create_terminal_set`，在一次提交中返回新对象 ID、排列结果和已验证计划，不需要再串联细粒度工具；只有用户明确要求把既有流程组成新组合时，才使用空 `create_terminal_group` 加 `move_terminal_workflow_to_group`，不要优先使用兼容的 `memberBlockIds`。既有对象编辑路径仍按实际需要使用细粒度工具并在需要时重新排列、检查计划。Agent 的最终说明应报告持久化的策略与注入方式，不能把请求端口误报为本次运行的实际端点。
+Agent 修改终端积木图时应先调用 `inspect_graph` 获得当前 ID、配置和依赖，再执行后续变更。完整新建路径按结构选择 `create_terminal`、`create_terminal_workflow` 或 `create_terminal_set`，在一次提交中返回新对象 ID、排列结果和已验证计划，不需要再串联细粒度工具；只有用户明确要求把既有流程组成新组合时，才使用空 `create_terminal_group` 加 `move_terminal_workflow_to_group`，不要优先使用兼容的 `memberBlockIds`。既有对象编辑路径仍按实际需要使用细粒度工具并在需要时重新排列、检查计划。Agent 的最终说明应报告持久化的策略与注入方式，不能把请求端口误报为本次运行的实际端点。
 
 所有工具通过 MCP `annotations` 如实声明副作用：`inspect_graph` 和 `inspect_terminal_workflow_plan` 的 `readOnlyHint` 为 `true`；创建、更新、连接和完整流程成员移动属于非破坏性写入；删除积木、解散组合和断开依赖的 `destructiveHint` 为 `true`；所有当前工具的 `openWorldHint` 都为 `false`。即使 Provider launch 已允许当前 Server 的工具，这些注解仍必须真实描述风险，并且不能替代 cleancode UI 审批。
+
+### 图解工具
+
+创建或更新图形的源码引用前，先读取当前工作区文件。用 `source.line` 和 `source.endLine` 标记函数范围，按需用 `source.focus` 指定能说明该图形行为的几行实现。无法确认关键行时省略 `focus`。
+
+图解沿用画布分类权限。项目、工作区和作图者取自当前授权会话。用 `canvas_inspect` 的 `describe` 查看 `diagram` 类型及动作 Schema，`node` 支持图解 ID。创建和更新提交独立的图解版本，返回 `graphChanged: false`，由窗口单独接收刷新通知。图解调用审计只记录输入中的节点数量，不保存标签、注释和文件位置。数据结构、局部更新和示例见[画布图解](../canvas-diagram/canvas-diagram.md)。
 
 ### TODO 工具
 
@@ -370,7 +379,7 @@ Provider MCP 配置中的工具允许范围不替代这层产品审批。破坏�
 | Unit / Agent domain         | 哪些工具需要 UI 审批                                                                                                                    | [`agent.tool-approval-policy.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-approval-policy.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Unit / Agent application    | 输入校验、16 工具路由、三类原子结构单次调用、身份注入、动态变更、稳定调用 ID、审计、审批收束、工作区串行、会话关闭排空和 MCP 软期限恢复 | [`agent.tool-input-validation.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-input-validation.spec.ts)、[`agent.execute-tool.spec.ts`](../../../tests/unit/contexts/agent/agent.execute-tool.spec.ts)、[`agent.execute-layout-tool.spec.ts`](../../../tests/unit/contexts/agent/agent.execute-layout-tool.spec.ts)、[`agent.tool-approval-coordinator.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-approval-coordinator.spec.ts)、[`agent.tool-invocation-coordinator.spec.ts`](../../../tests/unit/contexts/agent/agent.tool-invocation-coordinator.spec.ts)、[`agent.session-tool-lifecycle.spec.ts`](../../../tests/unit/contexts/agent/agent.session-tool-lifecycle.spec.ts)、[`agent.unified-runtime-readiness.spec.ts`](../../../tests/unit/contexts/agent/agent.unified-runtime-readiness.spec.ts)               |
 | Unit / Presentation         | 审批投影、逐步/整体搭建、原子创建动效复用、拖动/视口/新图竞态、系统偏好独立性、真实几何等待和单次聚焦                                   | [`agent-approval-presentation.spec.ts`](../../../tests/unit/presentation/agent-approval-presentation.spec.ts)、[`terminal-workflow-build-choreography.spec.ts`](../../../tests/unit/presentation/terminal-workflow-build-choreography.spec.ts)、[`terminal-workflow-build-coordination.spec.tsx`](../../../tests/unit/presentation/terminal-workflow-build-coordination.spec.tsx)、[`workbench-object-motion.spec.ts`](../../../tests/unit/presentation/workbench-object-motion.spec.ts)、[`use-agent-layout-coordination.spec.tsx`](../../../tests/unit/presentation/use-agent-layout-coordination.spec.tsx)、[`workbench-layout-focus.spec.tsx`](../../../tests/unit/presentation/workbench-layout-focus.spec.tsx)、[`agent-layout-projection-timing.spec.tsx`](../../../tests/unit/presentation/agent-layout-projection-timing.spec.tsx) |
-| Contract / tool protocol    | 六个画布入口与 16 个动作、三类结构独立 Schema、共源严格输入/输出、安全注解和排除的通用工具                                              | [`agent.tool-protocol.spec.ts`](../../../tests/contract/contexts/agent/agent.tool-protocol.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Contract / tool protocol    | 六个画布入口与 19 个动作、三类结构独立 Schema、共源严格输入/输出、安全注解和排除的通用工具                                              | [`agent.tool-protocol.spec.ts`](../../../tests/contract/contexts/agent/agent.tool-protocol.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Contract / JSON-RPC         | `0.8.0` 初始化、执行结构判别、同源画布语义、原子工作流与组合成员移动路径、自描述端口策略、稳定调用 ID 和结构化/净化错误                 | [`agent.json-rpc-tool-bridge.spec.ts`](../../../tests/contract/contexts/agent/agent.json-rpc-tool-bridge.spec.ts)、[`agent.tool-protocol.spec.ts`](../../../tests/contract/contexts/agent/agent.tool-protocol.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Contract / HTTP             | 本机端点、Bearer 鉴权、1 MiB 请求体上限、完整初始化握手、精确替代注册、监听失败/并发初始化、净化请求错误和业务错误的 HTTP 200 通道      | [`agent.http-mcp-server.spec.ts`](../../../tests/contract/contexts/agent/agent.http-mcp-server.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Integration / MCP lifecycle | 应用层软期限到达后真实 HTTP 端点仍接受迟到初始化并恢复 ready                                                                            | [`agent.mcp-soft-timeout-lifecycle.spec.ts`](../../../tests/integration/contexts/agent/agent.mcp-soft-timeout-lifecycle.spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

@@ -1,4 +1,5 @@
 import { AgentNode } from './agent/AgentNode'
+import { DiagramNode } from './diagram/DiagramNode'
 import { ImageNode } from './image/ImageNode'
 import { AgentApprovalIntentEdge } from './agent/AgentApprovalIntentEdge'
 import { TerminalGroupNode } from './terminal-group/TerminalGroupNode'
@@ -9,6 +10,7 @@ import type { NodeProps } from '@xyflow/react'
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 
 export const workbenchNodeTypes = {
+  diagram: DiagramNode,
   image: ImageNode,
   agentConsole: AgentNode,
   terminal: TerminalNode,

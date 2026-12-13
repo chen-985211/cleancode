@@ -47,6 +47,7 @@ export function resolveWorkbenchNodeFocusZoom({
 }
 
 export function resolveWorkbenchNodeSize(node: WorkbenchFlowNode): WorkbenchNodeFocusSize {
+  if (node.type === 'diagram') return node.data.scene.size
   if (node.type === 'image') return canvasImageDisplaySize(node.data.image)
   const measuredOrStyledWidth =
     node.measured?.width ?? node.width ?? resolveDimension(node.style?.width)

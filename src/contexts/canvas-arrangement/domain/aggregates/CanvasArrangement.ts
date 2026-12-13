@@ -41,6 +41,7 @@ export class CanvasArrangement {
   }
 
   static itemKey(item: CanvasArrangementItemReference | CanvasLayerItemReference): string {
+    if (item.kind === 'diagram') return 'diagram:' + requireText(item.diagramId, 'diagramId')
     if (item.kind === 'image') return `image:${requireText(item.imageId, 'imageId')}`
     const normalized = normalizeItem(item)
 
@@ -62,6 +63,11 @@ export class CanvasArrangement {
 
   setLayerOrder(items: readonly CanvasLayerItemReference[]): void {
     const normalized = items.map((item) => {
+      if (item.kind === 'diagram')
+        return Object.freeze({
+          kind: item.kind,
+          diagramId: requireText(item.diagramId, 'diagramId')
+        })
       if (item.kind === 'image')
         return Object.freeze({ kind: item.kind, imageId: requireText(item.imageId, 'imageId') })
       const reference = normalizeItem(item)

@@ -13,7 +13,10 @@ import type { WorkbenchNodeStore } from './nodes/workbenchNodeStore'
 import { workbenchDragAutoPanDelta } from './viewport/workbenchDragAutoPan'
 
 type Point = { readonly x: number; readonly y: number }
-interface WorkflowDragSession {
+type LabelTarget =
+  { type: 'workflow'; terminalBlockIds: string[] } | { type: 'diagram'; diagramId: string }
+
+interface LabelDragSession {
   readonly handle: HTMLElement
   readonly captureElement: HTMLElement
   readonly pointerId: number
@@ -27,11 +30,31 @@ interface WorkflowDragSession {
   last: WorkbenchFlowNode
   isOverCanvas: boolean
   didPan: boolean
+  onBlur?: () => void
 }
 
-// The existing workflow label moves the real graph with pointer capture. Native
-// HTML drag remains available for arranging quick slots; it does not own canvas moves.
-export function useWorkflowCanvasDragging({
+// Source refreshes respect the same live-drag flag as React Flow pointer drags.
+function setDiagramDragging(
+  store: WorkbenchNodeStore,
+  current: LabelDragSession,
+  dragging: boolean
+) {
+  if (current.node.type !== 'diagram') return
+  store.setNodes((nodes) =>
+    nodes.map((node) =>
+      node.type === 'diagram' && node.id === current.node.id ? { ...node, dragging } : node
+    )
+  )
+}
+function releaseLabel(current: LabelDragSession, store: WorkbenchNodeStore) {
+  current.handle.removeAttribute('aria-pressed')
+  if (current.onBlur) current.handle.removeEventListener('blur', current.onBlur)
+  if (current.started) setDiagramDragging(store, current, false)
+}
+
+// Both labels measure from the initial press, before crossing the drag threshold.
+// A diagram moves as one node. A workflow moves its complete set of terminals.
+export function useCanvasLabelDragging({
   instanceRef,
   surfaceRef,
   nodeStore,
@@ -50,8 +73,8 @@ export function useWorkflowCanvasDragging({
   readonly onViewportChange?: (viewport: Viewport) => void
   readonly onCancel?: (nodeId: string) => void
 }) {
-  const session = useRef<WorkflowDragSession | null>(null)
-  const suppressedHandle = useRef<WorkflowDragSession | null>(null)
+  const session = useRef<LabelDragSession | null>(null)
+  const suppressedHandle = useRef<LabelDragSession | null>(null)
   const panFrame = useRef<number | null>(null)
   const lastInput = useRef<InputEvent | null>(null)
   const stopPanning = () => {
@@ -59,7 +82,7 @@ export function useWorkflowCanvasDragging({
     panFrame.current = null
     lastInput.current = null
   }
-  const finishViewport = (current: WorkflowDragSession) => {
+  const finishViewport = (current: LabelDragSession) => {
     if (current.didPan && instanceRef.current) onViewportChange?.(instanceRef.current.getViewport())
   }
   const cancel = () => {
@@ -68,8 +91,8 @@ export function useWorkflowCanvasDragging({
     session.current = null
     if (!current?.started) return
     finishViewport(current)
-    suppressedHandle.current = current
-    current.handle.removeAttribute('aria-pressed')
+    if (current.pointerId >= 0) suppressedHandle.current = current
+    releaseLabel(current, nodeStore)
     onCancel?.(current.node.id)
     nodeStore.setNodes((nodes) =>
       nodes
@@ -111,7 +134,12 @@ export function useWorkflowCanvasDragging({
   })
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') cancelFromWindow()
+      if (event.key !== 'Escape' || !session.current) return
+      if (session.current.pointerId === -1) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      cancelFromWindow()
     }
     const cancelEvent = () => cancelFromWindow()
     window.addEventListener('keydown', keydown, true)
@@ -119,37 +147,43 @@ export function useWorkflowCanvasDragging({
     window.addEventListener('pointercancel', cancelEvent, true)
     window.addEventListener('lostpointercapture', cancelEvent, true)
     return () => {
+      if (session.current) releaseLabel(session.current, nodeStore)
       session.current = null
+      suppressedHandle.current = null
       stopPanning()
       window.removeEventListener('keydown', keydown, true)
       window.removeEventListener('blur', cancelEvent)
       window.removeEventListener('pointercancel', cancelEvent, true)
       window.removeEventListener('lostpointercapture', cancelEvent, true)
     }
-  }, [])
+  }, [nodeStore])
   type InputEvent = Pick<
     ReactPointerEvent<HTMLElement>,
     'button' | 'target' | 'pointerId' | 'clientX' | 'clientY' | 'preventDefault' | 'stopPropagation'
   > & { nativeEvent: MouseEvent }
   const begin = (event: InputEvent): boolean => {
     if (event.button !== 0 || !(event.target instanceof Element)) return false
+    if (session.current?.pointerId === -1 && event.pointerId >= 0) cancel()
     const handle = event.target.closest<HTMLElement>('[data-canvas-drag-target]')
     if (!handle || handle.dataset.canvasDragOrigin !== 'canvas') return false
-    const target = JSON.parse(handle.dataset.canvasDragTarget!) as {
-      type: string
-      terminalBlockIds: string[]
-    }
-    if (target.type !== 'workflow') return false
+    const target = JSON.parse(handle.dataset.canvasDragTarget!) as LabelTarget
+    if (target.type !== 'workflow' && target.type !== 'diagram') return false
     const nodes = nodeStore.getNodes()
-    const scopeNodes = target.terminalBlockIds
-      .map((id) => nodes.find((candidate) => candidate.id === id) ?? nodeStore.getNodeTemplate(id))
-      .filter((node): node is WorkbenchFlowNode => Boolean(node))
+    const scopeNodes =
+      target.type === 'diagram'
+        ? nodes.filter((node) => node.type === 'diagram' && node.id === target.diagramId)
+        : target.terminalBlockIds
+            .map(
+              (id) =>
+                nodes.find((candidate) => candidate.id === id) ?? nodeStore.getNodeTemplate(id)
+            )
+            .filter((node): node is WorkbenchFlowNode => Boolean(node))
     const node = scopeNodes[0]
     if (!node || !instanceRef.current) return false
     suppressedHandle.current = null
     // Projection can reparent a node when hidden workflow members become visible.
     // The canvas survives that update and keeps the gesture captured until release.
-    const captureElement = surfaceRef.current ?? handle
+    const captureElement = target.type === 'diagram' ? handle : (surfaceRef.current ?? handle)
     session.current = {
       handle,
       captureElement,
@@ -159,27 +193,43 @@ export function useWorkflowCanvasDragging({
       originalIds: new Set(nodes.map((candidate) => candidate.id)),
       startClient: { x: event.clientX, y: event.clientY },
       startFlow: instanceRef.current.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
-      ids: target.terminalBlockIds,
+      ids: target.type === 'diagram' ? [node.id] : target.terminalBlockIds,
       started: false,
       last: node,
       isOverCanvas: false,
       didPan: false
     }
+    if (event.pointerId === -1) {
+      session.current.onBlur = cancel
+      handle.addEventListener('blur', cancel)
+    }
     if (event.pointerId >= 0) captureElement.setPointerCapture?.(event.pointerId)
     event.preventDefault()
     return true
+  }
+  const start = (current: LabelDragSession, event: MouseEvent) => {
+    current.started = true
+    current.handle.setAttribute('aria-pressed', 'true')
+    setDiagramDragging(nodeStore, current, true)
+    onStart(event, current.node, current.ids)
   }
   const preview = (event: InputEvent): boolean => {
     const current = session.current
     const instance = instanceRef.current
     if (!current || current.pointerId !== event.pointerId || !instance) return false
+    if (
+      current.node.type === 'diagram' &&
+      !nodeStore.getNodes().some((node) => node.id === current.node.id)
+    ) {
+      cancel()
+      return true
+    }
     if (!current.started) {
       if (
         Math.hypot(event.clientX - current.startClient.x, event.clientY - current.startClient.y) < 5
       )
         return true
-      current.started = true
-      onStart(event.nativeEvent, current.node, current.ids)
+      start(current, event.nativeEvent)
     }
     event.preventDefault()
     event.stopPropagation()
@@ -194,29 +244,37 @@ export function useWorkflowCanvasDragging({
       ...current.node,
       position: { x: current.node.position.x + delta.x, y: current.node.position.y + delta.y }
     }
-    nodeStore.setNodes((nodes) =>
-      [
-        ...nodes,
-        ...[...current.nodes.values()].filter(
-          (node) => !nodes.some((entry) => entry.id === node.id)
+    if (current.node.type === 'diagram') {
+      nodeStore.setNodes((nodes) =>
+        nodes.map((node) =>
+          node.id === current.node.id ? { ...node, position: current.last.position } : node
         )
-      ].map((node) => {
-        const original = current.nodes.get(node.id)
-        return original
-          ? ({
-              ...node,
-              position: { x: original.position.x + delta.x, y: original.position.y + delta.y },
-              data: {
-                ...node.data,
-                isParkedInCollapsedGroup: false,
-                isObjectMotionFrozen: true,
-                isObjectDragPreview: true,
-                objectMotion: undefined
-              }
-            } as WorkbenchFlowNode)
-          : node
-      })
-    )
+      )
+    } else {
+      nodeStore.setNodes((nodes) =>
+        [
+          ...nodes,
+          ...[...current.nodes.values()].filter(
+            (node) => !nodes.some((entry) => entry.id === node.id)
+          )
+        ].map((node) => {
+          const original = current.nodes.get(node.id)
+          return original
+            ? ({
+                ...node,
+                position: { x: original.position.x + delta.x, y: original.position.y + delta.y },
+                data: {
+                  ...node.data,
+                  isParkedInCollapsedGroup: false,
+                  isObjectMotionFrozen: true,
+                  isObjectDragPreview: true,
+                  objectMotion: undefined
+                }
+              } as WorkbenchFlowNode)
+            : node
+        })
+      )
+    }
     onPreview(event.nativeEvent, current.last)
     lastInput.current = event
     if (current.pointerId >= 0 && panFrame.current === null)
@@ -231,14 +289,15 @@ export function useWorkflowCanvasDragging({
       return false
     }
     preview(event)
+    if (session.current !== current) return true
     if (!current.isOverCanvas) {
       cancel()
       return true
     }
     session.current = null
     stopPanning()
-    current.handle.removeAttribute('aria-pressed')
-    suppressedHandle.current = current
+    releaseLabel(current, nodeStore)
+    if (current.pointerId >= 0) suppressedHandle.current = current
     event.preventDefault()
     event.stopPropagation()
     onCommit(event.nativeEvent, current.last)
@@ -274,18 +333,17 @@ export function useWorkflowCanvasDragging({
       target: handle,
       clientX: x,
       clientY: y,
-      nativeEvent: new MouseEvent('workflow-keyboard-drag', { clientX: x, clientY: y }),
+      nativeEvent: new MouseEvent('canvas-keyboard-drag', { clientX: x, clientY: y }),
       preventDefault: () => event.preventDefault(),
       stopPropagation: () => event.stopPropagation()
     })
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault()
       event.stopPropagation()
+      if (event.repeat) return
       if (active?.pointerId === -1) commit(input(point.x, point.y))
       else if (!active && begin(input(point.x, point.y))) {
-        session.current!.started = true
-        onStart(input(point.x, point.y).nativeEvent, session.current!.node, session.current!.ids)
-        handle.setAttribute('aria-pressed', 'true')
+        start(session.current!, input(point.x, point.y).nativeEvent)
       }
       return
     }

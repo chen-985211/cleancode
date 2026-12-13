@@ -16,7 +16,7 @@ describe('canvas layer order persistence', () => {
   it('round trips the bottom-to-top order, including hidden members and typed identities', () => {
     const arrangement = CanvasArrangement.fromSnapshot({ ...scope, stacks: [], layerOrder })
     const stored = serializeCanvasArrangementStore(arrangement.toSnapshot())
-    expect(JSON.parse(stored).version).toBe(5)
+    expect(JSON.parse(stored).version).toBe(6)
     expect(parseCanvasArrangementStore(stored, 'store').layerOrder).toEqual(layerOrder)
     expect(arrangement.toSnapshot().layerOrder).not.toBe(layerOrder)
   })
@@ -49,18 +49,33 @@ describe('canvas layer order persistence', () => {
   })
 
   it.each([1, 2, 3])(
-    'loads version %s with default ordering and writes version five on the next save',
+    'loads version %s with default ordering and writes version six on the next save',
     (version) => {
       const old = JSON.stringify({ version, arrangement: { ...scope, stacks: [] } })
       const restored = parseCanvasArrangementStore(old, 'store')
       expect(restored.layerOrder ?? []).toEqual([])
       expect(JSON.parse(serializeCanvasArrangementStore(restored))).toEqual({
-        version: 5,
+        version: 6,
         arrangement: { ...scope, stacks: [], layerOrder: [] }
       })
     }
   )
 
+  it('upgrades version five without losing images and adds diagram identities only to layer order', () => {
+    const picture = { kind: 'image' as const, imageId: 'a' }
+    const diagram = { kind: 'diagram' as const, diagramId: 'a' }
+    const v5 = { version: 5, arrangement: { ...scope, stacks: [], layerOrder: [picture] } }
+    const restored = parseCanvasArrangementStore(JSON.stringify(v5), 'old')
+    const next = CanvasArrangement.fromSnapshot(restored)
+    next.setLayerOrder([...restored.layerOrder!, diagram])
+    expect(
+      parseCanvasArrangementStore(serializeCanvasArrangementStore(next.toSnapshot()), 'new')
+        .layerOrder
+    ).toEqual([picture, diagram])
+    expect(() =>
+      parseCanvasArrangementStore(JSON.stringify({ ...v5, arrangement: next.toSnapshot() }), 'old')
+    ).toThrow()
+  })
   it('preserves a version-four layer order when upgrading it for pictures', () => {
     const old = JSON.stringify({ version: 4, arrangement: { ...scope, stacks: [], layerOrder } })
     const restored = parseCanvasArrangementStore(old, 'old')

@@ -51,6 +51,12 @@ export const workbenchNodeBehaviors = {
       }
     }
   },
+  diagram: {
+    source: 'canvas-diagrams',
+    click: 'body',
+    focusOnSelect: false,
+    commitDrag: (node) => node.data.move(node.position)
+  },
   image: {
     source: 'canvas-images',
     click: 'body',

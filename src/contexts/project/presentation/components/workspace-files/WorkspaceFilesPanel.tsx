@@ -29,6 +29,7 @@ import { WorkspaceFileLayoutToggle, type WorkspaceFileLayout } from './Workspace
 import { openWorkspaceFileDocument, type WorkspaceFileDocument } from './WorkspaceFileDocument'
 import { WorkspaceEditorTabStrip } from './WorkspaceEditorTabStrip'
 import { editorTabId, editorTabPath, type WorkspaceEditorTab } from './workspaceEditorTab'
+import type { WorkspaceSourceLocation } from './workspaceSourceLocation'
 import { WorkspaceFileContent } from './WorkspaceFileContent'
 import { workspaceFileLanguage } from './workspaceFileLanguage'
 import { WorkspaceFileIconSprite } from './WorkspaceFileIcon'
@@ -66,7 +67,7 @@ export function WorkspaceFilesPanel({
   onClose,
   ref
 }: {
-  readonly ref?: Ref<{ close: () => void }>
+  readonly ref?: Ref<{ close: () => void; open: (location: WorkspaceSourceLocation) => void }>
   readonly api: WorkspaceFilesApi
   readonly gitApi?: WorkspaceGitApi
   readonly scope: WorkspaceFileScope
@@ -231,8 +232,10 @@ export function WorkspaceFilesPanel({
     return () => isolation.disconnect()
   }, [activeId, tabs])
 
+  const [jump, setJump] = useState<WorkspaceSourceLocation>()
   const select = useCallback(
     (tab: WorkspaceEditorTab) => {
+      setJump(undefined)
       if (typeof tab === 'string' && !documents.has(tab))
         documents.set(tab, openWorkspaceFileDocument(api, { ...scope, path: tab }))
       focusPreview.current = compactLayout.current
@@ -247,7 +250,23 @@ export function WorkspaceFilesPanel({
     [api, scope, documents]
   )
 
+  function openSource(sourceLocation: WorkspaceSourceLocation) {
+    const { path } = sourceLocation
+    setView('files')
+    select(path)
+    focusPreview.current = false
+    const format =
+      workspaceFileLanguage(path) === 'markdown'
+        ? 'markdown'
+        : /\.svg$/i.test(path)
+          ? 'svg'
+          : undefined
+    if (format) setSourceModes((current) => ({ ...current, [format]: true }))
+    setJump(sourceLocation)
+  }
+
   function activateTab(key: string) {
+    setJump(undefined)
     setEditors((current) => (current.activeId === key ? current : { ...current, activeId: key }))
     if (compact) setTreeOpen(false)
   }
@@ -278,7 +297,7 @@ export function WorkspaceFilesPanel({
     )
   }
 
-  useImperativeHandle(ref, () => ({ close: closePanel }))
+  useImperativeHandle(ref, () => ({ close: closePanel, open: openSource }))
 
   function closeTab(tab: WorkspaceEditorTab) {
     if (typeof tab === 'string') {
@@ -474,6 +493,7 @@ export function WorkspaceFilesPanel({
               {typeof activeTab === 'string' ? (
                 <WorkspaceFileContent
                   model={documents.get(activeTab)!}
+                  location={jump?.path === activeTab ? jump : undefined}
                   path={activeTab}
                   api={api}
                   documentFormat={documentFormat}

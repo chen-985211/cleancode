@@ -11,6 +11,7 @@
 | Project           | 已实现 | `Project`、`ProjectRegistry`、`WorkspaceInitialization` | 项目目录、稳定工作区身份、类型/目录/显示名/Git 绑定、当前工作区、最近项目目录、默认内容与初始化进度 |
 | Todo              | 已实现 | 待办清单                                                | 管理项目清单的条目、状态、排序、附件与合并来源                                                      |
 | BlockGraph        | 已实现 | `BlockGraph`、`BlockTemplateLibrary`                    | 终端积木、组合、布局、执行配置、依赖连接和应用级模板快照                                            |
+| CanvasDiagram     | 已实现 | 工作区图解                                              | 图形、关系、注释、源码引用、作图者、内容版本与位置                                                  |
 | CanvasImage       | 已实现 | 画布图片                                                | 物理工作区内的图片原图、位置、裁剪范围与笔迹                                                        |
 | CanvasArrangement | 已实现 | `CanvasArrangement`                                     | 跨类型画布对象的视觉堆叠身份、有序成员、锚点与已提交遮挡顺序                                        |
 | Run               | 已实现 | `TerminalSession`、`ForegroundJob`、`WorkflowRun`       | 类型化终端 owner、PTY/模型/视图、前台任务、端口、工作流和节点状态                                   |
@@ -86,7 +87,7 @@ Presentation canvas stack / detach / stack drag / organization / grid
   -> existing BlockGraph / Agent layout and CanvasArrangement stack use cases
 
 Platform workbench restore
-  -> BlockGraph / Agent snapshots and CanvasImage identities
+  -> BlockGraph / Agent snapshots and CanvasImage / CanvasDiagram identities
   -> ReconcileCanvasArrangementUseCase
 
 Agent application
@@ -99,7 +100,7 @@ Agent application
 
 模板库虽然是应用级持久化数据，领域事实仍由 BlockGraph 上下文拥有。Platform 只提供独立 JSON 仓储和 IPC 装配；Presentation 只投影选择、放置与管理交互。Run 不读取模板，只接收模板实例化后由 BlockGraph 生成的既有工作流计划。
 
-CanvasArrangement 引用 BlockGraph、Agent 和 CanvasImage 公开的稳定对象身份。图片参与层级顺序，图片内容与位置由 CanvasImage 拥有。用户提交整理时，先通过各 owner 的应用入口提交对象位置，再提交或移除视觉堆叠关系；整理动作部分失败时执行补偿并只保留 owner 已提交事实。成功拖动在位置提交后通过独立层级用例保存该工作区的稳定对象顺序；层级写入失败只撤销临时提升，不回滚已保存位置。吸附、解除吸附、堆叠拖动、全画布整理与网格的提交和补偿由 `CommitCanvasLayoutUseCase` 统一编排，调用方 CanvasArrangement 拥有 `CanvasLayoutCommitPort`；App Shell 将公开 DTO 和布局计划转换为精确对象位置，并把端口操作适配到已经由 Platform 装配的 BlockGraph、Agent 和堆叠用例入口，不新增 IPC 或访问仓储。位置写入批次全部结束后才能补偿，恢复包含流程每个终端的原始坐标。工作台恢复时，Platform 将 BlockGraph、Agent DTO 与 CanvasImage 提供的图片 ID 投影为仍有效的规范对象键，CanvasArrangement 在自己的事务中清理失效堆叠与层级引用，并解散不足两个成员的堆叠；层级引用包含流程与折叠组合中的存活终端。详细规则见[画布视觉整理](../contexts/canvas-arrangement/canvas-arrangement.md)。
+CanvasArrangement 引用 BlockGraph、Agent、CanvasDiagram 和 CanvasImage 公开的稳定对象身份。图片参与层级顺序，图片内容与位置由 CanvasImage 拥有。用户提交整理时，先通过各 owner 的应用入口提交对象位置，再提交或移除视觉堆叠关系；整理动作部分失败时执行补偿并只保留 owner 已提交事实。成功拖动在位置提交后通过独立层级用例保存该工作区的稳定对象顺序；层级写入失败只撤销临时提升，不回滚已保存位置。吸附、解除吸附、堆叠拖动、全画布整理与网格的提交和补偿由 `CommitCanvasLayoutUseCase` 统一编排，调用方 CanvasArrangement 拥有 `CanvasLayoutCommitPort`；App Shell 将公开 DTO 和布局计划转换为精确对象位置，并把端口操作适配到已经由 Platform 装配的 BlockGraph、Agent 和堆叠用例入口，不新增 IPC 或访问仓储。位置写入批次全部结束后才能补偿，恢复包含流程每个终端的原始坐标。工作台恢复时，Platform 将 BlockGraph、Agent DTO 与 CanvasImage、CanvasDiagram 提供的对象 ID 投影为仍有效的规范对象键，CanvasArrangement 在自己的事务中清理失效堆叠与层级引用，并解散不足两个成员的堆叠；层级引用包含流程与折叠组合中的存活终端。详细规则见[画布视觉整理](../contexts/canvas-arrangement/canvas-arrangement.md)。
 
 ## Project 启动恢复与服务 owner 只读投影
 
@@ -236,17 +237,21 @@ Provider CLI 退出只结束 Agent launch，不能被解释为 `TerminalSession`
 
 端口策略和注入方式随计划从 BlockGraph 进入 Run；实际端口、租约、监听者检查和运行事件只由 Run 拥有。详细语义见[积木图模型](../contexts/block-graph/block-graph.md)、[终端依赖工作流](../contexts/run/terminal-workflow.md)和[本地服务端口治理](../contexts/run/service-port-management.md)。
 
+## Agent 到 CanvasDiagram
+
+Agent 的执行用例通过调用方端口 `AgentDiagramToolPort` 操作[画布图解](../contexts/canvas-diagram/canvas-diagram.md)。创建时通过公开快照提供 Agent、积木和组合的位置，Platform 补充图片占用。图解上下文提交后独立通知窗口。图解的源码跳转与追问由 App Shell 协调 Project 文件面板和 Agent 输入通道。图解内的箭头与分组不参与终端执行和视觉堆叠。
+
 ## Agent 到 BlockGraph：原生 MCP 工具
 
-| 项目              | 说明                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 发起方            | Agent                                                                                                                                                      |
-| 调用方拥有的端口  | `AgentBlockGraphToolPort`                                                                                                                                  |
-| 提供方            | BlockGraph 的图查询/变更、执行配置、连接、确定性布局和计划构建用例                                                                                         |
-| Agent 所有权      | 工具协议、会话鉴权、审批、调用状态、同工作区 MCP 串行、审计，以及稳定 Agent 身份与布局                                                                     |
-| BlockGraph 所有权 | 图结构、执行配置、依赖规则、布局策略、计划校验、事务变更和持久化                                                                                           |
-| 协作契约          | Agent 应用层把当前工作区全部 Agent 的已保存布局注入为无优先级 `canvasRegions`；模型输入不得提供或伪造这些身份事实，BlockGraph 再与图内顶层对象共同决定空位 |
-| 禁止              | MCP/JSON-RPC 适配器直接写图 JSON、调用聚合、决定布局规则或修改 React 状态                                                                                  |
+| 项目              | 说明                                                                                                                                          |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| 发起方            | Agent                                                                                                                                         |
+| 调用方拥有的端口  | `AgentBlockGraphToolPort`                                                                                                                     |
+| 提供方            | BlockGraph 的图查询/变更、执行配置、连接、确定性布局和计划构建用例                                                                            |
+| Agent 所有权      | 工具协议、会话鉴权、审批、调用状态、同工作区 MCP 串行、审计，以及稳定 Agent 身份与布局                                                        |
+| BlockGraph 所有权 | 图结构、执行配置、依赖规则、布局策略、计划校验、事务变更和持久化                                                                              |
+| 协作契约          | Agent 应用层通过 `canvasRegions` 注入当前工作区内 Agent 和图解的占用区域。各区域优先级相同，模型不得指定。BlockGraph 结合图内顶层对象决定空位 |
+| 禁止              | MCP/JSON-RPC 适配器直接写图 JSON、调用聚合、决定布局规则或修改 React 状态                                                                     |
 
 详细语义见 [cleancode 原生 MCP](../contexts/agent/cleancode-mcp.md)。
 

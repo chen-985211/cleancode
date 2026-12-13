@@ -94,5 +94,13 @@ export function registerCanvasImageRuntime(
   const repository = new FileCanvasImageRepository(directory)
   const images = new CanvasImages(repository)
   registerCanvasImages(ipcMain, logger, images)
-  return { drain: () => repository.drain(), listIds: (scope: ImageScope) => images.listIds(scope) }
+  return {
+    listRegions: async (scope: ImageScope) =>
+      (await images.list(scope)).map(({ position, scale, edit }) => ({
+        position,
+        size: { width: edit.crop.width * scale, height: edit.crop.height * scale }
+      })),
+    drain: () => repository.drain(),
+    listIds: (scope: ImageScope) => images.listIds(scope)
+  }
 }

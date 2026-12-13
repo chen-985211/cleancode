@@ -5,6 +5,7 @@ import { objectSchema } from './AgentToolJsonSchema'
 import type { AgentBlockGraphSnapshot } from './AgentBlockGraphProtocol'
 
 import { canvasFamilies, canvasMcpNames, canvasOperations } from './AgentMcpToolCatalog'
+import { diagramInstructions } from './AgentDiagramMcpCatalog'
 import { canvasAuthoringInstructions } from './AgentMcpInstructions'
 
 const inspectionActions = ['types', 'describe', 'node'] as const
@@ -61,6 +62,11 @@ const membership = {
 function memberRelation(groupId: string, blockId: string) {
   return { type: membership.type, sourceId: groupId, targetId: blockId }
 }
+const diagramType = {
+  type: 'diagram',
+  description: 'An explanatory diagram. Its internal edges never run terminals.'
+}
+export const diagramActions = ['inspect_diagram', 'update_diagram']
 const nodeTypes: readonly CanvasNodeType[] = [
   {
     type: 'terminal',
@@ -126,7 +132,7 @@ const relationTypes = [dependency, membership]
 
 export function describeCanvasTypes() {
   return {
-    types: nodeTypes.map(({ type, description }) => ({ type, description })),
+    types: [...nodeTypes.map(({ type, description }) => ({ type, description })), diagramType],
     relations: relationTypes,
     details:
       'Use describe with input.type or input.action. Use node with input.id and optional input.type.'
@@ -135,6 +141,8 @@ export function describeCanvasTypes() {
 
 export function describeCanvasAction(input: Record<string, unknown>) {
   if (typeof input.type === 'string') {
+    if (input.type === 'diagram')
+      return { ...diagramType, actions: diagramActions, rules: diagramInstructions }
     const relation = relationTypes.find((item) => item.type === input.type)
     if (relation) return relation
     const type = nodeTypes.find((item) => item.type === input.type)

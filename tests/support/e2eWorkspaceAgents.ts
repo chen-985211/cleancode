@@ -15,7 +15,8 @@ import {
 
 export async function launchWorkspaceAgentsE2e(
   resources: E2eScenarioResources,
-  prefix: string
+  prefix: string,
+  options: { capturePrompt?: boolean } = {}
 ): Promise<{ workbench: E2eWorkbench; fakeCodex: FakeCodexCliFixture; page: Page }> {
   const workbench = await createE2eWorkbench(prefix)
   resources.workbench = workbench
@@ -24,6 +25,7 @@ export async function launchWorkspaceAgentsE2e(
     environment: {
       ...createE2eTerminalEnvironment(),
       CLEANCODE_FAKE_CODEX_REPORT_PATH: fakeCodex.reportPath,
+      ...(options.capturePrompt ? { CLEANCODE_FAKE_CODEX_CAPTURE_PROMPT: 'text' } : {}),
       CLEANCODE_TEST_DISABLE_AGENT_AUTOSTART: '0',
       PATH: prependE2ePath(fakeCodex.binDirectory)
     }

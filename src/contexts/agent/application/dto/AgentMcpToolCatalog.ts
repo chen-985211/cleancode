@@ -4,13 +4,14 @@ import type { AgentToolName } from '../../domain/value-objects/AgentToolName'
 export const canvasFamilies = {
   canvas_inspect: {
     description:
-      'Inspect the canvas, a node, its supported types, action schemas or a workflow plan.',
-    actions: ['inspect_graph', 'inspect_terminal_workflow_plan']
+      'Inspect diagrams (inspect_diagram), nodes, its supported types, action schemas or a workflow plan.',
+    actions: ['inspect_diagram', 'inspect_graph', 'inspect_terminal_workflow_plan']
   },
   canvas_create: {
     description:
-      'Create a blank or configured terminal, one connected workflow, independent execution units, or a visual group. Submit the complete structure in one call.',
+      'Draw a diagram (create_diagram), or create a terminal, connected workflow, independent units or visual group in one call.',
     actions: [
+      'create_diagram',
       'create_block',
       'create_terminal',
       'create_terminal_workflow',
@@ -19,8 +20,14 @@ export const canvasFamilies = {
     ]
   },
   canvas_update: {
-    description: 'Edit a terminal, its task or service configuration, or a visual group.',
-    actions: ['update_block', 'update_terminal_execution_config', 'update_terminal_group']
+    description:
+      'Update diagrams (update_diagram), a terminal, its task or service configuration, or a visual group.',
+    actions: [
+      'update_diagram',
+      'update_block',
+      'update_terminal_execution_config',
+      'update_terminal_group'
+    ]
   },
   canvas_connect: {
     description:

@@ -643,34 +643,4 @@
   position: absolute;
   top: -28px;
   left: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
-  height: 24px;
-  padding: 0 5px;
-  border: 0;
-  border-radius: var(--cc-radius-sm);
-  corner-shape: var(--cc-corner-shape);
-  color: var(--cc-muted);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  cursor: grab;
-}
-.terminal-workflow-drag-handle span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.terminal-workflow-drag-handle:hover {
-  color: var(--cc-foreground);
-  background: var(--cc-surface-hover);
-}
-.terminal-workflow-drag-handle:active {
-  cursor: grabbing;
-}
-.terminal-workflow-drag-handle:focus-visible {
-  outline: 2px solid var(--cc-ring);
-  outline-offset: -2px;
 }

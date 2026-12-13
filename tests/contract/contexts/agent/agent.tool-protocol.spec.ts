@@ -23,6 +23,9 @@ describe('agent tool protocol', () => {
       'todo_update',
       'todo_reorder',
       'todo_merge',
+      'inspect_diagram',
+      'create_diagram',
+      'update_diagram',
       'inspect_graph',
       'create_block',
       'create_terminal',
@@ -374,6 +377,9 @@ describe('agent tool protocol', () => {
     expect(
       Object.fromEntries(agentToolDefinitions.map((tool) => [tool.name, tool.annotations] as const))
     ).toEqual({
+      inspect_diagram: { destructiveHint: false, openWorldHint: false, readOnlyHint: true },
+      create_diagram: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
+      update_diagram: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
       todo_inspect: { destructiveHint: false, openWorldHint: false, readOnlyHint: true },
       todo_create: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },
       todo_update: { destructiveHint: false, openWorldHint: false, readOnlyHint: false },

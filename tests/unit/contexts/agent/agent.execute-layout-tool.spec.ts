@@ -1,4 +1,6 @@
 import type { AgentBlockGraphToolPort } from '../../../../src/contexts/agent/application/ports/AgentBlockGraphToolPort'
+import { ExecuteAgentToolUseCase } from '../../../../src/contexts/agent/application/use-cases/ExecuteAgentToolUseCase'
+import { layoutDiagram } from '../../../../src/contexts/canvas-diagram/application/diagramLayout'
 import type { BlockGraphSnapshot } from '../../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import {
   RecordingAgentAuditRepository,
@@ -8,6 +10,68 @@ import {
 } from './agent.execute-tool-fixtures'
 
 describe('execute Agent layout tools', () => {
+  it('reserves every view of workspace diagrams for automatic placement only', async () => {
+    const graph = createBlockGraphTools()
+    vi.mocked(graph.createTerminalBlock).mockResolvedValue(fakeGraphWithApiBlock)
+    vi.mocked(graph.createTerminalGroup).mockResolvedValue(fakeGraphWithEmptyGroup)
+    const origin = { x: 0, y: 0 }
+    const size = { width: 720, height: 460 }
+    const diagram = {
+      id: 'diagram-' + crypto.randomUUID(),
+      title: 'Build',
+      agentId: 'agent-1',
+      revision: 1,
+      position: { x: 764, y: 0 },
+      nodes: [
+        { id: 'root', label: 'Build' },
+        { id: 'a', parentId: 'root', label: 'Compile' },
+        { id: 'b', parentId: 'root', label: 'Bundle' }
+      ],
+      edges: [{ from: 'a', to: 'b' }]
+    }
+    const restore = vi.fn(async () => ({ diagrams: [diagram], unreadableIds: [] }))
+    const tools = new ExecuteAgentToolUseCase(
+      graph,
+      new RecordingAgentAuditRepository(),
+      createAgentSessionRepository([createAgent('agent-1', origin, size)]),
+      undefined,
+      undefined,
+      { restore, read: vi.fn(), create: vi.fn(), update: vi.fn() }
+    )
+    const scope = { projectId: 'project-1', workspaceId: 'main' }
+    const context = {
+      ...scope,
+      agentId: 'agent-1',
+      projectDirectory: '/tmp/project',
+      sessionId: 's'
+    }
+    const block = { type: 'terminal', name: 'API' }
+    const regions = [
+      { position: origin, size },
+      { position: diagram.position, size: layoutDiagram(diagram, 'root').size }
+    ]
+    expect(regions[1]!.size.width).toBeGreaterThan(layoutDiagram(diagram).size.width)
+    await tools.execute({ ...context, toolName: 'create_block', input: block, toolCallId: 'block' })
+    await tools.execute({
+      ...context,
+      toolName: 'create_terminal_group',
+      input: { name: 'Group' },
+      toolCallId: 'group'
+    })
+    expect(restore).toHaveBeenCalledWith(scope)
+    for (const create of [graph.createTerminalBlock, graph.createTerminalGroup]) {
+      expect(create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ canvasRegions: regions })
+      )
+    }
+    restore.mockClear()
+    const input = { ...block, position: diagram.position }
+    await tools.execute({ ...context, toolName: 'create_block', input, toolCallId: 'explicit' })
+    expect(graph.createTerminalBlock).toHaveBeenLastCalledWith(expect.anything(), input)
+    expect(restore).not.toHaveBeenCalled()
+  })
+
   it('uses authoritative workspace Agent layouts when automatically placing a created terminal', async () => {
     const blockGraphTools = createBlockGraphTools()
     vi.mocked(blockGraphTools.createTerminalBlock).mockResolvedValue(fakeGraphWithApiBlock)

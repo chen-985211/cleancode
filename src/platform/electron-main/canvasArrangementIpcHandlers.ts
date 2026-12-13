@@ -75,6 +75,13 @@ function readSaveLayerOrderCommand(command: unknown): SaveCanvasLayerOrderComman
   const items = command.items.map((value) => {
     if (
       isRecord(value) &&
+      value.kind === 'diagram' &&
+      hasExactKeys(value, ['kind', 'diagramId']) &&
+      isNonEmptyString(value.diagramId)
+    )
+      return { kind: 'diagram' as const, diagramId: value.diagramId }
+    if (
+      isRecord(value) &&
       value.kind === 'image' &&
       hasExactKeys(value, ['kind', 'imageId']) &&
       isNonEmptyString(value.imageId)

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { DiagramApi } from './contexts/canvas-diagram/application/CanvasDiagrams'
 import type { CanvasImageApi } from './contexts/canvas-image/application/CanvasImages'
 import type { DesktopWindowControlsApi } from './platform/ipc/desktopWindowControls'
 import type { WorkspaceFileExitApi } from './platform/ipc/workspaceFileChannels'
@@ -131,6 +132,7 @@ import type {
 declare global {
   interface Window {
     cleancode?: TodoApi & {
+      readonly canvasDiagrams?: DiagramApi
       readonly canvasImages?: CanvasImageApi
       readonly workspaceFiles?: WorkspaceFilesApi
       readonly workspaceGit?: WorkspaceGitApi

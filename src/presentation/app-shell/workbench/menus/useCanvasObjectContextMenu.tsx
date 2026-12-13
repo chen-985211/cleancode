@@ -76,7 +76,12 @@ export function useCanvasObjectContextMenu({
 
   const onNodeContextMenu = useCallback(
     (event: ReactMouseEvent<Element>, node: WorkbenchFlowNode): void => {
-      if (!graph || node.type === 'image' || !isSupportedNodeContextHit(event, node)) {
+      if (
+        !graph ||
+        node.type === 'image' ||
+        node.type === 'diagram' ||
+        !isSupportedNodeContextHit(event, node)
+      ) {
         close()
         return
       }

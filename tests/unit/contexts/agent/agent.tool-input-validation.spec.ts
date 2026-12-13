@@ -7,6 +7,9 @@ import type { AgentToolName } from '../../../../src/contexts/agent/domain/value-
 describe('agent tool input validation', () => {
   it('accepts inputs described by every CleanCode tool schema', () => {
     const validInputs: { readonly [Name in AgentToolName]: AgentToolInputByName[Name] } = {
+      inspect_diagram: {},
+      create_diagram: { title: 'A', nodes: [{ id: 'a', label: 'A' }] },
+      update_diagram: { id: 'diagram-' + crypto.randomUUID(), revision: 1, title: 'B' },
       todo_inspect: {},
       todo_create: { items: [{ text: 'hello' }] },
       todo_update: { items: [{ id: crypto.randomUUID(), revision: 1, note: 'updated' }] },

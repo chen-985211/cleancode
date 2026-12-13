@@ -549,6 +549,8 @@
 }
 .workspace-file-editor {
   --cc-file-gutter: 4.3ch;
+  --cc-source-tint: color-mix(in srgb, var(--cc-link) 6%, transparent);
+  --cc-source-entry: color-mix(in srgb, var(--cc-link) 12%, transparent);
   position: relative;
   min-height: 100%;
   font:
@@ -604,4 +606,35 @@
 }
 .workspace-file-editor[data-wrap='false'] textarea {
   white-space: pre;
+}
+.workspace-file-line[data-source-line] {
+  margin-inline: -4px -12px;
+  padding-inline: 4px 12px;
+  box-shadow: inset 2px 0 var(--cc-link);
+  background: var(--cc-source-tint);
+}
+.workspace-file-line[data-source-line] [data-line] {
+  color: var(--cc-link);
+}
+.workspace-file-line[data-source-line='start'] {
+  background: var(--cc-source-entry);
+}
+.workspace-file-line[data-source-line='start'] [data-line] {
+  font-weight: 600;
+}
+/* Unwrapped files keep one code element and a sticky number gutter. */
+.workspace-file-source-band {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--cc-source-entry) 1lh, var(--cc-source-tint) 1lh);
+}
+.workspace-file-source-band::before {
+  position: sticky;
+  left: 0;
+  display: block;
+  width: 2px;
+  height: 100%;
+  background: var(--cc-link);
+  content: '';
 }

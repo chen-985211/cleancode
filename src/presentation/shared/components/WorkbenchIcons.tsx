@@ -50,6 +50,7 @@ import type { Icon, IconProps, IconWeight } from '@phosphor-icons/react'
 import { CanvasArrangementStackIcon, CanvasArrangementUnstackIcon } from './CanvasArrangementIcons'
 import { AnimatedWorkbenchEditIcon } from './AnimatedWorkbenchEditIcon'
 import { TerminalCommandIcon } from './TerminalCommandIcon'
+import diagramActionPaths from './diagramActionPaths.json'
 
 type WorkbenchIconDefinition = readonly [
   icon: Icon,
@@ -69,6 +70,26 @@ const ApprovalFileIcon: Icon = forwardRef<SVGSVGElement, IconProps>(({ weight, .
   />
 ))
 ApprovalFileIcon.displayName = 'ApprovalFileIcon'
+
+// Fluent UI System Icons, 16px Regular. Source and license in public/diagram-icons/NOTICE.txt.
+function diagramAction(glyph: keyof typeof diagramActionPaths): WorkbenchIconDefinition {
+  const Action = forwardRef<SVGSVGElement, IconProps>(({ size = '1em', weight, ...props }, ref) => (
+    <svg
+      {...props}
+      ref={ref}
+      data-icon-set="fluent-regular"
+      data-icon-weight={weight}
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      width={size}
+      height={size}
+    >
+      <path d={diagramActionPaths[glyph]} />
+    </svg>
+  ))
+  Action.displayName = 'DiagramAction'
+  return [Action, glyph, 'regular']
+}
 
 const workbenchIconDefinitions = {
   add: [PlusIcon, 'plus', 'bold'],
@@ -92,6 +113,12 @@ const workbenchIconDefinitions = {
   crop: [CropIcon, 'crop', 'bold'],
   delete: [TrashIcon, 'trash', 'bold', 'fill'],
   disclosure: [CaretDownIcon, 'caret-down', 'bold'],
+  'diagram-ask': diagramAction('chat-bubbles-question'),
+  'diagram-back': diagramAction('chevron-left'),
+  'diagram-close': diagramAction('dismiss'),
+  'diagram-delete': diagramAction('delete'),
+  'diagram-expand': diagramAction('arrow-maximize'),
+  'diagram-source': diagramAction('open'),
   disconnect: [LinkBreakIcon, 'link-break', 'bold'],
   download: [DownloadSimpleIcon, 'download-simple', 'bold'],
   'drag-handle': [DotsSixVerticalIcon, 'dots-six-vertical', 'regular'],

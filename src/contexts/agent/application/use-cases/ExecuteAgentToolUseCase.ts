@@ -15,6 +15,8 @@ import { parseAgentToolInput } from '../dto/AgentToolInputValidation'
 import { agentToolAuditInput } from '../dto/AgentToolAuditInput'
 import type { AgentToolApprovalTarget } from '../dto/AgentSessionProtocol'
 import type { AgentAuditRepository } from '../ports/AgentAuditRepository'
+import type { AgentDiagramToolPort, AgentDiagramOutput } from '../ports/AgentDiagramToolPort'
+import { diagramRegion } from '../../../canvas-diagram/application/CanvasDiagrams'
 import type { AgentTodoToolPort } from '../ports/AgentTodoToolPort'
 import type { AgentBlockGraphToolPort } from '../ports/AgentBlockGraphToolPort'
 import type { AgentCanvasLayoutRegion } from '../ports/AgentBlockGraphToolPort'
@@ -54,7 +56,8 @@ export class ExecuteAgentToolUseCase {
     private readonly auditRepository: AgentAuditRepository,
     private readonly agentSessionRepository: AgentSessionRepository,
     private readonly collaboration?: AgentCollaborationTools,
-    private readonly todos?: AgentTodoToolPort
+    private readonly todos?: AgentTodoToolPort,
+    private readonly diagrams?: AgentDiagramToolPort
   ) {}
 
   async execute(command: ExecuteAgentToolCommand): Promise<AgentToolExecutionResult> {
@@ -135,7 +138,7 @@ export class ExecuteAgentToolUseCase {
       workspaceId: command.workspaceId
     }
 
-    const done = (output: Awaited<ReturnType<AgentTodoToolPort['inspect']>>) =>
+    const done = (output: Awaited<ReturnType<AgentTodoToolPort['inspect']>> | AgentDiagramOutput) =>
       ({
         status: 'completed',
         graphChanged: false,
@@ -143,6 +146,43 @@ export class ExecuteAgentToolUseCase {
         output
       }) as const
     switch (invocation.toolName) {
+      case 'inspect_diagram':
+      case 'create_diagram':
+      case 'update_diagram': {
+        if (!this.diagrams)
+          throw createAgentError('AGENT_TOOL_UNAVAILABLE', 'Diagram tools are unavailable.')
+        const { projectId, workspaceId, agentId, permission } = command
+        const scope = { projectId, workspaceId }
+        permission?.throwIfAborted()
+        if (invocation.toolName === 'inspect_diagram') {
+          if (invocation.input.id)
+            return done({
+              type: 'diagram',
+              diagram: await this.diagrams.read({ ...scope, id: invocation.input.id })
+            })
+          const { diagrams, unreadableIds } = await this.diagrams.restore(scope)
+          return done({
+            type: 'diagrams',
+            items: diagrams.map(({ id, title, revision }) => ({ id, title, revision })),
+            unreadableCount: unreadableIds.length
+          })
+        }
+        if (invocation.toolName === 'update_diagram')
+          return done({
+            type: 'diagram',
+            diagram: await this.diagrams.update(scope, invocation.input, permission)
+          })
+        const [{ canvasRegions }, graph] = await Promise.all([
+          this.resolveWorkspaceLayout(command, 'diagram'),
+          this.blockGraphTools.inspectGraph(context)
+        ])
+        const content = { ...invocation.input, edges: invocation.input.edges ?? [] }
+        const occupied = [...canvasRegions, ...graph.blocks, ...graph.terminalGroups]
+        return done({
+          type: 'diagram',
+          diagram: await this.diagrams.create(scope, agentId, content, occupied, permission)
+        })
+      }
       case 'todo_inspect':
         return done(
           await this.todoTools().inspect(command.projectId, invocation.input, command.permission)
@@ -354,7 +394,10 @@ export class ExecuteAgentToolUseCase {
     })
   }
 
-  private async resolveWorkspaceLayout(command: ExecuteAgentToolCommand): Promise<{
+  private async resolveWorkspaceLayout(
+    command: ExecuteAgentToolCommand,
+    target: 'execution' | 'diagram' = 'execution'
+  ): Promise<{
     readonly canvasRegions: readonly AgentCanvasLayoutRegion[]
   }> {
     const agents =
@@ -366,9 +409,18 @@ export class ExecuteAgentToolUseCase {
       throw createAgentError('AGENT_SESSION_NOT_FOUND', 'The active Agent layout was not found.')
     }
 
-    return {
-      canvasRegions: agents.map((agent) => toCanvasLayoutRegion(agent.layout))
+    const ordered =
+      target === 'diagram'
+        ? [activeAgent, ...agents.filter((agent) => agent !== activeAgent)]
+        : agents
+    const canvasRegions = ordered.map((agent) => toCanvasLayoutRegion(agent.layout))
+    // Diagram creation already reserves existing drawings inside its write transaction.
+    if (target === 'execution' && this.diagrams) {
+      const { projectId, workspaceId } = command
+      const { diagrams } = await this.diagrams.restore({ projectId, workspaceId })
+      canvasRegions.push(...diagrams.map(diagramRegion))
     }
+    return { canvasRegions }
   }
 
   private async createTerminalGroup(

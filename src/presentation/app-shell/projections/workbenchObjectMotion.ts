@@ -574,7 +574,9 @@ function resolveNodeRect(node: WorkbenchFlowNode): {
         ? node.data.group.size
         : node.type === 'agentConsole'
           ? node.data.agent.layout.size
-          : canvasImageDisplaySize(node.data.image)
+          : node.type === 'diagram'
+            ? node.data.scene.size
+            : canvasImageDisplaySize(node.data.image)
   const width = resolveNodeSize(node.style?.width, node.measured?.width ?? fallbackSize.width)
   const height = resolveNodeSize(node.style?.height, node.measured?.height ?? fallbackSize.height)
 

@@ -8,6 +8,8 @@ describe('progressive CleanCode MCP instructions', () => {
     expect(all.developerInstructions).toBe(off.developerInstructions)
     expect(all.developerInstructions.length).toBeLessThan(500)
     expect(all.developerInstructions).toContain('Provider files and shell')
+    expect(all.developerInstructions).toContain('diagram')
+    expect(all.instructions).toContain('create_diagram')
     expect(all.developerInstructions).not.toContain('create_terminal_workflow')
     expect(all.instructions).toContain('CleanCode UI approval')
     expect(all.instructions.length).toBeLessThan(900)

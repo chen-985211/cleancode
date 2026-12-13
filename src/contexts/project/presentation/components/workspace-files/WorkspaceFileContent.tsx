@@ -5,7 +5,9 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type CSSProperties
 } from 'react'
@@ -18,6 +20,7 @@ import {
   type WorkspaceFileChangeListener,
   type WorkspaceFilesApi
 } from '../../../application/dto/WorkspaceFiles'
+import { locateWorkspaceSource, type WorkspaceSourceLocation } from './workspaceSourceLocation'
 import { FileSourceLines } from './FileSourceLines'
 import {
   editorText,
@@ -32,15 +35,20 @@ const WorkspaceMarkdown = lazy(() => import('./WorkspaceMarkdown'))
 
 const FileEditor = memo(function FileEditor({
   model,
+  location,
+  awaitingRefresh,
   path,
   text
 }: {
+  readonly location?: WorkspaceSourceLocation
+  readonly awaitingRefresh: boolean
   readonly model: WorkspaceFileDocument
   readonly path: string
   readonly text: string
 }) {
   const { t } = useI18n()
   const input = useRef<HTMLTextAreaElement>(null)
+  const scroll = useRef<HTMLDivElement>(null)
   const paused = useSyncExternalStore(workspaceFileEditing.subscribe, workspaceFileEditing.isPaused)
   const lines = text.split('\n')
   const wrapped = lines.length <= 2000
@@ -48,9 +56,48 @@ const FileEditor = memo(function FileEditor({
     // Native edits already have the right value and selection. Replace it only on a disk refresh.
     if (input.current && input.current.value !== text) input.current.value = text
   }, [text])
-  const plain = <FileSourceLines lines={lines} />
+  const [edited, setEdited] = useState<WorkspaceSourceLocation>()
+  const match = useMemo(
+    () =>
+      location && !awaitingRefresh && location !== edited
+        ? locateWorkspaceSource(text, location)
+        : undefined,
+    [location, text, edited, awaitingRefresh]
+  )
+  const range = match?.range
+  const visited = useRef<WorkspaceSourceLocation>(undefined)
+  useLayoutEffect(() => {
+    const editor = input.current
+    const container = scroll.current
+    if (!editor || !container || !location || match === undefined || visited.current === location)
+      return
+    visited.current = location
+    // Keep the caret collapsed. Highlighting belongs to the syntax layer so typing
+    // cannot replace the referenced block and native selection still works.
+    if (match) {
+      editor.focus({ preventScroll: true })
+      editor.setSelectionRange(match.start, match.start)
+    }
+    container.scrollLeft = 0
+    const row = container.querySelector<HTMLElement>('[data-source-line="start"]')
+    if (!row) {
+      container.scrollTop = 0
+      return
+    }
+    // Measure the rendered offset, including any wrapped lines above the target.
+    const top =
+      row.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop
+    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 0
+    container.scrollTop = Math.max(0, top - Math.min(2 * lineHeight, container.clientHeight * 0.18))
+  }, [location, match])
+  const plain = <FileSourceLines lines={lines} range={range} />
   return (
-    <div className="workspace-file-editor__scroll">
+    <div className="workspace-file-editor__scroll" ref={scroll}>
+      {match === null && (
+        <div role="alert" className="workspace-files__notice">
+          {t('workspaceFiles.locationUnavailable')}
+        </div>
+      )}
       <div
         className="workspace-file-editor"
         data-wrap={wrapped}
@@ -68,7 +115,7 @@ const FileEditor = memo(function FileEditor({
               plain
             ) : (
               <Suspense fallback={plain}>
-                <HighlightedSource path={path} text={text} />
+                <HighlightedSource path={path} text={text} range={range} />
               </Suspense>
             )
           ) : (
@@ -79,6 +126,16 @@ const FileEditor = memo(function FileEditor({
               <pre className="workspace-file-code__source">
                 <code>{text}</code>
               </pre>
+              {range && (
+                <div
+                  data-source-line="start"
+                  className="workspace-file-source-band"
+                  style={{
+                    top: `calc(8px + ${range.line - 1}lh)`,
+                    height: `${range.endLine - range.line + 1}lh`
+                  }}
+                />
+              )}
             </div>
           )}
         </div>
@@ -94,6 +151,7 @@ const FileEditor = memo(function FileEditor({
           wrap={wrapped ? 'soft' : 'off'}
           onChange={(event) => {
             if (!model.edit(event.currentTarget.value)) event.currentTarget.value = text
+            else if (location) setEdited(location)
           }}
           onCompositionStart={() => model.setComposing(true)}
           onCompositionEnd={() => model.setComposing(false)}
@@ -108,6 +166,7 @@ const FileEditor = memo(function FileEditor({
 
 export function WorkspaceFileContent({
   model,
+  location,
   path,
   api,
   documentFormat,
@@ -115,6 +174,7 @@ export function WorkspaceFileContent({
   onSourceChange,
   onOpenFile
 }: {
+  readonly location?: WorkspaceSourceLocation
   readonly model: WorkspaceFileDocument
   readonly path: string
   readonly api: WorkspaceFilesApi
@@ -125,6 +185,10 @@ export function WorkspaceFileContent({
 }) {
   const { t } = useI18n()
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot)
+  // Inactive tabs retain the last disk snapshot. A local draft is already authoritative.
+  const [awaitingRefresh, setAwaitingRefresh] = useState(
+    () => state.preview?.kind === 'text' && state.draft === null
+  )
   const listeners = useContext(WorkspaceFileUpdateListeners)
   useEffect(() => {
     const changed: WorkspaceFileChangeListener = (changes) => {
@@ -132,8 +196,12 @@ export function WorkspaceFileContent({
         void model.refresh()
     }
     listeners?.add(changed)
-    model.activate()
+    let active = true
+    void model.activate().then(() => {
+      if (active) setAwaitingRefresh(false)
+    })
     return () => {
+      active = false
       listeners?.delete(changed)
       model.leavePreview()
     }
@@ -215,7 +283,13 @@ export function WorkspaceFileContent({
         </div>
       )}
       {showSource || !documentFormat ? (
-        <FileEditor model={model} path={path} text={text} />
+        <FileEditor
+          location={location}
+          awaitingRefresh={awaitingRefresh}
+          model={model}
+          path={path}
+          text={text}
+        />
       ) : documentFormat === 'svg' ? (
         <WorkspaceMediaView content={text} mimeType="image/svg+xml" label={path} />
       ) : (
