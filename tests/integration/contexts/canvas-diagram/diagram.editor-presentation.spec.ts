@@ -367,6 +367,26 @@ it.each(['light', 'dark'] as const)(
       }
     })
     expect(bounds).toEqual({ overflow: 0, height: 0, visible: true })
+    const proposal = root.locator('.diagram-link[data-status="proposed"]')
+    const status = en ? 'Proposed' : '提议'
+    expect(await proposal.getAttribute('aria-label')).toContain(status)
+    expect(
+      await proposal.evaluate((el, label) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let node
+        while ((node = walker.nextNode())) {
+          const start = node.textContent!.indexOf(label)
+          if (start < 0) continue
+          const range = document.createRange()
+          range.setStart(node, start)
+          range.setEnd(node, start + label.length)
+          const text = range.getBoundingClientRect()
+          const box = el.getBoundingClientRect()
+          return text.width > 0 && text.left >= box.left && text.right <= box.right
+        }
+        return false
+      }, status)
+    ).toBe(true)
     await page.mouse.move(1, 1)
     await page.screenshot({ path: join(directory, theme + '.png') })
     await root.getByRole('button', { name: en ? /Explore ·/ : /展开 ·/ }).press('Enter')

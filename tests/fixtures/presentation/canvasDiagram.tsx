@@ -92,7 +92,14 @@ const diagram: Diagram = {
   edges: [
     { from: 'clipboard', to: 'workbench', label: en ? 'Paste' : '粘贴' },
     { from: 'workbench', to: 'assets', label: en ? 'Save' : '保存' },
-    { from: 'assets', to: 'cache', label: en ? 'Generate' : '生成', status: 'proposed' },
+    {
+      from: 'assets',
+      to: 'cache',
+      label: en
+        ? 'Persist the generated thumbnail in the cache'
+        : '写入持久化缩略图缓存并清理过期条目',
+      status: 'proposed'
+    },
     { from: 'png', to: 'metadata' },
     { from: 'metadata', to: 'move' }
   ]

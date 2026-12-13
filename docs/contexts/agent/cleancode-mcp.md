@@ -196,9 +196,9 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 `0.3.2` 引入共享画布语义投影；当前组合可以为空，也可容纳独立终端和完整流程。依赖的两端必须处于同一组合或同时位于根画布。Agent 的创建和成员动作按完整流程校验并原子提交成员，类型说明按需返回这套语义，BlockGraph 负责最终校验。
 
-`0.4.0` 新增 `create_terminal_workflow`。输入用一次调用内的稳定 `ref` 描述终端、内部连接和仅在用户明确组合意图时提供的可选组合；应用层把当前工作区全部 Agent 的已保存布局作为无优先级 `canvasRegions` 注入，BlockGraph 再与图内顶层对象共同寻找空位。BlockGraph 在一个仓储事务中完成定义校验、终端创建与完整执行配置、内部依赖、可选组合、确定性排列和计划校验；任一环节失败都不提交图。成功结果返回 `ref` 到持久化终端 ID、连接 ID、可选组合 ID、实际排列作用域和已验证计划，并以一次已提交图变更为 Presentation 提供连续演出事实；演出可以逐步或整体呈现，但不得把视觉阶段重新拆成多次工具调用。原有细粒度工具不删除、不改名，继续用于既有图的增量编辑。
+`0.4.0` 新增 `create_terminal_workflow`。输入用一次调用内的稳定 `ref` 描述终端、内部连接和仅在用户明确组合意图时提供的可选组合；应用层把当前工作区内 Agent 和图解的占用区域作为无优先级 `canvasRegions` 注入，BlockGraph 再与图内顶层对象共同寻找空位。BlockGraph 在一个仓储事务中完成定义校验、终端创建与完整执行配置、内部依赖、可选组合、确定性排列和计划校验；任一环节失败都不提交图。成功结果返回 `ref` 到持久化终端 ID、连接 ID、可选组合 ID、实际排列作用域和已验证计划，并以一次已提交图变更为 Presentation 提供连续演出事实；演出可以逐步或整体呈现，但不得把视觉阶段重新拆成多次工具调用。原有细粒度工具不删除、不改名，继续用于既有图的增量编辑。
 
-`0.5.0` 新增 `move_terminal_workflow_to_group`，用一个代表终端把其完整弱连通流程原子加入、转移或移出组合；加入和转移使用目标组合的固定空间锚点自动排版，移出要求新的顶层 `position`，目标作用域与当前作用域相同时返回真正的无变化结果。应用层注入当前工作区全部 Agent 的权威布局，BlockGraph 用最终完整组合外框或移出后的全部流程终端检查 Agent、外部顶层终端和外部组合；有冲突时整体回滚，不能移动组合锚点来掩盖冲突。`create_terminal_group` 现在允许只提供 `name` 创建空组合，省略 `position` 时按同一顶层避障事实安全落位；`memberBlockIds` 只为兼容既有调用保留，不再是推荐的既有流程组装入口。组合创建和成员移动成功时返回精确排列对象 ID，供 Presentation 做一次局部聚焦。
+`0.5.0` 新增 `move_terminal_workflow_to_group`，用一个代表终端把其完整弱连通流程原子加入、转移或移出组合；加入和转移使用目标组合的固定空间锚点自动排版，移出要求新的顶层 `position`，目标作用域与当前作用域相同时返回真正的无变化结果。应用层注入当前工作区内 Agent 和图解的占用区域，BlockGraph 用最终完整组合外框或移出后的全部流程终端检查 Agent、图解、外部顶层终端和外部组合；有冲突时整体回滚，不能移动组合锚点来掩盖冲突。`create_terminal_group` 现在允许只提供 `name` 创建空组合，省略 `position` 时按同一顶层避障事实安全落位；`memberBlockIds` 只为兼容既有调用保留，不再是推荐的既有流程组装入口。组合创建和成员移动成功时返回精确排列对象 ID，供 Presentation 做一次局部聚焦。
 
 `0.6.0` 把原子创建入口按规范结构拆为 `create_terminal`、`create_terminal_workflow` 和 `create_terminal_set`。三者复用同一个 Agent 到 BlockGraph 原子创建端口与事务，但外部 Schema 不再允许模型自报结构：流程工具至少需要两个终端和一条依赖，并由 Agent 应用层继续验证全部 refs 只形成一个完整连通图；集合工具只接受多个独立顶层执行单元；单终端工具没有连接输入。错配以 `AGENT_TOOL_INPUT_INVALID` 失败且不触达 BlockGraph。成功输出仍回显 `structureType`，使 Agent 必须按实际结构说明结果。
 
@@ -206,7 +206,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 
 完整流程移动允许来源成员跨越多个组合及根画布。`move_terminal_workflow_to_group` 先通过共享画布语义取得完整成员，再交给 BlockGraph 在事务内校验该集合；来源组合不同不表示请求陈旧。只有全部成员都已处于目标作用域时才返回无变化，不能只检查代表节点。成员集合在读取与提交之间变化时仍整体拒绝。
 
-`create_block` 显式提供 `position` 时原样采用；省略时，应用层把同工作区全部 Agent 的持久化布局统一注入为 `canvasRegions`，不赋予发起 Agent 特殊方向或距离优先级，模型不能提供或伪造这些区域。`arrange_terminal_layout` 只接受精确 `blockIds`，返回实际排列的终端与组合 ID；部分组合、空或未知作用域由 BlockGraph 拒绝。
+`create_block` 显式提供 `position` 时原样采用；省略时，应用层把同工作区内 Agent 的持久化布局和图解各层的最大占用区域统一注入为 `canvasRegions`，不赋予发起 Agent 特殊方向或距离优先级，模型不能提供或伪造这些区域。`arrange_terminal_layout` 只接受精确 `blockIds`，返回实际排列的终端与组合 ID；部分组合、空或未知作用域由 BlockGraph 拒绝。
 
 `update_terminal_group.isCollapsed` 复用界面的同一个 BlockGraph 折叠用例：`true` 收起，`false` 展开，成员与依赖关系不变；展开后的成员尺寸和排列继续遵循[积木图模型](../block-graph/block-graph.md#终端组合规则)。图快照中的组合 `position` 是已提交的空间锚点，`size` 是保存的展开尺寸，不是折叠图标底板或动画中间帧的尺寸。折叠应用图标、整区点击和展开收起动效由 Presentation 统一投影，无需新增 MCP 参数或由 Agent 模拟点击。`delete_terminal_group` 始终只解散组合并保留成员，不对应界面的“移除组合及其全部成员”；当前 MCP 未暴露该批量移除动作。
 

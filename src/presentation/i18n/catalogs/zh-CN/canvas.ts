@@ -19,6 +19,7 @@ export const zhCNCanvasMessages = {
   'canvas.diagram.restoreFailed': '无法恢复工作区图解',
   'canvas.diagram.partialRestore': '有 {count} 张图解无法读取',
   'canvas.diagram.removeFailed': '无法删除图解',
+  'canvas.diagram.moveFailed': '无法移动图解',
   'canvas.diagram.remove': '删除图解',
   'canvas.diagram.confirm': '删除这张图解？',
   'canvas.diagram.cancel': '取消',

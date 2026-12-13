@@ -97,6 +97,7 @@ export function WorkbenchCanvasDiagrams({
             } catch (error) {
               if (active && pending.get(id) === request) {
                 pending.delete(id)
+                notifications.notify({ kind: 'error', title: t('canvas.diagram.moveFailed') })
                 await refresh()
               }
               throw error

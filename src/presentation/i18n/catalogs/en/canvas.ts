@@ -22,6 +22,7 @@ export const enCanvasMessages = {
   'canvas.diagram.restoreFailed': 'Could not load workspace diagrams',
   'canvas.diagram.partialRestore': 'Could not read {count} diagram(s)',
   'canvas.diagram.removeFailed': 'Could not delete diagram',
+  'canvas.diagram.moveFailed': 'Could not move diagram',
   'canvas.diagram.remove': 'Delete diagram',
   'canvas.diagram.confirm': 'Delete this diagram?',
   'canvas.diagram.cancel': 'Cancel',

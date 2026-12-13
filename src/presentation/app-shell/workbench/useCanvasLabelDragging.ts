@@ -33,9 +33,23 @@ interface LabelDragSession {
   onBlur?: () => void
 }
 
-function releaseLabel(current: LabelDragSession) {
+// Source refreshes respect the same live-drag flag as React Flow pointer drags.
+function setDiagramDragging(
+  store: WorkbenchNodeStore,
+  current: LabelDragSession,
+  dragging: boolean
+) {
+  if (current.node.type !== 'diagram') return
+  store.setNodes((nodes) =>
+    nodes.map((node) =>
+      node.type === 'diagram' && node.id === current.node.id ? { ...node, dragging } : node
+    )
+  )
+}
+function releaseLabel(current: LabelDragSession, store: WorkbenchNodeStore) {
   current.handle.removeAttribute('aria-pressed')
   if (current.onBlur) current.handle.removeEventListener('blur', current.onBlur)
+  if (current.started) setDiagramDragging(store, current, false)
 }
 
 // Both labels measure from the initial press, before crossing the drag threshold.
@@ -78,7 +92,7 @@ export function useCanvasLabelDragging({
     if (!current?.started) return
     finishViewport(current)
     if (current.pointerId >= 0) suppressedHandle.current = current
-    releaseLabel(current)
+    releaseLabel(current, nodeStore)
     onCancel?.(current.node.id)
     nodeStore.setNodes((nodes) =>
       nodes
@@ -133,7 +147,7 @@ export function useCanvasLabelDragging({
     window.addEventListener('pointercancel', cancelEvent, true)
     window.addEventListener('lostpointercapture', cancelEvent, true)
     return () => {
-      if (session.current) releaseLabel(session.current)
+      if (session.current) releaseLabel(session.current, nodeStore)
       session.current = null
       suppressedHandle.current = null
       stopPanning()
@@ -193,6 +207,12 @@ export function useCanvasLabelDragging({
     event.preventDefault()
     return true
   }
+  const start = (current: LabelDragSession, event: MouseEvent) => {
+    current.started = true
+    current.handle.setAttribute('aria-pressed', 'true')
+    setDiagramDragging(nodeStore, current, true)
+    onStart(event, current.node, current.ids)
+  }
   const preview = (event: InputEvent): boolean => {
     const current = session.current
     const instance = instanceRef.current
@@ -209,9 +229,7 @@ export function useCanvasLabelDragging({
         Math.hypot(event.clientX - current.startClient.x, event.clientY - current.startClient.y) < 5
       )
         return true
-      current.started = true
-      current.handle.setAttribute('aria-pressed', 'true')
-      onStart(event.nativeEvent, current.node, current.ids)
+      start(current, event.nativeEvent)
     }
     event.preventDefault()
     event.stopPropagation()
@@ -278,7 +296,7 @@ export function useCanvasLabelDragging({
     }
     session.current = null
     stopPanning()
-    releaseLabel(current)
+    releaseLabel(current, nodeStore)
     if (current.pointerId >= 0) suppressedHandle.current = current
     event.preventDefault()
     event.stopPropagation()
@@ -325,9 +343,7 @@ export function useCanvasLabelDragging({
       if (event.repeat) return
       if (active?.pointerId === -1) commit(input(point.x, point.y))
       else if (!active && begin(input(point.x, point.y))) {
-        session.current!.started = true
-        onStart(input(point.x, point.y).nativeEvent, session.current!.node, session.current!.ids)
-        handle.setAttribute('aria-pressed', 'true')
+        start(session.current!, input(point.x, point.y).nativeEvent)
       }
       return
     }

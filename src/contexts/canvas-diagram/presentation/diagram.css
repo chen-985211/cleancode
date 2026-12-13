@@ -80,7 +80,7 @@
   padding: 0 4px;
 }
 .diagram-group,
-.diagram-link,
+.diagram-link__label,
 .diagram-panel strong,
 .diagram-recipients button span,
 .diagram-source span {
@@ -130,6 +130,10 @@
 }
 .diagram-link {
   position: absolute;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  width: max-content;
   transform: translate(-50%, -50%);
   font-size: 12px;
   padding: 1px 5px;
@@ -142,6 +146,12 @@
 }
 .diagram-link[data-status='proposed'] {
   color: var(--cc-warning-strong);
+}
+.diagram-link__status {
+  flex: none;
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
 }
 .diagram-link:empty {
   padding: 0;

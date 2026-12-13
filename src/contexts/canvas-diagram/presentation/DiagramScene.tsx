@@ -143,7 +143,8 @@ export const DiagramDrawing = memo(function DiagramDrawing({
             data-status={edge.status}
             style={{ top: y, left: x, maxWidth: labelWidth }}
           >
-            {[edge.label, edge.status === 'proposed' && status].filter(Boolean).join(' · ')}
+            {edge.label && <span className="diagram-link__label">{edge.label}</span>}
+            {edge.status === 'proposed' && <span className="diagram-link__status">{status}</span>}
           </span>
         )
       })}

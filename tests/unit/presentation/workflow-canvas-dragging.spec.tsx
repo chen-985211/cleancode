@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { useCanvasLabelDragging } from '../../../src/presentation/app-shell/workbench/useCanvasLabelDragging'
 import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
+import { refreshWorkbenchNodeSource } from '../../../src/presentation/app-shell/projections/refreshWorkbenchNodeSource'
 
 describe('canvas label dragging', () => {
   it.each(['shortcut', 'unmarked'])(
@@ -146,6 +147,8 @@ describe('canvas label dragging', () => {
     act(() => result.current.preview(event(38, 45)))
     act(() => result.current.preview(event(76, 8)))
     expect(store.getNodes().map((node) => node.position.x)).toEqual([10, 510, 102])
+    refreshDiagram(store, diagram)
+    expect(store.getNodes().at(-1)?.position.x).toBe(102)
     act(() => result.current.cancel())
     expect(calls.commit).not.toHaveBeenCalled()
     expect(store.getNodes().at(-1)?.position).toEqual(diagram.position)
@@ -177,6 +180,7 @@ describe('canvas label dragging', () => {
       press(' ')
       expect(label).toHaveAttribute('aria-pressed', 'true')
       press('ArrowRight')
+      refreshDiagram(store, diagram)
       expect(store.getNodes().map((node) => node.position.x)).toEqual([10, 510, 42])
       expect(calls.commit).not.toHaveBeenCalled()
       if (finish === 'Enter') {
@@ -196,6 +200,9 @@ describe('canvas label dragging', () => {
         expect(calls.cancel).toHaveBeenCalledExactlyOnceWith(diagram.id)
       }
       expect(label).not.toHaveAttribute('aria-pressed')
+      const saved = { x: 158, y: 84 }
+      refreshDiagram(store, { ...diagram, position: saved })
+      expect(store.getNodes().at(-1)?.position).toEqual(saved)
     }
   )
   it('supports keyboard grabbing, moving and placing the same complete workflow', () => {
@@ -253,6 +260,18 @@ describe('canvas label dragging', () => {
   )
 })
 
+const scope = { projectId: 'p', workspaceId: 'w' }
+function refreshDiagram(
+  store: ReturnType<typeof createWorkbenchNodeStore>,
+  diagram: WorkbenchFlowNode
+) {
+  act(() =>
+    store.setNodes((current) =>
+      refreshWorkbenchNodeSource(current, scope, 'canvas-diagrams', () => [diagram])
+    )
+  )
+}
+
 function setupDiagram() {
   const context = setup(0.5)
   const { store, canvas, label } = context
@@ -260,7 +279,7 @@ function setupDiagram() {
     id: 'diagram-1',
     type: 'diagram',
     position: { x: 10, y: 20 },
-    data: {}
+    data: { identity: { ...scope, objectKind: 'diagram', objectId: 'diagram-1' } }
   } as WorkbenchFlowNode
   store.setNodes([...store.getNodes(), diagram])
   label.dataset.canvasDragTarget = JSON.stringify({ type: 'diagram', diagramId: diagram.id })
@@ -277,7 +296,7 @@ function setup(zoom = 1) {
           id,
           type: 'terminal',
           position: { x: 10 + i * 500, y: 20 + i * 50 },
-          data: {}
+          data: { identity: { ...scope, objectKind: 'terminal', objectId: id } }
         }) as WorkbenchFlowNode
     )
   )

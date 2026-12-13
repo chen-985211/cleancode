@@ -57,10 +57,11 @@ it('ignores stale responses and other workspaces, selects creations only and rev
   const store = createWorkbenchNodeStore()
   const instanceRef = { current: null }
   const fileTarget = { current: null }
+  const notifications = { ...ignoreAppNotifications, notify: vi.fn(() => 'notice') }
   const renderWorkspace = (workspaceId: string) => (
     <WorkbenchCanvasDiagrams
       fileTarget={fileTarget}
-      notifications={ignoreAppNotifications}
+      notifications={notifications}
       nodeStore={store}
       instanceRef={instanceRef}
       workbench={{ project: { id: 'p' }, graph: { workspaceId } } as WorkbenchSnapshot}
@@ -97,11 +98,27 @@ it('ignores stale responses and other workspaces, selects creations only and rev
   await act(async () => changed(scope))
   expect(store.getNodes()[0]?.width).toBe(narrow)
   const position = { x: 500, y: 500 }
+  const previous = createDeferred<void>()
+  vi.mocked(api.move)
+    .mockImplementationOnce(async () => {
+      await previous.promise
+      throw new Error('old request')
+    })
+    .mockResolvedValueOnce({ ...diagram, position })
+  const stale = node.data.move({ x: 400, y: 300 })
+  await node.data.move(position)
+  previous.resolve()
+  await expect(stale).rejects.toThrow('old request')
+  expect(notifications.notify).not.toHaveBeenCalled()
   store.setNodes([{ ...node, position }])
   await act(async () => {
     await expect(node.data.move(position)).rejects.toThrow('disk')
   })
   await waitFor(() => expect(store.getNodes()[0]?.position).toEqual(diagram.position))
+  expect(notifications.notify).toHaveBeenCalledExactlyOnceWith({
+    kind: 'error',
+    title: '无法移动图解'
+  })
   current = []
   view.rerender(renderWorkspace('b'))
   expect(store.getNodes()).toEqual([])

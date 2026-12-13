@@ -16,6 +16,7 @@ import { agentToolAuditInput } from '../dto/AgentToolAuditInput'
 import type { AgentToolApprovalTarget } from '../dto/AgentSessionProtocol'
 import type { AgentAuditRepository } from '../ports/AgentAuditRepository'
 import type { AgentDiagramToolPort, AgentDiagramOutput } from '../ports/AgentDiagramToolPort'
+import { diagramRegion } from '../../../canvas-diagram/application/CanvasDiagrams'
 import type { AgentTodoToolPort } from '../ports/AgentTodoToolPort'
 import type { AgentBlockGraphToolPort } from '../ports/AgentBlockGraphToolPort'
 import type { AgentCanvasLayoutRegion } from '../ports/AgentBlockGraphToolPort'
@@ -412,9 +413,14 @@ export class ExecuteAgentToolUseCase {
       target === 'diagram'
         ? [activeAgent, ...agents.filter((agent) => agent !== activeAgent)]
         : agents
-    return {
-      canvasRegions: ordered.map((agent) => toCanvasLayoutRegion(agent.layout))
+    const canvasRegions = ordered.map((agent) => toCanvasLayoutRegion(agent.layout))
+    // Diagram creation already reserves existing drawings inside its write transaction.
+    if (target === 'execution' && this.diagrams) {
+      const { projectId, workspaceId } = command
+      const { diagrams } = await this.diagrams.restore({ projectId, workspaceId })
+      canvasRegions.push(...diagrams.map(diagramRegion))
     }
+    return { canvasRegions }
   }
 
   private async createTerminalGroup(

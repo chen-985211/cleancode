@@ -59,6 +59,11 @@ function footprint(content: DiagramContent) {
     height: Math.max(...sizes.map((s) => s.height))
   }
 }
+
+export function diagramRegion(diagram: Diagram): DiagramRegion {
+  return { position: diagram.position, size: footprint(diagram) }
+}
+
 function place(
   content: DiagramContent,
   occupied: readonly DiagramRegion[],
@@ -69,10 +74,7 @@ function place(
   const anchor = occupied[0]
   const y = anchor?.position.y ?? 0
   let x = anchor ? anchor.position.x + anchor.size.width + gap : 0
-  const obstacles = [
-    ...occupied,
-    ...existing.map((d) => ({ position: d.position, size: footprint(d) }))
-  ]
+  const obstacles = [...occupied, ...existing.map(diagramRegion)]
   for (const { position, size } of obstacles.sort((a, b) => a.position.x - b.position.x)) {
     if (
       position.y < y + diagramSize.height + gap &&

@@ -36,10 +36,12 @@ const WorkspaceMarkdown = lazy(() => import('./WorkspaceMarkdown'))
 const FileEditor = memo(function FileEditor({
   model,
   location,
+  awaitingRefresh,
   path,
   text
 }: {
   readonly location?: WorkspaceSourceLocation
+  readonly awaitingRefresh: boolean
   readonly model: WorkspaceFileDocument
   readonly path: string
   readonly text: string
@@ -56,15 +58,19 @@ const FileEditor = memo(function FileEditor({
   }, [text])
   const [edited, setEdited] = useState<WorkspaceSourceLocation>()
   const match = useMemo(
-    () => (location && location !== edited ? locateWorkspaceSource(text, location) : undefined),
-    [location, text, edited]
+    () =>
+      location && !awaitingRefresh && location !== edited
+        ? locateWorkspaceSource(text, location)
+        : undefined,
+    [location, text, edited, awaitingRefresh]
   )
   const range = match?.range
   const visited = useRef<WorkspaceSourceLocation>(undefined)
   useLayoutEffect(() => {
     const editor = input.current
     const container = scroll.current
-    if (!editor || !container || !location || visited.current === location) return
+    if (!editor || !container || !location || match === undefined || visited.current === location)
+      return
     visited.current = location
     // Keep the caret collapsed. Highlighting belongs to the syntax layer so typing
     // cannot replace the referenced block and native selection still works.
@@ -179,6 +185,10 @@ export function WorkspaceFileContent({
 }) {
   const { t } = useI18n()
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot)
+  // Inactive tabs retain the last disk snapshot. A local draft is already authoritative.
+  const [awaitingRefresh, setAwaitingRefresh] = useState(
+    () => state.preview?.kind === 'text' && state.draft === null
+  )
   const listeners = useContext(WorkspaceFileUpdateListeners)
   useEffect(() => {
     const changed: WorkspaceFileChangeListener = (changes) => {
@@ -186,8 +196,12 @@ export function WorkspaceFileContent({
         void model.refresh()
     }
     listeners?.add(changed)
-    model.activate()
+    let active = true
+    void model.activate().then(() => {
+      if (active) setAwaitingRefresh(false)
+    })
     return () => {
+      active = false
       listeners?.delete(changed)
       model.leavePreview()
     }
@@ -269,7 +283,13 @@ export function WorkspaceFileContent({
         </div>
       )}
       {showSource || !documentFormat ? (
-        <FileEditor location={location} model={model} path={path} text={text} />
+        <FileEditor
+          location={location}
+          awaitingRefresh={awaitingRefresh}
+          model={model}
+          path={path}
+          text={text}
+        />
       ) : documentFormat === 'svg' ? (
         <WorkspaceMediaView content={text} mimeType="image/svg+xml" label={path} />
       ) : (

@@ -6,6 +6,7 @@ import {
   type WorkspaceFilesTarget
 } from '../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
+import { createDeferred } from '../../../fixtures/deferred'
 import { I18nProvider } from '../../../../src/presentation/i18n/I18nProvider'
 import type { WorkspaceFilesApi } from '../../../../src/contexts/project/application/dto/WorkspaceFiles'
 
@@ -68,6 +69,44 @@ function setup() {
   return { target, read, api }
 }
 const path = 'lib/main.ts'
+async function reopenWhileReading(symbol: string) {
+  const { target, read } = setup()
+  await act(async () => target.current!.open({ path }))
+  await act(async () => target.current!.open({ path: 'second.ts' }))
+  const refresh = createDeferred<Awaited<ReturnType<WorkspaceFilesApi['read']>>>()
+  read.mockReturnValue(refresh.promise)
+  await act(async () => target.current!.open({ path, symbol }))
+  const editor = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Edit lib/main.ts' })
+  expect(marked()).toEqual([])
+  return { refresh, editor }
+}
+
+it.each(['render', 'newSymbol'])(
+  'resolves %s against the reactivated file instead of the cached tab',
+  async (symbol) => {
+    const { refresh, editor } = await reopenWhileReading(symbol)
+    const text = '// inserted while inactive\n'.repeat(20) + 'function ' + symbol + '() {}'
+    await act(async () => refresh.resolve({ kind: 'text', revision: 'two', text }))
+    expect(editor.value).toBe(text)
+    expect(marked()).toEqual(['21'])
+    expect(editor.selectionStart).toBe(text.indexOf(symbol))
+    expect(editor.selectionEnd).toBe(editor.selectionStart)
+    expect(editor).toHaveFocus()
+  }
+)
+
+it('does not move the caret or highlight a stale jump after editing during reactivation', async () => {
+  const { refresh, editor } = await reopenWhileReading('render')
+  const original = editor.value
+  const draft = '// draft\nfunction render() {}'
+  fireEvent.change(editor, { target: { value: draft } })
+  editor.setSelectionRange(2, 2)
+  await act(async () => refresh.resolve({ kind: 'text', revision: 'one', text: original }))
+  expect(editor.value).toBe(draft)
+  expect(editor.selectionStart).toBe(2)
+  expect(marked()).toEqual([])
+})
+
 it('opens the normal editor with only the requested implementation highlighted', async () => {
   const { target, api } = setup()
   const source = { path, symbol: 'render', line: 2, endLine: 3, focus: { line: 3 } }
