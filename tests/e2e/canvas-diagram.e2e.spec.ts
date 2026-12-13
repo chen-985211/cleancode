@@ -14,6 +14,8 @@ import {
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
 import { setElectronContentSize } from '../support/e2eWindow'
+import { waitForCanvasViewportToSettle } from '../support/terminalSelectionE2e'
+import { waitForCreatedWorkbenchNodeResult } from '../support/workbenchNodeCreationE2e'
 
 const resources: E2eScenarioResources = {}
 afterEach(async ({ task }) =>
@@ -61,23 +63,35 @@ it(
     const diagram = page.getByRole('region', { name: 'Storage path' })
     const save = diagram.getByRole('button', { name: /Save document/ })
     const title = diagram.getByRole('button', { name: '拖动图解「Storage path」' })
-    await title.hover()
+    // A new diagram recenters the canvas. Use the same settled point for both ends of the drag.
+    await waitForCreatedWorkbenchNodeResult(page, '.canvas-diagram')
+    await waitForCanvasViewportToSettle(page)
+    await title.click({ trial: true })
+    const viewport = page.locator('.react-flow__viewport')
+    const readTransform = () => viewport.evaluate((el) => getComputedStyle(el).transform)
+    const beforeDrag = await readTransform()
     const origin = (await save.boundingBox())!
-    const shape = (await save.elementHandle())!
     const waitForOffset = (dx: number, dy: number) =>
-      page.waitForFunction(
-        ({ element, x, y }) => {
-          const rect = element.getBoundingClientRect()
-          return Math.abs(rect.x - x) < 1 && Math.abs(rect.y - y) < 1
-        },
-        { element: shape, x: origin.x + dx, y: origin.y + dy }
-      )
+      pollUntilState({
+        description: `diagram card to move to (${origin.x + dx}, ${origin.y + dy})`,
+        observe: () => save.boundingBox(),
+        accept: (rect) =>
+          rect !== null &&
+          Math.abs(rect.x - origin.x - dx) < 1 &&
+          Math.abs(rect.y - origin.y - dy) < 1,
+        timeoutMs: 5_000
+      })
     const start = (await title.boundingBox())!
+    const x = start.x + start.width / 2
+    const y = start.y + start.height / 2
+    await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(start.x + start.width / 2 + 46, start.y + start.height / 2 - 32, {
-      steps: 6
-    })
-    await page.mouse.up()
+    try {
+      await page.mouse.move(x + 46, y - 32, { steps: 6 })
+    } finally {
+      await page.mouse.up()
+    }
+    expect(await readTransform()).toBe(beforeDrag)
     await waitForOffset(46, -32)
     await title.press('Space')
     await title.press('ArrowRight')
@@ -90,7 +104,6 @@ it(
     await waitForOffset(46, -16)
     await save.hover()
     const before = (await save.boundingBox())!
-    const viewport = page.locator('.react-flow__viewport')
     const scale = await viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
     await page.mouse.wheel(0, -90)
     await page.waitForFunction(
