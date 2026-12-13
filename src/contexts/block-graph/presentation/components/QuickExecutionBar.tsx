@@ -17,8 +17,7 @@ import {
 } from '../view-models/quickExecutionDrag'
 import { QuickExecutionProxyCard } from './quickExecutionDragPresentation'
 import { QuickExecutionCandidatePicker, QuickExecutionSlots } from './QuickExecutionSlots'
-import blackHoleMotionUrl from '../assets/quick-execution-black-hole-motion.webm'
-import blackHoleAssetUrl from '../assets/quick-execution-black-hole.png'
+import { QuickExecutionBlackHole } from './QuickExecutionBlackHole'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../../presentation/shared/components/SurfaceMotion'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
@@ -70,7 +69,6 @@ export function QuickExecutionBar({
   const { t } = useI18n()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const blackHoleTargetRef = useRef<HTMLDivElement | null>(null)
-  const blackHoleMotionRef = useRef<HTMLVideoElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const popoverTriggerRef = useRef<HTMLButtonElement | null>(null)
   const clearAnimationIdRef = useRef(0)
@@ -83,7 +81,6 @@ export function QuickExecutionBar({
   const [hoverSuspended, setHoverSuspended] = useState(false)
   const completeClearAnimation = (motionId: string): void => {
     setClearAnimation((current) => (current?.motion.id === motionId ? null : current))
-    if (blackHoleMotionRef.current) blackHoleMotionRef.current.playbackRate = 1
   }
   const {
     className: clearMotionClassName,
@@ -211,10 +208,7 @@ export function QuickExecutionBar({
   const reorderTargetNumber = typeof dragTarget === 'number' ? dragTarget : null
   const isClearTarget = dragTarget === 'clear'
   const isBlackHoleVisible = draggedNumber !== null || clearAnimation !== null
-  useEffect(() => {
-    if (blackHoleMotionRef.current)
-      blackHoleMotionRef.current.playbackRate = isClearTarget || clearAnimation ? 1.75 : 1
-  }, [isClearTarget, clearAnimation])
+  const isBlackHoleActive = isClearTarget || clearAnimation !== null
   const animationScope = `${scopeKey}:${open}`
   useQuickExecutionLayoutMotion(rootRef, animationScope, open && !dragPreview && !returnAnimation)
   const [renderedAnimationScope, setRenderedAnimationScope] = useState(animationScope)
@@ -515,7 +509,7 @@ export function QuickExecutionBar({
         className={[
           'quick-execution__black-hole',
           isBlackHoleVisible ? 'quick-execution__black-hole--visible' : '',
-          isClearTarget || clearAnimation ? 'quick-execution__black-hole--target' : '',
+          isBlackHoleActive ? 'quick-execution__black-hole--target' : '',
           clearAnimation ? 'quick-execution__black-hole--clearing' : ''
         ]
           .filter(Boolean)
@@ -540,33 +534,7 @@ export function QuickExecutionBar({
             {t('quickExecution.releaseDropTarget', { number: draggedNumber })}
           </span>
         ) : null}
-        {/* Keep hidden media out of the compositor during the bar's entrance. */}
-        {isBlackHoleVisible ? (
-          <span className="quick-execution__black-hole-visual" aria-hidden="true">
-            <img
-              className="quick-execution__black-hole-image"
-              data-quick-execution-black-hole
-              src={blackHoleAssetUrl}
-              alt=""
-              draggable={false}
-            />
-            <video
-              ref={blackHoleMotionRef}
-              className="quick-execution__black-hole-motion"
-              data-quick-execution-black-hole-motion
-              src={blackHoleMotionUrl}
-              poster={blackHoleAssetUrl}
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload="auto"
-              onCanPlay={(event) => {
-                event.currentTarget.playbackRate = isClearTarget || clearAnimation ? 1.75 : 1
-              }}
-            />
-          </span>
-        ) : null}
+        {isBlackHoleVisible ? <QuickExecutionBlackHole active={isBlackHoleActive} /> : null}
       </div>
     </AnchoredSurfaceMotion>
   )
