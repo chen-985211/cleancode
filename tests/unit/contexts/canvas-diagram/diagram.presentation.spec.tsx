@@ -100,6 +100,98 @@ it('names the text-only drag handle after the current diagram view and keeps bac
   fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
   expect(screen.getByRole('button', { name: '拖动图解「Architecture」' })).toBeVisible()
 })
+it('uses local illustrations for existing diagrams and keeps node names accessible', () => {
+  const cases = [
+    ['Client', 'client', 'fluent-color/laptop_24_color'],
+    ['Cache', 'database', 'fluent-color/database_24_color'],
+    ['Local HTTP auth', 'service', 'fluent-color/shield_checkmark_24_color'],
+    ['本机鉴权', 'service', 'fluent-color/shield_checkmark_24_color'],
+    ['执行与审计', 'service', 'fluent-color/toolbox_24_color'],
+    ['Execution & audit', 'service', 'fluent-color/toolbox_24_color'],
+    ['Dispatch & review', 'queue', 'fluent-color/clipboard_task_24_color'],
+    ['TODO · 项目清单', 'document', 'fluent-color/text_bullet_list_square_24_color'],
+    ['Project tasks', 'document', 'fluent-color/text_bullet_list_square_24_color'],
+    ['Message bus', 'queue', 'fluent-color/mail_multiple_24_color'],
+    ['README', 'document', 'fluent-color/document_text_24_color'],
+    ['Save', 'process', 'fluent-color/settings_24_color'],
+    ['Allowed?', 'decision', 'fluent-color/question_circle_24_color'],
+    ['Begin', 'start', 'fluent-color/flag_24_color'],
+    ['React 前端', 'client', 'svgl/react_light'],
+    ['数据层（Postgres）', 'database', 'svgl/postgresql'],
+    ['Redis缓存', 'database', 'svgl/redis'],
+    ['Node.js API', 'service', 'svgl/nodejs'],
+    ['Go to checkout', 'process', 'fluent-color/settings_24_color'],
+    ['Go 服务', 'service', 'svgl/golang'],
+    ['Docker / OpenAI API', 'service', 'lobe/openai'],
+    ['GitHub Copilot', 'client', 'lobe/githubcopilot'],
+    ['claude code', 'service', 'lobe/claudecode-color'],
+    ['Claude 4', 'service', 'lobe/claude-color'],
+    ['DeepSeek-V3', 'service', 'lobe/deepseek-color'],
+    ['Qwen3', 'service', 'lobe/qwen-color'],
+    ['Reactivate', 'service', 'fluent-color/cloud_24_color'],
+    ['https://example.org/unknown.svg', 'service', 'fluent-color/cloud_24_color'],
+    ['React', 'note', null],
+    ['OpenAI', 'text', null]
+  ] as const
+  const nodes = cases.map(([label, shape], i) => ({ id: String(i), label, shape }))
+  render(
+    <DiagramView
+      diagram={{ ...diagram, nodes, edges: [] }}
+      openSource={vi.fn()}
+      recipients={[]}
+      remove={vi.fn()}
+    />
+  )
+  for (const [label, , icon] of cases) {
+    const card = screen.getByRole('button', { name: label })
+    if (icon === null) {
+      expect(card.querySelector('img, svg')).toBeNull()
+      continue
+    }
+    const image = card.querySelector('img')
+    expect(image, label).toHaveAttribute('src', '/diagram-icons/' + icon + '.svg')
+    expect(image).toHaveAttribute('alt', '')
+    expect(image).toHaveAttribute('draggable', 'false')
+  }
+})
+
+it('refreshes the illustration when an existing node changes and falls back to its diagram kind', () => {
+  const view = (label: string, kind: Diagram['kind']) => (
+    <DiagramView
+      diagram={{ ...diagram, kind, nodes: [{ id: 'same', label }], edges: [] }}
+      openSource={vi.fn()}
+      recipients={[]}
+      remove={vi.fn()}
+    />
+  )
+  const { rerender } = render(view('Docker', 'architecture'))
+  const icon = () => document.querySelector('.diagram-shape img')?.getAttribute('src')
+  expect(icon()).toBe('/diagram-icons/svgl/docker.svg')
+  rerender(view('Unknown', 'architecture'))
+  expect(icon()).toBe('/diagram-icons/fluent-color/cloud_24_color.svg')
+  rerender(view('Unknown', 'flow'))
+  expect(icon()).toBe('/diagram-icons/fluent-color/settings_24_color.svg')
+})
+
+it('uses Fluent Regular for all diagram actions, keeping the label and focus target on the button', () => {
+  setup()
+  function action(name: string | RegExp, glyph: string) {
+    const button = screen.getByRole('button', { name })
+    const icon = button.querySelector('svg')
+    expect(icon).toHaveAttribute('data-icon-set', 'fluent-regular')
+    expect(icon).toHaveAttribute('data-icon-glyph', glyph)
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+    expect(icon).toHaveAttribute('focusable', 'false')
+    return button
+  }
+  action('删除图解', 'delete')
+  action('追问', 'chat-bubbles-question')
+  action('收起详情', 'dismiss')
+  action(/查看源码/, 'open')
+  fireEvent.click(action(/展开/, 'arrow-maximize'))
+  fireEvent.click(action('返回上一级', 'chevron-left'))
+  expect(screen.getByRole('button', { name: 'Storage' })).toHaveAttribute('aria-pressed', 'true')
+})
 it('keeps the overview and expanded view free of status badges and locate controls', () => {
   const sample: Diagram = {
     ...diagram,

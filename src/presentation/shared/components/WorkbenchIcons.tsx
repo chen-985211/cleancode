@@ -1,16 +1,6 @@
 import { forwardRef } from 'react'
 import FileClockIcon from '@hugeicons/core-free-icons/FileClockIcon'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { DesktopIcon } from '@phosphor-icons/react/dist/csr/Desktop'
-import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database'
-import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
-import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
-import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
-import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
-import { DiamondIcon } from '@phosphor-icons/react/dist/csr/Diamond'
-import { PlayCircleIcon } from '@phosphor-icons/react/dist/csr/PlayCircle'
-import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots'
-import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { ArrowsMergeIcon } from '@phosphor-icons/react/dist/csr/ArrowsMerge'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
@@ -60,6 +50,7 @@ import type { Icon, IconProps, IconWeight } from '@phosphor-icons/react'
 import { CanvasArrangementStackIcon, CanvasArrangementUnstackIcon } from './CanvasArrangementIcons'
 import { AnimatedWorkbenchEditIcon } from './AnimatedWorkbenchEditIcon'
 import { TerminalCommandIcon } from './TerminalCommandIcon'
+import diagramActionPaths from './diagramActionPaths.json'
 
 type WorkbenchIconDefinition = readonly [
   icon: Icon,
@@ -79,6 +70,26 @@ const ApprovalFileIcon: Icon = forwardRef<SVGSVGElement, IconProps>(({ weight, .
   />
 ))
 ApprovalFileIcon.displayName = 'ApprovalFileIcon'
+
+// Fluent UI System Icons, 16px Regular. Source and license in public/diagram-icons/NOTICE.txt.
+function diagramAction(glyph: keyof typeof diagramActionPaths): WorkbenchIconDefinition {
+  const Action = forwardRef<SVGSVGElement, IconProps>(({ size = '1em', weight, ...props }, ref) => (
+    <svg
+      {...props}
+      ref={ref}
+      data-icon-set="fluent-regular"
+      data-icon-weight={weight}
+      viewBox="0 0 16 16"
+      fill="currentColor"
+      width={size}
+      height={size}
+    >
+      <path d={diagramActionPaths[glyph]} />
+    </svg>
+  ))
+  Action.displayName = 'DiagramAction'
+  return [Action, glyph, 'regular']
+}
 
 const workbenchIconDefinitions = {
   add: [PlusIcon, 'plus', 'bold'],
@@ -102,16 +113,12 @@ const workbenchIconDefinitions = {
   crop: [CropIcon, 'crop', 'bold'],
   delete: [TrashIcon, 'trash', 'bold', 'fill'],
   disclosure: [CaretDownIcon, 'caret-down', 'bold'],
-  'diagram-client': [DesktopIcon, 'desktop', 'regular'],
-  'diagram-database': [DatabaseIcon, 'database', 'regular'],
-  'diagram-service': [HardDrivesIcon, 'hard-drives', 'regular'],
-  'diagram-queue': [TrayIcon, 'tray', 'regular'],
-  'diagram-document': [FileTextIcon, 'file-text', 'regular'],
-  'diagram-process': [ArrowRightIcon, 'arrow-right', 'regular'],
-  'diagram-decision': [DiamondIcon, 'diamond', 'regular'],
-  'diagram-start': [PlayCircleIcon, 'play-circle', 'regular'],
-  'diagram-ask': [ChatCircleDotsIcon, 'chat-circle-dots', 'regular'],
-  'diagram-back': [CaretLeftIcon, 'caret-left', 'bold'],
+  'diagram-ask': diagramAction('chat-bubbles-question'),
+  'diagram-back': diagramAction('chevron-left'),
+  'diagram-close': diagramAction('dismiss'),
+  'diagram-delete': diagramAction('delete'),
+  'diagram-expand': diagramAction('arrow-maximize'),
+  'diagram-source': diagramAction('open'),
   disconnect: [LinkBreakIcon, 'link-break', 'bold'],
   download: [DownloadSimpleIcon, 'download-simple', 'bold'],
   'drag-handle': [DotsSixVerticalIcon, 'dots-six-vertical', 'regular'],

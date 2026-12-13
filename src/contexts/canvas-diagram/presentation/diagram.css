@@ -166,16 +166,31 @@
   white-space: normal;
   text-align: left;
 }
-.diagram-shape > svg {
-  color: var(--cc-muted-strong);
+.diagram-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  pointer-events: none;
 }
-.diagram-shape[data-shape='service'] > svg,
-.diagram-shape[data-shape='database'] > svg {
-  color: color-mix(in srgb, var(--cc-primary) 74%, var(--cc-foreground));
+.diagram-icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
 }
-.diagram-shape[data-shape='document'] > svg,
-.diagram-shape[data-shape='queue'] > svg {
-  color: color-mix(in srgb, var(--cc-git-upstream) 78%, var(--cc-foreground));
+.diagram-icon[data-icon-set='fluent-color'] img {
+  width: 28px;
+  height: 28px;
+}
+.diagram-icon [data-variant='dark'],
+:root[data-theme='dark'] .diagram-icon [data-variant='light'] {
+  display: none;
+}
+:root[data-theme='dark'] .diagram-icon [data-variant='dark'] {
+  display: block;
+}
+:root[data-theme='dark'] .diagram-icon[data-monochrome='true'] {
+  filter: invert(1);
 }
 .canvas-diagram .diagram-shape[data-shape='text'] {
   background: transparent;
@@ -238,9 +253,6 @@
   box-shadow:
     0 0 0 3px var(--cc-primary-ring),
     var(--cc-shadow-sm);
-}
-.diagram-shape[aria-pressed='true'] > svg {
-  color: var(--cc-primary);
 }
 .diagram-panel {
   position: absolute;

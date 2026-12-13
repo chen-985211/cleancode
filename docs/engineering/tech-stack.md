@@ -17,7 +17,7 @@
 | 类型系统       | TypeScript                                                                          |
 | 构建与开发     | electron-vite、Vite、electron-builder                                               |
 | 积木画布       | React Flow（`@xyflow/react`）                                                       |
-| 界面图标       | Phosphor Icons（`@phosphor-icons/react`）                                           |
+| 界面图标       | Phosphor Icons、Hugeicons、Animate UI 图标组件                                      |
 | 终端渲染与模型 | xterm.js、fit/search/serialize/Unicode 11/web-links/WebGL addons、`@xterm/headless` |
 | 伪终端         | node-pty                                                                            |
 | 本地运行时     | Node.js                                                                             |
@@ -105,15 +105,16 @@ React 负责应用外壳和界面组件，React Flow 负责节点式画布。当
 
 工作区文件侧栏使用 `@pierre/trees` 的 `complete` 图集。文件树、搜索结果和预览标签页共用文件名解析器，一份随应用打包的 SVG 图集提供全部文件标记。源码预览按需加载 lowlight。Markdown 源码按 micromark 的源位置着色，排版预览复用 react-markdown 和 remark-gfm，普通文本直接按行显示。工作区内的图片和 PDF 通过有界 IPC 读取，以本地 Blob URL 交给 Chromium 图片解码器和原生 PDF 阅读器。切换或关闭预览时释放 URL。
 
-第一方通用界面图标统一使用 Phosphor Icons。主画布、顶部工具栏、小地图、节点、节点菜单、快捷执行栏和 Agent 局部状态通过表现层 `WorkbenchIcons` 选择语义角色；Provider 品牌图标和产品专属几何保留为显式例外。
+现有通用界面图标主要来自 Phosphor Icons（`@phosphor-icons/react`）。主画布及其相关控件通过表现层 `WorkbenchIcons` 选择语义角色。图标选型与角色使用边界见 [UI Style Guide](../product/ui-style-guide.md#组件选择)。
+
+图解按需内置 Fluent Color、SVGL 和 Lobe Icons 的 SVG，品牌名称和深色变体登记在 CanvasDiagram 表现层的 `diagramBrands.json`。图解操作通过 `WorkbenchIcons` 使用 Fluent Regular 路径。上游版本和许可见随应用分发的 [图标来源说明](../../public/diagram-icons/NOTICE.txt)。
 
 画布图片节点按需采用 Animate UI 官方 registry 的 Lucide 图标组件，使用已安装的 `@animate-ui/react/icons` 触发动效。矩形标注的正方形取自已有 Hugeicons，并使用同一动效库的描边预设。
 
-关于页 GitHub Star 按钮使用 `@animate-ui/react` 官方原语提供滚动数字、星标填充、粒子与按压动效，接收 Platform 查询的 Star 数量，不启用原语自身的 GitHub 请求。为保留官方示例的星标形状，该组件局部使用 Hugeicons 的 Star 图形；其他通用界面图标继续使用 Phosphor。组件显式指定上游动效遵循 CleanCode 的节奏。
+关于页 GitHub Star 按钮使用 `@animate-ui/react` 官方原语提供滚动数字、星标填充、粒子与按压动效，接收 Platform 查询的 Star 数量，不启用原语自身的 GitHub 请求。为保留官方示例的星标形状，该组件局部使用 Hugeicons 的 Star 图形。组件显式指定上游动效遵循 CleanCode 的节奏。
 
 应用更新入口按产品选型局部复用 Animate UI 官方 Lucide Download 图标；胶囊进度与重启确认使用
-Animate UI 的 Radix 原语，`radix-ui` 是其显式 peer 依赖。该局部图标例外不改变其余界面的
-Phosphor 语义图标登记。更新状态由 Platform 持有并经受校验的 IPC 投影，Presentation 只持有
+Animate UI 的 Radix 原语，`radix-ui` 是其显式 peer 依赖。更新状态由 Platform 持有并经受校验的 IPC 投影，Presentation 只持有
 确认框、当前进程已提醒版本与可访问焦点状态，不以动画或 renderer 百分比判断安装资格。
 
 表现层只保存选择、悬停、编辑中表单和运行事件投影等临时状态。项目、积木图和 Agent 的已提交状态仍必须通过应用层用例读取和修改。

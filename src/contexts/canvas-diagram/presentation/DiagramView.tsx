@@ -33,14 +33,14 @@ function Tool({
   onClick,
   disabled
 }: {
-  icon: WorkbenchIconRole
+  icon: Extract<WorkbenchIconRole, `diagram-${string}`>
   label: string
   onClick: MouseEventHandler<HTMLButtonElement>
   disabled?: boolean
 }) {
   return (
     <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled}>
-      <WorkbenchIcon role={icon} size={15} />
+      <WorkbenchIcon role={icon} size={16} />
     </button>
   )
 }
@@ -219,14 +219,14 @@ function Inspector({
                     symbol: undefined
                   })}
                 </span>
-                <WorkbenchIcon role="open-external" size={13} />
+                <WorkbenchIcon role="diagram-source" size={14} />
               </button>
             )}
           </div>
           <div className="diagram-actions">
             {count > 0 && (
               <button type="button" onClick={expand}>
-                <WorkbenchIcon role="expand-object" size={14} />
+                <WorkbenchIcon role="diagram-expand" size={16} />
                 {t('canvas.diagram.detail', { count })}
               </button>
             )}
@@ -239,7 +239,7 @@ function Inspector({
               <WorkbenchIcon role="diagram-ask" size={16} />
               {t('canvas.diagram.ask')}
             </button>
-            <Tool icon="close" label={t('canvas.diagram.close')} onClick={close} />
+            <Tool icon="diagram-close" label={t('canvas.diagram.close')} onClick={close} />
           </div>
           {item.note && <div className="diagram-description nowheel">{item.note}</div>}
           {error && <span role="alert">{t('canvas.diagram.openFailed')}</span>}
@@ -370,7 +370,7 @@ export function DiagramView({
         </button>
         <div className="diagram-tools nodrag nopan">
           <Tool
-            icon="delete"
+            icon="diagram-delete"
             disabled={confirm}
             label={t('canvas.diagram.remove')}
             onClick={({ currentTarget }) => {

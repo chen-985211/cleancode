@@ -1,6 +1,6 @@
 import { memo, useId, type KeyboardEvent } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
-import { WorkbenchIcon } from '../../../presentation/shared/components/WorkbenchIcons'
+import { DiagramIcon } from './DiagramIcon'
 import type { DiagramEdge } from '../application/CanvasDiagrams'
 import type { DiagramScene } from '../application/diagramLayout'
 
@@ -167,7 +167,7 @@ export const DiagramDrawing = memo(function DiagramDrawing({
             onClick={() => select(active ? undefined : item.id)}
           >
             {shape !== 'text' && shape !== 'note' && (
-              <WorkbenchIcon role={`diagram-${shape}`} size={21} />
+              <DiagramIcon label={item.label} shape={shape} />
             )}
             <span className="diagram-name">
               <strong>{item.label}</strong>

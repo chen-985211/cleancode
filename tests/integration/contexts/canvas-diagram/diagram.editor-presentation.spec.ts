@@ -1,6 +1,7 @@
 // @vitest-environment node
 import type {} from '../../../fixtures/presentation/canvasDiagram'
 import { join } from 'node:path'
+import brands from '../../../../src/contexts/canvas-diagram/presentation/diagramBrands.json'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { setElectronContentSize } from '../../../support/e2eWindow'
@@ -12,6 +13,69 @@ const host = useElectronComponentWindow(undefined, {
     'React Flow with production DiagramNode, shell CSS and scoped test sessions. Light and dark, Chinese and English, zoom and narrow viewport. No external CLI.'
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
+
+it.each(['svgl', 'lobe'] as const)('decodes every bundled %s brand and alternate', async (set) => {
+  const { page } = host
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?catalog=' + set)
+  const icons = page.locator('.diagram-shape img')
+  await icons.first().waitFor()
+  const sources = await icons.evaluateAll((items) =>
+    Promise.all(
+      items.map(async (img) => {
+        if (!(img instanceof HTMLImageElement)) throw new Error('Expected an image')
+        await img.decode()
+        return img.getAttribute('src')
+      })
+    )
+  )
+  const names = Object.keys(brands[set])
+  if (set === 'svgl') names.push(...Object.values(brands.dark))
+  expect(sources.sort()).toEqual(
+    names.map((name) => '/diagram-icons/' + set + '/' + name + '.svg').sort()
+  )
+})
+
+it('loads local diagram icons and swaps theme variants without moving any labels', async () => {
+  const { page } = host
+  await setElectronContentSize(host.application, { width: 910, height: 440 })
+  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?brands')
+  const cards = page.locator('.diagram-shape')
+  await cards.first().waitFor()
+  const labels = cards.locator('strong')
+  const positions = () =>
+    labels.evaluateAll((items) => items.map((el) => el.getBoundingClientRect().x))
+  const before = await positions()
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((next) => {
+      document.documentElement.dataset.theme = next
+    }, theme)
+    const icons = await cards.evaluateAll((elements) =>
+      Promise.all(
+        elements.map(async (card) => {
+          const visible = [...card.querySelectorAll('img')].filter((img) => img.checkVisibility())
+          const img = visible[0]!
+          await img.decode()
+          const image = img.getBoundingClientRect()
+          const label = card.querySelector('strong')!.getBoundingClientRect()
+          return {
+            count: visible.length,
+            local: new URL(img.src).origin === location.origin,
+            src: img.getAttribute('src'),
+            fits:
+              image.width > 0 &&
+              image.right < label.left &&
+              Math.abs(image.y + image.height / 2 - label.y - label.height / 2) < 1
+          }
+        })
+      )
+    )
+    expect(icons).toHaveLength(6)
+    for (const icon of icons) expect(icon).toMatchObject({ count: 1, local: true, fits: true })
+    expect(icons[0]?.src).toBe('/diagram-icons/svgl/react_' + theme + '.svg')
+    expect(await positions()).toEqual(before)
+    await page.screenshot({ path: join(directory, 'brands-' + theme + '.png') })
+  }
+})
 
 it.each(['light', 'dark'])(
   'presents the MCP example as one continuous canvas in %s',

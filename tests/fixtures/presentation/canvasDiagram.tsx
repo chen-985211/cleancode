@@ -2,6 +2,7 @@ import '@xyflow/react/dist/style.css'
 import { ReactFlow } from '@xyflow/react'
 import { useState } from 'react'
 import { layoutDiagram } from '../../../src/contexts/canvas-diagram/application/diagramLayout'
+import brandCatalog from '../../../src/contexts/canvas-diagram/presentation/diagramBrands.json'
 import { createRoot } from 'react-dom/client'
 import '../../../src/platform/renderer-bootstrap/renderer.css'
 import '../../../src/presentation/app-shell/shell/AppShell.css'
@@ -204,13 +205,41 @@ const compact: Diagram = {
   ],
   edges: []
 }
-const sample = query.has('compact')
-  ? compact
-  : query.has('dense')
-    ? dense
-    : query.has('sequence')
-      ? sequence
-      : diagram
+const brands: Diagram = {
+  ...diagram,
+  title: '智能助手 · 请求链路',
+  nodes: [
+    { id: 'web', label: 'React 客户端', shape: 'client', group: '接入层' },
+    { id: 'auth', label: '身份认证', shape: 'service', group: '接入层' },
+    { id: 'api', label: 'Node.js API', shape: 'service', group: '应用层' },
+    { id: 'redis', label: 'Redis 缓存', shape: 'database', group: '应用层' },
+    { id: 'primary', label: 'OpenAI API', group: '模型服务' },
+    { id: 'secondary', label: 'Claude', group: '模型服务' }
+  ],
+  edges: [
+    { from: 'web', to: 'auth', label: '登录' },
+    { from: 'web', to: 'api', label: '发送消息' },
+    { from: 'api', to: 'redis', label: '读取上下文' },
+    { from: 'api', to: 'primary', label: '主模型' },
+    { from: 'api', to: 'secondary', label: '备用模型' }
+  ]
+}
+function sampleDiagram(): Diagram {
+  const catalog = query.get('catalog')
+  if (catalog === 'svgl' || catalog === 'lobe') {
+    const nodes = Object.entries(brandCatalog[catalog]).map(([id, names]) => ({
+      id,
+      label: names[0]
+    }))
+    return { ...diagram, nodes, edges: [] }
+  }
+  if (query.has('brands')) return brands
+  if (query.has('compact')) return compact
+  if (query.has('dense')) return dense
+  if (query.has('sequence')) return sequence
+  return diagram
+}
+const sample = sampleDiagram()
 const nodeTypes = { diagram: DiagramNode }
 function createNode(
   parentId: string | undefined,
