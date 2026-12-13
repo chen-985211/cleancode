@@ -263,7 +263,7 @@ const readerDiagram: Diagram = {
 }
 const compact: Diagram = {
   ...diagram,
-  title: '保存选中对象的工作区状态与关联代码并更新本地元数据',
+  title: '保存选中对象的工作区状态与关联代码并更新本地元数据（FileCanvasImageRepository）',
   nodes: [
     {
       ...diagram.nodes[2]!,
@@ -375,7 +375,7 @@ function Fixture() {
       className={query.has('source') ? 'app-shell' : undefined}
       style={{ position: 'fixed', inset: 0, background: 'var(--cc-canvas)' }}
     >
-      <div style={{ position: 'relative', minWidth: 0, width: '100%', height: '100%' }}>
+      <div className="canvas-surface" style={{ width: '100%', height: '100%' }}>
         <ReactFlow
           nodes={[node]}
           onPaneClick={() => select(false)}

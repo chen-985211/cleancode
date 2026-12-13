@@ -190,13 +190,21 @@ it.each(['light', 'dark'])(
         gap: Math.min(...items.map((box) => box.top)) - label.bottom
       }
     })
-    expect(normal).toMatchObject({ size: '12px', height: '24px', cursor: 'grab' })
+    const paneCursor = await page
+      .locator('.react-flow__pane')
+      .evaluate((el) => getComputedStyle(el).cursor)
+    expect(paneCursor).toMatch(/^url\(/)
+    expect(normal).toMatchObject({ size: '12px', height: '24px', cursor: paneCursor })
     expect(Math.abs(normal.left)).toBeLessThan(1)
     expect(normal.gap).toBeGreaterThan(2)
     expect(normal.gap).toBeLessThanOrEqual(5)
     await title.hover()
     expect(await title.evaluate((el) => getComputedStyle(el).color)).not.toBe(normal.color)
     await page.screenshot({ path: join(directory, 'mcp-' + theme + '-title.png') })
+    await page.mouse.down()
+    const pressedCursor = await title.evaluate((el) => getComputedStyle(el).cursor)
+    await page.mouse.up()
+    expect(pressedCursor).toBe(paneCursor)
     const graph = root.locator('.diagram-stage')
     const blank = await graph.evaluate((el) => {
       const r = el.getBoundingClientRect()
@@ -283,13 +291,17 @@ it('keeps long notes and source actions reachable in a narrow viewport', async (
   await setElectronContentSize(host.application, { width: 438, height: 422 })
   await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?compact')
   const root = page.locator('.canvas-diagram')
-  const label = root.getByRole('button', {
-    name: '拖动图解「保存选中对象的工作区状态与关联代码并更新本地元数据」'
+  const title = '保存选中对象的工作区状态与关联代码并更新本地元数据（FileCanvasImageRepository）'
+  const label = root.getByRole('button', { name: `拖动图解「${title}」` })
+  expect(await label.getAttribute('title')).toContain(title)
+  const text = await label.locator('span').evaluate(async (el) => {
+    await document.fonts.ready
+    return {
+      overflows: el.scrollWidth > el.clientWidth,
+      overflowStyle: getComputedStyle(el).textOverflow
+    }
   })
-  expect(await label.getAttribute('title')).toContain(
-    '保存选中对象的工作区状态与关联代码并更新本地元数据'
-  )
-  expect(await label.locator('span').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  expect(text).toEqual({ overflows: true, overflowStyle: 'ellipsis' })
   const card = root.getByRole('button', { name: /工作区中原始图片/ })
   await card.click()
   const panel = root.locator('.diagram-panel')

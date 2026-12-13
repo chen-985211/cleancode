@@ -185,6 +185,7 @@
   .react-flow__node.draggable,
   .react-flow__node.draggable.dragging,
   .react-flow__nodesselection-rect,
+  .canvas-drag-label,
   .terminal-node__header,
   .terminal-group-node__header,
   .agent-console__header
@@ -629,7 +630,6 @@
   background: transparent;
   font: inherit;
   font-size: 12px;
-  cursor: grab;
 }
 .canvas-drag-label span {
   overflow: hidden;
@@ -641,10 +641,6 @@
 .canvas-drag-label[aria-pressed='true'] {
   color: var(--cc-foreground);
   background: var(--cc-surface-hover);
-}
-.canvas-drag-label:active,
-.canvas-drag-label[aria-pressed='true'] {
-  cursor: grabbing;
 }
 .canvas-drag-label:focus-visible {
   outline: 2px solid var(--cc-ring);

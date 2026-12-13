@@ -180,6 +180,11 @@ jobs:
       - name: Verify prepared Windows node-pty artifact
         if: runner.os == 'Windows'
         run: pnpm verify:native
+      - name: Install Chinese fonts for Electron rendering tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - name: Run native integration tests on Linux
         if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum pnpm test:integration:ci --shard=${{ matrix.shard }}/${{ matrix.total }}
