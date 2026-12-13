@@ -14,26 +14,31 @@ const host = useElectronComponentWindow(undefined, {
 })
 beforeAll(() => assertElectronRunsInBackground(host.application))
 
-it.each(['svgl', 'lobe'] as const)('decodes every bundled %s brand and alternate', async (set) => {
-  const { page } = host
-  await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?catalog=' + set)
-  const icons = page.locator('.diagram-shape img')
-  await icons.first().waitFor()
-  const sources = await icons.evaluateAll((items) =>
-    Promise.all(
-      items.map(async (img) => {
-        if (!(img instanceof HTMLImageElement)) throw new Error('Expected an image')
-        await img.decode()
-        return img.getAttribute('src')
-      })
+// The first catalog also loads the fixture from a cold Vite cache on each runner.
+it.each(['svgl', 'lobe'] as const)(
+  'decodes every bundled %s brand and alternate',
+  async (set) => {
+    const { page } = host
+    await page.goto(host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?catalog=' + set)
+    const icons = page.locator('.diagram-shape img')
+    await icons.first().waitFor()
+    const sources = await icons.evaluateAll((items) =>
+      Promise.all(
+        items.map(async (img) => {
+          if (!(img instanceof HTMLImageElement)) throw new Error('Expected an image')
+          await img.decode()
+          return img.getAttribute('src')
+        })
+      )
     )
-  )
-  const names = Object.keys(brands[set])
-  if (set === 'svgl') names.push(...Object.values(brands.dark))
-  expect(sources.sort()).toEqual(
-    names.map((name) => '/diagram-icons/' + set + '/' + name + '.svg').sort()
-  )
-})
+    const names = Object.keys(brands[set])
+    if (set === 'svgl') names.push(...Object.values(brands.dark))
+    expect(sources.sort()).toEqual(
+      names.map((name) => '/diagram-icons/' + set + '/' + name + '.svg').sort()
+    )
+  },
+  30_000
+)
 
 it.each(['light', 'dark'])(
   'highlights the implementation in the regular %s workspace editor',
