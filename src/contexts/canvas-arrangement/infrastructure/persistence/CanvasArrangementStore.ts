@@ -29,7 +29,8 @@ export function parseCanvasArrangementStore(
     parsed.version !== 2 &&
     parsed.version !== 3 &&
     parsed.version !== 4 &&
-    parsed.version !== 5
+    parsed.version !== 5 &&
+    parsed.version !== 6
   ) {
     throw createCanvasArrangementError(
       'CANVAS_ARRANGEMENT_VERSION_UNSUPPORTED',
@@ -55,12 +56,12 @@ export function parseCanvasArrangementStore(
 }
 
 export function serializeCanvasArrangementStore(snapshot: CanvasArrangementSnapshot): string {
-  return `${JSON.stringify({ version: 5, arrangement: { ...snapshot, layerOrder: snapshot.layerOrder ?? [] } }, null, 2)}\n`
+  return `${JSON.stringify({ version: 6, arrangement: { ...snapshot, layerOrder: snapshot.layerOrder ?? [] } }, null, 2)}\n`
 }
 
 function validateArrangement(
   value: unknown,
-  version: 1 | 2 | 3 | 4 | 5
+  version: 1 | 2 | 3 | 4 | 5 | 6
 ): CanvasArrangementSnapshot {
   if (
     !isRecord(value) ||
@@ -91,7 +92,7 @@ function validateArrangement(
   }
 }
 
-function validateStack(value: unknown, version: 1 | 2 | 3 | 4 | 5): CanvasStackSnapshot | null {
+function validateStack(value: unknown, version: 1 | 2 | 3 | 4 | 5 | 6): CanvasStackSnapshot | null {
   const keys = version === 2 ? ['id', 'anchor', 'items', 'presentation'] : ['id', 'anchor', 'items']
   if (
     !isRecord(value) ||
@@ -112,6 +113,14 @@ function validateStack(value: unknown, version: 1 | 2 | 3 | 4 | 5): CanvasStackS
 }
 
 function validateLayerItem(value: unknown, version: number): CanvasLayerItemReference {
+  if (
+    version >= 6 &&
+    isRecord(value) &&
+    value.kind === 'diagram' &&
+    hasExactKeys(value, ['kind', 'diagramId']) &&
+    isNonEmptyString(value.diagramId)
+  )
+    return { kind: 'diagram', diagramId: value.diagramId }
   if (
     version >= 5 &&
     isRecord(value) &&

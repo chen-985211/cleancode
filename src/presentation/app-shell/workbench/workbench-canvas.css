@@ -614,3 +614,39 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.canvas-drag-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 24px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  color: var(--cc-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: grab;
+}
+.canvas-drag-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-drag-label:hover,
+.canvas-drag-label:focus-visible,
+.canvas-drag-label[aria-pressed='true'] {
+  color: var(--cc-foreground);
+  background: var(--cc-surface-hover);
+}
+.canvas-drag-label:active,
+.canvas-drag-label[aria-pressed='true'] {
+  cursor: grabbing;
+}
+.canvas-drag-label:focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: -2px;
+}

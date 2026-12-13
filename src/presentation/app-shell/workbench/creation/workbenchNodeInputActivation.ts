@@ -95,6 +95,8 @@ function readInputSurfaceStatus(
   node: WorkbenchFlowNode,
   container: HTMLElement
 ): WorkbenchNodeInputSurfaceReadinessStatus {
+  if (node.type === 'diagram')
+    return container.querySelector('.canvas-diagram') ? 'ready' : 'pending'
   if (node.type === 'image')
     return container.querySelector('.canvas-image-object') ? 'ready' : 'pending'
   if (findExpandedApprovalToggle(node, container)) return 'ready'
@@ -156,6 +158,7 @@ function resolveWorkbenchNodeInputSurface(
 function resolveWorkbenchNodeInput(node: WorkbenchFlowNode): HTMLElement | null {
   const container = resolveWorkbenchNodeInputContainer(node)
   if (!container) return null
+  if (node.type === 'diagram') return container.querySelector('.canvas-diagram')
   if (node.type === 'image') return container.querySelector('.canvas-image-object')
   return (
     findExpandedApprovalToggle(node, container) ??
@@ -172,7 +175,8 @@ function findExpandedApprovalToggle(node: WorkbenchFlowNode, container: HTMLElem
 }
 
 function resolveWorkbenchNodeInputContainer(node: WorkbenchFlowNode): HTMLElement | null {
-  if (node.type === 'image') return findElementByAttribute('data-id', node.id)
+  if (node.type === 'image' || node.type === 'diagram')
+    return findElementByAttribute('data-id', node.id)
   if (node.type === 'terminal') {
     return findElementByAttribute('data-terminal-block-id', node.id)
   }

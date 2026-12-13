@@ -2,6 +2,7 @@ import { describeTodoEdit, todoEditOperation } from '../../application/dto/Agent
 import { agentCollaborationInstructions } from '../../application/dto/AgentCollaborationProtocol'
 import {
   describeCanvasAction,
+  diagramActions,
   describeCanvasTypes,
   inspectCanvasNode
 } from '../../application/dto/AgentCanvasMcpCatalog'
@@ -171,7 +172,11 @@ export class CleancodeAgentJsonRpcToolBridge {
     const inspectNode = inspect && action === 'node'
     if (inspectNode && typeof args.id !== 'string')
       return createError(request.id, -32602, 'Expected input.id.')
-    const toolName = inspectNode ? 'inspect_graph' : action
+    const diagramNode =
+      inspectNode &&
+      (args.type === 'diagram' ||
+        (args.type === undefined && String(args.id).startsWith('diagram-')))
+    const toolName = diagramNode ? 'inspect_diagram' : inspectNode ? 'inspect_graph' : action
     if (!isAgentToolName(toolName) || (family && !canvasOperations(family).includes(toolName))) {
       return createError(request.id, -32602, 'Unknown action for this tool.')
     }
@@ -189,7 +194,7 @@ export class CleancodeAgentJsonRpcToolBridge {
     try {
       result = await this.input.executeMcpTool({
         ...(controller ? { signal: controller.signal } : {}),
-        input: inspectNode ? {} : args,
+        input: diagramNode ? { id: args.id } : inspectNode ? {} : args,
         sessionId: this.input.sessionId,
         toolCallId,
         toolName
@@ -201,6 +206,14 @@ export class CleancodeAgentJsonRpcToolBridge {
       if (controller && request.id !== undefined) this.waitingRequests.delete(request.id)
     }
 
+    if (diagramNode && result.status === 'completed' && result.output.type === 'diagram') {
+      const node = result.output.diagram
+      return inspectionResult(request.id, {
+        node: { ...node, type: 'diagram' },
+        relations: [],
+        actions: diagramActions
+      })
+    }
     if (inspectNode && result.status === 'completed' && 'graph' in result) {
       const detail = inspectCanvasNode(result.graph, String(args.id), args.type)
       return detail

@@ -31,7 +31,10 @@ const nodeCases = {
   terminal: { title: '.terminal-node__title strong' },
   terminalGroup: { title: '.terminal-group-node__name' },
   agentConsole: { title: '.agent-console-actions__title' }
-} satisfies Record<Exclude<keyof typeof workbenchNodeTypes, 'image'>, { readonly title: string }>
+} satisfies Record<
+  Exclude<keyof typeof workbenchNodeTypes, 'image' | 'diagram'>,
+  { readonly title: string }
+>
 
 describe.each(Object.entries(nodeCases))('canvas %s title gestures e2e', (nodeType, scenario) => {
   let page: Page

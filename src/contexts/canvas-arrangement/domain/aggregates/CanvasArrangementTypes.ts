@@ -26,6 +26,7 @@ export interface CanvasStackSnapshot {
 // identities, including hidden combination members, rather than a flow ID or z-index.
 export type CanvasLayerItemReference =
   | Exclude<CanvasArrangementItemReference, { kind: 'workflow' }>
+  | { readonly kind: 'diagram'; readonly diagramId: string }
   | { readonly kind: 'image'; readonly imageId: string }
 
 export interface CanvasArrangementSnapshot {

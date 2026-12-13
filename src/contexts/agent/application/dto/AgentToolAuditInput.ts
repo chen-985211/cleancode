@@ -3,6 +3,11 @@ import { agentCollaborationToolDefinitions } from './AgentCollaborationProtocol'
 
 /** Peer task bodies can contain source code. Audit routing metadata, never conversation content. */
 export function agentToolAuditInput(toolName: AgentToolName, input: unknown): unknown {
+  if (toolName.endsWith('_diagram')) {
+    const nodes =
+      typeof input === 'object' && input !== null && 'nodes' in input ? input.nodes : undefined
+    return Array.isArray(nodes) ? { nodeCount: nodes.length } : {}
+  }
   if (toolName.startsWith('todo_')) {
     const items =
       typeof input === 'object' && input !== null && 'items' in input ? input.items : undefined

@@ -9,6 +9,8 @@ export function restoreCanvasLayerNodeOrder(
 ): string[] {
   return items.map((item) => {
     switch (item.kind) {
+      case 'diagram':
+        return item.diagramId
       case 'image':
         return imageFlowNodeId(item.imageId)
       case 'agent':
@@ -29,15 +31,19 @@ export function projectCanvasLayerReferences(
 ): CanvasLayerItemReference[] {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const groupIds = new Set(graph?.terminalGroups.map((group) => group.id))
-  const savedImages = new Map(
+  const savedAssets = new Map(
     savedOrder
-      .filter((item) => item.kind === 'image')
-      .map((item) => [imageFlowNodeId(item.imageId), item])
+      .filter((item) => item.kind === 'image' || item.kind === 'diagram')
+      .map((item) => [
+        item.kind === 'diagram' ? item.diagramId : imageFlowNodeId(item.imageId),
+        item
+      ])
   )
   return nodeOrder.map((id) => {
     const node = byId.get(id)
-    const savedImage = !node && savedImages.get(id)
-    if (savedImage) return savedImage
+    const savedAsset = !node && savedAssets.get(id)
+    if (savedAsset) return savedAsset
+    if (node?.type === 'diagram') return { kind: 'diagram', diagramId: node.id }
     if (node?.type === 'image') return { kind: 'image', imageId: node.data.identity.objectId }
     if (node?.type === 'agentConsole') {
       return { kind: 'agent', agentId: readAgentIdFromFlowNodeId(id)! }

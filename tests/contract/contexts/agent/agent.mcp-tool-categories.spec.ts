@@ -54,7 +54,7 @@ describe('CleanCode MCP category configuration', () => {
         params: { name: 'canvas_inspect', arguments: { action: 'delete_block' } }
       })
     ).resolves.toMatchObject({ error: { code: -32602 } })
-    expect(executeMcpTool).toHaveBeenCalledTimes(16)
+    expect(executeMcpTool).toHaveBeenCalledTimes(routed.length)
   })
 
   it('projects one node with its live state, incident relations and applicable actions', async () => {

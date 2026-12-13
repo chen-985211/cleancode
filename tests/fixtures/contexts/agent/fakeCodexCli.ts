@@ -25,6 +25,8 @@ export interface FakeCodexCliReport {
     | 'app-server-request'
     | 'color-query-response'
     | 'color-query-timeout'
+    | 'diagram-created'
+    | 'diagram-failed'
     | 'draw'
     | 'exit'
     | 'hook-error'
@@ -503,6 +505,38 @@ async function publishSessionEnd(sessionId) {
   })
 }
 
+// Exercise the same local HTTP client configuration as the installed CLI, without logging credentials.
+async function drawDiagram() {
+  const config = configs.find(value => value.startsWith('mcp_servers.cleancode='))
+  const url = readConfigurationString(config, 'url=')
+  const token = process.env.CLEANCODE_MCP_TOKEN
+  if (!token || new URL(url).hostname !== '127.0.0.1') throw Error()
+  const send = async (message) => {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      redirect: 'error',
+      body: JSON.stringify({jsonrpc:'2.0',...message})
+    })
+    if(!response.ok)throw Error()
+    return message.id ? response.json() : undefined
+  }
+  await send({id:1,method:'initialize'})
+  await send({method:'notifications/initialized'})
+  const input = {
+    title: 'Storage path',
+    nodes: [{
+      id: 'save', label: 'Save document', shape:'database',status:'implemented',
+      source: {path:'store.ts',symbol:'saveDocument',line:2}
+    }]
+  }
+  const result = await send({id:2,method:'tools/call',params:{
+    name:'canvas_create',arguments:{action:'create_diagram',input}
+  }})
+  if(result.result?.isError!==false) throw Error()
+  report('diagram-created')
+}
+
 function handleTerminalInput(data) {
   if (promptCapture === '1' || promptCapture === 'text') {
     report('prompt-input', { inputBase64: data.toString('base64') })
@@ -550,6 +584,8 @@ function handleTerminalInput(data) {
         publishTerminalTitle(true)
       } else if (command === '/quit') {
         void exitThroughSessionEnd()
+      } else if (command === '/diagram' && promptCapture==='text') {
+        void drawDiagram().catch(()=>report('diagram-failed'))
       } else if (command === '/color-query') {
         beginColorQueryProbe()
       }

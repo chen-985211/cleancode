@@ -9,6 +9,8 @@ import type {
   AgentBlockPositionSnapshot,
   AgentTerminalBlockSizeSnapshot
 } from './AgentBlockGraphProtocol'
+import { agentDiagramToolDefinitions } from './AgentDiagramMcpCatalog'
+import type { AgentDiagramInputs, AgentDiagramOutput } from '../ports/AgentDiagramToolPort'
 import { agentTodoToolDefinitions } from './AgentTodoMcpCatalog'
 import type { AgentTodoInputs, AgentTodoOutput } from '../ports/AgentTodoToolPort'
 import type { AgentToolName } from '../../domain/value-objects/AgentToolName'
@@ -65,6 +67,7 @@ const unchangedGraphOutputSchema = blockGraphOutputSchema()
 export const agentToolDefinitions: readonly AgentToolDefinition[] = [
   ...agentCollaborationToolDefinitions,
   ...agentTodoToolDefinitions,
+  ...agentDiagramToolDefinitions,
   graphTool({
     annotations: readOnlyToolAnnotations,
     description:
@@ -438,7 +441,8 @@ export interface ArrangeTerminalLayoutAgentToolInput {
   readonly blockIds: readonly string[]
 }
 
-export interface AgentToolInputByName extends AgentCollaborationInputByName, AgentTodoInputs {
+export interface AgentToolInputByName
+  extends AgentCollaborationInputByName, AgentTodoInputs, AgentDiagramInputs {
   readonly arrange_terminal_layout: ArrangeTerminalLayoutAgentToolInput
   readonly connect_terminal_blocks: ConnectTerminalBlocksAgentToolInput
   readonly create_block: CreateBlockAgentToolInput
@@ -460,6 +464,7 @@ export interface AgentToolInputByName extends AgentCollaborationInputByName, Age
 export type AgentToolOutput =
   | AgentCollaborationOutput
   | AgentTodoOutput
+  | AgentDiagramOutput
   | {
       readonly connectionId?: string
       readonly createdBlockId?: string
@@ -508,7 +513,10 @@ export type AgentToolStructuredContent =
       readonly graphChanged: false
       readonly output: Extract<
         AgentToolCompletedOutput,
-        { readonly type: 'terminal_workflow_plan' } | AgentCollaborationOutput | AgentTodoOutput
+        | { readonly type: 'terminal_workflow_plan' }
+        | AgentCollaborationOutput
+        | AgentTodoOutput
+        | AgentDiagramOutput
       >
       readonly status: 'completed'
       readonly toolCallId: string

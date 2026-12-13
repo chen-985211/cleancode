@@ -1,4 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { WorkspaceSourceLocation } from './workspaceSourceLocation'
+import {
+  useImperativeHandle,
+  type Ref,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { createPortal } from 'react-dom'
 import { FilesIcon } from '@phosphor-icons/react/dist/csr/Files'
 import { useI18n } from '../../../../../presentation/i18n/useI18n'
@@ -15,7 +24,11 @@ import { useWorkspaceFilesSize } from './useWorkspaceFilesSize'
 import '../../styles/workspace-files.css'
 import '../../styles/workspace-git.css'
 
+export interface WorkspaceFilesTarget {
+  open(location: WorkspaceSourceLocation): void
+}
 export function WorkspaceFilesControl({
+  ref,
   api,
   gitApi,
   project,
@@ -23,6 +36,7 @@ export function WorkspaceFilesControl({
   minimumCanvasWidth,
   onPanelLayoutChange
 }: {
+  readonly ref?: Ref<WorkspaceFilesTarget>
   readonly api: WorkspaceFilesApi
   readonly gitApi?: WorkspaceGitApi
   readonly project: ProjectSnapshot
@@ -32,7 +46,7 @@ export function WorkspaceFilesControl({
 }) {
   const { t } = useI18n()
   const trigger = useRef<HTMLButtonElement>(null)
-  const panel = useRef<{ close: () => void }>(null)
+  const panel = useRef<WorkspaceFilesTarget & { close: () => void }>(null)
   const [host, setHost] = useState<Element | null>(null)
   const [tabsByWorkspace] = useState(() => new Map<string, WorkspaceFileTabs>())
   const workspaceKey = JSON.stringify([
@@ -65,6 +79,23 @@ export function WorkspaceFilesControl({
       for (const doc of pendingWorkspaceFileDocuments(api, scope)) doc.suspend()
     }
   }, [api, scope])
+  const pending = useRef<{ key: string; location: WorkspaceSourceLocation } | null>(null)
+  useLayoutEffect(() => {
+    const request = pending.current
+    pending.current = null
+    if (host && request?.key === workspaceKey) panel.current?.open(request.location)
+  }, [host, workspaceKey])
+  useImperativeHandle(
+    ref,
+    () => ({
+      open(location) {
+        if (panel.current) return panel.current.open({ ...location })
+        pending.current = { key: workspaceKey, location: { ...location } }
+        setHost(trigger.current?.closest('.app-shell') ?? null)
+      }
+    }),
+    [workspaceKey]
+  )
   const close = () => {
     setHost(null)
     trigger.current?.focus({ preventScroll: true })

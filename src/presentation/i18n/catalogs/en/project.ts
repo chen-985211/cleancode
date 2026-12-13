@@ -55,6 +55,8 @@ export const enProjectMessages = {
   'workspaceFiles.select': 'Select a file to view or edit',
   'workspaceFiles.binary': 'Text preview is unavailable for this file format.',
   'workspaceFiles.tooLarge': 'This file exceeds the {limit} KiB preview limit.',
+  'workspaceFiles.locationUnavailable':
+    'Cannot identify this location in the current file. Check the line or symbol.',
   'workspaceFiles.edit': 'Edit {path}',
   'workspaceFiles.viewMode': 'File view',
   'workspaceFiles.preview': 'Preview',

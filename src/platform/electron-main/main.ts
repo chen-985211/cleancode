@@ -3,8 +3,8 @@ import { FindProjectByDirectoryUseCase } from '../../contexts/project/applicatio
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
 import { createAgentProviderRuntime } from './createAgentProviderRuntime'
 import { createAgentSessionRuntime } from './createAgentSessionRuntime'
-import { todoChannels } from '../ipc/todoChannels'
-import { registerCanvasImageRuntime } from './canvasImageIpcHandlers'
+import { notifyTodoChange } from './workspaceChangeNotifications'
+import { registerCanvasAssets } from './registerCanvasAssets'
 import { registerProjectTodos } from './projectTodosRuntime'
 import { registerProjectIssuesRuntime } from './projectIssuesRuntime'
 import { registerWorkspaceFileHandlers } from './workspaceFileIpcHandlers'
@@ -307,22 +307,20 @@ const agentBlockGraphToolAdapter = new BlockGraphAgentToolAdapter({
   updateTerminalExecutionConfig: (command) => updateTerminalExecutionConfigUseCase.execute(command),
   updateTerminalGroupMetadata: (command) => updateTerminalGroupMetadataUseCase.execute(command)
 })
-const canvasImages = registerCanvasImageRuntime(ipcMain, consoleLogger, appStateDirectoryPath)
+const canvasAssets = registerCanvasAssets(ipcMain, consoleLogger, appStateDirectoryPath)
 const todoRuntime = registerProjectTodos(
   appStateDirectoryPath,
   ipcMain,
   consoleLogger,
-  (projectId) => {
-    for (const win of BrowserWindow.getAllWindows())
-      if (!win.isDestroyed()) win.webContents.send(todoChannels.changed, projectId)
-  }
+  notifyTodoChange
 )
 const executeAgentToolUseCase = new ExecuteAgentToolUseCase(
   agentBlockGraphToolAdapter,
   agentAuditRepository,
   agentSessionRepository,
   collaborationTools,
-  todoRuntime.tools
+  todoRuntime.tools,
+  canvasAssets.tools
 )
 const agentSessionService = createAgentSessionRuntime({
   terminalSessions: terminalSessionService,
@@ -569,7 +567,8 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
   const canvasArrangement = await canvasArrangementRuntime.loadWorkspace({
     agents,
     graph,
-    listImageIds: canvasImages.listIds,
+    listImageIds: canvasAssets.listImageIds,
+    listDiagramIds: canvasAssets.listDiagramIds,
     projectDirectory: project.directory,
     projectId: project.id,
     workspaceId: currentWorkspace.workspaceId
@@ -695,6 +694,6 @@ const applicationQuitLifecycle = bindApplicationQuitLifecycle({
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
     await applicationRuntimeShutdown.dispose()
-    await Promise.all([todoRuntime.drain(), canvasImages.drain()])
+    await Promise.all([todoRuntime.drain(), canvasAssets.drain()])
   }
 })

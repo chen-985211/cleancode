@@ -40,6 +40,7 @@ export function createCanvasArrangementRuntime(storageDirectory: string) {
     async loadWorkspace(input: {
       readonly agents: readonly WorkspaceAgentSnapshot[]
       readonly graph: BlockGraphSnapshot
+      readonly listDiagramIds?: (scope: ImageScope) => Promise<readonly string[]>
       readonly listImageIds: (scope: ImageScope) => Promise<readonly string[]>
       readonly projectDirectory: string
       readonly projectId: string
@@ -55,10 +56,22 @@ export function createCanvasArrangementRuntime(storageDirectory: string) {
       const imageIds = savedImages.length
         ? await input.listImageIds(input).catch(() => savedImages)
         : []
+      const savedDiagrams = (arrangement.layerOrder ?? []).flatMap((item) =>
+        item.kind === 'diagram' ? [item.diagramId] : []
+      )
+      const diagramIds =
+        savedDiagrams.length && input.listDiagramIds
+          ? await input.listDiagramIds(input).catch(() => savedDiagrams)
+          : savedDiagrams
       arrangement = await reconcileArrangement.execute({
         projectDirectory: input.projectDirectory,
         projectId: input.projectId,
-        validLayerItemKeys: resolveValidCanvasLayerItemKeys(input.graph, input.agents, imageIds),
+        validLayerItemKeys: resolveValidCanvasLayerItemKeys(
+          input.graph,
+          input.agents,
+          imageIds,
+          diagramIds
+        ),
         validItemKeys: resolveValidCanvasArrangementItemKeys(
           arrangement,
           input.graph,

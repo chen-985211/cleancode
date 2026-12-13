@@ -32,7 +32,7 @@ export function TerminalWorkflowDragHandle({ data }: { readonly data: TerminalFl
       type="button"
       ref={surfaceRef}
       style={style}
-      className={`terminal-workflow-drag-handle nodrag nopan ${className}`}
+      className={`terminal-workflow-drag-handle canvas-drag-label nodrag nopan ${className}`}
       data-canvas-drag-target={JSON.stringify({
         type: 'workflow',
         terminalBlockIds: data.workflowDragTerminalIds

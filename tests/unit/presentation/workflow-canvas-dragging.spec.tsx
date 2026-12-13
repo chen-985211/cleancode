@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
-import { useWorkflowCanvasDragging } from '../../../src/presentation/app-shell/workbench/useWorkflowCanvasDragging'
+import { useCanvasLabelDragging } from '../../../src/presentation/app-shell/workbench/useCanvasLabelDragging'
 import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 
-describe('workflow canvas dragging', () => {
+describe('canvas label dragging', () => {
   it.each(['shortcut', 'unmarked'])(
     'does not claim a workflow gesture from a %s outside the canvas drag handle',
     (origin) => {
@@ -140,6 +140,64 @@ describe('workflow canvas dragging', () => {
     canvas.remove()
   })
 
+  it('measures a diagram move from the original press and restores its position on cancel', () => {
+    const { result, store, calls, event, diagram } = setupDiagram()
+    act(() => result.current.begin(event(30, 40)))
+    act(() => result.current.preview(event(38, 45)))
+    act(() => result.current.preview(event(76, 8)))
+    expect(store.getNodes().map((node) => node.position.x)).toEqual([10, 510, 102])
+    act(() => result.current.cancel())
+    expect(calls.commit).not.toHaveBeenCalled()
+    expect(store.getNodes().at(-1)?.position).toEqual(diagram.position)
+  })
+
+  it('does not restore or commit a diagram removed during a drag', () => {
+    const { result, store, calls, event, diagram } = setupDiagram()
+    act(() => result.current.begin(event(30, 40)))
+    act(() => result.current.preview(event(38, 45)))
+    store.setNodes((nodes) => nodes.filter((node) => node.id !== diagram.id))
+    act(() => result.current.commit(event(76, 8)))
+    expect(store.getNodes().map((node) => node.id)).toEqual(['a', 'b'])
+    expect(calls.commit).not.toHaveBeenCalled()
+  })
+
+  it.each(['Enter', 'Escape', 'blur'])(
+    'moves just the diagram from its keyboard label until %s',
+    (finish) => {
+      const { result, store, calls, label, diagram } = setupDiagram()
+      const press = (key: string) =>
+        act(() =>
+          result.current.keyDown({
+            key,
+            target: label,
+            preventDefault: vi.fn(),
+            stopPropagation: vi.fn()
+          } as never)
+        )
+      press(' ')
+      expect(label).toHaveAttribute('aria-pressed', 'true')
+      press('ArrowRight')
+      expect(store.getNodes().map((node) => node.position.x)).toEqual([10, 510, 42])
+      expect(calls.commit).not.toHaveBeenCalled()
+      if (finish === 'Enter') {
+        press('Enter')
+        expect(calls.commit).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          expect.objectContaining({ id: diagram.id, position: { x: 42, y: 20 } })
+        )
+      } else {
+        act(() => {
+          if (finish === 'Escape')
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: finish }))
+          else label.dispatchEvent(new FocusEvent('blur'))
+        })
+        expect(calls.commit).not.toHaveBeenCalled()
+        expect(store.getNodes().at(-1)?.position).toEqual(diagram.position)
+        expect(calls.cancel).toHaveBeenCalledExactlyOnceWith(diagram.id)
+      }
+      expect(label).not.toHaveAttribute('aria-pressed')
+    }
+  )
   it('supports keyboard grabbing, moving and placing the same complete workflow', () => {
     const { result, store, calls, canvas, label } = setup()
     label.dataset.canvasDragOrigin = 'canvas'
@@ -195,6 +253,22 @@ describe('workflow canvas dragging', () => {
   )
 })
 
+function setupDiagram() {
+  const context = setup(0.5)
+  const { store, canvas, label } = context
+  const diagram = {
+    id: 'diagram-1',
+    type: 'diagram',
+    position: { x: 10, y: 20 },
+    data: {}
+  } as WorkbenchFlowNode
+  store.setNodes([...store.getNodes(), diagram])
+  label.dataset.canvasDragTarget = JSON.stringify({ type: 'diagram', diagramId: diagram.id })
+  delete label.dataset.canvasDragScope
+  canvas.append(label)
+  return { ...context, diagram }
+}
+
 function setup(zoom = 1) {
   const store = createWorkbenchNodeStore(
     ['a', 'b'].map(
@@ -233,7 +307,7 @@ function setup(zoom = 1) {
     }
   }
   const { result } = renderHook(() =>
-    useWorkflowCanvasDragging({
+    useCanvasLabelDragging({
       instanceRef: instanceRef as never,
       surfaceRef: { current: canvas },
       nodeStore: store,

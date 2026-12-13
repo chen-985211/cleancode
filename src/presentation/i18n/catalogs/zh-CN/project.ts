@@ -53,6 +53,7 @@ export const zhCNProjectMessages = {
   'workspaceFiles.select': '选择文件以查看或编辑',
   'workspaceFiles.binary': '此文件格式不支持文本预览。',
   'workspaceFiles.tooLarge': '文件超过 {limit} KiB，无法预览。',
+  'workspaceFiles.locationUnavailable': '无法在当前文件中确定这处引用，请核对行号或符号名。',
   'workspaceFiles.edit': '编辑 {path}',
   'workspaceFiles.viewMode': '文件视图',
   'workspaceFiles.preview': '预览',

@@ -26,6 +26,8 @@ import {
   type ApplicationUpdateSnapshot
 } from '../ipc/applicationUpdateChannels'
 
+import type { DiagramApi } from '../../contexts/canvas-diagram/application/CanvasDiagrams'
+import { diagramChannels } from '../ipc/diagramChannels'
 import type { CanvasImageApi } from '../../contexts/canvas-image/application/CanvasImages'
 import { canvasImageChannels } from '../ipc/canvasImageChannels'
 import type { WorkspaceFilesApi } from '../../contexts/project/application/dto/WorkspaceFiles'
@@ -134,6 +136,12 @@ const cleancodeApi = {
     commitFiles: (target) => invokeCleancode(workspaceGitChannels.commitFiles, target),
     diff: (target) => invokeCleancode(workspaceGitChannels.diff, target)
   } satisfies WorkspaceGitApi,
+  canvasDiagrams: {
+    restore: (scope) => invokeCleancode(diagramChannels.restore, scope),
+    move: (command) => invokeCleancode(diagramChannels.move, command),
+    remove: (target) => invokeCleancode(diagramChannels.remove, target),
+    onChanged: (listener) => subscribeRendererEvent(diagramChannels.changed, listener)
+  } satisfies DiagramApi,
   canvasImages: {
     list: (scope) => invokeCleancode(canvasImageChannels.list, scope),
     restore: (scope) => invokeCleancode(canvasImageChannels.restore, scope),

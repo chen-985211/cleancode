@@ -33,10 +33,10 @@ export function projectWorkbenchCanvasLayers({
   readonly promotions?: readonly (readonly string[])[]
 }): { nodes: WorkbenchFlowNode[]; edges: Edge[]; nodeOrder: string[] } {
   const layers = createCanvasLayers(nodes, edges, graph)
-  // A terminal can be dragged before the separate image feed has finished restoring.
+  // A terminal can be dragged before independent asset feeds have finished restoring.
   for (const item of arrangement?.layerOrder ?? []) {
-    if (item.kind !== 'image') continue
-    const id = imageFlowNodeId(item.imageId)
+    if (item.kind !== 'image' && item.kind !== 'diagram') continue
+    const id = item.kind === 'diagram' ? item.diagramId : imageFlowNodeId(item.imageId)
     if (!layers.has(id)) layers.set(id, { key: id, units: new Map([[id, [id]]]) })
   }
   const stackedKeys = new Set<string>()
@@ -165,7 +165,7 @@ function createCanvasLayers(
   for (const node of nodes) {
     const ids = node.type === 'terminal' ? (unitByTerminalId.get(node.id) ?? [node.id]) : [node.id]
     const unitKey =
-      node.type === 'image'
+      node.type === 'image' || node.type === 'diagram'
         ? node.id
         : node.type === 'agentConsole'
           ? canvasArrangementItemKey({

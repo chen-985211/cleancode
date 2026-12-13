@@ -41,6 +41,7 @@ import {
 import { registerIpcHandler, type IpcMainLike } from '../../../src/platform/ipc/registerIpcHandler'
 import { legacyApplicationErrorCodes } from '../../fixtures/applicationErrorCodes'
 import { todoErrorCodes } from '../../../src/contexts/todo/application/errors/TodoErrors'
+import { diagramErrorCodes } from '../../../src/contexts/canvas-diagram/application/CanvasDiagrams'
 import { canvasImageErrorCodes } from '../../../src/contexts/canvas-image/application/errors/CanvasImageError'
 import { ipcErrorCodes } from '../../../src/platform/ipc/IpcError'
 import type * as ProjectErrorModule from '../../../src/contexts/project/application/errors/ProjectErrors'
@@ -78,6 +79,7 @@ describe('application error catalog composition', () => {
       ...blockGraphErrorCodes,
       ...canvasArrangementErrorCodes,
       ...canvasImageErrorCodes,
+      ...diagramErrorCodes,
       ...runErrorCodes,
       ...agentErrorCodes,
       ...todoErrorCodes,
@@ -96,6 +98,7 @@ describe('application error catalog composition', () => {
       ...blockGraphErrorCodes,
       ...canvasArrangementErrorCodes,
       ...canvasImageErrorCodes,
+      ...diagramErrorCodes,
       ...agentErrorCodes,
       ...todoErrorCodes,
       ...runErrorCodes,
@@ -111,6 +114,7 @@ describe('application error catalog composition', () => {
       ['block-graph', blockGraphErrorCodes],
       ['canvas-arrangement', canvasArrangementErrorCodes],
       ['canvas-image', canvasImageErrorCodes],
+      ['canvas-diagram', diagramErrorCodes],
       ['agent', agentErrorCodes],
       ['run', runErrorCodes],
       ['ipc', ipcErrorCodes],

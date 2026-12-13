@@ -1,6 +1,16 @@
 import { forwardRef } from 'react'
 import FileClockIcon from '@hugeicons/core-free-icons/FileClockIcon'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { DesktopIcon } from '@phosphor-icons/react/dist/csr/Desktop'
+import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database'
+import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
+import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray'
+import { FileTextIcon } from '@phosphor-icons/react/dist/csr/FileText'
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight'
+import { DiamondIcon } from '@phosphor-icons/react/dist/csr/Diamond'
+import { PlayCircleIcon } from '@phosphor-icons/react/dist/csr/PlayCircle'
+import { ChatCircleDotsIcon } from '@phosphor-icons/react/dist/csr/ChatCircleDots'
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft'
 import { ArrowsMergeIcon } from '@phosphor-icons/react/dist/csr/ArrowsMerge'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
@@ -92,6 +102,16 @@ const workbenchIconDefinitions = {
   crop: [CropIcon, 'crop', 'bold'],
   delete: [TrashIcon, 'trash', 'bold', 'fill'],
   disclosure: [CaretDownIcon, 'caret-down', 'bold'],
+  'diagram-client': [DesktopIcon, 'desktop', 'regular'],
+  'diagram-database': [DatabaseIcon, 'database', 'regular'],
+  'diagram-service': [HardDrivesIcon, 'hard-drives', 'regular'],
+  'diagram-queue': [TrayIcon, 'tray', 'regular'],
+  'diagram-document': [FileTextIcon, 'file-text', 'regular'],
+  'diagram-process': [ArrowRightIcon, 'arrow-right', 'regular'],
+  'diagram-decision': [DiamondIcon, 'diamond', 'regular'],
+  'diagram-start': [PlayCircleIcon, 'play-circle', 'regular'],
+  'diagram-ask': [ChatCircleDotsIcon, 'chat-circle-dots', 'regular'],
+  'diagram-back': [CaretLeftIcon, 'caret-left', 'bold'],
   disconnect: [LinkBreakIcon, 'link-break', 'bold'],
   download: [DownloadSimpleIcon, 'download-simple', 'bold'],
   'drag-handle': [DotsSixVerticalIcon, 'dots-six-vertical', 'regular'],

@@ -6,6 +6,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type CSSProperties
 } from 'react'
@@ -18,6 +19,7 @@ import {
   type WorkspaceFileChangeListener,
   type WorkspaceFilesApi
 } from '../../../application/dto/WorkspaceFiles'
+import { locateWorkspaceSource, type WorkspaceSourceLocation } from './workspaceSourceLocation'
 import { FileSourceLines } from './FileSourceLines'
 import {
   editorText,
@@ -32,9 +34,11 @@ const WorkspaceMarkdown = lazy(() => import('./WorkspaceMarkdown'))
 
 const FileEditor = memo(function FileEditor({
   model,
+  location,
   path,
   text
 }: {
+  readonly location?: WorkspaceSourceLocation
   readonly model: WorkspaceFileDocument
   readonly path: string
   readonly text: string
@@ -48,9 +52,35 @@ const FileEditor = memo(function FileEditor({
     // Native edits already have the right value and selection. Replace it only on a disk refresh.
     if (input.current && input.current.value !== text) input.current.value = text
   }, [text])
+  const visited = useRef<WorkspaceSourceLocation>(undefined)
+  const [unresolved, setUnresolved] = useState<WorkspaceSourceLocation>()
+  useLayoutEffect(() => {
+    const editor = input.current
+    if (!editor || !location || visited.current === location) return
+    visited.current = location
+    const match = locateWorkspaceSource(editor.value, location)
+    setUnresolved(match ? undefined : location)
+    if (!match) return
+    editor.focus({ preventScroll: true })
+    editor.setSelectionRange(match.start, match.end)
+    const container = editor.closest('.workspace-file-editor__scroll')
+    const row = container?.querySelector('[data-line="' + match.line + '"]')
+    if (row) row.scrollIntoView?.({ block: 'center' })
+    else if (container)
+      container.scrollTop = Math.max(
+        0,
+        (match.line - 1) * parseFloat(getComputedStyle(editor).lineHeight) -
+          container.clientHeight / 2
+      )
+  }, [location])
   const plain = <FileSourceLines lines={lines} />
   return (
     <div className="workspace-file-editor__scroll">
+      {location && unresolved === location && (
+        <div role="alert" className="workspace-files__notice">
+          {t('workspaceFiles.locationUnavailable')}
+        </div>
+      )}
       <div
         className="workspace-file-editor"
         data-wrap={wrapped}
@@ -108,6 +138,7 @@ const FileEditor = memo(function FileEditor({
 
 export function WorkspaceFileContent({
   model,
+  location,
   path,
   api,
   documentFormat,
@@ -115,6 +146,7 @@ export function WorkspaceFileContent({
   onSourceChange,
   onOpenFile
 }: {
+  readonly location?: WorkspaceSourceLocation
   readonly model: WorkspaceFileDocument
   readonly path: string
   readonly api: WorkspaceFilesApi
@@ -215,7 +247,7 @@ export function WorkspaceFileContent({
         </div>
       )}
       {showSource || !documentFormat ? (
-        <FileEditor model={model} path={path} text={text} />
+        <FileEditor location={location} model={model} path={path} text={text} />
       ) : documentFormat === 'svg' ? (
         <WorkspaceMediaView content={text} mimeType="image/svg+xml" label={path} />
       ) : (

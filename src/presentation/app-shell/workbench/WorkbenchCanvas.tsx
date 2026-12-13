@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
-import { WorkbenchCanvasImages } from './WorkbenchCanvasImages'
+import { WorkbenchCanvasAssets } from './WorkbenchCanvasAssets'
+import type { WorkspaceFilesTarget } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
 import { useWorkbenchNodeDragSession } from './nodes/useWorkbenchNodeDragSession'
 import { useWorkbenchCanvasSize } from './viewport/useWorkbenchCanvasSize'
 import { useStatusbarMinimumWidth } from './useStatusbarMinimumWidth'
@@ -61,7 +62,7 @@ import {
   toWorkbenchFlowPosition
 } from './workbenchCanvasInteractionTargets'
 import { useWorkbenchCanvasViewportRestoration } from './viewport/useWorkbenchCanvasViewportRestoration'
-import { useWorkflowCanvasDragging } from './useWorkflowCanvasDragging'
+import { useCanvasLabelDragging } from './useCanvasLabelDragging'
 import { useWorkbenchCanvasEdges } from './useWorkbenchCanvasEdges'
 import { useWorkbenchCanvasLayers } from './useWorkbenchCanvasLayers'
 import type { WorkbenchCanvasProps } from './workbenchCanvasProps'
@@ -267,6 +268,7 @@ export function WorkbenchCanvas({
     WorkbenchFlowNode,
     Edge
   > | null>(null)
+  const fileTarget = useRef<WorkspaceFilesTarget>(null)
   const canvasSurfaceRef = useRef<HTMLDivElement | null>(null)
   const { canvasSize, workbenchWidth } = useWorkbenchCanvasSize(
     canvasSurfaceRef,
@@ -281,7 +283,7 @@ export function WorkbenchCanvas({
   })
   const activeDraggedNodeRef = nodeDragSession.activeRef
   const cancelledDragIdRef = nodeDragSession.cancelledRef
-  const workflowDragging = useWorkflowCanvasDragging({
+  const labelDragging = useCanvasLabelDragging({
     instanceRef: reactFlowInstanceRef,
     surfaceRef: canvasSurfaceRef,
     nodeStore,
@@ -421,27 +423,26 @@ export function WorkbenchCanvas({
             .filter(Boolean)
             .join(' ')}
           onKeyDownCapture={(event) => {
-            workflowDragging.keyDown(event)
+            labelDragging.keyDown(event)
             connectionInteraction.onKeyDown(event)
           }}
           onPointerDownCapture={(event) => {
             paneInteraction.capturePress(event)
-            if (!workflowDragging.begin(event)) templateInteraction.beginSelection(event)
+            if (!labelDragging.begin(event)) templateInteraction.beginSelection(event)
           }}
           onPointerMoveCapture={(event) => {
-            if (!workflowDragging.preview(event)) templateInteraction.continueInteraction(event)
+            if (!labelDragging.preview(event)) templateInteraction.continueInteraction(event)
           }}
           onPointerEnter={placementTemplate ? templateInteraction.continueInteraction : undefined}
           onPointerLeave={templateInteraction.hidePlacementPreview}
           onPointerUpCapture={(event) => {
-            if (!workflowDragging.commit(event)) templateInteraction.completeSelection(event)
+            if (!labelDragging.commit(event)) templateInteraction.completeSelection(event)
           }}
           onPointerCancelCapture={templateInteraction.cancelSelection}
           onClickCapture={(event) => {
-            if (!workflowDragging.suppressClick(event))
-              templateInteraction.placeFromCanvasClick(event)
+            if (!labelDragging.suppressClick(event)) templateInteraction.placeFromCanvasClick(event)
           }}
-          onDragStartCapture={workflowDragging.preventNativeDrag}
+          onDragStartCapture={labelDragging.preventNativeDrag}
         >
           <WorkbenchToolbar
             agentProviders={agentProviders}
@@ -593,7 +594,8 @@ export function WorkbenchCanvas({
               zoomOnScroll={false}
               proOptions={{ hideAttribution: true }}
             >
-              <WorkbenchCanvasImages
+              <WorkbenchCanvasAssets
+                fileTarget={fileTarget}
                 workbench={currentWorkbench}
                 instanceRef={reactFlowInstanceRef}
                 notifications={notifications}
@@ -673,6 +675,7 @@ export function WorkbenchCanvas({
         <div ref={setNavigationLayer} className="workbench-navigation-layer" />
         {paneInteraction.drawer}
         <CanvasStatusbar
+          fileTarget={fileTarget}
           minimumCanvasWidth={statusbarMinimumWidth}
           onFilesPanelLayoutChange={paneInteraction.setFilesPanel}
           quickExecutionRef={setQuickExecutionContainer}

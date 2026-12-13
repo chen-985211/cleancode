@@ -1,3 +1,4 @@
+import { useDiagramAgent } from '../diagram/diagramRecipients'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSerializedAppError } from '../../../../../shared-kernel/application/errors/AppError'
 
@@ -138,15 +139,23 @@ export function AgentConsole({
     rememberFocus,
     releaseFocus
   } = useAgentApprovalPanel(activeApproval?.request.approvalId)
+  const receivingSession =
+    !isExiting &&
+    !providerFeedback.blocking &&
+    session?.agentId === activeAgent.agentId &&
+    session.workspaceId === currentWorkspaceId
+      ? session
+      : null
   const todoDrop = useTodoAgentDrop(
     currentWorkbench?.project.id,
     activeAgent.name,
-    !isExiting &&
-      !providerFeedback.blocking &&
-      session?.agentId === activeAgent.agentId &&
-      session.workspaceId === currentWorkspaceId
-      ? session
-      : null,
+    receivingSession,
+    promptWriter
+  )
+  useDiagramAgent(
+    currentWorkbench?.project.id,
+    activeAgent.name,
+    approvalOpen ? null : receivingSession,
     promptWriter
   )
   const isAttachPending = attachOperation.status === 'pending'

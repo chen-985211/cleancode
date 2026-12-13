@@ -15,6 +15,7 @@ export function createWorkbenchNodeOccupancy(
     .filter(
       (node) =>
         node.type === 'image' ||
+        node.type === 'diagram' ||
         node.type === 'agentConsole' ||
         node.type === 'terminalGroup' ||
         (node.type === 'terminal' && !groupedTerminalIds.has(node.id))

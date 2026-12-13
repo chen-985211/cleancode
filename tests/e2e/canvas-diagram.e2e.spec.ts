@@ -1,0 +1,133 @@
+// @vitest-environment node
+
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { readFakeCodexCliReports } from '../fixtures/contexts/agent/fakeCodexCli'
+import { agentCliReadyTimeoutMs, waitForAgentTerminalReady } from '../support/e2eAgentRuntime'
+import { pollUntilState } from '../support/e2ePolling'
+import { createCodexAgent, launchWorkspaceAgentsE2e } from '../support/e2eWorkspaceAgents'
+import {
+  electronLaunchTimeoutMs,
+  electronScenarioTimeoutMs,
+  expectDesktopRuntime,
+  teardownE2eScenario,
+  type E2eScenarioResources
+} from '../support/e2eWorkbench'
+import { setElectronContentSize } from '../support/e2eWindow'
+
+const resources: E2eScenarioResources = {}
+afterEach(async ({ task }) =>
+  teardownE2eScenario({ resources, taskFailed: task.result?.state === 'fail', taskName: task.name })
+)
+
+it(
+  'draws through native MCP, opens a workspace line and writes only a draft back to the drawing CLI',
+  async () => {
+    const { workbench, fakeCodex, page } = await launchWorkspaceAgentsE2e(resources, 'cc-diagram', {
+      capturePrompt: true
+    })
+    const line = 'export function saveDocument() {}'
+    await writeFile(join(workbench.projectDirectory, 'store.ts'), '// storage\n' + line + '\n')
+    await setElectronContentSize(resources.electronApp!, { width: 1440, height: 990 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expectDesktopRuntime(page)
+    await page.getByRole('button', { name: '添加项目' }).click()
+    await createCodexAgent(page)
+    const terminal = await waitForAgentTerminalReady(page)
+    const reports = () => readFakeCodexCliReports(fakeCodex.reportPath)
+    const session = await pollUntilState({
+      description: 'fake CLI attached',
+      timeoutMs: agentCliReadyTimeoutMs,
+      observe: async () => (await reports()).find((r) => r.kind === 'session')?.pid,
+      accept: Boolean
+    })
+    const input = page.locator(
+      '[data-agent-console-node="' + terminal.agentId + '"] .xterm-helper-textarea'
+    )
+    await input.focus()
+    await page.keyboard.type('/diagram')
+    await page.keyboard.press('Enter')
+    const result = await pollUntilState({
+      description: 'diagram tool completion',
+      timeoutMs: agentCliReadyTimeoutMs,
+      observe: async () =>
+        (await reports()).find((r) => r.pid === session && r.kind.startsWith('diagram-'))?.kind,
+      accept: Boolean
+    })
+    expect(result).toBe('diagram-created')
+    const diagram = page.getByRole('region', { name: 'Storage path' })
+    const save = diagram.getByRole('button', { name: /Save document/ })
+    const title = diagram.getByRole('button', { name: '拖动图解「Storage path」' })
+    await title.hover()
+    const origin = (await save.boundingBox())!
+    const shape = (await save.elementHandle())!
+    const waitForOffset = (dx: number, dy: number) =>
+      page.waitForFunction(
+        ({ element, x, y }) => {
+          const rect = element.getBoundingClientRect()
+          return Math.abs(rect.x - x) < 1 && Math.abs(rect.y - y) < 1
+        },
+        { element: shape, x: origin.x + dx, y: origin.y + dy }
+      )
+    const start = (await title.boundingBox())!
+    await page.mouse.down()
+    await page.mouse.move(start.x + start.width / 2 + 46, start.y + start.height / 2 - 32, {
+      steps: 6
+    })
+    await page.mouse.up()
+    await waitForOffset(46, -32)
+    await title.press('Space')
+    await title.press('ArrowRight')
+    await waitForOffset(62, -32)
+    await title.press('Escape')
+    await waitForOffset(46, -32)
+    await title.press('Enter')
+    await title.press('ArrowDown')
+    await title.press('Space')
+    await waitForOffset(46, -16)
+    await save.hover()
+    const before = (await save.boundingBox())!
+    const viewport = page.locator('.react-flow__viewport')
+    const scale = await viewport.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a)
+    await page.mouse.wheel(0, -90)
+    await page.waitForFunction(
+      ({ width, scale }) =>
+        new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')!).transform)
+          .a > scale &&
+        document.querySelector('.diagram-shape')!.getBoundingClientRect().width > width + 1,
+      { width: before.width, scale }
+    )
+    await save.click()
+    await diagram.getByRole('button', { name: /store.ts/ }).click()
+    const source = page.getByRole('textbox', { name: '编辑 store.ts' })
+    await source.waitFor()
+    expect(
+      await source.evaluate((editor: HTMLTextAreaElement) =>
+        editor.value.slice(editor.selectionStart, editor.selectionEnd)
+      )
+    ).toBe(line)
+    await page.getByRole('button', { name: '收起文件侧栏' }).click()
+    await diagram.getByRole('button', { name: '追问' }).click()
+    await diagram.getByRole('button', { name: '填入草稿' }).click()
+    const received = await pollUntilState({
+      description: 'author receives the selected source as editable input',
+      timeoutMs: agentCliReadyTimeoutMs,
+      observe: async () =>
+        Buffer.concat(
+          (await reports())
+            .filter((r) => r.pid === session && r.kind === 'prompt-input')
+            .map((r) => Buffer.from(r.inputBase64!, 'base64'))
+        )
+          .toString()
+          .split('/diagram')
+          .at(-1)!
+          .trimStart(),
+      accept: (text) => text.includes('saveDocument')
+    })
+    expect(received).toContain('Save document')
+    expect(received).toContain('diagram-')
+    expect(received).not.toMatch(/[\r\n]/)
+    await page.screenshot({ path: join('test-results', 'canvas-diagram', 'desktop-draft.png') })
+  },
+  electronLaunchTimeoutMs + electronScenarioTimeoutMs
+)

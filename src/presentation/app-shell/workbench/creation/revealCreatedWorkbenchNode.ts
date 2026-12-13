@@ -17,6 +17,7 @@ interface RevealCreatedWorkbenchNodeInput {
   readonly nodePosition: WorkbenchNodePosition
   readonly nodeSize: WorkbenchNodeSize
   readonly reactFlowInstance: ReactFlowInstance<WorkbenchFlowNode, Edge>
+  readonly oversized?: 'center-at-minimum'
   readonly safeViewport: WorkbenchScreenRect
 }
 
@@ -24,6 +25,7 @@ export function revealCreatedWorkbenchNode({
   canvasSize,
   nodePosition,
   nodeSize,
+  oversized,
   reactFlowInstance,
   safeViewport
 }: RevealCreatedWorkbenchNodeInput): Promise<boolean> {
@@ -34,6 +36,7 @@ export function revealCreatedWorkbenchNode({
       canvasSize,
       nodePosition,
       nodeSize,
+      oversized,
       safeViewport
     })
   } satisfies WorkbenchViewportCommand

@@ -1,7 +1,10 @@
 import type { CSSProperties, Ref } from 'react'
 
 import { WorkspaceExternalOpenControl } from '../../../contexts/project/presentation/components/WorkspaceExternalOpenControl'
-import { WorkspaceFilesControl } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
+import {
+  WorkspaceFilesControl,
+  type WorkspaceFilesTarget
+} from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesControl'
 import type { WorkspaceFilesPanelLayout } from '../../../contexts/project/presentation/components/workspace-files/WorkspaceFilesPanel'
 import { useWorkspaceExternalOpen } from '../../../contexts/project/presentation/view-models/useWorkspaceExternalOpen'
 import type { TerminalRuntimeAvailabilitySnapshot } from '../../../contexts/run/application/dto/TerminalRuntimeAvailability'
@@ -127,12 +130,14 @@ interface CanvasStatusbarProps {
   readonly initialWorkbenchLoadPhase: InitialWorkbenchLoadPhase
   readonly currentWorkbench: WorkbenchSnapshot | null
   readonly currentWorkspace: CurrentWorkspace | undefined
+  readonly fileTarget?: Ref<WorkspaceFilesTarget>
   readonly motionRef?: Ref<HTMLElement>
   readonly quickExecutionRef?: Ref<HTMLDivElement>
   readonly notifications: AppNotificationController
 }
 
 export function CanvasStatusbar({
+  fileTarget,
   isDesktopRuntime,
   terminalRuntimeAvailability,
   initialWorkbenchLoadPhase,
@@ -187,6 +192,7 @@ export function CanvasStatusbar({
         currentWorkspace &&
         window.cleancode?.workspaceFiles && (
           <WorkspaceFilesControl
+            ref={fileTarget}
             api={window.cleancode.workspaceFiles}
             gitApi={window.cleancode.workspaceGit}
             minimumCanvasWidth={minimumCanvasWidth}
