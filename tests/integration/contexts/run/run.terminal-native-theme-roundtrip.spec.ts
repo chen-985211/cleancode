@@ -120,11 +120,9 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         join(project, 'swatches.mjs')
       )
       await desktop.mountIndexedGlyphs(renderer, source, agent ? 'agent' : 'terminal')
-      const dims = await page.evaluate(() => window.terminalIndexedFixture.dimensions())
-      observer = new OutputObserver({ cols: dims.columns, rows: dims.rows, allowProposedApi: true })
-      const screen = observer
       await page.evaluate(
         async (pairs) => {
+          await document.fonts.ready
           window.terminalIndexedFixture.setColorPairs(pairs)
           await window.terminalIndexedFixture.restoreContent('')
         },
@@ -133,6 +131,11 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
       const viewport = page.locator('[data-terminal-content-ready="true"]')
       await viewport.waitFor()
       expect(await viewport.getAttribute('data-terminal-renderer')).toBe(renderer)
+      // WebGL can change the cell width on activation. Restore fits the final renderer
+      // before we size the PTY, headless model and pixel sampler to the same grid.
+      const dims = await page.evaluate(() => window.terminalIndexedFixture.dimensions())
+      observer = new OutputObserver({ cols: dims.columns, rows: dims.rows, allowProposedApi: true })
+      const screen = observer
       let inputOffset = 0
       const write = (s: string) => processes.write(scope.sessionId, s)
       model.create({
@@ -259,6 +262,9 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
         })
         const file = name + '-' + stage + '.png'
         await writeFile(join(output, file), sample.png)
+        expect(await page.evaluate(() => window.terminalIndexedFixture.dimensions()), file).toEqual(
+          dims
+        )
         frames.push({
           theme,
           file,
