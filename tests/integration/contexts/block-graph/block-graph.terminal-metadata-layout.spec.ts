@@ -20,12 +20,15 @@ let page: Page
 let electronVersion: string
 const rendererErrors: string[] = []
 const output = join(process.cwd(), 'test-results', 'terminal-metadata-layout')
+const fixture = 'tests/fixtures/presentation/terminalMetadataLayout.html'
 
 beforeAll(async () => {
   profile = await mkdtemp(join(tmpdir(), 'cleancode-terminal-metadata-'))
   await mkdir(output, { recursive: true })
   server = await createServer({
     configFile: false,
+    cacheDir: join(profile, 'vite-cache'),
+    optimizeDeps: { entries: [fixture] },
     server: { host: '127.0.0.1', port: 0, watch: null, hmr: false }
   })
   await server.listen()
@@ -38,7 +41,6 @@ beforeAll(async () => {
   })
   page = await application.firstWindow()
   page.setDefaultTimeout(5_000)
-  // Cold Vite module loading has a separate budget from in-page interactions.
   page.setDefaultNavigationTimeout(30_000)
   page.on('pageerror', (error) => rendererErrors.push(error.message))
   electronVersion = await application.evaluate(() => process.versions.electron)
@@ -89,12 +91,17 @@ describe.each([
   let terminal: Locator
   beforeEach(async () => {
     await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' })
-    await page.goto(
-      `${server!.resolvedUrls!.local[0]}tests/fixtures/presentation/terminalMetadataLayout.html?theme=${theme}`
-    )
+    // Let Vite load the module graph under the component readiness deadline.
+    // The hook must outlive both Playwright deadlines so a failure identifies the slow step.
+    await page.goto(`${server!.resolvedUrls!.local[0]}${fixture}?theme=${theme}`, {
+      waitUntil: 'commit',
+      timeout: 10_000
+    })
     terminal = page.locator('[data-terminal-block-id="terminal-1"]')
-    await terminal.waitFor()
-  }, 30_000)
+    await terminal
+      .getByRole('button', { name: 'Terminal 1 编辑终端信息' })
+      .waitFor({ timeout: 45_000 })
+  }, 60_000)
 
   const scenario = `keeps the bottom-edge editor usable in '${theme}' with reduced motion ${reducedMotion}`
   it(scenario, { timeout: 30_000 }, async () => {
@@ -267,10 +274,7 @@ async function expectExpandedMetadataForm(terminal: Locator): Promise<void> {
 }
 
 it('keeps the canvas cursor asset and hotspot across pane and terminal drag states', async () => {
-  await page.goto(
-    server!.resolvedUrls!.local[0]! +
-      'tests/fixtures/presentation/terminalMetadataLayout.html?interactions'
-  )
+  await page.goto(`${server!.resolvedUrls!.local[0]}${fixture}?interactions`)
   const pane = page.locator('.react-flow__pane')
   const node = page.locator('.react-flow__node.draggable')
   const header = node.locator('.terminal-node__header')
@@ -304,10 +308,7 @@ const maximumMenuAnchorAxisDriftPixels = 8.5
 it('keeps the pointer anchor through menu opening, closing and reversal', async () => {
   await page.clock.install({ time: new Date('2025-01-01T00:00:00Z') })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto(
-    server!.resolvedUrls!.local[0]! +
-      'tests/fixtures/presentation/terminalMetadataLayout.html?interactions'
-  )
+  await page.goto(`${server!.resolvedUrls!.local[0]}${fixture}?interactions`)
   await page.locator('.terminal-node__header').waitFor()
   await page.clock.pauseAt(new Date('2025-01-01T01:00:00Z'))
 

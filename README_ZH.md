@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>一个面向人机协同的画布式 ADE：让 AI 承担学习与操作的复杂性，让人专注目标、判断和直观交互。</strong><br />
-  在同一张画布上与 Agent 共同推进工作，过程可见，随时可以直接调整。
+  <strong>在一张画布上，与多个 AI Agent 一起开发。</strong><br />
+  让 Agent 画出代码的调用关系、搭建工作流。你可以从图中跳到源码，检查改动，再运行测试。
 </p>
 
 <h3 align="center">
@@ -30,10 +30,10 @@
 </h3>
 
 <p align="center">
-  <img src="./docs/assets/cleancode-workflow-demo.png" alt="CleanCode 画布中的多 Agent、终端工作流与 Git 分支工作区" width="960" />
+  <img src="./docs/assets/cleancode-workbench-zh.png" alt="CleanCode 画布左侧是 Codex 和 Claude Code，中间是相互连接的终端，右侧展开了项目待办清单" width="960" />
 </p>
 
-<p align="center"><sub>同一分支工作区中的多个 Agent 与相互连接的终端任务。</sub></p>
+<p align="center"><sub>在同一个工作区使用 Codex 和 Claude Code，运行终端工作流，查看项目待办。</sub></p>
 
 <p align="center"><strong>▶ 多 Agent 协作演示（0:39）</strong></p>
 
@@ -45,35 +45,147 @@ https://github.com/user-attachments/assets/cafe373f-97b7-4f8c-b4a4-dfbc88ab26c3
 
 ---
 
-## 🧩 什么是 CleanCode？
-
-**CleanCode 是一个面向人机协同的画布式 ADE（Agentic Development Environment）。** 它把 Agent、终端和项目工作区组织在同一张画布上，让人通过表达意图和直接操作，与 Agent 共同完成开发与自动化任务。
-
-它的设计理念借用《思考，快与慢》中的系统一与系统二：系统一偏向快速、直觉的反应，系统二偏向需要集中注意力的分析、规划和推理。CleanCode 将这两个概念用于人机分工：**把系统一的工作交给人，把系统二的工作交给 Agent。**
-
-- **人侧重系统一式的表达与交互。** 你表达想做什么、偏好什么，通过画布观察、选择和直接调整，始终掌握目标、判断和关键取舍。
-- **Agent 承担系统二式的复杂工作。** 理解软件有哪些可用能力、学习工具用法、拆解任务、规划步骤，并在已有工具和权限范围内编写脚本、配置命令、排查问题和检查结果。
-
-完成一项任务，往往还要先学会软件：入口在哪里、参数如何设置、步骤怎样衔接。CleanCode 希望让 Agent 承担这部分学习与操作成本。无论初次使用还是已经熟悉工作台，你都可以从想完成的事情出发，把精力放在目标与结果上，也可以随时直接动手。
-
 <a id="核心特性"></a>
 
 ## ✨ 核心特性
 
-- 🖼️ **画布工作台**：在同一张画布上操作 Agent、终端与组合，支持堆叠、展开、网格排列和一键整理。
-- 🤖 **多 Agent 支持**：接入 Codex、Claude Code 等 33 种 Agent CLI，部分工具还可在回复完成、等待输入或需要授权时发送通知。
-- 🤝 **原生 Agent 协作**：通过 CleanCode MCP 操作画布、搭建工作流，并创建其他 Agent、分派任务。
-- 🌿 **分支工作区**：通过 Git worktree 并行开发多个需求，每个分支拥有独立的画布、终端和 Agent 会话。
-- 📝 **Issue 驱动开发**：浏览 GitHub Issues，直接为问题创建或打开关联的分支工作区。
-- 🧰 **工作区预设**：为项目设置默认 Agent 和终端模板，新建分支工作区时自动添加到画布，并可设置模板自动运行。
-- ⚙️ **自动化工作流**：通过连线编排终端命令、脚本和非交互式 AI CLI，按依赖顺序运行，并展示各步骤的运行状态。
-- 🔌 **端口管理**：为并行开发的服务配置固定、优选或自动端口，并展示实际访问地址。
-- 📦 **模板与快捷执行**：将常用终端、工作流或组合保存为模板，减少重复配置，并支持通过快捷键启动常用任务。
+CleanCode 是一款桌面开发工具，把你在本机使用的 [Codex、Claude Code 等编程 Agent](#支持的-agent)、终端和 Git 工作区放在同一张画布上。
 
-具体用法见[产品功能与快速上手](./docs/product/feature-guide.md)。
+### 从一张图读懂代码
+
+在 CleanCode 里打开这个仓库，试着让 Agent 解释它自己是怎么操作画布的。
+
+> 请在画布上画出 CleanCode 原生 MCP 的架构图。从启动 Agent 到执行一次画布操作，标出调用经过的模块，并关联关键函数的源码。
+
+<p align="center">
+  <a href="./docs/assets/cleancode-diagram-source.png"><img src="./docs/assets/cleancode-diagram-source.png" alt="CleanCode 原生 MCP 架构图中选中了「Agent 会话服务」，右侧编辑器高亮显示 AgentSessionService.ts 中注册 MCP 端点的代码" width="960" /></a>
+</p>
+
+在画布上选中「Agent 会话服务」，点击左下角的文件名，右侧就会高亮显示 `registerMcpEndpoint` 的实现。点「展开」可以查看内部步骤，也可以点「追问」，问问 Agent 为什么要在启动时注册端点。
+
+### 分配任务，检查改动
+
+让一个 Agent 实现功能，再请它创建另一个 Agent 审查改动、反馈问题。你可以在「源代码管理」里分别查看已暂存和未暂存的改动，浏览提交历史和分支图。想亲手改几行？从「文件」面板打开源码，编辑后会自动保存。
+
+### 从待办或 GitHub Issue 开始
+
+把需求、链接和截图记在项目待办里。将待办拖到 Agent 上，内容会填入输入框，确认后再发送。你也可以从待办卡片直接创建分支工作区。
+
+如果项目用 GitHub Issues 管理需求，在「任务」面板里就能浏览 Issue，创建或打开关联的工作区。此功能目前支持 github.com，需要在本机安装并登录 GitHub CLI（`gh`）。
+
+<p align="center">
+  <a href="./docs/assets/cleancode-github-issues-zh.png"><img src="./docs/assets/cleancode-github-issues-zh.png" alt="CleanCode「任务」面板中的 GitHub Issues 列表，可搜索问题、按负责人和标签筛选，并查看关联的工作区" width="960" /></a>
+</p>
+
+### 同时开发多个需求
+
+开发新功能时遇到紧急修复，可以用 Git worktree 单独开一个工作区。两个工作区各有自己的画布、终端和 Agent 会话。在默认工作区内切换 Git 分支时，仍会保留原来的画布和会话。
+
+### 把常用命令连成工作流
+
+让 Agent 搭好流程，或自己在终端之间连线。每个终端都可以运行命令、脚本或非交互式 AI 工具。比如，安装依赖成功后并行启动前端和后端，等两个服务都就绪再跑端到端测试。跑通后，把流程收藏为模板，或加入快捷执行栏，下次用快捷键启动。
 
 <details open>
-<summary>查看完整 Agent 列表</summary>
+<summary>更多用法 · 画布整理、图片标注、端口管理与工作区设置</summary>
+
+| 功能           | 用法                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| 整理画布       | 框选 Agent、终端、流程和组合，堆叠或按网格排列。也可以用「整理画布」一次排好。                                           |
+| 标注截图       | 把截图粘贴到画布，双击即可裁剪、用画笔标注或画框圈出问题。                                                               |
+| 管理服务端口   | 选择固定端口、首选端口或自动分配。首选端口被占用时会自动换用其他端口，终端会显示实际地址。                               |
+| 工作区默认内容 | 为项目选好 Agent 类型和数量，添加终端、流程或组合模板。新建分支工作区时，可让模板自动运行或加入快捷执行栏。              |
+| 保留终端会话   | 为普通终端开启「应用退出后继续运行此会话」，下次打开 CleanCode 时可继续使用仍在运行的会话。工作流和 Agent 不支持此选项。 |
+
+</details>
+
+<a id="快速开始"></a>
+
+## 🚀 快速开始
+
+### 下载并安装
+
+从 [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest) 下载适合你系统的安装包。使用安装包无需安装 Node.js 或 pnpm。
+
+| 平台                            | 下载文件                |
+| ------------------------------- | ----------------------- |
+| macOS（Apple Silicon 和 Intel） | 通用版 `.dmg` 或 `.zip` |
+| Windows（x64）                  | `.exe` 安装程序         |
+| Linux（x64）                    | `.AppImage` 或 `.deb`   |
+
+> [!IMPORTANT]
+> 请只从本仓库的 GitHub Releases 下载。安装前，用同一版本的 `SHA256SUMS.txt` 核对安装包的 SHA-256 校验值。签名情况和安装说明请查看对应的发布页。
+
+<details open>
+<summary>macOS 首次打开时提示无法验证开发者</summary>
+
+把 `CleanCode.app` 拖入「应用程序」文件夹（`/Applications`），双击打开。如果 macOS 因无法验证开发者而阻止未签名版本首次启动，请先确认安装包来自本仓库的 GitHub Releases，且 SHA-256 校验值与同一版本的 `SHA256SUMS.txt` 一致。
+
+确认无误后，打开「终端」，依次运行以下两行命令。
+
+```bash
+xattr -dr com.apple.quarantine /Applications/CleanCode.app
+open /Applications/CleanCode.app
+```
+
+第一行移除 CleanCode 的下载隔离标记，跳过该应用的首次 Gatekeeper 检查。第二行启动应用。请保留完整的 `/Applications/CleanCode.app` 路径，切勿对整个「应用程序」文件夹、下载目录或个人主目录运行第一条命令。
+
+也可以按照 [Apple 官方说明](https://support.apple.com/zh-cn/102445)，在「系统设置 → 隐私与安全性」中选择「仍要打开」。
+
+</details>
+
+### 画出第一张代码图解
+
+先在本机安装并配置好 [Codex](https://developers.openai.com/codex/cli/)、[Claude Code](https://docs.anthropic.com/claude/docs/claude-code)、[OpenCode](https://opencode.ai/docs/cli/) 或 [Gemini](https://github.com/google-gemini/gemini-cli) 中的任意一种。
+
+1. 点击「添加项目」，选择一个本地项目目录。
+2. 点击「新建 Agent」旁的箭头，选择已安装的工具。创建后，确认 Agent 顶部的「CleanCode MCP」开关已打开。
+3. 把下面这段话发给 Agent。
+
+```text
+请在这个项目里找一条核心调用链，在 CleanCode 画布上画出它的执行过程。
+只画主路径，最多五步。为每一步关联实际的源码文件和关键函数。
+```
+
+图解出现后，选中一个节点，点击文件名查看实现。想深入了解某一步，点「追问」，选择接收问题的 Agent，再点「填入草稿」。检查或修改问题后发送。
+
+### 再试两个任务
+
+**想把项目跑起来？** 让 Agent 搭建第一条工作流。
+
+```text
+请阅读项目文档和配置，找出安装依赖、启动开发服务和运行测试的命令。
+在 CleanCode 画布上创建相应的终端，按实际依赖连线。只搭建流程，不执行命令。
+```
+
+检查命令后，点击起点终端标题栏上的「从此处运行流程」。画布会显示哪些步骤已完成，哪些还在等待。你也可以按 `⌘T`（macOS）或 `Ctrl+T`（Windows、Linux）新建终端，手动运行命令。
+
+**已有本地改动？** 试试让另一个 Agent 做一次独立审查。
+
+```text
+请创建一个新的 Agent，让它只读审查当前工作区中尚未提交的改动。
+请它优先找出可能引入的缺陷，附上文件位置和复现条件，再把结果汇总给我。
+```
+
+如果 Agent 无法创建协作者，请在「设置 → CleanCode MCP」中检查「新 Agent 默认启用 CleanCode MCP」和「Agent 协作工具」是否已开启。更多示例见[产品功能与快速上手](./docs/product/feature-guide.md)。
+
+<a id="支持的-agent"></a>
+
+## 🤖 支持的 Agent
+
+CleanCode 会检测你在本机安装的命令行工具。不同工具支持的功能有所区别。
+
+| 功能                 | 支持的 Agent                                     |
+| -------------------- | ------------------------------------------------ |
+| 在画布上启动本机 CLI | 33 种，完整列表见下方                            |
+| 恢复已有对话         | Codex、Claude Code、OpenCode、Gemini、Pi、Hermes |
+| 使用 CleanCode MCP   | Codex、Claude Code、OpenCode、Gemini             |
+
+开启 [CleanCode MCP](./docs/contexts/agent/cleancode-mcp.md) 后，Agent 可以绘制图解、搭建工作流、管理项目待办，以及给其他 Agent 分派任务。工作流由你启动。你可以在设置里随时启用或停用各类工具，无需重开对话。Agent 请求删除终端或合并待办时，需要你在发起请求的 Agent 内确认。
+
+部分 Agent 还会在回复完成、等待输入或需要授权时发送通知。各工具的具体能力见 [Agent 与会话生命周期](./docs/contexts/agent/agent-session.md#provider-contribution)。
+
+<details>
+<summary>查看完整 Agent 列表与相关链接</summary>
 
 <!-- agent-provider-wall:start -->
 
@@ -124,47 +236,15 @@ CleanCode 以终端为基础，内置 **33 种 Coding Agent** 的启动配置，
 
 </details>
 
-<a id="快速开始"></a>
+## 🧭 设计理念
 
-## 🚀 快速开始
+CleanCode 是一个画布式智能体开发环境（Agentic Development Environment，ADE）。我们希望把查找工具、研究参数、串联命令的工作交给 Agent，同时让你能随时接手。比如，Agent 搭好前后端服务后，你可以直接改一个端口，检查服务间的依赖，再把跑通的流程保存下来。
 
-如果你只是想先把 CleanCode 跑起来，不需要先理解所有概念，按下面几步就够了。
+## 🛠️ 本地开发与打包
 
-### 下载最新版
+本地开发需要 Git、Node.js 24 或更高版本，以及 pnpm 10 或更高版本。
 
-从 [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest) 下载对应平台的安装包：
-
-- macOS：Universal DMG/ZIP，同时支持 Apple Silicon 和 Intel。
-- Windows：x64 NSIS 安装程序。
-- Linux：x64 AppImage/DEB。
-
-> [!WARNING]
-> 当前版本 尚未使用正式开发者证书签名。请只从本仓库的 GitHub Releases 下载，并先使用
-> 同一 Release 中的 `SHA256SUMS.txt` 核对安装包。
-
-macOS 会因为应用尚未完成 Developer ID 签名和 Apple notarization 而阻止首次打开。把
-`CleanCode.app` 拖入 `/Applications`，确认安装包来源和 SHA-256 校验值无误后，可以只为这个
-应用移除下载隔离属性并启动：
-
-```bash
-xattr -dr com.apple.quarantine /Applications/CleanCode.app
-open /Applications/CleanCode.app
-```
-
-这条命令会绕过该应用的首次 Gatekeeper 检查。不要把目标路径替换为 `/Applications`、下载目录或
-用户目录等宽泛范围。也可以按照
-[Apple 官方说明](https://support.apple.com/en-asia/102445)，在“系统设置 → 隐私与安全性”中选择
-“仍要打开”。
-
-### 从源码运行的环境要求
-
-以下要求只适用于从源码运行和参与开发；下载最新版 不需要先安装这些开发依赖。
-
-- Node.js `>= 24`
-- pnpm `>= 10`
-- macOS、Windows 或 Linux
-
-### 本地运行
+### 从源码运行
 
 ```bash
 git clone https://github.com/chen-985211/cleancode.git
@@ -175,7 +255,7 @@ pnpm dev
 
 ### 常用检查
 
-日常改动完成后运行 `pnpm verify:quick`。刚克隆项目时，可以指定测试文件实际执行一次验证。
+日常改动完成后运行 `pnpm verify:quick`。刚克隆项目、还没有本地改动时，可以指定一个测试文件进行验证。
 
 ```bash
 pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
@@ -184,7 +264,7 @@ pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ### 本地打包
 
 ```bash
-# 当前平台的 unpacked 应用，用于本地验证
+# 生成未封装为安装包的应用，用于本地验证
 pnpm package
 
 # 当前平台的发行安装包
@@ -214,15 +294,14 @@ pnpm dist:linux
 
 欢迎提交 Issue、讨论和 Pull Request。开始前请阅读 [贡献指南](./CONTRIBUTING.md) 与 [开发协作规范](./docs/engineering/development.md)。
 
-## 💬 加群交流
+## 💬 加入社区
 
-扫描下方二维码加入 CleanCode 社区，分享新想法、提出功能建议，或反馈使用中遇到的问题，一起让 CleanCode 更好用。
+欢迎在 [Discord](https://discord.gg/9FvjbrxsS5) 或 QQ 群分享你的工作流、提出建议，或交流使用中遇到的问题。
 
 <p align="center">
   <img src="./docs/assets/cleancode-qq-group.png" alt="扫码加入 CleanCode 社区（群号：186885114）" width="320" />
 </p>
 
 <p align="center">
-  <strong>群号：186885114</strong><br />
-  <sub>以人机协同为起点，探索 AI 原生操作系统的可能。</sub>
+  <strong>QQ 群号：186885114</strong>
 </p>

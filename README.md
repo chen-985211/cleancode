@@ -21,8 +21,8 @@
 </p>
 
 <p align="center">
-  <strong>A canvas ADE for human–AI collaboration: AI handles the complexity of learning and operating tools, so you can focus on goals, judgment, and intuitive interaction.</strong><br />
-  Work alongside Agents on one canvas, with visible progress and direct control whenever you need it.
+  <strong>Build software with multiple AI agents on one canvas.</strong><br />
+  Ask an agent to map a call chain or set up a workflow. Jump from the diagram to the source, review the changes, and run your tests.
 </p>
 
 <h3 align="center">
@@ -30,10 +30,10 @@
 </h3>
 
 <p align="center">
-  <img src="./docs/assets/cleancode-workflow-demo.png" alt="Multiple Agents, terminal workflows, and Git branch workspaces on the CleanCode canvas" width="960" />
+  <img src="./docs/assets/cleancode-workbench-zh.png" alt="Codex and Claude Code on the left of the CleanCode canvas, connected terminals in the center, and the project’s to-do list on the right" width="960" />
 </p>
 
-<p align="center"><sub>Multiple Agents and connected terminal tasks in a branch workspace.</sub></p>
+<p align="center"><sub>Work with Codex and Claude Code, run terminal workflows, and track project tasks in one workspace.</sub></p>
 
 <p align="center"><strong>▶ Multi-Agent Collaboration Demo (0:39)</strong></p>
 
@@ -45,35 +45,147 @@ https://github.com/user-attachments/assets/cafe373f-97b7-4f8c-b4a4-dfbc88ab26c3
 
 ---
 
-## 🧩 What Is CleanCode?
-
-**CleanCode is a canvas ADE (Agentic Development Environment) for human–AI collaboration.** It brings Agents, terminals, and project workspaces onto one canvas, so you can express intent, interact directly, and work with Agents on development and automation tasks.
-
-Its design draws on System 1 and System 2 from _Thinking, Fast and Slow_: System 1 describes fast, intuitive responses, while System 2 involves focused analysis, planning, and reasoning. CleanCode applies these ideas to human–AI collaboration: **people handle System 1 work, while Agents handle System 2 work.**
-
-- **People focus on intuitive expression and direct interaction.** Describe what you want and what you prefer, then observe, select, and adjust on the canvas, retaining control of goals, judgment, and key decisions.
-- **Agents handle work that requires analysis and planning.** Within their tools and permissions, Agents identify available capabilities, learn how to use tools, break down tasks, plan steps, write scripts, configure commands, troubleshoot, and check results.
-
-Completing a task often means learning the software first: where to find an action, which parameters to set, and how the steps fit together. CleanCode aims to let Agents handle that learning and the steps that follow. Whether you are new to the workbench or already know it well, you can start with your goal, focus on the result, and take direct control whenever you want.
-
 <a id="core-features"></a>
 
 ## ✨ Core Features
 
-- 🖼️ **Canvas Workbench**: Arrange Agents, terminals, and groups on one canvas, with stacking, expansion, grid layout, and automatic organization.
-- 🤖 **Multiple Agents**: Use 33 Agent CLIs, including Codex and Claude Code, with notifications from some tools when a reply finishes, input is needed, or approval is required.
-- 🤝 **Native Agent Collaboration**: Use CleanCode MCP to let Agents operate the canvas, build workflows, create other Agents, and assign tasks.
-- 🌿 **Branch Workspaces**: Work on multiple changes in parallel with Git worktrees, giving each branch its own canvas, terminals, and Agent sessions.
-- 📝 **Issue-Driven Development**: Browse GitHub Issues and create or open a branch workspace linked to an issue.
-- 🧰 **Workspace Presets**: Set default Agents and terminal templates for a project, add them to new branch workspaces automatically, and optionally run the templates.
-- ⚙️ **Automated Workflows**: Connect terminal commands, scripts, and non-interactive AI CLIs, run them according to their dependencies, and view the state of every step.
-- 🔌 **Port Management**: Choose fixed, preferred, or automatically assigned ports for services running in parallel, and see their actual addresses.
-- 📦 **Templates and Quick Execution**: Save frequently used terminals, workflows, or groups as templates to avoid repeated setup, and launch common tasks with keyboard shortcuts.
+CleanCode is a desktop app that brings [coding agents like Codex and Claude Code](#supported-agents), local terminals, and Git workspaces together on one canvas.
 
-See [Product Features and Quick Start](./docs/product/feature-guide.md) for details.
+### Follow the code from a diagram
+
+Open this repository in CleanCode and ask an agent to explain how it interacts with the canvas.
+
+> Draw a diagram of CleanCode’s native MCP architecture on the canvas. Trace the calls from agent startup through a single canvas operation. Link each module to the source for its key functions.
+
+<p align="center">
+  <a href="./docs/assets/cleancode-diagram-source.png"><img src="./docs/assets/cleancode-diagram-source.png" alt="In a diagram of CleanCode’s MCP architecture, the Agent session service is selected and the editor highlights the endpoint registration code in AgentSessionService.ts" width="960" /></a>
+</p>
+
+Select the agent session service (the highlighted node on the left), then click the filename at the bottom left. The editor on the right highlights `registerMcpEndpoint`. Choose **Explore** to see the steps inside the module, or **Ask Agent** to find out why it registers an endpoint at startup.
+
+### Delegate work and review changes
+
+Ask one agent to implement a feature and bring in a second agent to review the changes. In **Source control**, inspect staged and unstaged changes separately and browse the commit history and branch graph. To make a quick edit, open the source in **Files**. CleanCode saves your edits automatically.
+
+### Start with a to-do or a GitHub issue
+
+Keep requirements, links, and screenshots in your project’s to-do list. Drag an item onto an agent to fill in a draft, then review it before sending. You can also create a branch workspace directly from a to-do card.
+
+If your team uses GitHub Issues, open **Tasks** to browse issues and create or open a linked workspace. This integration supports github.com and requires the GitHub CLI (`gh`) to be installed and signed in on your machine.
+
+<p align="center">
+  <a href="./docs/assets/cleancode-github-issues-zh.png"><img src="./docs/assets/cleancode-github-issues-zh.png" alt="GitHub issues in the Tasks panel, with search, assignee and label filters, and a column for linked workspaces" width="960" /></a>
+</p>
+
+### Work on several changes in parallel
+
+When an urgent fix comes up mid-feature, create a separate workspace with a Git worktree. Each workspace has its own canvas, terminals, and agent sessions. Switching branches within the default workspace keeps the same canvas and sessions.
+
+### Turn commands into a workflow
+
+Ask an agent to build a workflow or connect terminals yourself. Each terminal can run a command, a script, or a non-interactive AI tool. For example, install dependencies, start the frontend and backend in parallel, then run end-to-end tests once both services are ready. Save the workflow as a template or add it to the quick execution bar to run it with a keyboard shortcut.
 
 <details open>
-<summary>View all Agents</summary>
+<summary>More ways to use CleanCode · Canvas layout, screenshots, ports, and workspace settings</summary>
+
+| Feature                 | How to use it                                                                                                                                                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organize the canvas     | Select agents, terminals, workflows, and groups to stack them or arrange them in a grid. Use **Organize canvas** to arrange everything at once.                                                                  |
+| Annotate screenshots    | Paste a screenshot onto the canvas and double-click it to crop, draw, or outline an area.                                                                                                                        |
+| Manage service ports    | Pick a fixed port, set a preferred port, or let CleanCode assign one. If the preferred port is busy, CleanCode finds an available one. The terminal shows the actual address.                                    |
+| Set workspace defaults  | Choose the types and number of agents for each project and add terminal, workflow, or group templates. When you create a branch workspace, templates can run automatically or appear in the quick execution bar. |
+| Keep a terminal running | Enable **Keep this session running after the app exits** in a regular terminal. Reopen CleanCode to reconnect if the session is still running. Workflows and agent sessions are excluded.                        |
+
+</details>
+
+<a id="quick-start"></a>
+
+## 🚀 Quick Start
+
+### Download and install
+
+Get the package for your platform from [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest). You can install the app without Node.js or pnpm.
+
+| Platform                        | Download                   |
+| ------------------------------- | -------------------------- |
+| macOS (Apple Silicon and Intel) | Universal `.dmg` or `.zip` |
+| Windows (x64)                   | `.exe` installer           |
+| Linux (x64)                     | `.AppImage` or `.deb`      |
+
+> [!IMPORTANT]
+> Download only from this repository’s GitHub Releases. Before installing, compare the package’s SHA-256 hash with its entry in `SHA256SUMS.txt` from the same release. See the release page for signing and installation notes.
+
+<details open>
+<summary>macOS can’t verify the developer on first launch</summary>
+
+Drag `CleanCode.app` into Applications (`/Applications`) and double-click it. If macOS blocks an unsigned build because it can’t verify the developer, first confirm that the package came from this repository’s GitHub Releases and that its SHA-256 hash matches `SHA256SUMS.txt` from the same release.
+
+Once you’ve verified both, open Terminal and run these commands in order.
+
+```bash
+xattr -dr com.apple.quarantine /Applications/CleanCode.app
+open /Applications/CleanCode.app
+```
+
+The first command removes the download quarantine attribute from CleanCode, bypassing the initial Gatekeeper check for this app. The second opens the app. Keep the full `/Applications/CleanCode.app` path. Never run the first command on the entire Applications folder, your Downloads folder, or your home directory.
+
+You can also follow [Apple’s instructions](https://support.apple.com/en-us/102445) and choose **Open Anyway** in **System Settings → Privacy & Security**.
+
+</details>
+
+### Create your first code diagram
+
+First, install and configure the CLI for [Codex](https://developers.openai.com/codex/cli/), [Claude Code](https://docs.anthropic.com/claude/docs/claude-code), [OpenCode](https://opencode.ai/docs/cli/), or [Gemini](https://github.com/google-gemini/gemini-cli) on your machine.
+
+1. Click **Add project** and select a local project folder.
+2. Click the arrow next to **New Agent** and select the tool you installed. Make sure **CleanCode MCP** is on in the agent’s header.
+3. Send the agent this prompt.
+
+```text
+Pick a key call chain in this project and draw it on the CleanCode canvas.
+Show the main path in up to five steps. Link each step to the source file and the function that implements it.
+```
+
+Select a node and click the filename to see the implementation. To ask about a step, click **Ask Agent**, choose a recipient, then click **Fill draft**. Review or edit the question before you send it.
+
+### Try two more tasks
+
+**Ready to run the project?** Ask an agent to build your first workflow.
+
+```text
+Read the project docs and configuration to find the commands for installing dependencies, starting development services, and running tests.
+Create terminals on the CleanCode canvas and connect them according to their dependencies. Set up the workflow without running any commands.
+```
+
+Review the commands, then click **Run workflow from here** in the first terminal’s title bar. The canvas shows which steps have finished and which are waiting. To run a command yourself, open a terminal with `⌘T` on macOS or `Ctrl+T` on Windows and Linux.
+
+**Have local changes?** Get an independent review from a second agent.
+
+```text
+Create another agent to review the uncommitted changes in this workspace without editing any files.
+Ask it to prioritize potential bugs and include file locations and steps to reproduce them. Summarize its findings for me.
+```
+
+If your agent can’t create another agent, check that **Enable CleanCode MCP for new Agents** and **Agent collaboration tools** are both on under **Settings → CleanCode MCP**. For more examples, see the [feature guide](./docs/product/feature-guide.md) (in Chinese).
+
+<a id="supported-agents"></a>
+
+## 🤖 Supported Agents
+
+CleanCode detects the command-line tools installed on your machine. The features available depend on the tool.
+
+| Feature                          | Supported agents                                 |
+| -------------------------------- | ------------------------------------------------ |
+| Launch a local CLI on the canvas | 33 tools, listed below                           |
+| Resume a conversation            | Codex, Claude Code, OpenCode, Gemini, Pi, Hermes |
+| Use CleanCode MCP                | Codex, Claude Code, OpenCode, Gemini             |
+
+With [CleanCode MCP](./docs/contexts/agent/cleancode-mcp.md) enabled, agents can draw diagrams, build workflows, manage project to-dos, and delegate tasks to other agents. You decide when to run a workflow. You can turn tool categories on or off in Settings without restarting the conversation. If an agent asks to delete a terminal or merge to-dos, review and approve the request in that agent’s panel.
+
+Some agents can notify you when a reply is complete, input is needed, or approval is pending. See [Agent and session lifecycle](./docs/contexts/agent/agent-session.md#provider-contribution) for the capabilities of each integration.
+
+<details>
+<summary>See all agents and links to their documentation</summary>
 
 <!-- agent-provider-wall:start -->
 
@@ -124,41 +236,15 @@ Other Agents that run from the command line can also run directly in a canvas te
 
 </details>
 
-<a id="quick-start"></a>
+## 🧭 Why a canvas?
 
-## 🚀 Quick Start
+CleanCode is a canvas-based Agentic Development Environment (ADE). An agent can find the right tools, work out the flags, and connect commands. The canvas lets you take over at any point. Once an agent sets up your frontend and backend, for example, you can change a port, check the dependencies, and save the working setup for next time.
 
-If you just want to get CleanCode running, you do not need to understand every concept first. The steps below are enough.
+## 🛠️ Local Development and Packaging
 
-### Download the latest release
+To build from source, you’ll need Git, Node.js 24 or later, and pnpm 10 or later.
 
-Download the installer for your platform from [GitHub Releases](https://github.com/chen-985211/cleancode/releases/latest):
-
-- macOS: Universal DMG/ZIP for both Apple Silicon and Intel.
-- Windows: x64 NSIS installer.
-- Linux: x64 AppImage/DEB.
-
-> [!WARNING]
-> The current release is not signed with official developer certificates. Download it only from this repository's GitHub Releases, and verify the package against `SHA256SUMS.txt` from the same release.
-
-Because the app has not yet completed Developer ID signing and Apple notarization, macOS will block it the first time it opens. After moving `CleanCode.app` to `/Applications` and verifying the source and SHA-256 checksum, you can remove the download quarantine attribute for this app only and launch it:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/CleanCode.app
-open /Applications/CleanCode.app
-```
-
-This command bypasses the initial Gatekeeper check for this app. Do not replace the target with a broad path such as `/Applications`, your Downloads folder, or your home directory. Alternatively, follow [Apple's official instructions](https://support.apple.com/en-asia/102445) and choose **Open Anyway** under **System Settings → Privacy & Security**.
-
-### Source Development Requirements
-
-These requirements apply only when running from source or contributing to development. You do not need to install these development dependencies before downloading the installer.
-
-- Node.js `>= 24`
-- pnpm `>= 10`
-- macOS, Windows, or Linux
-
-### Run Locally
+### Run from source
 
 ```bash
 git clone https://github.com/chen-985211/cleancode.git
@@ -167,30 +253,30 @@ pnpm install
 pnpm dev
 ```
 
-### Common Checks
+### Common checks
 
-For day-to-day changes, run `pnpm verify:quick`. On a clean checkout, pass a test file to run a specific check.
+Run `pnpm verify:quick` after making changes. On a clean checkout, pass a test file to run a specific check.
 
 ```bash
 pnpm verify:quick tests/unit/support/check-max-lines.spec.ts
 ```
 
-### Build Locally
+### Package the app
 
 ```bash
-# Unpacked app for the current platform, intended for local verification
+# Build an unpacked app for local testing
 pnpm package
 
-# Distribution installer for the current platform
+# Build a distribution package for the current platform
 pnpm dist
 
-# You can also select a target explicitly on the corresponding operating system
+# Or choose the target explicitly on the corresponding operating system
 pnpm dist:mac
 pnpm dist:win
 pnpm dist:linux
 ```
 
-Build artifacts are written to `release/`.
+Build artifacts go to `release/`.
 
 ## 📚 Documentation
 
@@ -210,13 +296,12 @@ Issues, discussions, and pull requests are welcome. Before you begin, read the [
 
 ## 💬 Join the Community
 
-Scan the code below to join the CleanCode community, share ideas, suggest features, or report problems, and help make CleanCode better.
+Join us on [Discord](https://discord.gg/9FvjbrxsS5) or in our QQ group to share workflows, suggest features, and get help.
 
 <p align="center">
-  <img src="./docs/assets/cleancode-qq-group.png" alt="Scan to join the CleanCode community (group number: 186885114)" width="320" />
+  <img src="./docs/assets/cleancode-qq-group.png" alt="Scan to join the CleanCode QQ group (186885114)" width="320" />
 </p>
 
 <p align="center">
-  <strong>Group number: 186885114</strong><br />
-  <sub>Explore the possibilities of an AI-native operating system through human–AI collaboration.</sub>
+  <strong>QQ group 186885114</strong>
 </p>
