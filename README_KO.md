@@ -117,7 +117,7 @@ GitHub Issues로 작업을 관리한다면 **Tasks**에서 이슈를 찾아 연�
 > [!IMPORTANT]
 > 이 저장소의 GitHub Releases에서만 다운로드하세요. 설치하기 전에 다운로드한 파일의 SHA-256 해시가 같은 릴리스의 `SHA256SUMS.txt`에 적힌 값과 일치하는지 확인하세요. 서명 여부와 설치 방법은 해당 릴리스 페이지에서 확인할 수 있습니다.
 
-<details>
+<details open>
 <summary>macOS에서 처음 실행할 때 개발자를 확인할 수 없다는 메시지가 표시되는 경우</summary>
 
 `CleanCode.app`을 응용 프로그램 폴더(`/Applications`)로 드래그한 뒤 더블 클릭하세요. 서명되지 않은 앱의 개발자를 확인할 수 없어 macOS가 실행을 차단한다면 이 저장소의 GitHub Releases에서 파일을 받았는지, SHA-256 해시가 같은 릴리스의 `SHA256SUMS.txt`와 일치하는지 먼저 확인하세요.

@@ -115,7 +115,7 @@ Get the package for your platform from [GitHub Releases](https://github.com/chen
 > [!IMPORTANT]
 > Download only from this repository’s GitHub Releases. Before installing, compare the package’s SHA-256 hash with its entry in `SHA256SUMS.txt` from the same release. See the release page for signing and installation notes.
 
-<details>
+<details open>
 <summary>macOS can’t verify the developer on first launch</summary>
 
 Drag `CleanCode.app` into Applications (`/Applications`) and double-click it. If macOS blocks an unsigned build because it can’t verify the developer, first confirm that the package came from this repository’s GitHub Releases and that its SHA-256 hash matches `SHA256SUMS.txt` from the same release.

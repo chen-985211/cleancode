@@ -117,7 +117,7 @@ CleanCode 是一款桌面開發工具，把你在本機使用的 [Codex、Claude
 > [!IMPORTANT]
 > 請只從本儲存庫的 GitHub Releases 下載。安裝前，請用同一版本的 `SHA256SUMS.txt` 核對安裝檔的 SHA-256 雜湊值。簽署狀態與安裝說明請參閱該版本的發布頁面。
 
-<details>
+<details open>
 <summary>macOS 首次開啟時提示無法驗證開發者</summary>
 
 把 `CleanCode.app` 拖到「應用程式」資料夾（`/Applications`），按兩下開啟。如果 macOS 因無法驗證開發者而阻擋未簽署的版本首次啟動，請先確認安裝檔來自本儲存庫的 GitHub Releases，且 SHA-256 雜湊值與同一版本的 `SHA256SUMS.txt` 一致。

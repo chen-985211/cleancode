@@ -117,7 +117,7 @@ GitHub Issues を使っている場合は、**Tasks** で Issue を探して、�
 > [!IMPORTANT]
 > ダウンロード元はこのリポジトリの GitHub Releases に限定してください。インストール前に、ファイルの SHA-256 ハッシュが同じリリースの `SHA256SUMS.txt` に記載された値と一致することを確認してください。署名の有無とインストール手順については、各リリースの説明をご覧ください。
 
-<details>
+<details open>
 <summary>macOS で初回起動時に開発元を確認できないと表示された場合</summary>
 
 `CleanCode.app` を「アプリケーション」フォルダ（`/Applications`）にドラッグし、ダブルクリックして開きます。未署名のアプリで開発元を確認できず、macOS が起動をブロックした場合は、このリポジトリの GitHub Releases からダウンロードしたことと、SHA-256 ハッシュが同じリリースの `SHA256SUMS.txt` と一致することを確認してください。
