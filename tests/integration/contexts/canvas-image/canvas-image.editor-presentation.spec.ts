@@ -42,6 +42,8 @@ describe('image editing hint', () => {
     await host.page.getByRole('button', { name: 'Edit canvas image' }).locator('canvas').waitFor()
   }, 30_000)
 
+  // The first Electron screenshot and both tooltip transitions share the test budget on macOS.
+  const hintTimeout = 5_000
   it('shows the editing hint after hovering and opens on double-click while Enter stays idle', async () => {
     const { page } = host
     const picture = page.getByRole('button', { name: 'Edit canvas image' })
@@ -51,13 +53,13 @@ describe('image editing hint', () => {
     await page.mouse.move(1, 1)
     expect(await hint.count()).toBe(0)
     await picture.hover()
-    await hint.waitFor()
+    await hint.waitFor({ state: 'visible', timeout: hintTimeout })
     expect(await picture.getAttribute('data-state')).toBe('delayed-open')
     await page.screenshot({ path: join(directory, 'image-edit-hint.png') })
     await picture.dblclick()
     expect(await picture.getAttribute('aria-expanded')).toBe('true')
-    await hint.waitFor({ state: 'hidden' })
-  })
+    await hint.waitFor({ state: 'hidden', timeout: hintTimeout })
+  }, 10_000)
 })
 
 it('uses a translucent delete button unless the user requests reduced transparency or more contrast', async () => {
