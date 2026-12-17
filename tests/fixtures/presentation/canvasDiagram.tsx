@@ -208,6 +208,13 @@ const dense: Diagram = {
   ]
 }
 const query = new URLSearchParams(location.search)
+interface ReviewSample {
+  diagram: Pick<Diagram, 'nodes' | 'edges' | 'title' | 'kind'>
+  sources: Record<string, string>
+}
+const reviewSample = query.has('imports')
+  ? (window as Window & { reviewSample?: ReviewSample }).reviewSample
+  : undefined
 const files = createRef<WorkspaceFilesTarget>()
 const project = createWorkbenchSnapshot('/work/fixture', 'fixture').project
 const extra = query.has('large') ? 2048 : 0
@@ -297,6 +304,7 @@ const brands: Diagram = {
   ]
 }
 function sampleDiagram(): Diagram {
+  if (reviewSample) return { ...diagram, ...reviewSample.diagram }
   if (query.has('workflow')) return { ...diagram, ...terminalWorkflow }
   const kind = query.get('kind')
   const example = Object.values(diagramSamples(en)).find((content) => content.kind === kind)
@@ -377,7 +385,12 @@ function createNode(
             nodes: sample.nodes.map((n) => (n.id === 'run' ? { ...n, label: '原调度器' } : n))
           }
         : undefined,
-      readSource: async (path) => (path === 'src/ui.ts' ? "import {run} from './run'" : ''),
+      readSource: async (path) => {
+        if (!reviewSample) return path === 'src/ui.ts' ? "import {run} from './run'" : ''
+        const source = reviewSample.sources[path]
+        if (source === undefined) throw new Error('Missing fixture source')
+        return source
+      },
       scene,
       navigate,
       identity: { ...scope, objectId: diagram.id, objectKind: 'diagram' },

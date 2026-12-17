@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import {
   diagramKinds,
   type DiagramContent
@@ -7,6 +7,7 @@ import { layoutDiagram } from '../../../../src/contexts/canvas-diagram/applicati
 import * as traces from '../../../../src/contexts/canvas-diagram/application/diagramTrace'
 import * as notation from '../../../../src/contexts/canvas-diagram/presentation/DiagramNotation'
 import { DiagramView } from '../../../../src/contexts/canvas-diagram/presentation/DiagramView'
+import { DiagramReviewContext } from '../../../../src/contexts/canvas-diagram/presentation/diagramReviewContext'
 import { diagramSamples } from '../../../fixtures/contexts/canvas-diagram/diagramSamples'
 const samples = diagramSamples(false)
 // Animate UI observes viewport visibility. jsdom has no layout or observer.
@@ -38,6 +39,74 @@ function draw(content: DiagramContent) {
     />
   ).container
 }
+
+function openReview(readSource: (path: string) => Promise<string>) {
+  const diagram = {
+    ...samples.architecture,
+    position: { x: 0, y: 0 },
+    id: 'd',
+    agentId: 'a',
+    revision: 2,
+    nodes: samples.architecture.nodes.map((node) => ({
+      ...node,
+      source: { path: 'src/' + node.id + '.ts' }
+    }))
+  }
+  render(
+    <DiagramReviewContext value={async () => []}>
+      <DiagramView
+        diagram={diagram}
+        previous={{ ...diagram, revision: 1 }}
+        scene={layoutDiagram(diagram)}
+        readSource={readSource}
+        navigate={vi.fn()}
+        recipients={[]}
+        remove={vi.fn()}
+        openSource={vi.fn()}
+      />
+    </DiagramReviewContext>
+  )
+  const button = (name: string) => screen.getByRole('button', { name })
+  fireEvent.click(button('图解工具'))
+  fireEvent.click(button('核对静态依赖'))
+  return button
+}
+
+it('distinguishes unreadable files from an empty check and lets the user retry in place', async () => {
+  const read = vi.fn().mockRejectedValue(new Error('unavailable'))
+  const button = openReview(read)
+  expect(await screen.findByText('以下文件未能读取或解析。')).toBeVisible()
+  expect(screen.getByText('未核对 4')).toBeVisible()
+  expect(screen.queryByText('未识别到文件间导入')).toBeNull()
+  read.mockResolvedValue('')
+  fireEvent.click(button('重新核对'))
+  expect(await screen.findByText('未识别到文件间导入')).toBeVisible()
+  expect(screen.queryByText('未核对 4')).toBeNull()
+  fireEvent.click(button('关闭结果'))
+  expect(button('核对静态依赖')).toHaveFocus()
+  expect(screen.queryByRole('region', { name: '静态依赖' })).toBeNull()
+})
+
+it('keeps a late import check from replacing a comparison or reopening a dismissed result', async () => {
+  let finish!: (source: string) => void
+  const read = vi.fn(
+    () =>
+      new Promise<string>((resolve) => {
+        finish = resolve
+      })
+  )
+  const button = openReview(read)
+  expect(screen.getByText('正在核对…')).toBeVisible()
+  fireEvent.click(button('对比上一版'))
+  await act(async () => finish(''))
+  expect(screen.getByText('图中没有差异')).toBeVisible()
+  fireEvent.click(button('核对静态依赖'))
+  fireEvent.keyDown(screen.getByRole('region', { name: '静态依赖' }), { key: 'Escape' })
+  await act(async () => finish(''))
+  expect(button('核对静态依赖')).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('region', { name: '静态依赖' })).toBeNull()
+  expect(read).toHaveBeenCalledTimes(2)
+})
 it.each([...diagramKinds])(
   'keeps the interactive shapes, relationships and keyboard dismissal in %s',
   (kind) => {

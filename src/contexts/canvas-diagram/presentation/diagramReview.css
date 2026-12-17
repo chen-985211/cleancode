@@ -1,0 +1,255 @@
+.diagram-review {
+  max-height: inherit;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.diagram-review > * {
+  flex-shrink: 0;
+}
+.diagram-review-heading,
+.diagram-review-footer,
+.diagram-review-filters,
+.diagram-review summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diagram-review-heading {
+  margin-right: -5px;
+  gap: 2px;
+}
+.diagram-review-heading strong {
+  margin-right: auto;
+  font-size: 15px;
+  font-weight: 630;
+}
+.diagram-review-heading button[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: progress;
+}
+.diagram-review:focus-visible {
+  outline: 1px solid var(--cc-ring);
+  outline-offset: -1px;
+}
+.diagram-review :where(button, [role='status'], small, p),
+.diagram-review summary svg,
+.diagram-review-footer {
+  color: var(--cc-muted-strong);
+}
+.diagram-review > :is([role='status'], [role='alert']) {
+  margin-block: 1px 11px;
+}
+.diagram-review > [role='alert'] {
+  color: var(--cc-danger-strong);
+}
+.diagram-review-filters {
+  background: color-mix(in srgb, var(--cc-foreground) 7%, transparent);
+  border-radius: calc(9px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  gap: 2px;
+  padding: 3px;
+  flex-wrap: wrap;
+}
+.diagram-review-filters button {
+  flex: 1 0 auto;
+  font-weight: 520;
+}
+.diagram-review-filters button span {
+  font-weight: 600;
+  color: var(--cc-muted-strong);
+}
+.diagram-review-filters button[aria-pressed='true'] {
+  background: var(--cc-diagram-control);
+  color: var(--cc-foreground);
+  box-shadow: var(--cc-shadow-xs);
+  font-weight: 600;
+}
+.diagram-review-filters [aria-pressed='true'] span {
+  color: var(--cc-link);
+}
+.diagram-review-label {
+  border-top: 1px solid var(--cc-border);
+  padding-top: 10px;
+  font-weight: 600;
+}
+.diagram-review-search {
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--cc-border);
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  padding: 5px 9px;
+  margin-top: 9px;
+}
+.diagram-review-search::placeholder {
+  color: var(--cc-muted-strong);
+}
+.diagram-review-search:focus {
+  border-color: var(--cc-ring);
+  outline: none;
+}
+.diagram-review .diagram-review-list {
+  flex: 0 1 auto;
+  min-height: 40px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin: 7px -6px;
+  padding-inline: 3px;
+  user-select: text;
+}
+.diagram-review-list details + details,
+.diagram-changes > div + div {
+  border-top: 1px solid var(--cc-border);
+}
+.diagram-review-list[data-full='false'] summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--cc-surface-overlay);
+}
+.diagram-review summary {
+  min-height: 32px;
+  list-style: none;
+  cursor: pointer;
+  padding: 3px 5px;
+  font-size: 13px;
+  font-weight: 590;
+  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+}
+.diagram-review-list[data-full] summary:hover {
+  background: color-mix(in srgb, var(--cc-foreground) 6%, var(--cc-surface-overlay));
+}
+.diagram-review summary:focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: -2px;
+}
+.diagram-review details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.diagram-review summary small {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 470;
+}
+.diagram-review-list ul {
+  margin: 0 0 6px 11px;
+  padding: 0;
+  list-style: none;
+}
+.diagram-review-list li {
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: 4px 4px 4px 19px;
+  min-height: 28px;
+}
+.diagram-review-list li::before,
+.diagram-review-list li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 50%;
+  width: 12px;
+  border-left: 1px solid var(--cc-border);
+}
+.diagram-review-list li::before {
+  border-bottom: 1px solid var(--cc-border);
+  border-bottom-left-radius: 4px;
+}
+.diagram-review-list li:not(:last-child)::after {
+  top: 50%;
+}
+.diagram-review-list[data-full='false'] .diagram-review-file {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.diagram-review-list p,
+.diagram-review-skipped,
+.diagram-changes > div {
+  margin: 0;
+  padding: 6px 5px;
+}
+.diagram-review-skipped {
+  display: flex;
+}
+.diagram-review-footer {
+  border-top: 1px solid var(--cc-border);
+  padding-top: 7px;
+  font-size: 11px;
+  line-height: 1.45;
+  justify-content: space-between;
+  gap: 12px;
+  text-wrap: balance;
+}
+.diagram-review-footer button {
+  flex: none;
+  font-size: 12px;
+  font-weight: 530;
+  color: var(--cc-link);
+}
+.diagram-review-footer button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--cc-link) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-link) 24%, transparent);
+}
+.diagram-changes b {
+  font-weight: 570;
+  color: var(--cc-link);
+  margin-right: 4px;
+}
+.diagram-changes [data-change='added'] {
+  color: var(--cc-success-strong);
+}
+.diagram-changes [data-change='removed'] {
+  color: var(--cc-danger-strong);
+}
+
+/* A short, wide strip can hold the report clear of a landscape drawing. */
+.diagram-report[data-wide] .diagram-review:has(.diagram-review-list:not(.diagram-changes)) {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto 1fr;
+  column-gap: 14px;
+  height: 248px;
+  padding: 6px 12px;
+}
+.diagram-report[data-wide] .diagram-review > [role='status'] {
+  margin-block: 0 4px;
+}
+.diagram-report[data-wide] .diagram-review-filters button {
+  min-height: 26px;
+  padding-inline: 3px;
+  gap: 4px;
+}
+.diagram-report[data-wide] .diagram-review-search {
+  margin-top: 5px;
+  padding-block: 4px;
+}
+.diagram-report[data-wide] .diagram-review-footer {
+  align-self: end;
+  border: 0;
+  padding-top: 4px;
+  gap: 6px;
+}
+.diagram-report[data-wide] .diagram-review-list:not(.diagram-changes) {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  border-left: 1px solid var(--cc-border);
+  padding-left: 10px;
+  margin: 1px -5px 1px 0;
+}
+.diagram-report[data-wide] .diagram-review-list li {
+  min-height: 24px;
+  padding-block: 3px;
+}

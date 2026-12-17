@@ -1,4 +1,7 @@
-import { placeDiagramTools } from '../../../../src/contexts/canvas-diagram/presentation/diagramToolPlacement'
+import {
+  placeDiagramReport,
+  placeDiagramTools
+} from '../../../../src/contexts/canvas-diagram/presentation/diagramToolPlacement'
 
 const area = { x: 40, y: 60, width: 1400, height: 900 }
 const diagram = { x: 450, y: 410, width: 560, height: 440 }
@@ -30,7 +33,7 @@ it('uses the free area below a wide diagram before switching to a toolbar', () =
   expect(panel.top).toBeGreaterThan(510)
 })
 
-it('keeps a compact toolbar outside the diagram and bounds long review results', () => {
+it('keeps a compact toolbar outside the diagram and bounds wrapped controls', () => {
   const wide = { x: 120, y: 160, width: 1280, height: 620 }
   const bar = place(wide)
   expect(bar.compact).toBe(true)
@@ -63,12 +66,51 @@ it('keeps a tall diagram clear by fitting a narrower panel beside it', () => {
   expect(panel.left + panel.width).toBeLessThan(tall.x)
 })
 
-it('keeps the upper strip on equal margins when a review makes the toolbar scroll', () => {
+it('keeps the upper strip on equal margins when the toolbar scrolls', () => {
   const box = { x: 90, y: 180, width: 1300, height: 660 }
   const results = { height: 450, toolbar: { width: 840, height: 205 } }
   for (const y of [180, 179.99]) {
     const panel = placeDiagramTools(area, { ...box, y }, 110, results)
     expect(panel.top + panel.maxHeight).toBeLessThan(y)
+  }
+})
+
+it('fits a report into clear space alongside both the controls and the drawing', () => {
+  const bar = { x: 460, y: 80, width: 360, height: 310 }
+  const report = placeDiagramReport(area, diagram, bar)
+  expect(report.width).toBeGreaterThanOrEqual(300)
+  expect(report.maxHeight).toBeGreaterThanOrEqual(260)
+  expect(report.left + report.width).toBeLessThanOrEqual(area.x + area.width)
+  expect(report.top).toBeGreaterThanOrEqual(area.y)
+  expect(report.top + report.maxHeight).toBeLessThanOrEqual(area.y + area.height)
+  expect(report.left >= bar.x + bar.width || report.left + report.width <= bar.x).toBe(true)
+  expect(
+    report.left >= diagram.x + diagram.width ||
+      report.left + report.width <= diagram.x ||
+      report.top + report.maxHeight <= diagram.y
+  ).toBe(true)
+})
+
+it('uses a shallow strip for a wide result when the only other option covers diagram nodes', () => {
+  const drawing = { x: 243, y: 208, width: 1154, height: 424 }
+  const bar = { x: 243, y: 152, width: 922, height: 44 }
+  const report = placeDiagramReport({ x: 24, y: 24, width: 1592, height: 792 }, drawing, bar)
+  expect(report.top).toBeGreaterThanOrEqual(632)
+  expect(report.width).toBeGreaterThanOrEqual(520)
+  expect(report.top + report.maxHeight).toBeLessThanOrEqual(816)
+})
+
+it('leaves the toolbar accessible at either edge of a small fully occupied viewport', () => {
+  const small = { x: 70, y: 120, width: 280, height: 380 }
+  for (const y of [120, 456]) {
+    const bar = { ...small, y, height: 44 }
+    const report = placeDiagramReport(small, small, bar)
+    expect(report.left).toBe(small.x)
+    expect(report.width).toBe(small.width)
+    expect(report.maxHeight).toBeGreaterThanOrEqual(260)
+    expect(report.top).toBeGreaterThanOrEqual(small.y)
+    expect(report.top + report.maxHeight).toBeLessThanOrEqual(small.y + small.height)
+    expect(report.top >= y + bar.height || report.top + report.maxHeight <= y).toBe(true)
   }
 })
 

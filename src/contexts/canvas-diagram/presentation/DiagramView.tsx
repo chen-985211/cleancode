@@ -22,6 +22,7 @@ import { DiagramPanel, type DiagramViewport } from './DiagramPanel'
 import './diagram.css'
 import './notation.css'
 import './diagramPalette.css'
+import './diagramReview.css'
 
 interface Recipient {
   readonly id: string
@@ -539,25 +540,25 @@ export function DiagramView({
         select={selectNode}
       />
       {tools && (
-        <DiagramPanel scene={scene} viewport={viewport} toolsLeft={left}>
-          <DiagramTools
-            diagram={diagram}
-            previous={previous}
-            readSource={readSource}
-            play={() => {
-              setAppearance({ preset: appearance.preset })
-              setTools(false)
-              step(0)
-              focus('.diagram-story button:nth-child(2)')
-            }}
-            scene={scene}
-            title={title}
-            root={root}
-            appearance={appearance}
-            change={setAppearance}
-            close={dismissTools}
-          />
-        </DiagramPanel>
+        <DiagramTools
+          viewport={viewport}
+          toolsLeft={left}
+          diagram={diagram}
+          previous={previous}
+          readSource={readSource}
+          play={() => {
+            setAppearance({ preset: appearance.preset })
+            setTools(false)
+            step(0)
+            focus('.diagram-story button:nth-child(2)')
+          }}
+          scene={scene}
+          title={title}
+          root={root}
+          appearance={appearance}
+          change={setAppearance}
+          close={dismissTools}
+        />
       )}
       {story !== undefined && (
         <DiagramPanel

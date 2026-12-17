@@ -9,7 +9,7 @@
   user-select: none;
   pointer-events: none;
 }
-.canvas-diagram :is(button, .diagram-group, .diagram-link, .diagram-panel) {
+.canvas-diagram :is(button, .diagram-group, .diagram-link, .diagram-panel, .diagram-review) {
   corner-shape: var(--cc-corner-shape);
 }
 .canvas-diagram button:where(:not(.canvas-drag-label)) {
@@ -265,10 +265,14 @@
     0 0 0 3px var(--cc-primary-ring),
     var(--cc-shadow-sm);
 }
-.diagram-panel {
+.diagram-panel,
+.diagram-report {
   position: absolute;
   transform-origin: top left;
   pointer-events: auto;
+}
+.diagram-panel,
+.diagram-review {
   overflow: auto;
   scrollbar-width: thin;
   container-type: inline-size;

@@ -137,10 +137,16 @@
   gap: 4px;
   flex: 0 0 auto;
 }
-.diagram-panel[data-compact] .diagram-options-row button:not(:hover, [aria-pressed='true']) {
+.diagram-panel[data-compact]
+  .diagram-options-row
+  button:not(:hover, [aria-pressed='true'], [aria-expanded='true']) {
   background: transparent;
 }
-.diagram-panel[data-compact] :is(.diagram-review, [role='alert']) {
+.diagram-panel .diagram-options-row button[aria-expanded='true'] {
+  color: var(--cc-foreground);
+  background: color-mix(in srgb, var(--cc-foreground) 10%, transparent);
+}
+.diagram-panel[data-compact] [role='alert'] {
   order: 1;
   flex: 1 1 320px;
   min-width: 0;
@@ -278,29 +284,6 @@
   font-weight: 550;
 }
 
-.diagram-review {
-  display: grid;
-  gap: 6px;
-  max-height: 150px;
-  overflow: auto;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  user-select: text;
-  padding: 8px;
-  background: var(--cc-canvas);
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-}
-.diagram-review b {
-  font-weight: 570;
-  color: var(--cc-link);
-}
-.diagram-review [data-change='added'] {
-  color: var(--cc-success-strong);
-}
-.diagram-review [data-change='removed'] {
-  color: var(--cc-danger-strong);
-}
 .diagram-story {
   display: grid;
   gap: 9px;

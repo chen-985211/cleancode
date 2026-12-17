@@ -4,7 +4,8 @@ import { WorkbenchIcon } from '../../../presentation/shared/components/Workbench
 import { DiagramGlyph, DiagramIconButton } from './DiagramGlyph'
 import type { DiagramScene } from '../application/diagramLayout'
 import { diagramRole, type Role } from '../application/diagramTrace'
-import { DiagramReview, type ReviewProps } from './DiagramReview'
+import { DiagramPanel, type DiagramViewport } from './DiagramPanel'
+import { useDiagramReview, type ReviewProps } from './DiagramReview'
 import { downloadDiagram } from './exportDiagram'
 type Preset = 'classic' | 'blueprint' | 'paper'
 export interface Appearance {
@@ -14,6 +15,8 @@ export interface Appearance {
 interface ToolsProps extends ReviewProps {
   play: () => void
   scene: DiagramScene
+  viewport?: DiagramViewport
+  toolsLeft: number
   root: RefObject<HTMLElement | null>
   title: string
   appearance: Appearance
@@ -24,6 +27,8 @@ export function DiagramTools({
   root,
   title,
   scene,
+  viewport,
+  toolsLeft,
   appearance,
   change,
   close,
@@ -33,6 +38,7 @@ export function DiagramTools({
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  const { buttons, report, onKeyDown } = useDiagramReview(review)
   const roles = [...new Set(scene.nodes.map((n) => diagramRole(scene, n.item)))]
   async function save(format: 'svg' | 'png') {
     if (!root.current || busy) return
@@ -47,74 +53,76 @@ export function DiagramTools({
     }
   }
   return (
-    <div className="diagram-options nowheel">
-      <div className="diagram-options-row">
-        <strong>{t('canvas.diagram.style')}</strong>
-        <button
-          type="button"
-          onClick={close}
-          aria-label={t('canvas.diagram.dismiss')}
-          title={t('canvas.diagram.dismiss')}
-        >
-          <WorkbenchIcon role="diagram-close" size={16} />
-        </button>
-      </div>
-      <div
-        className="diagram-options-row diagram-options-style"
-        role="group"
-        aria-label={t('canvas.diagram.style')}
-      >
-        {(['classic', 'blueprint', 'paper'] as const).map((preset) => (
+    <DiagramPanel scene={scene} viewport={viewport} toolsLeft={toolsLeft} report={report}>
+      <div className="diagram-options nowheel" onKeyDown={onKeyDown}>
+        <div className="diagram-options-row">
+          <strong>{t('canvas.diagram.style')}</strong>
           <button
             type="button"
-            key={preset}
-            aria-pressed={appearance.preset === preset}
-            onClick={() => change({ ...appearance, preset })}
+            onClick={close}
+            aria-label={t('canvas.diagram.dismiss')}
+            title={t('canvas.diagram.dismiss')}
           >
-            {t(`canvas.diagram.${preset}`)}
+            <WorkbenchIcon role="diagram-close" size={16} />
           </button>
-        ))}
+        </div>
+        <div
+          className="diagram-options-row diagram-options-style"
+          role="group"
+          aria-label={t('canvas.diagram.style')}
+        >
+          {(['classic', 'blueprint', 'paper'] as const).map((preset) => (
+            <button
+              type="button"
+              key={preset}
+              aria-pressed={appearance.preset === preset}
+              onClick={() => change({ ...appearance, preset })}
+            >
+              {t(`canvas.diagram.${preset}`)}
+            </button>
+          ))}
+        </div>
+        {roles.length > 1 && (
+          <>
+            <strong>{t('canvas.diagram.filter')}</strong>
+            <div
+              className="diagram-options-row diagram-options-filter"
+              role="group"
+              aria-label={t('canvas.diagram.filter')}
+            >
+              {[undefined, ...roles].map((only) => (
+                <button
+                  type="button"
+                  key={only ?? 'all'}
+                  aria-pressed={appearance.only === only}
+                  onClick={() => change({ ...appearance, only })}
+                >
+                  {t(`canvas.diagram.${only ?? 'all'}`)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="diagram-options-row">
+          <DiagramIconButton type="button" onClick={play}>
+            <DiagramGlyph name="play" size={14} />
+            {t('canvas.diagram.play')}
+          </DiagramIconButton>
+        </div>
+        {buttons}
+        <strong>{t('canvas.diagram.export')}</strong>
+        <div className="diagram-options-row" role="group" aria-label={t('canvas.diagram.export')}>
+          <DiagramIconButton type="button" aria-disabled={busy} onClick={() => void save('svg')}>
+            <DiagramGlyph name="download" size={14} />
+            {t('canvas.diagram.saveSvg')}
+          </DiagramIconButton>
+          <DiagramIconButton type="button" aria-disabled={busy} onClick={() => void save('png')}>
+            <DiagramGlyph name="download" size={14} />
+            {t('canvas.diagram.savePng')}
+          </DiagramIconButton>
+        </div>
+        {failed && <span role="alert">{t('canvas.diagram.failed')}</span>}
       </div>
-      {roles.length > 1 && (
-        <>
-          <strong>{t('canvas.diagram.filter')}</strong>
-          <div
-            className="diagram-options-row diagram-options-filter"
-            role="group"
-            aria-label={t('canvas.diagram.filter')}
-          >
-            {[undefined, ...roles].map((only) => (
-              <button
-                type="button"
-                key={only ?? 'all'}
-                aria-pressed={appearance.only === only}
-                onClick={() => change({ ...appearance, only })}
-              >
-                {t(`canvas.diagram.${only ?? 'all'}`)}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <div className="diagram-options-row">
-        <DiagramIconButton type="button" onClick={play}>
-          <DiagramGlyph name="play" size={14} />
-          {t('canvas.diagram.play')}
-        </DiagramIconButton>
-      </div>
-      <DiagramReview {...review} />
-      <strong>{t('canvas.diagram.export')}</strong>
-      <div className="diagram-options-row" role="group" aria-label={t('canvas.diagram.export')}>
-        <DiagramIconButton type="button" aria-disabled={busy} onClick={() => void save('svg')}>
-          <DiagramGlyph name="download" size={14} />
-          {t('canvas.diagram.saveSvg')}
-        </DiagramIconButton>
-        <DiagramIconButton type="button" aria-disabled={busy} onClick={() => void save('png')}>
-          <DiagramGlyph name="download" size={14} />
-          {t('canvas.diagram.savePng')}
-        </DiagramIconButton>
-      </div>
-      {failed && <span role="alert">{t('canvas.diagram.failed')}</span>}
-    </div>
+    </DiagramPanel>
   )
 }

@@ -44,8 +44,8 @@ export function placeDiagramTools(
   if (after >= width) return { ...panel, left: right - after, top }
   if (below >= height) return { ...panel, top: bottom - below, maxHeight: below }
 
-  // Keep the whole toolbar in a clear strip when possible. Review results can
-  // scroll inside that strip. On a filled canvas only one row covers the edge.
+  // Keep the whole toolbar in a clear strip when possible.
+  // On a filled canvas only one row covers the edge.
   const useTop =
     above + gap >= toolbar.height ||
     (below + gap < toolbar.height && above + gap > 0 && Math.round(above) >= Math.round(below))
@@ -66,4 +66,41 @@ export function placeDiagramTools(
     width: barWidth,
     maxHeight
   }
+}
+
+// Clip the four strips around an obstacle to the current safe rectangle.
+function outside(area: Rect, obstacle: Rect): Rect[] {
+  const right = area.x + area.width
+  const bottom = area.y + area.height
+  const x = clamp(obstacle.x + obstacle.width + gap, area.x, right)
+  const y = clamp(obstacle.y + obstacle.height + gap, area.y, bottom)
+  return [
+    { ...area, x, width: right - x },
+    { ...area, width: clamp(obstacle.x - gap - area.x, 0, area.width) },
+    { ...area, y, height: bottom - y },
+    { ...area, height: clamp(obstacle.y - gap - area.y, 0, area.height) }
+  ]
+}
+
+export function placeDiagramReport(area: Rect, diagram: Rect, bar: Rect) {
+  // A usable strip clear of both surfaces wins. When the drawing fills the
+  // viewport, stay alongside the controls and let the list scroll internally.
+  const fits = (space: Rect) => space.width >= Math.min(280, area.width) && space.height >= 260
+  const shallow = (space: Rect) => space.width >= 560 && space.height >= 166
+  const adjacent = outside(area, bar)
+  const clear = adjacent.flatMap((space) => outside(space, diagram))
+  const capacity = (space: Rect) => Math.min(space.width, 388) * Math.min(space.height, 416)
+  const largest = (spaces: Rect[]) => spaces.sort((a, b) => capacity(b) - capacity(a))[0]
+  const space =
+    largest(clear.filter(fits)) ??
+    largest(clear.filter(shallow)) ??
+    largest(adjacent.filter(fits)) ??
+    largest(adjacent.filter((s) => s.width >= Math.min(260, area.width) && s.height >= 100)) ??
+    area
+  const wide = !fits(space) && shallow(space)
+  const width = Math.min(space.width, wide ? 608 : 388)
+  const maxHeight = Math.min(space.height, 416)
+  const left = clamp(bar.x + bar.width - width, space.x, space.x + space.width - width)
+  const top = clamp(bar.y, space.y, space.y + space.height - maxHeight)
+  return { left, top, width, maxHeight, wide, alignBottom: top + maxHeight <= bar.y }
 }

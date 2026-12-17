@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { diagramHeadingHeight, type DiagramScene } from '../application/diagramLayout'
-import { placeDiagramTools } from './diagramToolPlacement'
+import { placeDiagramReport, placeDiagramTools } from './diagramToolPlacement'
 
 export interface DiagramViewport {
   x: number
@@ -18,6 +18,7 @@ interface Props {
   anchor?: DiagramScene['nodes'][number]
   viewport?: DiagramViewport
   children: ReactNode
+  report?: ReactNode
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -31,6 +32,7 @@ export function DiagramPanel({
   deleteAnchor,
   toolsLeft,
   viewport,
+  report,
   children
 }: Props) {
   const panel = useRef<HTMLDivElement>(null)
@@ -45,14 +47,10 @@ export function DiagramPanel({
     width: viewport?.width ?? scene.size.width,
     height: viewport?.height ?? scene.size.height + height
   }
+  const drawing = { x, y, width: scene.size.width * zoom, height: scene.size.height * zoom }
   const tools =
     toolsLeft !== undefined && safe
-      ? placeDiagramTools(
-          safe,
-          { x, y, width: scene.size.width * zoom, height: scene.size.height * zoom },
-          x + toolsLeft * zoom,
-          { height, toolbar }
-        )
+      ? placeDiagramTools(safe, drawing, x + toolsLeft * zoom, { height, toolbar })
       : undefined
   const compact = tools?.compact
   useLayoutEffect(() => {
@@ -65,7 +63,7 @@ export function DiagramPanel({
         return
       }
       // Separate natural sizes prevent a shorter toolbar from making the full
-      // panel appear to fit on the next resize. Include results below the fold.
+      // panel appear to fit on the next resize. Measure only the controls.
       const height = element.scrollHeight + element.offsetHeight - element.clientHeight
       if (compact) setToolbar({ width: element.offsetWidth, height })
       else setHeight(height)
@@ -114,29 +112,52 @@ export function DiagramPanel({
         : centerY < (area.y + bottom) / 2
           ? bottom - height
           : area.y
+  const hidden =
+    viewport &&
+    (end < 0 || start > viewport.width || drawing.y + drawing.height < 0 || y > viewport.height)
+  const scale = 'scale(' + 1 / zoom + ')'
+  const placement =
+    report &&
+    placeDiagramReport(area, drawing, {
+      x: tools?.left ?? left,
+      y: tools?.top ?? top,
+      width: tools?.width ?? width,
+      height: Math.min(compact ? toolbar.height : height, tools?.maxHeight ?? maxHeight)
+    })
   return (
-    <div
-      ref={panel}
-      className="diagram-panel nodrag nopan"
-      data-compact={compact || undefined}
-      style={{
-        left: ((tools?.left ?? left) - x) / zoom,
-        top: ((tools?.top ?? top) - y) / zoom,
-        width: compact ? 'max-content' : (tools?.width ?? width),
-        maxWidth: compact ? area.width : undefined,
-        maxHeight: tools?.maxHeight ?? maxHeight,
-        visibility:
-          viewport &&
-          (end < 0 ||
-            start > viewport.width ||
-            y + scene.size.height * zoom < 0 ||
-            y > viewport.height)
-            ? 'hidden'
-            : undefined,
-        transform: 'scale(' + 1 / zoom + ')'
-      }}
-    >
-      {children}
-    </div>
+    <>
+      <div
+        ref={panel}
+        className="diagram-panel nodrag nopan"
+        data-compact={compact || undefined}
+        style={{
+          left: ((tools?.left ?? left) - x) / zoom,
+          top: ((tools?.top ?? top) - y) / zoom,
+          width: compact ? 'max-content' : (tools?.width ?? width),
+          maxWidth: compact ? area.width : undefined,
+          maxHeight: tools?.maxHeight ?? maxHeight,
+          visibility: hidden ? 'hidden' : undefined,
+          transform: scale
+        }}
+      >
+        {children}
+      </div>
+      {placement && (
+        <div
+          className="diagram-report nodrag nopan nowheel"
+          data-wide={placement.wide || undefined}
+          style={{
+            left: (placement.left - x) / zoom,
+            top: (placement.top + (placement.alignBottom ? placement.maxHeight : 0) - y) / zoom,
+            width: placement.width,
+            maxHeight: placement.maxHeight,
+            visibility: hidden ? 'hidden' : undefined,
+            transform: scale + (placement.alignBottom ? ' translateY(-100%)' : '')
+          }}
+        >
+          {report}
+        </div>
+      )}
+    </>
   )
 }

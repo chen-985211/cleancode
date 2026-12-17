@@ -82,7 +82,7 @@ it('moves the full panel across the MCP diagram on pan without zooming its contr
 
 it('keeps wrapped controls accessible in a narrow dark window', async () => {
   const { page } = host
-  await setElectronContentSize(host.application, { width: 550, height: 550 })
+  await setElectronContentSize(host.application, { width: 550, height: 440 })
   await page.goto(
     host.baseUrl +
       'tests/fixtures/presentation/canvasDiagram.html?kind=architecture&review&theme=dark'
@@ -90,8 +90,10 @@ it('keeps wrapped controls accessible in a narrow dark window', async () => {
   await page.getByRole('button', { name: 'Diagram tools' }).click()
   await expect.poll(toolLayout).toMatchObject({ above: true, inside: true })
   await page.getByRole('button', { name: 'Ink' }).click()
+  const before = await toolLayout()
   await page.getByRole('button', { name: 'Compare revisions' }).click()
-  await expect.poll(toolLayout).toMatchObject({ above: true, inside: true })
+  await page.getByText(/原调度器/).waitFor()
+  expect(await toolLayout()).toEqual(before)
   const panel = page.locator('.diagram-panel')
   await panel.hover()
   await page.mouse.wheel(0, 220)
@@ -101,6 +103,123 @@ it('keeps wrapped controls accessible in a narrow dark window', async () => {
   await page.getByRole('button', { name: 'Close tools' }).click()
   expect(await page.locator('.diagram-panel').count()).toBe(0)
 })
+
+it('keeps long import reports separate, grouped and searchable without resizing the toolbar', async () => {
+  const { page } = host
+  const base = 'src/contexts/agent/application/use-cases/'
+  const names = [
+    'AgentSessionService',
+    'Run',
+    'Missing',
+    'provider/index',
+    'client/index',
+    ...Array.from({ length: 15 }, (_, i) => 'Coordinator' + i)
+  ]
+  const paths = names.map((name) => base + name + '.ts')
+  const content = diagramSamples(false).architecture
+  const nodes = names.map((name, i) => ({
+    ...(content.nodes[i] ?? { id: name, label: name, parentId: 'run' }),
+    source: { path: paths[i] }
+  }))
+  const sources = Object.fromEntries(paths.map((path) => [path, '']))
+  sources[paths[0]!] = names
+    .slice(1)
+    .map((name) => "import './" + name + "'")
+    .join('\n')
+  delete sources[paths[2]!]
+  await page.addInitScript(
+    (reviewSample) => {
+      if (new URLSearchParams(location.search).has('imports'))
+        Object.assign(window, { reviewSample })
+    },
+    {
+      diagram: { ...content, nodes },
+      sources
+    }
+  )
+  await setElectronContentSize(host.application, { width: 994, height: 695 })
+  await page.goto(
+    host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?imports&theme=light'
+  )
+  const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
+  await button('图解工具').click()
+  await expect.poll(toolLayout).toMatchObject({ above: true, inside: true })
+  const before = await toolLayout()
+  const trigger = button('核对静态依赖')
+  await trigger.click()
+  const report = page.getByRole('region', { name: /静态依赖|Static dependencies/ })
+  await report.getByText(/已核对 19 个文件.*19 条依赖/).waitFor({ timeout: 3000 })
+  expect(await toolLayout()).toEqual(before)
+  const isolated = () =>
+    report.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const bar = document.querySelector('.diagram-panel')!.getBoundingClientRect()
+      const list = element.querySelector('.diagram-review-list')!
+      return (
+        box.left >= 23 &&
+        box.right <= innerWidth - 23 &&
+        box.top >= 23 &&
+        box.bottom <= innerHeight - 23 &&
+        (box.top >= bar.bottom ||
+          box.bottom <= bar.top ||
+          box.left >= bar.right ||
+          box.right <= bar.left) &&
+        element.scrollWidth <= element.clientWidth &&
+        element.scrollHeight <= element.clientHeight &&
+        list.scrollHeight > list.clientHeight &&
+        list.scrollWidth <= list.clientWidth
+      )
+    })
+  await expect.poll(isolated).toBe(true)
+  expect(await button(/未画出\s*18/).getAttribute('aria-pressed')).toBe('true')
+  expect(await report.getByText('AgentSessionService.ts', { exact: true }).count()).toBe(1)
+  expect(await report.getByText('client/index.ts', { exact: true }).count()).toBe(1)
+  await page.screenshot({ path: join(directory, 'review-many.png'), scale: 'css' })
+  const list = report.locator('.diagram-review-list')
+  await list.hover()
+  await page.mouse.wheel(0, 180)
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  expect(await toolLayout()).toEqual(before)
+  const search = report.getByRole('searchbox')
+  await search.fill('absent')
+  await report.getByText('没有匹配的文件').waitFor()
+  await search.press('Escape')
+  expect(await search.inputValue()).toBe('')
+  await search.fill('CLIENT/index')
+  expect(await report.getByText('provider/index.ts', { exact: true }).count()).toBe(0)
+  await button('完整路径').click()
+  await report.getByText(base + 'client/index.ts', { exact: true }).waitFor()
+  await button(/图中已有\s*1/).click()
+  await report.getByText(base + 'Run.ts', { exact: true }).waitFor()
+  await page.keyboard.press('ArrowRight')
+  await report.getByText(base + 'Missing.ts', { exact: true }).waitFor()
+  await button('重新核对').click()
+  await report.getByText('provider/index.ts', { exact: true }).waitFor()
+  await setElectronContentSize(host.application, { width: 530, height: 510 })
+  await expect.poll(isolated).toBe(true)
+  await page.keyboard.press('Escape')
+  expect(await report.count()).toBe(0)
+  expect(await trigger.evaluate((el) => el === document.activeElement)).toBe(true)
+  await page.keyboard.press('Escape')
+  expect(await page.locator('.diagram-panel').count()).toBe(0)
+
+  await setElectronContentSize(host.application, { width: 1100, height: 765 })
+  await page.goto(
+    host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?imports&theme=dark'
+  )
+  await button('Diagram tools').click()
+  await button('Check imports').click()
+  await report.getByText(/Files checked.*19/).waitFor()
+  await expect.poll(isolated).toBe(true)
+  expect(
+    await report.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      const drawing = element.closest('.canvas-diagram')!.getBoundingClientRect()
+      return box.top >= drawing.bottom || box.bottom <= drawing.top
+    })
+  ).toBe(true)
+  await page.screenshot({ path: join(directory, 'review-wide-dark.png'), scale: 'css' })
+}, 15000)
 
 it.each(['reduce', 'no-preference'] as const)(
   'compares versions, checks imports and steps through a bounded story with motion %s',
@@ -114,11 +233,17 @@ it.each(['reduce', 'no-preference'] as const)(
     )
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     await button('图解工具').click()
+    await expect.poll(toolLayout).toMatchObject({ above: true, inside: true })
+    const before = await toolLayout()
     await button('对比上一版').click({ timeout: 3000 })
     await page.getByText(/原调度器/).waitFor()
+    expect(await toolLayout()).toEqual(before)
     await button('核对静态依赖').click()
-    await page.getByText(/src\/ui.ts → src\/run.ts/).waitFor()
-    await expect.poll(toolLayout).toMatchObject({ above: true, inside: true })
+    const report = page.getByRole('region', { name: '静态依赖' })
+    await report.getByText('run.ts', { exact: true }).waitFor({ timeout: 3000 })
+    expect(await report.getByText('ui.ts', { exact: true }).count()).toBe(1)
+    expect(await page.getByText(/原调度器/).count()).toBe(0)
+    expect(await toolLayout()).toEqual(before)
     await page.screenshot({ path: join(directory, 'review-' + reducedMotion + '.png') })
     await button('播放讲解').click()
     await page.locator('.diagram-story').waitFor()
