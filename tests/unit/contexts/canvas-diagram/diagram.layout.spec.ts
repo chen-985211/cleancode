@@ -281,6 +281,56 @@ it('reports the affected IDs when a label cannot fit, including a nested diagram
   })
   expect(issues).toContain('node-text:nested')
 })
+it.each(['timeline', 'waterfall'] as const)(
+  'separates %s labels with shared midpoints including repeated, reverse and self links',
+  (kind) => {
+    const content = {
+      title: 'Overlapping spans',
+      kind,
+      nodes: ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id })),
+      edges: [
+        { from: 'a', to: 'd', label: 'Total' },
+        { from: 'b', to: 'c', label: 'Fetch' },
+        { from: 'c', to: 'b', label: 'Return' },
+        { from: 'b', to: 'c', status: 'proposed' as const },
+        { from: 'b', to: 'b', label: 'Retry' },
+        { from: 'b', to: 'b', label: 'Backoff' }
+      ]
+    }
+    checkDrawing(content)
+    expect(layout.diagramLayoutIssues(content)).toEqual([])
+    const scene = layoutDiagram(content)
+    for (const [i, link] of scene.links.entries()) {
+      expect(link.x - link.labelWidth / 2).toBeGreaterThanOrEqual(0)
+      expect(link.x + link.labelWidth / 2).toBeLessThanOrEqual(scene.nodes[0]!.x)
+      expect(link.y).toBeGreaterThanOrEqual(12)
+      expect(link.y).toBeLessThanOrEqual(scene.height - 12)
+      for (const other of scene.links.slice(i + 1))
+        expect(
+          Math.abs(link.y - other.y) >= 24 ||
+            Math.abs(link.x - other.x) >= (link.labelWidth + other.labelWidth) / 2
+        ).toBe(true)
+    }
+  }
+)
+it('keeps the timeline connectors clear of timestamps on both ends', () => {
+  const scene = layoutDiagram({
+    ...samples.timeline,
+    edges: [
+      { from: 'merge', to: 'release', label: 'Release' },
+      { from: 'release', to: 'check', label: 'Retry' }
+    ]
+  })
+  for (const { edge, route } of scene.links) {
+    for (const [id, y] of [
+      [edge.from, route[0]![1]],
+      [edge.to, route.at(-1)!.at(-1)!]
+    ] as const) {
+      const node = scene.nodes.find((n) => n.item.id === id)!
+      expect(Math.abs(y - (node.y + node.height / 2))).toBeGreaterThan(12)
+    }
+  }
+})
 it('orders events by reported time and scales overlapping spans with a shared clock', () => {
   const nodes = [
     {

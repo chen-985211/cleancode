@@ -80,6 +80,30 @@ const views = {
 } satisfies Record<DiagramKind, View>
 
 const kinds = Object.keys(views) as DiagramKind[]
+const names = kinds.map((kind) => ({ kind, pattern: new RegExp(views[kind].name, 'g') }))
+// A diagram name can also be the subject, e.g. "show the timeline as a flowchart".
+const requestPrefix =
+  /(?:用|以|画出?|画成|绘制|绘成|转成|转换为|改成|\b(?:draw|create|make|as|using|use|into))$/
+const generalPrefix = /(?:生成|创建|\b(?:show|give|generate))$/
+function namedKind(intent: string) {
+  const mentions = names
+    .flatMap(({ kind, pattern }) =>
+      Array.from(intent.matchAll(pattern), ({ index }) => ({
+        kind,
+        index,
+        prefix: intent
+          .slice(0, index)
+          .replace(/(?:一?[张个幅份]|\b(?:me|us|a|an|the|uml)\b|\s)+$/, '')
+      }))
+    )
+    .sort((a, b) => a.index - b.index)
+  return (
+    mentions.find((m) => requestPrefix.test(m.prefix))?.kind ??
+    mentions.find((m) => generalPrefix.test(m.prefix))?.kind ??
+    mentions[0]?.kind
+  )
+}
+
 export const diagramSelectionGuide = [
   'Honor the requested diagram kind. Otherwise choose the best kind for the main question in context, then structure the data for this view:',
   ...kinds.map((kind) => kind + ' — ' + views[kind].guide)
@@ -93,7 +117,7 @@ export function chooseDiagramContent({
   if (content.kind || !question) return { ...content, edges }
   const intent = question.slice(0, 2048).normalize('NFKC').toLowerCase()
   const kind =
-    kinds.find((k) => views[k].name.test(intent)) ??
+    namedKind(intent) ??
     kinds.find((k) => views[k].cue.test(intent)) ??
     (/\bworkflow\b/.test(intent) ? 'flow' : 'architecture')
   return { ...content, kind, edges }

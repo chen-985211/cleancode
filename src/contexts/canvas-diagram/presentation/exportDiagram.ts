@@ -148,7 +148,8 @@ function portableSvg(root: HTMLElement, title: string) {
       return
     }
     const outlined = style.outlineStyle === 'dashed'
-    const stroke = parseFloat(outlined ? style.outlineWidth : style.borderTopWidth)
+    const top = parseFloat(style.borderTopWidth)
+    const stroke = outlined ? parseFloat(style.outlineWidth) : top
     if (stroke || style.backgroundColor !== transparent) {
       const radius = style.borderRadius.includes('%')
         ? pos.height / 2
@@ -161,6 +162,22 @@ function portableSvg(root: HTMLElement, title: string) {
           stroke: stroke ? (outlined ? style.outlineColor : style.borderTopColor) : 'none',
           'stroke-width': stroke,
           'stroke-dasharray': outlined || style.borderTopStyle === 'dashed' ? '5 4' : 'none'
+        })
+      )
+    }
+    // A mind-map leaf continues its incoming branch with a bottom border only.
+    const bottom = parseFloat(style.borderBottomWidth)
+    if (!top && bottom) {
+      const y = pos.y + pos.height - bottom / 2
+      svg.append(
+        svgElement('line', {
+          x1: pos.x,
+          x2: pos.x + pos.width,
+          y1: y,
+          y2: y,
+          stroke: style.borderBottomColor,
+          'stroke-width': bottom,
+          'stroke-dasharray': style.borderBottomStyle === 'dashed' ? '5 4' : 'none'
         })
       )
     }

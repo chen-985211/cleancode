@@ -1,6 +1,7 @@
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -350,22 +351,37 @@ export function DiagramView({
   if (selectedId && !diagram.nodes.some((n) => n.id === selectedId)) select()
   const root = useRef<HTMLElement>(null)
   const parent = scene.parent
-  const activeEdge = story === undefined ? undefined : scene.links[story]?.edge
-  const storyIds = activeEdge
-    ? [activeEdge.from, activeEdge.to]
-    : [scene.nodes[story ?? 0]?.item.id]
-  const storyTarget = storyIds.at(-1)
   function endStory() {
     step(undefined)
     dismissTools()
   }
-  const tracing =
-    story !== undefined
-      ? { ids: new Set(storyIds), edges: new Set(activeEdge ? [activeEdge] : []) }
-      : current && trace
-        ? traceDiagram(scene, current.item.id, trace, appearance.only)
-        : undefined
+  // Panning and zooming reposition the panels without changing the drawing.
+  const { tracing, activeStory } = useMemo(() => {
+    if (playback) {
+      const edge = scene.links[playback.index]?.edge
+      const id = edge?.to ?? scene.nodes[playback.index]?.item.id
+      if (id)
+        return {
+          activeStory: { id, cue: playback.cue },
+          tracing: {
+            ids: new Set(edge ? [edge.from, id] : [id]),
+            edges: new Set(edge ? [edge] : [])
+          }
+        }
+    }
+    return {
+      tracing:
+        current && trace ? traceDiagram(scene, current.item.id, trace, appearance.only) : undefined
+    }
+  }, [scene, playback, current, trace, appearance.only])
   const picking = trace?.mode === 'path' && !trace.target
+  const selectNode = useCallback(
+    (id?: string) => {
+      if (picking && id) setTrace({ mode: 'path', target: id })
+      else select(id)
+    },
+    [picking, select]
+  )
   function dismissTools() {
     setTools(false)
     root.current
@@ -518,12 +534,9 @@ export function DiagramView({
         selectedId={current?.item.id}
         only={appearance.only}
         tracing={tracing}
-        story={playback && storyTarget ? { id: storyTarget, cue: playback.cue } : undefined}
+        story={activeStory}
         picking={picking}
-        select={(id) => {
-          if (picking && id) setTrace({ mode: 'path', target: id })
-          else select(id)
-        }}
+        select={selectNode}
       />
       {tools && (
         <DiagramPanel scene={scene} viewport={viewport} toolsLeft={left}>
@@ -550,7 +563,7 @@ export function DiagramView({
         <DiagramPanel
           scene={scene}
           viewport={viewport}
-          anchor={scene.nodes.find((n) => n.item.id === storyTarget)}
+          anchor={scene.nodes.find((n) => n.item.id === activeStory?.id)}
         >
           <DiagramStory scene={scene} index={story} step={step} end={endStory} />
         </DiagramPanel>

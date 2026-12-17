@@ -36,6 +36,61 @@ it('compares only verified static import statements against the linked files and
   expect(read).toHaveBeenCalledTimes(3)
 })
 
+it('limits explicit imports to exact files or unambiguous compatible TypeScript sources', async () => {
+  const paths = [
+    'app.ts',
+    'utils/index.ts',
+    'wrong.mts',
+    'wrong2.cts',
+    'view.tsx',
+    'typed.ts',
+    'esm.mts',
+    'common.cts',
+    'exact.js',
+    'exact.ts',
+    'pair.ts',
+    'pair.tsx',
+    'folder/index.ts'
+  ]
+  const content = {
+    title: 'Imports',
+    nodes: paths.map((path) => ({
+      id: path,
+      label: path,
+      source: { path: posix.join('src', path) }
+    })),
+    edges: []
+  }
+  const imports = [
+    'utils.js',
+    'wrong.cjs',
+    'wrong2.mjs',
+    'view.jsx',
+    'typed.js',
+    'esm.mjs',
+    'common.cjs',
+    'exact.js',
+    'pair.js',
+    'folder'
+  ]
+  const result = await reviews.reviewImports(
+    content,
+    async (path) =>
+      path === 'src/app.ts' ? imports.map((name) => "import './" + name + "'").join('\n') : '',
+    readStaticImports,
+    new AbortController().signal
+  )
+  expect(result.failed).toEqual([])
+  expect(result.relations.map((r) => r.to)).toEqual([
+    'src/view.tsx',
+    'src/typed.ts',
+    'src/esm.mts',
+    'src/common.cts',
+    'src/exact.js',
+    'src/folder/index.ts'
+  ])
+})
+
 it('stops reading as soon as a workspace review is cancelled', async () => {
   const controller = new AbortController()
   const read = vi.fn(async () => {

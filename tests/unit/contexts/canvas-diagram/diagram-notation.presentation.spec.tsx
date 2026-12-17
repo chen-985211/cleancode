@@ -4,6 +4,8 @@ import {
   type DiagramContent
 } from '../../../../src/contexts/canvas-diagram/application/CanvasDiagrams'
 import { layoutDiagram } from '../../../../src/contexts/canvas-diagram/application/diagramLayout'
+import * as traces from '../../../../src/contexts/canvas-diagram/application/diagramTrace'
+import * as notation from '../../../../src/contexts/canvas-diagram/presentation/DiagramNotation'
 import { DiagramView } from '../../../../src/contexts/canvas-diagram/presentation/DiagramView'
 import { diagramSamples } from '../../../fixtures/contexts/canvas-diagram/diagramSamples'
 const samples = diagramSamples(false)
@@ -19,6 +21,7 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -116,6 +119,57 @@ it('explains unreachable directed destinations and lets Escape cancel picking', 
   fireEvent.click(screen.getByRole('button', { name: '查找路径' }))
   fireEvent.click(root.querySelector('[data-id="exit"]')!)
   expect(screen.getByText('没有可达的有向路径')).toBeVisible()
+})
+it('skips drawing and tracing on viewport changes but updates for path selection and playback', () => {
+  const renderNode = vi.spyOn(notation, 'DiagramContents')
+  const trace = vi.spyOn(traces, 'traceDiagram')
+  const diagram = {
+    ...samples.sequence,
+    position: { x: 0, y: 0 },
+    id: 'd',
+    agentId: 'a',
+    revision: 1
+  }
+  const scene = layoutDiagram(diagram)
+  const area = { x: 0, y: 0, width: 1200, height: 800 }
+  const safeArea = () => area
+  const view = (x: number, zoom: number) => (
+    <DiagramView
+      diagram={diagram}
+      scene={scene}
+      viewport={{ ...area, x, zoom, safeArea }}
+      navigate={vi.fn()}
+      recipients={[]}
+      remove={vi.fn()}
+      openSource={vi.fn()}
+    />
+  )
+  const { container, rerender } = render(view(0, 1))
+  function move(x: number, zoom: number) {
+    expect(renderNode).toHaveBeenCalled()
+    renderNode.mockClear()
+    trace.mockClear()
+    rerender(view(x, zoom))
+    expect(renderNode).not.toHaveBeenCalled()
+    expect(trace).not.toHaveBeenCalled()
+  }
+  move(30, 1)
+  fireEvent.click(container.querySelector('[data-id="ui"]')!)
+  fireEvent.click(screen.getByRole('button', { name: '查找路径' }))
+  expect(trace).toHaveBeenCalled()
+  move(30, 0.8)
+  fireEvent.click(container.querySelector('[data-id="pty"]')!)
+  expect(container.querySelectorAll('.diagram-connection[data-linked="true"]')).toHaveLength(2)
+  move(40, 0.8)
+  fireEvent.click(screen.getByRole('button', { name: '图解工具' }))
+  fireEvent.click(screen.getByRole('button', { name: '播放讲解' }))
+  move(60, 0.9)
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+  expect(container.querySelectorAll('.diagram-connection')[1]).toHaveAttribute(
+    'data-linked',
+    'true'
+  )
+  move(60, 1)
 })
 it('walks a finite explanation in message order and can be paused and stepped manually', () => {
   const root = draw(samples.sequence)

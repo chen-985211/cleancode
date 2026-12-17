@@ -177,7 +177,7 @@ async function save(format: 'SVG' | 'PNG', name: string, keyboard = false) {
     })
     ;(globalThis as { lastSaved?: string }).lastSaved = undefined
   }, file)
-  const button = page.getByRole('button', { name: '导出 ' + format })
+  const button = page.getByRole('button', { name: new RegExp('^(导出|Export) ' + format + '$') })
   if (keyboard) await button.press('Enter')
   else await button.click()
   expect(await page.getByRole('alert').allTextContents()).toEqual([])
@@ -291,6 +291,90 @@ it('exports the resting vector while the pointer is animating a node', async () 
   expect(icons(resting)).toHaveLength(4)
   expect(icons(animated)).toEqual(icons(resting))
 }, 15000)
+
+it.each(['timeline', 'waterfall'])(
+  'keeps nested %s labels readable at canvas zoom',
+  async (kind) => {
+    const { page } = host
+    await setElectronContentSize(host.application, { width: 880, height: 620 })
+    const theme = kind === 'timeline' ? 'light' : 'dark'
+    await page.goto(
+      host.baseUrl +
+        'tests/fixtures/presentation/canvasDiagram.html?nestedSpans&kind=' +
+        kind +
+        '&theme=' +
+        theme
+    )
+    const labels = page.locator('.diagram-link')
+    await labels.first().waitFor()
+    const separated = await labels.evaluateAll((els) => {
+      const [a, b] = els.map((el) => el.getBoundingClientRect())
+      return (
+        els.length === 2 &&
+        !!a &&
+        !!b &&
+        (a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)
+      )
+    })
+    await page
+      .getByRole('region')
+      .screenshot({ path: join(directory, kind + '-nested.png'), scale: 'css' })
+    expect(separated).toBe(true)
+  }
+)
+
+it.each(['SVG', 'PNG'] as const)(
+  'exports the full mind map leaf baselines to %s',
+  async (format) => {
+    const { page } = host
+    await setElectronContentSize(host.application, { width: 880, height: 620 })
+    const theme = format === 'PNG' ? 'dark' : 'light'
+    await page.goto(
+      host.baseUrl + 'tests/fixtures/presentation/canvasDiagram.html?kind=mind-map&theme=' + theme
+    )
+    await page.getByRole('button', { name: /^(图解工具|Diagram tools)$/ }).click()
+    const bytes = await save(format, 'mind-map-leaves')
+    const mime = format === 'SVG' ? 'svg+xml' : 'png'
+    const matches = await page.locator('.diagram-stage').evaluate(
+      async (stage, url) => {
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, 0, 0)
+        const scale = image.width / stage.clientWidth
+        const pixel = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data
+        return [...stage.querySelectorAll<HTMLElement>('.diagram-shape[data-depth="2"]')].map(
+          (leaf) => {
+            const css = getComputedStyle(leaf)
+            ctx.fillStyle = css.borderBottomColor
+            ctx.fillRect(0, 0, 1, 1)
+            const expected = pixel(0, 0)
+            // Measure from the bottom so the exported heading has no effect.
+            const inset =
+              stage.clientHeight -
+              leaf.offsetTop -
+              leaf.offsetHeight +
+              parseFloat(css.borderBottomWidth) / 2
+            return [0.1, 0.5, 0.9].every((part) => {
+              const actual = pixel(
+                (leaf.offsetLeft + leaf.offsetWidth * part) * scale,
+                image.height - inset * scale
+              )
+              return actual.every((c, i) => Math.abs(c - expected[i]!) <= 2)
+            })
+          }
+        )
+      },
+      'data:image/' + mime + ';base64,' + bytes.toString('base64')
+    )
+    expect(matches.length).toBeGreaterThan(0)
+    expect(matches).not.toContain(false)
+  }
+)
 
 it('keeps mind map leaf lines straight and continuous across presets', async () => {
   const { page } = host

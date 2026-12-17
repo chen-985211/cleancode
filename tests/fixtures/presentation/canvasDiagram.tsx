@@ -300,6 +300,16 @@ function sampleDiagram(): Diagram {
   if (query.has('workflow')) return { ...diagram, ...terminalWorkflow }
   const kind = query.get('kind')
   const example = Object.values(diagramSamples(en)).find((content) => content.kind === kind)
+  if ((kind === 'timeline' || kind === 'waterfall') && query.has('nestedSpans'))
+    return {
+      ...diagram,
+      ...diagramSamples(en).waterfall,
+      kind,
+      edges: [
+        { from: 'request', to: 'reply', label: en ? 'Full response' : '完整响应' },
+        { from: 'cache', to: 'sql', label: en ? 'Cache miss' : '未命中缓存' }
+      ]
+    }
   if (example && query.has('review'))
     return {
       ...diagram,

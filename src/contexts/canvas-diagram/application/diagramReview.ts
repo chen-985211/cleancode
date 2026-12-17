@@ -44,6 +44,38 @@ function edgeName(d: DiagramContent, e: DiagramEdge) {
   const name = (id: string) => d.nodes.find((n) => n.id === id)?.label ?? id
   return [name(e.from) + ' → ' + name(e.to), e.label].filter(Boolean).join(' · ')
 }
+// Repeated messages have no stable IDs. The longest common subsequence counts
+// how many matches can keep their order, regardless of which duplicate was added.
+function orderedCount(previous: DiagramEdge[], current: DiagramEdge[]) {
+  let row = new Uint16Array(current.length + 1)
+  for (const edge of previous) {
+    const next = new Uint16Array(row.length)
+    for (const [i, other] of current.entries()) {
+      next[i + 1] = same(edge, other) ? row[i]! + 1 : Math.max(row[i + 1]!, next[i]!)
+    }
+    row = next
+  }
+  return row[current.length]!
+}
+function messagesReordered(
+  before: DiagramContent,
+  after: DiagramContent,
+  matches: (DiagramEdge | undefined)[]
+) {
+  const oldParents = new Map(before.nodes.map((n) => [n.id, n.parentId]))
+  const parents = new Map(after.nodes.map((n) => [n.id, n.parentId]))
+  for (const view of new Set(parents.values())) {
+    const inView = (edge: DiagramEdge) =>
+      parents.get(edge.from) === view && oldParents.get(edge.from) === view
+    const retained = matches.filter((edge) => edge && inView(edge)).length
+    if (retained < 2) continue
+    const previous = before.edges.filter(inView)
+    // An edited message still occupies a position under its old identity.
+    const current = after.edges.map((edge, i) => matches[i] ?? edge).filter(inView)
+    if (!same(previous, current) && orderedCount(previous, current) < retained) return true
+  }
+  return false
+}
 export function compareDiagrams(before: DiagramContent, after: DiagramContent) {
   const changes: Difference[] = []
   if (before.title !== after.title || before.kind !== after.kind)
@@ -77,22 +109,15 @@ export function compareDiagrams(before: DiagramContent, after: DiagramContent) {
   // Preserve multiplicity for repeated messages. Match unchanged peers before
   // interpreting a label or relation edit as an addition/removal.
   const old = [...before.edges]
-  const edited = after.edges.filter((e) => {
-    const index = old.findIndex((o) => same(o, e))
-    if (index < 0) return true
-    old.splice(index, 1)
-    return false
+  const matches = after.edges.map((edge) => {
+    const index = old.findIndex((prior) => same(prior, edge))
+    return index < 0 ? undefined : old.splice(index, 1)[0]
   })
-  if (
-    after.kind === 'sequence' &&
-    !edited.length &&
-    !old.length &&
-    !same(before.edges, after.edges)
-  )
-    changes.push({ change: 'changed', properties: ['messageOrder'] })
-  for (const edge of edited) {
+  for (const [i, edge] of after.edges.entries()) {
+    if (matches[i]) continue
     const index = old.findIndex((o) => o.from === edge.from && o.to === edge.to)
-    const prior = index < 0 ? undefined : old.splice(index, 1)[0]!
+    const prior = index < 0 ? undefined : old.splice(index, 1)[0]
+    matches[i] = prior
     changes.push({
       change: prior ? 'changed' : 'added',
       edge,
@@ -102,12 +127,24 @@ export function compareDiagrams(before: DiagramContent, after: DiagramContent) {
     })
   }
   for (const edge of old) changes.push({ change: 'removed', before: edgeName(before, edge) })
+  if (
+    before.kind === 'sequence' &&
+    after.kind === 'sequence' &&
+    messagesReordered(before, after, matches)
+  )
+    changes.push({ change: 'changed', properties: ['messageOrder'] })
   return changes
 }
 
 export type ReadDiagramSource = (path: string) => Promise<string>
 type ParseImports = (path: string, source: string) => Promise<string[]>
 const ext = /\.[cm]?[jt]sx?$/i
+const sourceExtensions: Record<string, string[]> = {
+  '.js': ['.ts', '.tsx'],
+  '.jsx': ['.tsx', '.ts'],
+  '.mjs': ['.mts'],
+  '.cjs': ['.cts']
+}
 function resolveImport(from: string, specifier: string, paths: Set<string>) {
   if (!/^\.{1,2}\//.test(specifier)) return
   const pieces = from.split('/').slice(0, -1)
@@ -119,10 +156,14 @@ function resolveImport(from: string, specifier: string, paths: Set<string>) {
   }
   const base = pieces.join('/')
   if (paths.has(base)) return base
-  const prefix = base.replace(/\.[cm]?jsx?$/i, '')
-  const candidates = [...paths].filter((p) =>
-    [prefix, prefix + '/index'].includes(p.replace(ext, ''))
-  )
+  // Explicit filenames can refer to TS source, never to a directory or a
+  // different module format. Only extensionless imports can use an index.
+  const suffix = base.match(ext)?.[0]
+  const candidates = suffix
+    ? (sourceExtensions[suffix] ?? [])
+        .map((extension) => base.slice(0, -suffix.length) + extension)
+        .filter((path) => paths.has(path))
+    : [...paths].filter((p) => [base, base + '/index'].includes(p.replace(ext, '')))
   return candidates.length === 1 ? candidates[0] : undefined
 }
 export function linkedFiles(content: DiagramContent) {

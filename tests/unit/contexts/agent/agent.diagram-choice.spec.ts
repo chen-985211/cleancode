@@ -19,6 +19,15 @@ it.each([
   ['Show the relationship between users and orders tables', 'er'],
   ['画出架构图说明工作流步骤', 'architecture'],
   ['画一张泳道图说明调用顺序', 'swimlane'],
+  ['画一张流程图说明时间线是如何生成的', 'flow'],
+  ['画一张流程图说明如何使用时间线', 'flow'],
+  ['发布的时间线是怎么生成的？请用流程图解释', 'flow'],
+  ['时间线和流程图有什么区别？请用流程图说明', 'flow'],
+  ['Draw a sequence diagram of the release timeline', 'sequence'],
+  ['Draw a sequence diagram showing how to use a timeline', 'sequence'],
+  ['Show the release timeline as a sequence diagram', 'sequence'],
+  ['用时间线展示流程图的演变', 'timeline'],
+  ['Create a mind map of the waterfall chart and timeline features', 'mind-map'],
   ['Show the call sequence of a dependency update', 'sequence'],
   ['Please give an overview', 'architecture']
 ])('selects the view answering “%s”', (question, kind) => {
@@ -26,4 +35,7 @@ it.each([
 })
 it('preserves the original omitted-kind contract without an intent', () => {
   expect(chooseDiagramContent(content)).toEqual({ ...content, edges: [] })
+})
+it('keeps an explicit kind even when the question requests another diagram', () => {
+  expect(chooseDiagramContent({ ...content, kind: 'er', question: '画一张流程图' }).kind).toBe('er')
 })
