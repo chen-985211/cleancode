@@ -311,3 +311,36 @@ it('routes the terminal workflow without colliding with cards or labels and alig
   expect(n.graph!.x).toBeLessThan(n.scheduler!.x)
   expect(n.scheduler!.x).toBeLessThan(n.pty!.x)
 })
+
+it.each(['ui', 'run', 'pty'])(
+  'keeps repeated self calls beside the %s lifeline and within the scene',
+  (id) => {
+    const content: DiagramContent = {
+      ...samples.sequence,
+      edges: [
+        { from: id, to: id, label: '选择节点' },
+        { from: id, to: id, label: 'Find the next available worker'.repeat(2), status: 'proposed' },
+        { from: id, to: id },
+        { from: 'run', to: 'pty', label: '启动命令' }
+      ]
+    }
+    checkDrawing(content)
+    const { nodes, links, width } = layoutDiagram(content)
+    const actor = nodes.find((n) => n.item.id === id)!
+    const axis = actor.x + actor.width / 2
+    const next = nodes.find((n) => n.x > actor.x)
+    const limit = next ? next.x + next.width / 2 : width
+    for (const [i, loop] of links.slice(0, 3).entries()) {
+      const [x, start] = loop.route[0]!
+      const end = loop.route.at(-1)!.at(-1)!
+      expect(x).toBe(axis)
+      expect(end).toBeGreaterThan(start)
+      expect(loop.y).toBe((start + end) / 2)
+      expect(loop.x - loop.labelWidth / 2).toBeGreaterThan(axis)
+      expect(loop.x + loop.labelWidth / 2).toBeLessThan(limit)
+      expect(end).toBeLessThan(links[i + 1]!.y)
+    }
+    const message = links[3]!
+    expect(message.route.at(-1)!.at(-1)).toBe(message.route[0]![1])
+  }
+)

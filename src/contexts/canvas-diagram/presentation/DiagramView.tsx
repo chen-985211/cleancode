@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type MouseEventHandler } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type MouseEventHandler
+} from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import {
   WorkbenchIcon,
@@ -303,7 +310,14 @@ export function DiagramView({
   const [selectedId, setSelectedId] = useState<string>()
   const [wasSelected, setWasSelected] = useState(selected)
   const [deleteAnchor, setDeleteAnchor] = useState<{ x: number; y: number }>()
-  const [story, step] = useState<number>()
+  // Consecutive messages can share a target. A one-step replay even shares
+  // the index, so key the icon by the playback cue, not the node or index.
+  const [playback, step] = useReducer(
+    (current: { index: number; cue: number } | undefined, index: number | undefined) =>
+      index === undefined ? undefined : { index, cue: (current?.cue ?? 0) + 1 },
+    undefined
+  )
+  const story = playback?.index
   const [trace, setTrace] = useState<Trace>()
   const [tools, setTools] = useState(false)
   const [appearance, setAppearance] = useState<Appearance>({ preset: 'classic' })
@@ -340,6 +354,7 @@ export function DiagramView({
   const storyIds = activeEdge
     ? [activeEdge.from, activeEdge.to]
     : [scene.nodes[story ?? 0]?.item.id]
+  const storyTarget = storyIds.at(-1)
   function endStory() {
     step(undefined)
     dismissTools()
@@ -503,6 +518,7 @@ export function DiagramView({
         selectedId={current?.item.id}
         only={appearance.only}
         tracing={tracing}
+        story={playback && storyTarget ? { id: storyTarget, cue: playback.cue } : undefined}
         picking={picking}
         select={(id) => {
           if (picking && id) setTrace({ mode: 'path', target: id })
@@ -510,11 +526,7 @@ export function DiagramView({
         }}
       />
       {tools && (
-        <DiagramPanel
-          scene={scene}
-          viewport={viewport}
-          deleteAnchor={{ x: left + 155, y: diagramHeadingHeight + top }}
-        >
+        <DiagramPanel scene={scene} viewport={viewport} toolsLeft={left}>
           <DiagramTools
             diagram={diagram}
             previous={previous}
@@ -538,7 +550,7 @@ export function DiagramView({
         <DiagramPanel
           scene={scene}
           viewport={viewport}
-          anchor={scene.nodes.find((n) => n.item.id === storyIds.at(-1))}
+          anchor={scene.nodes.find((n) => n.item.id === storyTarget)}
         >
           <DiagramStory scene={scene} index={story} step={step} end={endStory} />
         </DiagramPanel>

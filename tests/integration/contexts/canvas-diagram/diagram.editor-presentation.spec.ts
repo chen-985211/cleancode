@@ -137,15 +137,20 @@ it('loads local diagram icons and swaps theme variants without moving any labels
     const icons = await cards.evaluateAll((elements) =>
       Promise.all(
         elements.map(async (card) => {
-          const visible = [...card.querySelectorAll('img')].filter((img) => img.checkVisibility())
-          const img = visible[0]!
-          await img.decode()
-          const image = img.getBoundingClientRect()
+          const visible = [...card.querySelectorAll('.diagram-icon img, .diagram-icon svg')].filter(
+            (icon) => icon.checkVisibility()
+          )
+          const icon = visible[0]!
+          const img = icon instanceof HTMLImageElement ? icon : undefined
+          await img?.decode()
+          const image = icon.getBoundingClientRect()
           const label = card.querySelector('strong')!.getBoundingClientRect()
           return {
             count: visible.length,
-            local: new URL(img.src).origin === location.origin,
-            src: img.getAttribute('src'),
+            local: img
+              ? new URL(img.src).origin === location.origin
+              : icon instanceof SVGSVGElement,
+            src: img?.getAttribute('src'),
             fits:
               image.width > 0 &&
               image.right < label.left &&
@@ -157,6 +162,7 @@ it('loads local diagram icons and swaps theme variants without moving any labels
     expect(icons).toHaveLength(6)
     for (const icon of icons) expect(icon).toMatchObject({ count: 1, local: true, fits: true })
     expect(icons[0]?.src).toBe('/diagram-icons/svgl/react_' + theme + '.svg')
+    expect(icons[1]?.src).toBeUndefined()
     expect(await positions()).toEqual(before)
     await page.screenshot({ path: join(directory, 'brands-' + theme + '.png') })
   }
@@ -467,6 +473,21 @@ it.each([...diagramKinds])(
       })
       await page.mouse.move(1, 1)
       await root.screenshot({ path: join(directory, kind + '-' + theme + '.png'), scale: 'css' })
+      // Equal roles use the same surface in either theme, independent of order.
+      const surface: Partial<Record<typeof kind, string>> = {
+        architecture: '.diagram-shape',
+        sequence: '.diagram-shape',
+        swimlane: '.diagram-group[data-lane] > span',
+        timeline: '.diagram-moment i',
+        waterfall: '.diagram-span i'
+      }
+      if (surface[kind]) {
+        const colors = await root
+          .locator(surface[kind])
+          .evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundColor))
+        expect(colors.length).toBeGreaterThan(1)
+        expect(new Set(colors).size).toBe(1)
+      }
       const visible = await root.evaluate((el) => {
         const stage = el.querySelector('.diagram-stage')!.getBoundingClientRect()
         const tiles = Array.from(el.querySelectorAll('.diagram-shape'), (e) =>
@@ -515,6 +536,29 @@ it.each([...diagramKinds])(
         shapes: sample.nodes.length,
         paths: sample.edges.length
       })
+      if (kind === 'sequence') {
+        const loop = await root.evaluate((el) => {
+          const path = el.querySelectorAll<SVGPathElement>('.diagram-connection')[1]!
+          const arc = path.getBoundingClientRect()
+          const badge = el.querySelector('[data-step="2"]')!.getBoundingClientRect()
+          const next = el.querySelector('[data-step="3"]')!.getBoundingClientRect()
+          const length = path.getTotalLength()
+          return {
+            aspect: arc.width / arc.height,
+            labelGap: badge.left - arc.right,
+            labelOffset: Math.abs((badge.top + badge.bottom - arc.top - arc.bottom) / 2),
+            nextGap: next.top - arc.bottom,
+            pointsLeft: path.getPointAtLength(length).x < path.getPointAtLength(length - 2).x
+          }
+        })
+        expect(loop.aspect).toBeGreaterThan(0.7)
+        expect(loop.aspect).toBeLessThan(1)
+        expect(loop.labelGap).toBeGreaterThan(5)
+        expect(loop.labelGap).toBeLessThan(15)
+        expect(loop.labelOffset).toBeLessThan(1)
+        expect(loop.nextGap).toBeGreaterThan(0)
+        expect(loop.pointsLeft).toBe(true)
+      }
       if (kind === 'er') {
         // Key indicators must not indent one field name relative to the next.
         const columns = await root.locator('.diagram-shape').evaluateAll((tables) =>

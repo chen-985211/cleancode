@@ -95,6 +95,17 @@ function portableSvg(root: HTMLElement, title: string) {
       const copy = el.cloneNode(true) as SVGSVGElement
       for (const [k, v] of Object.entries(pos)) copy.setAttribute(k, String(v))
       copy.setAttribute('color', style.color)
+      // DiagramGlyph animates only presentation properties. Its path geometry
+      // always describes the full resting icon, including mid-stroke exports.
+      if (el.hasAttribute('data-diagram-glyph')) {
+        copy.replaceChildren(
+          ...Array.from(el.querySelectorAll('path'), (path) =>
+            svgElement('path', { d: path.getAttribute('d')! })
+          )
+        )
+        svg.append(copy)
+        return
+      }
       const parts = copy.querySelectorAll('path,line,circle,rect')
       el.querySelectorAll('path,line,circle,rect').forEach((piece, i) => {
         if (piece.closest('defs')) {

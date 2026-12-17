@@ -107,7 +107,7 @@ React 负责应用外壳和界面组件，React Flow 负责节点式画布。当
 
 现有通用界面图标主要来自 Phosphor Icons（`@phosphor-icons/react`）。主画布及其相关控件通过表现层 `WorkbenchIcons` 选择语义角色。图标选型与角色使用边界见 [UI Style Guide](../product/ui-style-guide.md#组件选择)。
 
-图解按需内置 Fluent Color、SVGL 和 Lobe Icons 的 SVG，品牌名称和深色变体登记在 CanvasDiagram 表现层的 `diagramBrands.json`。图解操作通过 `WorkbenchIcons` 使用 Fluent Regular 路径。上游版本和许可见随应用分发的 [图标来源说明](../../public/diagram-icons/NOTICE.txt)。
+CanvasDiagram 表现层使用本地 Lucide 路径绘制通用节点和播放、导出图标。Animate UI 和 Motion 只在触发时挂载动效。导出时复用静态路径。技术栈和 AI 品牌使用随应用提供的 SVGL 和 Lobe Icons，品牌名称和深色变体登记在 `diagramBrands.json`。图解导航、详情和删除操作通过 `WorkbenchIcons` 使用 Fluent Regular 路径。上游版本和许可见随应用分发的 [图标来源说明](../../public/diagram-icons/NOTICE.txt)。
 
 画布图片节点按需采用 Animate UI 官方 registry 的 Lucide 图标组件，使用已安装的 `@animate-ui/react/icons` 触发动效。矩形标注的正方形取自已有 Hugeicons，并使用同一动效库的描边预设。
 

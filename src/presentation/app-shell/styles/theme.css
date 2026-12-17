@@ -296,13 +296,18 @@
   --cc-shadow-node: 0 12px 32px rgb(0 0 0 / 38%);
 }
 
-/* Distinguish sibling branches and lane owners without implying workflow state. */
+/* Keep diagram surfaces neutral in both appearances. Leave canvas chrome unchanged. */
 .canvas-diagram {
+  --cc-foreground: light-dark(#1d1d1f, #f5f5f7);
+  --cc-muted-strong: light-dark(#555961, #c2c4c9);
+  --cc-surface-raised: light-dark(#ffffff, #303135);
+  --cc-surface-overlay: light-dark(#fafafc, #2b2c30);
+  --cc-border: light-dark(#dddee1, #44454a);
+  --cc-border-strong: light-dark(#c6c8ce, #53555b);
+  --cc-diagram-control: light-dark(#ffffff, #55565c);
+  --cc-diagram-edge: light-dark(#747981, #9fa2ab);
+  --cc-diagram-band: light-dark(#f2f3f5, #222326);
   --cc-diagram-paper: light-dark(#fcf8ef, #292723);
-  --cc-diagram-amber: light-dark(#a65a13, #f3b368);
-  --cc-diagram-violet: light-dark(#7953bd, #bb9afa);
-  --cc-diagram-teal: light-dark(#147d83, #61ccca);
-  --cc-diagram-rose: light-dark(#b04777, #ed92b9);
 }
 
 /* Pierre Trees complete file icon palette. light-dark follows the app's selected color scheme. */

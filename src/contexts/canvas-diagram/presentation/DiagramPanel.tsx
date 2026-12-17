@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { diagramHeadingHeight, type DiagramScene } from '../application/diagramLayout'
+import { placeDiagramTools } from './diagramToolPlacement'
 
 export interface DiagramViewport {
   x: number
@@ -12,6 +13,7 @@ export interface DiagramViewport {
 
 interface Props {
   scene: DiagramScene
+  toolsLeft?: number
   deleteAnchor?: { x: number; y: number }
   anchor?: DiagramScene['nodes'][number]
   viewport?: DiagramViewport
@@ -23,21 +25,19 @@ function clamp(value: number, min: number, max: number) {
 }
 
 // The floating controls stay at reading size while the workbench moves beneath them.
-export function DiagramPanel({ scene, anchor, deleteAnchor, viewport, children }: Props) {
+export function DiagramPanel({
+  scene,
+  anchor,
+  deleteAnchor,
+  toolsLeft,
+  viewport,
+  children
+}: Props) {
   const panel = useRef<HTMLDivElement>(null)
   const [height, setHeight] = useState(92)
+  const [toolbar, setToolbar] = useState({ width: Infinity, height: 44 })
   const [safe, setSafe] = useState<{ x: number; y: number; width: number; height: number }>()
   const measure = viewport?.safeArea
-  useLayoutEffect(() => {
-    if (!measure || !panel.current) return
-    const element = panel.current
-    const read = () => setHeight(element.offsetHeight)
-    setSafe(measure())
-    read()
-    const observer = new ResizeObserver(read)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [measure, viewport?.width, viewport?.height])
   const { x, y, zoom } = viewport ?? { x: 0, y: 0, zoom: 1 }
   const area = safe ?? {
     x: 0,
@@ -45,6 +45,39 @@ export function DiagramPanel({ scene, anchor, deleteAnchor, viewport, children }
     width: viewport?.width ?? scene.size.width,
     height: viewport?.height ?? scene.size.height + height
   }
+  const tools =
+    toolsLeft !== undefined && safe
+      ? placeDiagramTools(
+          safe,
+          { x, y, width: scene.size.width * zoom, height: scene.size.height * zoom },
+          x + toolsLeft * zoom,
+          { height, toolbar }
+        )
+      : undefined
+  const compact = tools?.compact
+  useLayoutEffect(() => {
+    if (!measure || !panel.current) return
+    const element = panel.current
+    setSafe(measure())
+    const read = () => {
+      if (toolsLeft === undefined) {
+        setHeight(element.offsetHeight)
+        return
+      }
+      // Separate natural sizes prevent a shorter toolbar from making the full
+      // panel appear to fit on the next resize. Include results below the fold.
+      const height = element.scrollHeight + element.offsetHeight - element.clientHeight
+      if (compact) setToolbar({ width: element.offsetWidth, height })
+      else setHeight(height)
+    }
+    read()
+    const observer = new ResizeObserver(read)
+    observer.observe(element)
+    if (toolsLeft !== undefined && element.firstElementChild)
+      observer.observe(element.firstElementChild)
+    return () => observer.disconnect()
+  }, [measure, viewport?.width, viewport?.height, compact, toolsLeft])
+
   const width = Math.min(area.width, anchor ? 540 : 360)
   const right = area.x + area.width
   const bottom = area.y + area.height
@@ -85,11 +118,13 @@ export function DiagramPanel({ scene, anchor, deleteAnchor, viewport, children }
     <div
       ref={panel}
       className="diagram-panel nodrag nopan"
+      data-compact={compact || undefined}
       style={{
-        left: (left - x) / zoom,
-        top: (top - y) / zoom,
-        width,
-        maxHeight,
+        left: ((tools?.left ?? left) - x) / zoom,
+        top: ((tools?.top ?? top) - y) / zoom,
+        width: compact ? 'max-content' : (tools?.width ?? width),
+        maxWidth: compact ? area.width : undefined,
+        maxHeight: tools?.maxHeight ?? maxHeight,
         visibility:
           viewport &&
           (end < 0 ||

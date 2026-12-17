@@ -2,6 +2,37 @@ import type { DiagramEdge, DiagramNode } from '../../domain/Diagram'
 import { cardSize, labelWidth, type Link, type Scene } from './geometry'
 
 const margin = 26
+
+function selfCall(edge: DiagramEdge, axis: number, row: number, stride: number): Link {
+  const center = row + 10
+  const top = center - 14
+  const bottom = center + 14
+  const stem = axis + 11
+  const labelOffset = 36
+  const width =
+    edge.label || edge.status === 'proposed'
+      ? labelWidth(
+          edge.label ?? '',
+          edge.status === 'proposed' ? 108 : 48,
+          0,
+          stride - labelOffset - 12
+        )
+      : 0
+  return {
+    edge,
+    x: axis + labelOffset + width / 2,
+    y: center,
+    labelWidth: width,
+    // Horizontal tangents keep the sender dot and return arrow on the same lifeline.
+    route: [
+      [axis, top],
+      [stem, top],
+      [stem + 18, top, stem + 18, bottom, stem, bottom],
+      [axis + 5, bottom]
+    ]
+  }
+}
+
 export function sequence(items: DiagramNode[], edges: DiagramEdge[]): Scene {
   const sizes = items.map(cardSize)
   const card = {
@@ -24,25 +55,16 @@ export function sequence(items: DiagramNode[], edges: DiagramEdge[]): Scene {
     const a = centers.get(edge.from)!,
       b = centers.get(edge.to)!
     const y = top + 48 + index * 58
-    const loop = a === b
+    if (a === b) return selfCall(edge, a, y, stride)
     return {
       edge,
       y: y - 16,
-      x: loop ? a + 48 : (a + b) / 2,
-      labelWidth: loop ? 148 : stride - 34,
-      route: loop
-        ? [
-            [a, y],
-            [a + 78, y],
-            [a + 88, y, a + 88, y + 10],
-            [a + 88, y + 12],
-            [a + 88, y + 22, a + 78, y + 22],
-            [a + 5, y + 22]
-          ]
-        : [
-            [a, y],
-            [b + Math.sign(a - b) * 5, y]
-          ]
+      x: (a + b) / 2,
+      labelWidth: stride - 34,
+      route: [
+        [a, y],
+        [b + Math.sign(a - b) * 5, y]
+      ]
     }
   })
   const groups = nodes.flatMap((n) =>

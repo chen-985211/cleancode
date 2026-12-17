@@ -3,6 +3,7 @@ import { memo, useId, type KeyboardEvent } from 'react'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { DiagramContents, DiagramMarkers } from './DiagramNotation'
+import { DiagramIconButton } from './DiagramGlyph'
 import type { DiagramEdge, DiagramKind } from '../application/CanvasDiagrams'
 import type { DiagramScene } from '../application/diagramLayout'
 
@@ -33,8 +34,9 @@ function edgeMarkers(id: string, kind: DiagramKind, edge: DiagramEdge) {
 }
 
 type Link = DiagramScene['links'][number]
-function tone(branch?: number) {
-  return branch === undefined ? undefined : branch % 4
+
+function branchTone(kind: DiagramKind, branch?: number) {
+  return kind === 'mind-map' && branch !== undefined ? branch % 3 : undefined
 }
 
 function connectionPath({ route }: Link) {
@@ -52,6 +54,7 @@ type Props = {
   selectedId?: string
   only?: Role
   tracing?: ReturnType<typeof traceDiagram>
+  story?: { id: string; cue: number }
   picking?: boolean
   select: (id?: string) => void
 }
@@ -62,6 +65,7 @@ export const DiagramDrawing = memo(function DiagramDrawing({
   select,
   only,
   tracing,
+  story,
   picking
 }: Props) {
   const { t } = useI18n()
@@ -121,7 +125,6 @@ export const DiagramDrawing = memo(function DiagramDrawing({
           key={index}
           className="diagram-group"
           data-lane={lane}
-          data-tone={lane ? tone(index) : undefined}
           style={{
             display:
               only &&
@@ -191,7 +194,7 @@ export const DiagramDrawing = memo(function DiagramDrawing({
               data-primary={link.primary || link.edge.variant === 'primary'}
               data-relation={kind === 'class' ? link.edge.relation : undefined}
               data-depth={nodes.get(link.edge.to)?.depth}
-              data-tone={tone(nodes.get(link.edge.to)?.branch)}
+              data-branch-tone={branchTone(kind, nodes.get(link.edge.to)?.branch)}
               data-cycle={link.cyclic}
               data-status={link.edge.status}
               data-linked={linked(link.edge)}
@@ -202,6 +205,7 @@ export const DiagramDrawing = memo(function DiagramDrawing({
       {scene.links.map(({ edge, x, y, labelWidth, cyclic }, i) => {
         const from = nodes.get(edge.from)!
         const to = nodes.get(edge.to)!
+        const selfCall = kind === 'sequence' && from === to
         const names =
           kind === 'er'
             ? t('canvas.diagram.entityLink', {
@@ -239,7 +243,8 @@ export const DiagramDrawing = memo(function DiagramDrawing({
             style={{
               display: hidden(edge) ? 'none' : undefined,
               top: y,
-              left: x,
+              left: selfCall ? x - labelWidth / 2 : x,
+              transform: selfCall ? 'translateY(-50%)' : undefined,
               maxWidth: labelWidth
             }}
           >
@@ -254,8 +259,9 @@ export const DiagramDrawing = memo(function DiagramDrawing({
         const shape = diagramRole(scene, item)
         const status = item.status && t(`canvas.diagram.${item.status}`)
         return (
-          <button
+          <DiagramIconButton
             key={item.id}
+            storyCue={story?.id === item.id ? story.cue : undefined}
             type="button"
             style={{ display: shown(node) ? undefined : 'none', left: x, top: y, width, height }}
             className="diagram-shape nodrag nopan"
@@ -269,14 +275,14 @@ export const DiagramDrawing = memo(function DiagramDrawing({
             data-shape={shape}
             data-id={item.id}
             data-depth={depth}
-            data-tone={tone(node.branch)}
+            data-branch-tone={branchTone(kind, node.branch)}
             data-cycle={cyclic}
             data-status={item.status}
             onKeyDown={(event) => moveFocus(event, i)}
             onClick={() => select(active ? undefined : item.id)}
           >
             <DiagramContents node={node} shape={shape} kind={kind} />
-          </button>
+          </DiagramIconButton>
         )
       })}
     </div>

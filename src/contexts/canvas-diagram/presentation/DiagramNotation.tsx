@@ -1,11 +1,9 @@
-import { BracketsCurlyIcon } from '@phosphor-icons/react/dist/csr/BracketsCurly'
-import { CubeIcon } from '@phosphor-icons/react/dist/csr/Cube'
-import { TableIcon } from '@phosphor-icons/react/dist/csr/Table'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import type { DiagramKind, DiagramNode } from '../application/CanvasDiagrams'
 import { cardinalities } from '../application/CanvasDiagrams'
 import type { DiagramScene } from '../application/diagramLayout'
 import { DiagramIcon } from './DiagramIcon'
+import { DiagramGlyph } from './DiagramGlyph'
 
 type Shape = DiagramScene['nodes'][number]
 type Glyph = NonNullable<DiagramNode['shape']>
@@ -77,11 +75,10 @@ export function DiagramContents({
     )
   }
   if ((kind === 'er' || kind === 'class') && shape !== 'note' && shape !== 'text') {
-    const HeaderIcon = kind === 'er' ? TableIcon : BracketsCurlyIcon
     return (
       <>
         <span className="diagram-member-header">
-          <HeaderIcon size={19} weight={kind === 'er' ? 'duotone' : 'bold'} aria-hidden="true" />
+          <DiagramGlyph name={kind === 'er' ? 'table' : 'braces'} size={18} />
           {name}
         </span>
         <span className="diagram-members">
@@ -124,7 +121,7 @@ export function DiagramContents({
         <DiagramIcon label={item.label} shape={shape} />
       )}
       {kind === 'dependency' && shape !== 'text' && shape !== 'note' && (
-        <CubeIcon className="diagram-package" size={21} weight="duotone" aria-hidden="true" />
+        <DiagramGlyph className="diagram-package" name="package" />
       )}
       {name}
     </>

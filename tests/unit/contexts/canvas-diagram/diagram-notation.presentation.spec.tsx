@@ -7,6 +7,21 @@ import { layoutDiagram } from '../../../../src/contexts/canvas-diagram/applicati
 import { DiagramView } from '../../../../src/contexts/canvas-diagram/presentation/DiagramView'
 import { diagramSamples } from '../../../fixtures/contexts/canvas-diagram/diagramSamples'
 const samples = diagramSamples(false)
+// Animate UI observes viewport visibility. jsdom has no layout or observer.
+beforeEach(() => {
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+  )
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 function draw(content: DiagramContent) {
   const diagram = { ...content, position: { x: 0, y: 0 }, id: 'd', agentId: 'a', revision: 1 }
   return render(
@@ -112,4 +127,23 @@ it('walks a finite explanation in message order and can be paused and stepped ma
   expect(root.querySelectorAll('.diagram-connection')[1]).toHaveAttribute('data-linked', 'true')
   fireEvent.click(screen.getByRole('button', { name: '结束讲解' }))
   expect(root.querySelector('[data-tracing=true]')).toBeNull()
+})
+
+it('replays a single unconnected node without replacing its button or changing focus', () => {
+  const root = draw({
+    ...samples.architecture,
+    nodes: [{ id: 'only', label: '终端', shape: 'process' }],
+    edges: []
+  })
+  const node = root.querySelector('.diagram-shape')!
+  fireEvent.click(screen.getByRole('button', { name: '图解工具' }))
+  fireEvent.click(screen.getByRole('button', { name: '播放讲解' }))
+  const stroke = node.querySelector('svg g path')
+  expect(stroke).toBeInTheDocument()
+  const replay = screen.getByRole('button', { name: '重播' })
+  replay.focus()
+  fireEvent.click(replay)
+  expect(stroke).not.toBeInTheDocument()
+  expect(node.querySelector('svg g path')).toBeInTheDocument()
+  expect(replay).toHaveFocus()
 })
