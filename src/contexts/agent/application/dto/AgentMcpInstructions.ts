@@ -5,7 +5,7 @@ export const agentMcpLaunchInstructions =
 
 // Clients can retain discovery instructions for the lifetime of a conversation.
 export const cleancodeMcpInstructions =
-  'Read cleancode://mcp/access or tools/list metadata cleancode.dev/access for current permissions. Discover available tools with tools/list and load action details on demand. For explanatory diagrams, use canvas_create action=create_diagram. Inspect and revise existing diagrams with inspect_diagram and update_diagram. Deleting a terminal or merging TODOs requires CleanCode UI approval.'
+  'Read cleancode://mcp/access or tools/list metadata cleancode.dev/access for current permissions. Discover available tools with tools/list and load action details on demand. For explanatory diagrams, use canvas_create action=create_diagram. Choose the kind from the full user question, honoring any requested view. Load canvas_inspect describe for create_diagram to match intent and notation. Inspect and revise existing diagrams with inspect_diagram and update_diagram. Deleting a terminal or merging TODOs requires CleanCode UI approval.'
 
 export const canvasAuthoringInstructions = [
   canvasExecutionSemanticInstructions,

@@ -171,7 +171,7 @@ Agent launch 退出、替换或会话释放时，先同步关闭新工具调用�
 | 动作                               | 行为                                           | 必填输入                           | 可选输入                                                    | UI 审批 |
 | ---------------------------------- | ---------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- | ------- |
 | `inspect_diagram`                  | 列出工作区图解或读取完整单图                   | 无                                 | `id`                                                        | 否      |
-| `create_diagram`                   | 绘制图解                                       | `title`、`nodes`                   | `kind`、`edges`                                             | 否      |
+| `create_diagram`                   | 绘制图解                                       | `title`、`nodes`                   | `kind`、`edges`、`question`                                 | 否      |
 | `update_diagram`                   | 按版本更新图解                                 | `id`、`revision`                   | `title`、`kind`、`nodes`、`removeNodeIds`、`edges` 至少一项 | 否      |
 | `inspect_graph`                    | 读取当前工作区积木图快照                       | 无                                 | `reason`                                                    | 否      |
 | `create_block`                     | 创建终端；省略位置时在现有画布节点附近智能落位 | `type: "terminal"`、`name`         | `description`、`launchCommand`、`position`、`size`          | 否      |
@@ -215,6 +215,12 @@ Agent 修改终端积木图时应先调用 `inspect_graph` 获得当前 ID、配
 所有工具通过 MCP `annotations` 如实声明副作用：`inspect_graph` 和 `inspect_terminal_workflow_plan` 的 `readOnlyHint` 为 `true`；创建、更新、连接和完整流程成员移动属于非破坏性写入；删除积木、解散组合和断开依赖的 `destructiveHint` 为 `true`；所有当前工具的 `openWorldHint` 都为 `false`。即使 Provider launch 已允许当前 Server 的工具，这些注解仍必须真实描述风险，并且不能替代 cleancode UI 审批。
 
 ### 图解工具
+
+画解释性图解时，先遵从用户指定的图种。没有指定时，Agent 根据完整问题和上下文选择主视角。通过 `canvas_inspect` 的 `describe` 查询 `create_diagram` 或 `diagram`，取得十一种视角的适用问题和表示规则。创建时优先显式给出 `kind` 并按图种组织内容。图种与字段定义见[画布图解](../canvas-diagram/canvas-diagram.md)。
+
+仅创建动作接受可选的简短、不含敏感信息的 `question`。客户端未给 `kind` 而提供了 `question` 时，按中英文图名、意图线索、架构图默认值依次选取。问题原文不会传给图解仓储或写入审计。同时缺省两项时保留旧调用的无类型图解。更新时省略 `kind` 保留原类型，切换视角时应一并调整节点、顺序和关系。
+
+在架构图中可标记主路径、异步与返回关系。给时间线图和瀑布图提供数据时必须区分实测和示意。创建、更新和读取单图时，`layoutIssues` 最多列出 20 个布局提示，包含可能截断的文字、重叠或穿过其他组件的连线。提示不会阻止保存。Agent 可按节点 ID 缩短标签、调整关系或拆分子视图，再读取检查。
 
 创建或更新图形的源码引用前，先读取当前工作区文件。用 `source.line` 和 `source.endLine` 标记函数范围，按需用 `source.focus` 指定能说明该图形行为的几行实现。无法确认关键行时省略 `focus`。
 

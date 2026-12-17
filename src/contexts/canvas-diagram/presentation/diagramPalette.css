@@ -1,0 +1,294 @@
+.diagram-stage:is([data-kind='architecture'], [data-kind='flow'], [data-kind='sequence'])
+  [data-shape='database'] {
+  --cc-diagram-tone: var(--cc-diagram-violet);
+}
+.diagram-stage:is([data-kind='architecture'], [data-kind='flow'], [data-kind='sequence'])
+  [data-shape='service'] {
+  --cc-diagram-tone: var(--cc-diagram-teal);
+}
+.diagram-stage:is([data-kind='architecture'], [data-kind='flow'], [data-kind='sequence'])
+  [data-shape='queue'] {
+  --cc-diagram-tone: var(--cc-diagram-rose);
+}
+.diagram-stage:is([data-kind='architecture'], [data-kind='flow'], [data-kind='sequence'])
+  [data-shape='document'] {
+  --cc-diagram-tone: var(--cc-diagram-amber);
+}
+.diagram-stage:is([data-kind='architecture'], [data-kind='sequence'], [data-kind='flow'])
+  .diagram-shape:where(
+    :not(
+      [aria-pressed='true'],
+      [data-related='true'],
+      [data-status='proposed'],
+      :hover,
+      [data-shape='text'],
+      [data-shape='note'],
+      [data-shape='decision'],
+      [data-shape='start'],
+      [data-shape='end']
+    )
+  ) {
+  background: color-mix(in srgb, var(--cc-diagram-tone) 5%, var(--cc-surface-raised));
+  border-color: color-mix(in srgb, var(--cc-diagram-tone) 37%, var(--cc-surface-raised));
+  box-shadow: none;
+}
+.diagram-stage[data-kind='architecture'] .diagram-group {
+  background: color-mix(in srgb, var(--cc-surface-raised) 40%, transparent);
+  padding: 9px 16px;
+  font-size: 12px;
+  letter-spacing: 0.15px;
+}
+.diagram-stage
+  .diagram-connection[data-primary='true']:not([data-linked='true'], [data-status='proposed']) {
+  stroke: color-mix(in srgb, var(--cc-primary) 74%, var(--cc-muted-strong));
+  stroke-width: 2;
+}
+.diagram-connection[data-variant='async'] {
+  stroke-dasharray: 3 5;
+}
+.diagram-connection[data-variant='return'] {
+  stroke-dasharray: 8 4;
+}
+.diagram-stage[data-kind='architecture'] .diagram-link:not(:empty) {
+  background: var(--cc-diagram-band);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-border-strong) 48%, transparent);
+  font-size: 12px;
+  line-height: 19px;
+}
+.diagram-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--cc-muted-strong);
+  line-height: 17px;
+}
+.diagram-subtitle > * {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.diagram-subtitle b {
+  color: color-mix(in srgb, var(--cc-diagram-tone) 75%, var(--cc-foreground));
+  background: color-mix(in srgb, var(--cc-diagram-tone) 10%, transparent);
+  font-size: 10.5px;
+  font-weight: 600;
+  border-radius: calc(4px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  padding: 0 5px;
+}
+
+.diagram-trace,
+.diagram-options-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.diagram-trace {
+  width: 100%;
+  border-top: 1px solid var(--cc-border);
+  padding-top: 7px;
+  font-size: 12px;
+}
+.diagram-trace [role='status'] {
+  overflow-wrap: anywhere;
+  color: var(--cc-muted-strong);
+  margin-left: auto;
+}
+.diagram-options {
+  display: grid;
+  gap: 8px;
+}
+.diagram-options strong {
+  font-size: 12px;
+  color: var(--cc-muted-strong);
+  font-weight: 560;
+}
+.diagram-options-row:first-child {
+  justify-content: space-between;
+}
+.diagram-options-row:not(:first-child) button {
+  background: var(--cc-canvas);
+  flex: 1 0 auto;
+}
+.diagram-panel :is(.diagram-trace, .diagram-options-row) button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--cc-primary) 11%, var(--cc-surface-raised));
+  color: var(--cc-link);
+  box-shadow: inset 0 0 0 1px var(--cc-primary-border);
+}
+.diagram-panel :is(.diagram-trace, .diagram-options-row) button[aria-pressed='true']::before {
+  content: '✓';
+}
+.canvas-diagram[data-preset='blueprint'] {
+  background-image:
+    linear-gradient(var(--cc-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cc-grid-line) 1px, transparent 1px);
+  --cc-grid-line: color-mix(in srgb, var(--cc-primary) 9%, transparent);
+  background-size: 20px 20px;
+  --cc-diagram-edge: var(--cc-primary);
+}
+.canvas-diagram[data-preset='blueprint'] .diagram-group {
+  box-shadow: none;
+  outline: 1px dashed var(--cc-primary-border);
+  border-radius: 4px;
+}
+.canvas-diagram[data-preset='blueprint']
+  .diagram-shape:not([data-shape='start'], [data-shape='end'], [data-shape='decision']) {
+  border-radius: calc(3px * var(--cc-corner-radius-scale));
+  border-color: var(--cc-primary-border);
+}
+.canvas-diagram[data-preset='blueprint'] .diagram-shape[aria-pressed='true'] {
+  outline: 2px solid var(--cc-primary);
+}
+.canvas-diagram[data-preset='paper'] {
+  --cc-diagram-edge: var(--cc-muted-strong);
+  --cc-diagram-band: var(--cc-diagram-paper);
+  background: var(--cc-diagram-paper);
+}
+.canvas-diagram[data-preset='paper']
+  .diagram-shape:not(
+    [aria-pressed='true'],
+    [data-shape='decision'],
+    [data-shape='start'],
+    [data-shape='end'],
+    [data-status='proposed'],
+    [data-shape='text'],
+    [data-related='true']
+  ) {
+  box-shadow: none;
+  border-color: var(--cc-muted);
+  background: var(--cc-surface-raised);
+}
+.canvas-diagram[data-preset='paper'] .diagram-group {
+  background: color-mix(in srgb, var(--cc-diagram-amber) 8%, transparent);
+}
+
+.diagram-stage:is([data-kind='timeline'], [data-kind='waterfall']) .diagram-shape {
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  border-radius: calc(9px * var(--cc-corner-radius-scale));
+  box-shadow: none;
+  padding: 0 15px;
+}
+.diagram-stage[data-kind='timeline'] .diagram-shape {
+  border-left: 3px solid var(--cc-diagram-tone);
+}
+.diagram-moment {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  position: absolute;
+  left: -156px;
+  width: 134px;
+  pointer-events: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cc-muted-strong);
+  font-variant-numeric: tabular-nums;
+}
+.diagram-stage[data-kind='timeline'] .diagram-lines line {
+  stroke-width: 2;
+  stroke-dasharray: none;
+  stroke: var(--cc-border-strong);
+}
+.diagram-moment i {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--cc-diagram-tone);
+  box-shadow: 0 0 0 4px var(--cc-canvas);
+}
+.diagram-time-note {
+  display: block;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.diagram-stage[data-kind='waterfall'] .diagram-name {
+  max-width: calc(100% - 380px);
+}
+.diagram-span {
+  position: absolute;
+  width: 360px;
+  right: 27px;
+  top: 50%;
+  height: 12px;
+  transform: translateY(-50%);
+  background: var(--cc-diagram-band);
+  border-radius: 100px;
+}
+.diagram-span i {
+  height: 100%;
+  position: absolute;
+  border-radius: 100px;
+  background: var(--cc-diagram-tone);
+}
+.diagram-span b {
+  position: absolute;
+  bottom: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cc-muted-strong);
+  font-size: 11px;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.diagram-review {
+  display: grid;
+  gap: 6px;
+  max-height: 150px;
+  overflow: auto;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  padding: 8px;
+  background: var(--cc-canvas);
+  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+}
+.diagram-review b {
+  font-weight: 570;
+  color: var(--cc-link);
+}
+.diagram-review [data-change='added'] {
+  color: var(--cc-diagram-teal);
+}
+.diagram-review [data-change='removed'] {
+  color: var(--cc-danger-strong);
+}
+.diagram-story {
+  display: grid;
+  gap: 9px;
+}
+.diagram-story [role='status'] {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.diagram-story strong {
+  color: var(--cc-link);
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.diagram-panel button[aria-disabled='true'] {
+  opacity: 0.56;
+  cursor: default;
+}
+.diagram-stage[data-tracing='true'] :is(.diagram-connection, .diagram-shape, .diagram-link) {
+  transition:
+    opacity var(--cc-motion-duration-surface) var(--cc-easing-standard),
+    stroke var(--cc-motion-duration-feedback) var(--cc-easing-standard),
+    border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+.diagram-stage[data-tracing='true']
+  .diagram-shape[data-related='true']:not([data-status='proposed']) {
+  box-shadow: 0 0 0 2px var(--cc-primary-ring);
+}

@@ -167,7 +167,7 @@ Issue 正文由 `react-markdown` 10.1.0 和 `remark-gfm` 4.0.1 进行只读渲�
 
 Todo 在应用状态根的 `todos/<项目 ID 的 SHA-256>/` 分别保存各项目清单。同一项目的所有工作区共用该目录。清单以版本化 JSON 原子写入，截图单独保存；具体格式与并发规则见[待办清单](../contexts/todo/project-todos.md)。
 
-CanvasDiagram 使用应用状态目录中的版本 1 JSON 文件逐图保存，按项目与工作区隔离。Renderer 通过 React Flow 承载整张图，用本地 SVG 和 HTML 绘制图内元素。详见[画布图解](../contexts/canvas-diagram/canvas-diagram.md)。
+CanvasDiagram 使用应用状态目录中的版本 1 JSON 文件逐图保存，按项目与工作区隔离。Renderer 通过 React Flow 承载整张图，用本地 SVG 和 HTML 绘制图内元素。图解文件的可选 `previous` 保存上一内容版本。用户核对关联源码时，Renderer 按需加载 `@babel/parser`，只解析 JS 和 TS 的静态导入与再导出。详见[画布图解](../contexts/canvas-diagram/canvas-diagram.md)。
 
 CanvasArrangement 使用按项目与工作区隔离的 `canvas-arrangement.json` schema v6，保存视觉堆叠关系和类型化对象层级顺序。兼容读取 v1 至 v5。旧版本缺少层级顺序时使用默认顺序，后续写入升级 v6。顺序与堆叠共用串行仓储事务和原子替换，不直接保存 React Flow 的数值层级。
 

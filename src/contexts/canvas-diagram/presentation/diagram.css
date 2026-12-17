@@ -1,6 +1,6 @@
 .canvas-diagram {
-  --cc-diagram-edge: color-mix(in srgb, var(--cc-muted) 78%, var(--cc-canvas));
-  --cc-diagram-band: color-mix(in srgb, var(--cc-surface-raised) 42%, var(--cc-canvas));
+  --cc-diagram-edge: color-mix(in srgb, var(--cc-muted) 88%, var(--cc-canvas));
+  --cc-diagram-band: color-mix(in srgb, var(--cc-surface-raised) 52%, var(--cc-canvas));
   position: relative;
   box-sizing: border-box;
   color: var(--cc-foreground);
@@ -98,12 +98,12 @@
 }
 .diagram-group {
   position: absolute;
-  padding: 10px 15px;
+  padding: 8px 15px;
   border-radius: calc(14px * var(--cc-corner-radius-scale));
   background: var(--cc-diagram-band);
   color: var(--cc-muted-strong);
-  font-size: 12.5px;
-  font-weight: 535;
+  font-size: 13px;
+  font-weight: 590;
 }
 .diagram-lines {
   position: absolute;
@@ -114,8 +114,9 @@
 .diagram-lines line {
   fill: none;
   stroke: var(--cc-diagram-edge);
-  stroke-width: 1.55;
+  stroke-width: 1.6;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .diagram-connection[data-linked='true'] {
   stroke: var(--cc-primary);
@@ -135,7 +136,8 @@
   gap: 4px;
   width: max-content;
   transform: translate(-50%, -50%);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 475;
   padding: 1px 5px;
   color: var(--cc-muted-strong);
   background: var(--cc-canvas);
@@ -169,7 +171,7 @@
   justify-content: flex-start;
   gap: 8px;
   padding: 0 11px;
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
+  border-radius: calc(12px * var(--cc-corner-radius-scale));
   border: 1px solid color-mix(in srgb, var(--cc-border-strong) 70%, var(--cc-surface-raised));
   background: var(--cc-surface-raised);
   box-shadow: var(--cc-shadow-xs);
@@ -222,8 +224,8 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 14px;
-  font-weight: 550;
-  letter-spacing: -0.12px;
+  font-weight: 580;
+  letter-spacing: -0.08px;
   text-wrap: balance;
   line-height: 19px;
 }

@@ -7,6 +7,7 @@ export interface DiagramTarget extends DiagramScope {
   readonly id: string
 }
 export interface DiagramRestore {
+  readonly previous?: readonly Diagram[]
   readonly diagrams: readonly Diagram[]
   readonly unreadableIds: readonly string[]
 }

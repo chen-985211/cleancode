@@ -111,6 +111,8 @@ it('uses local illustrations for existing diagrams and keeps node names accessib
     ['Dispatch & review', 'queue', 'fluent-color/clipboard_task_24_color'],
     ['TODO · 项目清单', 'document', 'fluent-color/text_bullet_list_square_24_color'],
     ['Project tasks', 'document', 'fluent-color/text_bullet_list_square_24_color'],
+    ['工作台', 'service', 'fluent-color/board_24_color'],
+    ['Scheduler', 'service', 'fluent-color/settings_24_color'],
     ['Message bus', 'queue', 'fluent-color/mail_multiple_24_color'],
     ['README', 'document', 'fluent-color/document_text_24_color'],
     ['Save', 'process', 'fluent-color/settings_24_color'],
@@ -331,4 +333,24 @@ it('never silently falls back to a peer when the author is unavailable', () => {
   setup([bob])
   fireEvent.click(screen.getByText('追问'))
   expect(screen.getByRole('button', { name: '填入草稿' })).toBeDisabled()
+})
+it('shows a technical subtitle and tag with visual emphasis on the main relationship', () => {
+  const { container } = render(
+    <DiagramView
+      diagram={{
+        ...diagram,
+        nodes: [
+          { id: 'ui', label: 'Console', shape: 'client', subtitle: 'Renderer', tag: 'React' },
+          { id: 'db', label: 'Records', shape: 'database' }
+        ],
+        edges: [{ from: 'ui', to: 'db', variant: 'primary' }]
+      }}
+      openSource={vi.fn()}
+      recipients={[]}
+      remove={vi.fn()}
+    />
+  )
+  expect(screen.getByText('Renderer')).toBeVisible()
+  expect(screen.getByText('React')).toBeVisible()
+  expect(container.querySelector('.diagram-connection')).toHaveAttribute('data-primary', 'true')
 })

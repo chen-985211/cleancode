@@ -6,9 +6,14 @@ import {
 } from '../../../presentation/shared/components/WorkbenchIcons'
 import type { Diagram, DiagramNode, DiagramSource } from '../application/CanvasDiagrams'
 import { diagramHeadingHeight, type DiagramScene } from '../application/diagramLayout'
+import { traceDiagram, type Trace } from '../application/diagramTrace'
+import { DiagramStory } from './DiagramStory'
+import { DiagramTools, type Appearance } from './DiagramTools'
 import { DiagramDrawing } from './DiagramScene'
 import { DiagramPanel, type DiagramViewport } from './DiagramPanel'
 import './diagram.css'
+import './notation.css'
+import './diagramPalette.css'
 
 interface Recipient {
   readonly id: string
@@ -16,6 +21,8 @@ interface Recipient {
   fill(text: string): Promise<void>
 }
 interface Props {
+  previous?: Diagram
+  readSource?: (path: string) => Promise<string>
   diagram: Diagram
   scene: DiagramScene
   selected?: boolean
@@ -168,9 +175,15 @@ function Inspector({
   expand,
   recipients,
   revealAgent,
-  close
+  close,
+  trace,
+  setTrace,
+  pathLength
 }: Pick<Props, 'diagram' | 'openSource' | 'recipients' | 'revealAgent'> & {
   item: DiagramNode
+  trace?: Trace
+  setTrace: (t?: Trace) => void
+  pathLength: number
   expand: () => void
   close: () => void
 }) {
@@ -244,6 +257,30 @@ function Inspector({
             <Tool icon="diagram-close" label={t('canvas.diagram.close')} onClick={close} />
           </div>
           {item.note && <div className="diagram-description nowheel">{item.note}</div>}
+          <div className="diagram-trace">
+            {(['upstream', 'downstream', 'path'] as const).map((mode) => (
+              <button
+                type="button"
+                key={mode}
+                aria-pressed={mode === trace?.mode}
+                onClick={() => setTrace(mode === trace?.mode ? undefined : { mode })}
+              >
+                {t(`canvas.diagram.${mode}`)}
+              </button>
+            ))}
+            {trace && (
+              <span role="status">
+                {trace.mode === 'path' && trace.target && (
+                  <span>→ {diagram.nodes.find((n) => n.id === trace.target)?.label} · </span>
+                )}
+                {trace.mode === 'path' && !trace.target
+                  ? t('canvas.diagram.chooseEnd')
+                  : trace.mode === 'path' && !pathLength
+                    ? t('canvas.diagram.noPath')
+                    : t('canvas.diagram.steps', { count: pathLength })}
+              </span>
+            )}
+          </div>
           {error && <span role="alert">{t('canvas.diagram.openFailed')}</span>}
         </>
       )}
@@ -255,6 +292,8 @@ export function DiagramView({
   diagram,
   scene,
   selected = true,
+  previous,
+  readSource,
   viewport,
   remove,
   navigate,
@@ -264,7 +303,25 @@ export function DiagramView({
   const [selectedId, setSelectedId] = useState<string>()
   const [wasSelected, setWasSelected] = useState(selected)
   const [deleteAnchor, setDeleteAnchor] = useState<{ x: number; y: number }>()
+  const [story, step] = useState<number>()
+  const [trace, setTrace] = useState<Trace>()
+  const [tools, setTools] = useState(false)
+  const [appearance, setAppearance] = useState<Appearance>({ preset: 'classic' })
+  const [viewKey, setViewKey] = useState('')
+  const key = diagram.id + ':' + diagram.revision + ':' + (scene.parent?.id ?? '')
+  if (viewKey !== key) {
+    setViewKey(key)
+    if (viewKey) {
+      step(undefined)
+      setTrace(undefined)
+      setTools(false)
+      setAppearance({ preset: appearance.preset })
+    }
+  }
   const select = useCallback((id?: string) => {
+    step(undefined)
+    setTrace(undefined)
+    setTools(false)
     setSelectedId(id)
     setDeleteAnchor(undefined)
   }, [])
@@ -279,6 +336,27 @@ export function DiagramView({
   if (selectedId && !diagram.nodes.some((n) => n.id === selectedId)) select()
   const root = useRef<HTMLElement>(null)
   const parent = scene.parent
+  const activeEdge = story === undefined ? undefined : scene.links[story]?.edge
+  const storyIds = activeEdge
+    ? [activeEdge.from, activeEdge.to]
+    : [scene.nodes[story ?? 0]?.item.id]
+  function endStory() {
+    step(undefined)
+    dismissTools()
+  }
+  const tracing =
+    story !== undefined
+      ? { ids: new Set(storyIds), edges: new Set(activeEdge ? [activeEdge] : []) }
+      : current && trace
+        ? traceDiagram(scene, current.item.id, trace, appearance.only)
+        : undefined
+  const picking = trace?.mode === 'path' && !trace.target
+  function dismissTools() {
+    setTools(false)
+    root.current
+      ?.querySelector<HTMLButtonElement>('.diagram-options-trigger')
+      ?.focus({ preventScroll: true })
+  }
   const pendingView = useRef<{ id?: string; focusId?: string } | null>(null)
   useLayoutEffect(() => {
     const next = pendingView.current
@@ -295,8 +373,15 @@ export function DiagramView({
   const objects = [...scene.nodes, ...scene.groups]
   const left = (scene.size.width - scene.width) / 2 + Math.min(...objects.map((item) => item.x))
   // Return paths occupy the space above the first row on cyclic diagrams.
-  const top = scene.offset ? 0 : Math.min(...objects.map((item) => item.y))
-  const kind = diagram.kind ?? 'architecture'
+  const top = scene.offset
+    ? 0
+    : Math.min(
+        ...objects.map((item) => item.y),
+        ...scene.links
+          .filter((link) => link.edge.label || link.edge.status === 'proposed')
+          .map((link) => link.y - 12)
+      )
+  const kind = scene.kind
   const summary = [
     t(`canvas.diagram.${kind}`),
     t('canvas.diagram.count', { nodes: scene.nodes.length, edges: scene.links.length })
@@ -320,20 +405,26 @@ export function DiagramView({
   }
   function cancelDelete() {
     setDeleteAnchor(undefined)
-    focus('.diagram-tools button')
+    focus('.diagram-tools button:last-child')
   }
   return (
     <section
       ref={root}
       className="canvas-diagram"
+      data-preset={appearance.preset}
       aria-label={diagram.title}
       aria-description={summary}
       tabIndex={-1}
       style={{ ...scene.size, paddingTop: diagramHeadingHeight }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
-        if (confirm) cancelDelete()
-        else if (current) close()
+        if (story !== undefined) endStory()
+        else if (tools) dismissTools()
+        else if (confirm) cancelDelete()
+        else if (trace) {
+          setTrace(undefined)
+          focus('.diagram-shape[aria-pressed="true"]')
+        } else if (current) close()
         else if (parent) changeView(parent.parentId, parent.id)
         else return
         event.stopPropagation()
@@ -371,12 +462,33 @@ export function DiagramView({
           )}
         </button>
         <div className="diagram-tools nodrag nopan">
+          <button
+            type="button"
+            className="diagram-options-trigger"
+            disabled={confirm}
+            aria-expanded={tools}
+            title={t('canvas.diagram.tools')}
+            aria-label={t('canvas.diagram.tools')}
+            onClick={() => {
+              if (tools) {
+                dismissTools()
+                return
+              }
+              select()
+              setTools(true)
+              focus('.diagram-options button')
+            }}
+          >
+            <WorkbenchIcon role="more" size={18} />
+          </button>
           <Tool
             icon="diagram-delete"
             disabled={confirm}
             label={t('canvas.diagram.remove')}
             onClick={({ currentTarget }) => {
               const header = currentTarget.closest('header')!
+              step(undefined)
+              setTools(false)
               setDeleteAnchor({
                 x: header.offsetLeft + currentTarget.offsetLeft + currentTarget.offsetWidth / 2,
                 y: header.offsetTop + header.offsetHeight
@@ -388,10 +500,49 @@ export function DiagramView({
       </header>
       <DiagramDrawing
         scene={scene}
-        defaultShape={kind === 'flow' ? 'process' : 'service'}
         selectedId={current?.item.id}
-        select={select}
+        only={appearance.only}
+        tracing={tracing}
+        picking={picking}
+        select={(id) => {
+          if (picking && id) setTrace({ mode: 'path', target: id })
+          else select(id)
+        }}
       />
+      {tools && (
+        <DiagramPanel
+          scene={scene}
+          viewport={viewport}
+          deleteAnchor={{ x: left + 155, y: diagramHeadingHeight + top }}
+        >
+          <DiagramTools
+            diagram={diagram}
+            previous={previous}
+            readSource={readSource}
+            play={() => {
+              setAppearance({ preset: appearance.preset })
+              setTools(false)
+              step(0)
+              focus('.diagram-story button:nth-child(2)')
+            }}
+            scene={scene}
+            title={title}
+            root={root}
+            appearance={appearance}
+            change={setAppearance}
+            close={dismissTools}
+          />
+        </DiagramPanel>
+      )}
+      {story !== undefined && (
+        <DiagramPanel
+          scene={scene}
+          viewport={viewport}
+          anchor={scene.nodes.find((n) => n.item.id === storyIds.at(-1))}
+        >
+          <DiagramStory scene={scene} index={story} step={step} end={endStory} />
+        </DiagramPanel>
+      )}
       {(confirm || current) && (
         <DiagramPanel
           scene={scene}
@@ -422,6 +573,12 @@ export function DiagramView({
                 {...actions}
                 key={current.item.id}
                 item={current.item}
+                trace={trace}
+                setTrace={(next) => {
+                  setTrace(next)
+                  if (next?.mode === 'path') focus('.diagram-shape[aria-pressed="true"]')
+                }}
+                pathLength={tracing?.edges.size ?? 0}
                 diagram={diagram}
                 expand={() => changeView(current.item.id)}
                 close={close}

@@ -11,7 +11,8 @@ const shapeIcons = {
   document: 'document_text',
   process: 'settings',
   decision: 'question_circle',
-  start: 'flag'
+  start: 'flag',
+  end: 'flag'
 } satisfies Record<Shape, string>
 
 // Match names in mixed Chinese/English labels without matching parts of identifiers.
@@ -43,7 +44,8 @@ const concepts: [RegExp, string][] = [
   [/清单|待办|\b(?:tasks?|todo)\b/, 'text_bullet_list_square'],
   [/协作|团队|\b(?:collaboration|team)\b/, 'people_team'],
   [/智能体|大模型|\b(?:agents?|ai|llm|chatbot)\b/, 'bot_sparkle'],
-  [/画布|图解|\b(?:canvas|diagram)\b/, 'board'],
+  [/画布|图解|工作台|\b(?:canvas|diagram|workbench)\b/, 'board'],
+  [/调度器|\bscheduler\b/, 'settings'],
   [/工具桥|网关|\b(?:rpc|bridge|gateway)\b/, 'link'],
   [/终端|命令行|\b(?:cli|terminal|shell)\b/, 'code_block'],
   [/工具执行|执行与审计|\b(?:tool execution|execution & audit)\b/, 'toolbox'],

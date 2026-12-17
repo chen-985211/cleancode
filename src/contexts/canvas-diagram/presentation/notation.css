@@ -1,0 +1,397 @@
+/* Keep focus and selection on the existing interactive button in every view. */
+.diagram-stage[data-tracing='true'] .diagram-link[data-linked='false'] {
+  opacity: 0.52;
+}
+.diagram-stage[data-tracing='true']
+  .diagram-shape[data-related='false'][aria-pressed='false']:not(:hover, :focus-visible) {
+  opacity: 0.68;
+}
+.diagram-stage:not([data-kind='architecture'], [data-kind='sequence']) .diagram-shape {
+  justify-content: center;
+  text-align: center;
+}
+.diagram-stage :is(.diagram-shape, .diagram-group, .diagram-link) {
+  box-sizing: border-box;
+}
+.diagram-stage .diagram-link {
+  line-height: 18px;
+}
+.diagram-stage {
+  --cc-diagram-tone: var(--cc-primary);
+}
+.diagram-stage [data-tone='1'] {
+  --cc-diagram-tone: var(--cc-diagram-teal);
+}
+.diagram-stage [data-tone='2'] {
+  --cc-diagram-tone: var(--cc-diagram-violet);
+}
+.diagram-stage [data-tone='3'] {
+  --cc-diagram-tone: var(--cc-diagram-rose);
+}
+.diagram-stage:is([data-kind='architecture'], [data-kind='sequence']) .diagram-group {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-border-strong) 56%, transparent);
+}
+.diagram-stage[data-kind='architecture'] .diagram-group {
+  padding-right: 42px;
+}
+.diagram-stage[data-kind='sequence'] .diagram-shape {
+  justify-content: center;
+}
+.diagram-stage[data-kind='sequence'] .diagram-link {
+  align-items: center;
+  font-weight: 520;
+  gap: 7px;
+}
+.diagram-stage[data-kind='sequence'] .diagram-link[data-step]::before {
+  content: attr(data-step);
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  border-radius: 100px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 620;
+  color: var(--cc-primary-contrast);
+  background: var(--cc-primary);
+}
+.diagram-stage[data-kind='sequence'] .diagram-connection:not([data-linked='true']) {
+  stroke: var(--cc-muted-strong);
+}
+.diagram-stage[data-kind='sequence'] .diagram-lines line {
+  stroke: var(--cc-border-strong);
+  stroke-dasharray: 4 5;
+  stroke-width: 1.5;
+}
+.diagram-stage[data-kind='flow'] .diagram-shape:is([data-shape='start'], [data-shape='end']) {
+  border-radius: 100px;
+  corner-shape: round;
+  background: var(--cc-primary-soft);
+  border-color: var(--cc-primary-border);
+  color: var(--cc-link);
+}
+.diagram-stage[data-kind='flow'] .diagram-shape[data-shape='start']:not([data-status='proposed']) {
+  background: var(--cc-primary);
+  color: var(--cc-primary-contrast);
+}
+.diagram-stage[data-kind='flow']
+  .diagram-shape[data-shape='start']:not([data-status='proposed']):focus-visible,
+.diagram-stage[data-kind='mind-map']
+  .diagram-shape[data-depth='0']:not([data-status='proposed']):focus-visible {
+  outline-color: var(--cc-primary-contrast);
+}
+.diagram-stage[data-kind='flow'] .diagram-link:not(:empty, [data-status='proposed']) {
+  color: var(--cc-link);
+  font-weight: 600;
+  font-size: 13px;
+}
+.diagram-stage[data-kind='flow'] .diagram-shape[data-shape='decision'] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+.diagram-diamond {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  stroke: var(--cc-diagram-violet);
+  fill: color-mix(in srgb, var(--cc-diagram-violet) 8%, var(--cc-surface-raised));
+  stroke-width: 1.7px;
+}
+.diagram-shape[data-shape='decision'] .diagram-diamond + .diagram-name {
+  position: relative;
+  max-width: 108px;
+}
+.diagram-shape[data-status='proposed'] .diagram-diamond {
+  stroke-dasharray: 6 4;
+}
+.diagram-shape:is([aria-pressed='true'], :hover, [data-related='true']) .diagram-diamond {
+  stroke: var(--cc-primary);
+  fill: var(--cc-primary-soft);
+  stroke-width: 2.5px;
+}
+.diagram-shape:focus-visible .diagram-diamond {
+  stroke: var(--cc-ring);
+  stroke-width: 3px;
+}
+
+.diagram-stage[data-kind='state'] .diagram-shape {
+  border-radius: calc(16px * var(--cc-corner-radius-scale));
+}
+.diagram-stage[data-kind='state']
+  .diagram-shape:not(
+    [data-shape='start'],
+    [data-shape='end'],
+    [data-shape='text'],
+    [data-shape='note'],
+    [aria-pressed='true'],
+    [data-status='proposed'],
+    :hover
+  ) {
+  border-color: var(--cc-primary-border);
+  background: color-mix(in srgb, var(--cc-primary) 7%, var(--cc-surface-raised));
+  color: var(--cc-link);
+}
+.diagram-stage[data-kind='state']
+  .diagram-shape:not([data-status='proposed']):is([data-shape='start'], [data-shape='end']) {
+  padding: 0;
+  corner-shape: round;
+  border-radius: 50%;
+  border: 2px solid var(--cc-foreground);
+  background: var(--cc-foreground);
+}
+.diagram-stage[data-kind='state'] .diagram-shape[data-shape='end']:not([data-status='proposed']) {
+  box-shadow: inset 0 0 0 4px var(--cc-canvas);
+}
+.diagram-stage[data-kind='state']
+  .diagram-shape:not([data-status='proposed']):is([data-shape='start'], [data-shape='end']):is(
+    :hover,
+    [aria-pressed='true']
+  ) {
+  border-color: var(--cc-primary);
+  background: var(--cc-primary);
+}
+.diagram-stage[data-kind='state']
+  .diagram-shape:not([data-status='proposed']):is(
+    [data-shape='start'],
+    [data-shape='end']
+  ):focus-visible {
+  outline-offset: 3px;
+}
+.diagram-stage[data-kind='state']
+  .diagram-shape:not([data-status='proposed']):is([data-shape='start'], [data-shape='end'])
+  .diagram-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.diagram-stage[data-kind='state']
+  .diagram-shape[data-status='proposed']:is([data-shape='start'], [data-shape='end'])::before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 2px solid var(--cc-foreground);
+  border-radius: 50%;
+  background: var(--cc-foreground);
+}
+.diagram-stage[data-kind='state'] .diagram-shape[data-status='proposed'][data-shape='end']::before {
+  box-shadow: inset 0 0 0 3px var(--cc-surface-raised);
+}
+.diagram-stage[data-kind='state'] .diagram-connection:not([data-linked='true']) {
+  stroke: var(--cc-muted);
+}
+.diagram-stage[data-kind='mind-map'] .diagram-shape {
+  border-radius: calc(14px * var(--cc-corner-radius-scale));
+  border-color: color-mix(in srgb, var(--cc-diagram-tone) 58%, var(--cc-surface-raised));
+  background: color-mix(in srgb, var(--cc-diagram-tone) 10%, var(--cc-surface-raised));
+}
+.diagram-stage[data-kind='mind-map'] .diagram-shape[data-depth='0']:not([data-status='proposed']) {
+  background: var(--cc-foreground);
+  border-color: var(--cc-foreground);
+  color: var(--cc-surface-raised);
+  box-shadow: var(--cc-shadow-sm);
+}
+.diagram-stage[data-kind='mind-map'] .diagram-shape[data-depth='0'] strong {
+  font-size: 16px;
+  font-weight: 630;
+}
+.diagram-stage[data-kind='mind-map'] .diagram-shape[data-depth='1'] strong {
+  color: color-mix(in srgb, var(--cc-diagram-tone) 72%, var(--cc-foreground));
+  font-size: 15px;
+}
+.diagram-stage[data-kind='mind-map'] .diagram-shape:not([data-depth='0'], [data-depth='1']) {
+  border-radius: 0;
+  border-width: 0 0 2px;
+  border-color: var(--cc-diagram-tone);
+  box-shadow: none;
+  background: transparent;
+  align-items: flex-end;
+  padding: 0 8px 5px;
+}
+.diagram-stage[data-kind='mind-map'] .diagram-shape[data-status='proposed'] {
+  border-color: var(--cc-warning);
+}
+.diagram-stage[data-kind='mind-map']
+  .diagram-shape:is([aria-pressed='true'], :hover, [data-related='true']) {
+  border-color: var(--cc-primary);
+  box-shadow: 0 0 0 3px var(--cc-primary-ring);
+}
+.diagram-stage[data-kind='mind-map'] .diagram-connection {
+  stroke-width: 2px;
+}
+.diagram-stage[data-kind='mind-map'] .diagram-connection:not([data-linked='true']) {
+  stroke: var(--cc-diagram-tone);
+}
+.diagram-stage[data-kind='mind-map'] .diagram-connection[data-depth='1'] {
+  stroke-width: 3px;
+}
+.diagram-stage:is([data-kind='er'], [data-kind='class'])
+  .diagram-shape:not([data-shape='note'], [data-shape='text']) {
+  padding: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  text-align: left;
+  overflow: hidden;
+}
+.diagram-member-header {
+  display: flex;
+  align-items: center;
+  min-height: 0;
+  flex: 1;
+  gap: 8px;
+  padding: 0 14px;
+  color: color-mix(in srgb, var(--cc-diagram-tone) 55%, var(--cc-foreground));
+  background: color-mix(in srgb, var(--cc-diagram-tone) 9%, var(--cc-surface-raised));
+}
+.diagram-member-header svg {
+  color: var(--cc-diagram-tone);
+}
+.diagram-stage[data-kind='class'] .diagram-member-header {
+  --cc-diagram-tone: var(--cc-diagram-violet);
+  justify-content: center;
+}
+.diagram-members {
+  display: block;
+  flex: none;
+  border-top: 1px solid var(--cc-border);
+  padding: 5px 14px 6px;
+  min-height: 36px;
+  box-sizing: border-box;
+}
+.diagram-member {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 475;
+}
+.diagram-stage[data-kind='class'] .diagram-member {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+}
+.diagram-member span,
+.diagram-member code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.diagram-member code {
+  margin-left: auto;
+  font-size: 11.5px;
+  max-width: 47%;
+  flex-shrink: 0;
+  color: var(--cc-muted-strong);
+}
+.diagram-member b[data-key='FK'] {
+  --cc-diagram-tone: var(--cc-diagram-teal);
+}
+.diagram-member b {
+  color: color-mix(in srgb, var(--cc-diagram-tone) 78%, var(--cc-foreground));
+  font-size: 10px;
+  line-height: 16px;
+  background: color-mix(in srgb, var(--cc-diagram-tone) 11%, var(--cc-surface-raised));
+  border-radius: calc(4px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  padding: 0 5px;
+  flex: none;
+}
+.diagram-connection:is([data-relation='dependency'], [data-relation='realization']) {
+  stroke-dasharray: 7 5;
+}
+.diagram-stage:is([data-kind='class'], [data-kind='er'])
+  .diagram-connection:not([data-linked='true']) {
+  stroke: var(--cc-muted-strong);
+}
+.diagram-stage .diagram-group[data-lane='true'] {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  border-radius: calc(12px * var(--cc-corner-radius-scale));
+  background: color-mix(in srgb, var(--cc-diagram-tone) 4%, var(--cc-diagram-band));
+  overflow: hidden;
+}
+.diagram-group[data-lane='true'] > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  width: 102px;
+  box-sizing: border-box;
+  font-size: 14px;
+  color: color-mix(in srgb, var(--cc-diagram-tone) 64%, var(--cc-foreground));
+  background: color-mix(in srgb, var(--cc-diagram-tone) 10%, var(--cc-surface-raised));
+}
+.diagram-stage[data-kind='swimlane']
+  .diagram-shape:where(
+    :not([aria-pressed='true'], :hover, [data-status='proposed'], [data-related='true'])
+  ) {
+  border-color: color-mix(in srgb, var(--cc-diagram-tone) 40%, var(--cc-surface-raised));
+}
+.diagram-stage[data-kind='swimlane'] .diagram-link:not(:empty) {
+  background: var(--cc-surface-raised);
+  box-shadow: var(--cc-shadow-xs);
+  padding: 2px 7px;
+}
+.diagram-stage[data-kind='swimlane'] .diagram-connection:not([data-linked='true']) {
+  stroke: var(--cc-muted);
+}
+.diagram-stage[data-kind='dependency'] {
+  --cc-diagram-cycle: color-mix(in srgb, var(--cc-warning-soft) 78%, var(--cc-canvas));
+}
+.diagram-stage[data-kind='dependency'] .diagram-group {
+  background: var(--cc-diagram-cycle);
+  box-shadow: inset 0 0 0 1px var(--cc-warning-border);
+  overflow: visible;
+}
+.diagram-cycle {
+  display: inline-flex;
+  align-items: center;
+  position: absolute;
+  transform: translateX(-50%);
+  top: 6px;
+  gap: 5px;
+  padding: 0 4px;
+  color: var(--cc-warning-strong);
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--cc-diagram-cycle);
+  z-index: 1;
+}
+.diagram-stage[data-kind='dependency'] .diagram-shape {
+  gap: 9px;
+}
+.diagram-package {
+  color: var(--cc-primary);
+}
+.diagram-stage[data-kind='dependency']
+  .diagram-shape[data-cycle='true']:where(
+    :not([aria-pressed='true'], :hover, [data-related='true'])
+  ) {
+  border-color: color-mix(in srgb, var(--cc-warning) 55%, var(--cc-surface-raised));
+}
+.diagram-shape[data-cycle='true'] .diagram-package {
+  color: var(--cc-warning-strong);
+}
+.diagram-stage[data-kind='dependency']
+  .diagram-connection[data-cycle='true']:not([data-linked='true']) {
+  stroke: var(--cc-warning-strong);
+  stroke-width: 1.8;
+}
+.diagram-link[data-cycle='true']:not(:empty) {
+  background: var(--cc-diagram-cycle);
+}

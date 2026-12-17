@@ -22,6 +22,8 @@ export function DiagramNode({
   return (
     <DiagramView
       key={createCanvasObjectIdentityKey(data.identity)}
+      previous={data.previous}
+      readSource={data.readSource}
       diagram={data.diagram}
       scene={data.scene}
       selected={selected}

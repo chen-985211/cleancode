@@ -16,6 +16,8 @@ it('limits renderer changes to scoped movement and removal', async () => {
   )
   const scope = { projectId: 'p', workspaceId: 'w' }
   const target = { ...scope, id: 'diagram-' + crypto.randomUUID() }
+  const previous = [{ ...target, revision: 1 }]
+  service.restore.mockResolvedValue({ diagrams: [], previous, unreadableIds: [] })
   const move = { ...target, position: { x: 3, y: 5 } }
   for (const [channel, input] of [
     [diagramChannels.restore, {}],
@@ -33,7 +35,10 @@ it('limits renderer changes to scoped movement and removal', async () => {
     ['move', move],
     ['remove', target]
   ] as const) {
-    expect(await handlers.get(diagramChannels[key])!({}, input)).toMatchObject({ ok: true })
+    expect(await handlers.get(diagramChannels[key])!({}, input)).toMatchObject({
+      ok: true,
+      ...(key === 'restore' ? { value: { previous } } : {})
+    })
     expect(service[key]).toHaveBeenCalledExactlyOnceWith(input)
   }
 })

@@ -296,6 +296,15 @@
   --cc-shadow-node: 0 12px 32px rgb(0 0 0 / 38%);
 }
 
+/* Distinguish sibling branches and lane owners without implying workflow state. */
+.canvas-diagram {
+  --cc-diagram-paper: light-dark(#fcf8ef, #292723);
+  --cc-diagram-amber: light-dark(#a65a13, #f3b368);
+  --cc-diagram-violet: light-dark(#7953bd, #bb9afa);
+  --cc-diagram-teal: light-dark(#147d83, #61ccca);
+  --cc-diagram-rose: light-dark(#b04777, #ed92b9);
+}
+
 /* Pierre Trees complete file icon palette. light-dark follows the app's selected color scheme. */
 .workspace-files-panel {
   --cc-pierre-muted: #84848a;

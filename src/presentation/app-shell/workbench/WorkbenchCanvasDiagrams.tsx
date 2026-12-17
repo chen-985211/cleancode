@@ -34,6 +34,7 @@ export function WorkbenchCanvasDiagrams({
   fileTarget
 }: Props) {
   const { t } = useI18n()
+  const projectDirectory = workbench?.project.directory
   const projectId = workbench?.project.id
   const workspaceId = workbench?.graph.workspaceId
   useLayoutEffect(() => {
@@ -59,7 +60,11 @@ export function WorkbenchCanvasDiagrams({
         reactFlowInstance
       })
     }
-    const project = (diagram: Diagram, parentId?: string): CanvasDiagramFlowNode => {
+    const project = (
+      diagram: Diagram,
+      parentId?: string,
+      previous?: Diagram
+    ): CanvasDiagramFlowNode => {
       const scene = layoutDiagram(diagram, parentId)
       const { id } = diagram
       const target = { ...scope, id }
@@ -75,6 +80,20 @@ export function WorkbenchCanvasDiagrams({
         draggable: false,
         data: {
           diagram,
+          previous,
+          readSource:
+            projectDirectory && window.cleancode?.workspaceFiles
+              ? async (path) => {
+                  if (!active) throw new Error('Workspace no longer active')
+                  const file = await window.cleancode!.workspaceFiles!.read({
+                    projectDirectory,
+                    workspaceId,
+                    path
+                  })
+                  if (!active || file.kind !== 'text') throw new Error('Source unavailable')
+                  return file.text
+                }
+              : undefined,
           scene,
           navigate(parentId) {
             if (!active) return
@@ -142,7 +161,7 @@ export function WorkbenchCanvasDiagrams({
     const refresh = async () => {
       const request = ++epoch
       try {
-        const { diagrams, unreadableIds } = await api.restore(scope)
+        const { diagrams, unreadableIds, previous: history } = await api.restore(scope)
         if (!active || request !== epoch) return
         if (unreadableIds.length)
           notifications.notify({
@@ -161,7 +180,13 @@ export function WorkbenchCanvasDiagrams({
                   n.type === 'diagram' ? n.data.scene.parent?.id : undefined
                 ])
               )
-              return diagrams.map((d) => project(d, views.get(d.id)))
+              return diagrams.map((d) =>
+                project(
+                  d,
+                  views.get(d.id),
+                  history?.find((p) => p.id === d.id)
+                )
+              )
             },
             { protectedNodeIds: new Set(pending.keys()) }
           )
@@ -188,6 +213,15 @@ export function WorkbenchCanvasDiagrams({
       off()
       nodeStore.setNodes((nodes) => clearWorkbenchNodeSource(nodes, scope, 'canvas-diagrams'))
     }
-  }, [projectId, workspaceId, notifications, nodeStore, instanceRef, fileTarget, t])
+  }, [
+    projectDirectory,
+    projectId,
+    workspaceId,
+    notifications,
+    nodeStore,
+    instanceRef,
+    fileTarget,
+    t
+  ])
   return null
 }

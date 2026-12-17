@@ -1,5 +1,10 @@
 import {
   diagramKinds,
+  edgeVariants,
+  timeBases,
+  diagramRelations,
+  cardinalities,
+  fieldKeys,
   diagramShapes,
   diagramStates,
   diagramIdPattern,
@@ -9,6 +14,7 @@ import { requiresAgentToolApproval } from '../../domain/policies/AgentToolApprov
 import { objectSchema } from './AgentToolJsonSchema'
 import type { AgentToolDefinition } from './AgentToolDefinition'
 import { failedToolResultSchema } from './AgentToolProtocolSchemas'
+import { diagramSelectionGuide } from './AgentDiagramSelection'
 const text = { type: 'string', minLength: 1 } as const
 const positive = { type: 'integer', minimum: 1 } as const
 const choose = (values: readonly string[]) => ({ oneOf: values.map((value) => ({ const: value })) })
@@ -20,6 +26,34 @@ const node = objectSchema(
     id: ref,
     label: text,
     shape: choose(diagramShapes),
+    timing: {
+      ...objectSchema(
+        {
+          startMs: { type: 'number', minimum: 0 },
+          durationMs: { type: 'number', minimum: 0 },
+          basis: choose(timeBases)
+        },
+        ['startMs', 'basis']
+      ),
+      description:
+        'Relative milliseconds from the same origin. Use measured only for actual observations. Mark examples illustrative. Omit unknown times.'
+    },
+    subtitle: {
+      ...text,
+      description: 'Optional secondary line for architecture and sequence cards (96 characters).'
+    },
+    tag: { ...text, description: 'Short technology or protocol tag (32 characters).' },
+    fields: {
+      type: 'array',
+      items: objectSchema({ name: text, type: text, key: choose(fieldKeys) }, ['name']),
+      description:
+        'Up to 32 table columns or class attributes. Name and type each up to 96 characters.'
+    },
+    methods: {
+      type: 'array',
+      items: text,
+      description: 'Up to 32 class signatures of up to 140 characters each.'
+    },
     note: text,
     group: text,
     status,
@@ -44,7 +78,22 @@ const node = objectSchema(
   },
   ['id', 'label']
 )
-const edge = objectSchema({ from: ref, to: ref, label: text, status }, ['from', 'to'])
+const edge = objectSchema(
+  {
+    from: ref,
+    to: ref,
+    label: text,
+    status,
+    relation: choose(diagramRelations),
+    variant: {
+      ...choose(edgeVariants),
+      description: 'Mark primary steps in reading order, async delivery or a return path.'
+    },
+    fromCardinality: choose(cardinalities),
+    toCardinality: choose(cardinalities)
+  },
+  ['from', 'to']
+)
 const content = {
   title: text,
   kind: choose(diagramKinds),
@@ -62,7 +111,10 @@ const doc = objectSchema(
   ['title', 'nodes', 'edges', 'id', 'revision', 'agentId', 'position']
 )
 const item = objectSchema({ id, title: text, revision: positive }, ['id', 'title', 'revision'])
-const detail = objectSchema({ type: { const: 'diagram' }, diagram: doc }, ['type', 'diagram'])
+const detail = objectSchema(
+  { type: { const: 'diagram' }, diagram: doc, layoutIssues: { type: 'array', items: text } },
+  ['type', 'diagram']
+)
 const list = objectSchema(
   {
     type: { const: 'diagrams' },
@@ -74,7 +126,9 @@ const list = objectSchema(
 const sourceGuidance =
   'Read the current file before linking code. Use source.line and endLine for the enclosing function and source.focus for the few lines that implement this node. Example source {"path":"src/store.ts","symbol":"save","line":11,"endLine":61,"focus":{"line":52,"endLine":56}}. Omit focus if uncertain.'
 export const diagramInstructions =
-  'Draw explanatory diagrams with canvas_create action=create_diagram. Start with one clear path, typically 3–6 shapes. Pick semantic shapes, group related components, use short verb labels for links and move detail into notes and child views. Use 1–80 nodes and up to 160 edges. Limits: title 140, node label 96, note 480, group 48, link label 64 characters. Use status=implemented for verified code with source, proposed for design ideas. Omit status for general concepts. Verify workspace paths and 1-based lines. Supply lines when a symbol occurs more than once. Sequence edges follow array order. Use parentId for drill-down. IDs are stable, positions automatic. Never use executable terminals as illustrations. ' +
+  diagramSelectionGuide +
+  '\n' +
+  'Draw explanatory diagrams with canvas_create action=create_diagram. Review returned layoutIssues and adjust affected labels or split dense subsystems into child views. Use variant=primary on the main architecture path and return or async on side paths. Start with one clear path, typically 3–6 shapes. Pick semantic shapes, group related components, use short verb labels for links and move detail into notes and child views. Use 1–80 nodes and up to 160 edges. Limits: title 140, node label 96, note 480, group 48, link label 64 characters. Use status=implemented for verified code with source, proposed for design ideas. Omit status for general concepts. Verify workspace paths and 1-based lines. Supply lines when a symbol occurs more than once. Sequence edges follow array order. Use parentId for drill-down. IDs are stable, positions automatic. Never use executable terminals as illustrations. ' +
   sourceGuidance
 const definitions = [
   {
@@ -85,7 +139,17 @@ const definitions = [
   },
   {
     name: 'create_diagram',
-    inputSchema: objectSchema(content, ['title', 'nodes']),
+    inputSchema: objectSchema(
+      {
+        ...content,
+        question: {
+          ...text,
+          description:
+            'Optional short, non-sensitive user question for automatic selection if kind is omitted. Never saved. Prefer choosing kind yourself using the whole conversation.'
+        }
+      },
+      ['title', 'nodes']
+    ),
     description: diagramInstructions
   },
   {
@@ -100,7 +164,7 @@ const definitions = [
       ['id', 'revision']
     ),
     description:
-      'Use the latest inspect_diagram revision. Upsert complete nodes by id; omitted nodes remain. removeNodeIds removes nodes and incident edges. If supplied, edges replaces all edges including those in other views. Preserve original IDs, references and unrelated views. ' +
+      'Keep the current kind unless the user asks to change the view. When switching, use describe for create_diagram to check the target notation and adapt the nodes and edges. Use the latest inspect_diagram revision. Upsert complete nodes by id; omitted nodes remain. removeNodeIds removes nodes and incident edges. If supplied, edges replaces all edges including those in other views. Preserve original IDs, references and unrelated views. ' +
       sourceGuidance
   }
 ] as const

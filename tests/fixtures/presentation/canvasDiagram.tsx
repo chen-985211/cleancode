@@ -1,6 +1,7 @@
 import '@xyflow/react/dist/style.css'
 import { ReactFlow } from '@xyflow/react'
 import { createRef, useState } from 'react'
+import { diagramSamples, terminalWorkflow } from '../contexts/canvas-diagram/diagramSamples'
 import { createWorkbenchSnapshot } from './appShellFixtures'
 import {
   WorkspaceFilesControl,
@@ -13,6 +14,8 @@ import { createRoot } from 'react-dom/client'
 import '../../../src/platform/renderer-bootstrap/renderer.css'
 import '../../../src/presentation/app-shell/shell/AppShell.css'
 import { I18nProvider } from '../../../src/presentation/i18n/I18nProvider'
+import { DiagramReviewContext } from '../../../src/contexts/canvas-diagram/presentation/diagramReviewContext'
+import { readStaticImports } from '../../../src/contexts/canvas-diagram/infrastructure/readStaticImports'
 import { DiagramNode } from '../../../src/presentation/app-shell/workbench/nodes/diagram/DiagramNode'
 import { useDiagramAgent } from '../../../src/presentation/app-shell/workbench/nodes/diagram/diagramRecipients'
 import type { Diagram } from '../../../src/contexts/canvas-diagram/application/CanvasDiagrams'
@@ -294,6 +297,35 @@ const brands: Diagram = {
   ]
 }
 function sampleDiagram(): Diagram {
+  if (query.has('workflow')) return { ...diagram, ...terminalWorkflow }
+  const kind = query.get('kind')
+  const example = Object.values(diagramSamples(en)).find((content) => content.kind === kind)
+  if (example && query.has('review'))
+    return {
+      ...diagram,
+      ...example,
+      revision: 2,
+      nodes: example.nodes.map((n) => ({ ...n, source: { path: 'src/' + n.id + '.ts' } }))
+    }
+  if (example && query.has('longNames'))
+    return {
+      ...diagram,
+      ...example,
+      nodes: example.nodes.map((node) => ({
+        ...node,
+        label: node.label + ' · WorkspaceSessionCoordinator',
+        status: 'proposed'
+      }))
+    }
+  if (example && query.has('proposal'))
+    return {
+      ...diagram,
+      ...example,
+      nodes: example.nodes.map((node) =>
+        node.shape === 'start' || node.shape === 'end' ? { ...node, status: 'proposed' } : node
+      )
+    }
+  if (example) return { ...diagram, ...example }
   if (query.has('source')) return readerDiagram
   const catalog = query.get('catalog')
   if (catalog === 'svgl' || catalog === 'lobe') {
@@ -328,6 +360,14 @@ function createNode(
     draggable: false,
     data: {
       diagram: sample,
+      previous: query.has('review')
+        ? {
+            ...sample,
+            revision: 1,
+            nodes: sample.nodes.map((n) => (n.id === 'run' ? { ...n, label: '原调度器' } : n))
+          }
+        : undefined,
+      readSource: async (path) => (path === 'src/ui.ts' ? "import {run} from './run'" : ''),
       scene,
       navigate,
       identity: { ...scope, objectId: diagram.id, objectKind: 'diagram' },
@@ -401,6 +441,8 @@ function Fixture() {
 }
 createRoot(document.getElementById('root')!).render(
   <I18nProvider initialLocale={en ? 'en' : 'zh-CN'}>
-    <Fixture />
+    <DiagramReviewContext.Provider value={readStaticImports}>
+      <Fixture />
+    </DiagramReviewContext.Provider>
   </I18nProvider>
 )

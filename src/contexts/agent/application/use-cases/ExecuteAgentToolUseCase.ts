@@ -16,7 +16,9 @@ import { agentToolAuditInput } from '../dto/AgentToolAuditInput'
 import type { AgentToolApprovalTarget } from '../dto/AgentSessionProtocol'
 import type { AgentAuditRepository } from '../ports/AgentAuditRepository'
 import type { AgentDiagramToolPort, AgentDiagramOutput } from '../ports/AgentDiagramToolPort'
-import { diagramRegion } from '../../../canvas-diagram/application/CanvasDiagrams'
+import { chooseDiagramContent } from '../dto/AgentDiagramSelection'
+import { diagramLayoutIssues } from '../../../canvas-diagram/application/diagramLayout'
+import { diagramRegion, type Diagram } from '../../../canvas-diagram/application/CanvasDiagrams'
 import type { AgentTodoToolPort } from '../ports/AgentTodoToolPort'
 import type { AgentBlockGraphToolPort } from '../ports/AgentBlockGraphToolPort'
 import type { AgentCanvasLayoutRegion } from '../ports/AgentBlockGraphToolPort'
@@ -154,12 +156,11 @@ export class ExecuteAgentToolUseCase {
         const { projectId, workspaceId, agentId, permission } = command
         const scope = { projectId, workspaceId }
         permission?.throwIfAborted()
+        const detail = (diagram: Diagram) =>
+          done({ type: 'diagram', diagram, layoutIssues: diagramLayoutIssues(diagram) })
         if (invocation.toolName === 'inspect_diagram') {
           if (invocation.input.id)
-            return done({
-              type: 'diagram',
-              diagram: await this.diagrams.read({ ...scope, id: invocation.input.id })
-            })
+            return detail(await this.diagrams.read({ ...scope, id: invocation.input.id }))
           const { diagrams, unreadableIds } = await this.diagrams.restore(scope)
           return done({
             type: 'diagrams',
@@ -168,20 +169,14 @@ export class ExecuteAgentToolUseCase {
           })
         }
         if (invocation.toolName === 'update_diagram')
-          return done({
-            type: 'diagram',
-            diagram: await this.diagrams.update(scope, invocation.input, permission)
-          })
+          return detail(await this.diagrams.update(scope, invocation.input, permission))
         const [{ canvasRegions }, graph] = await Promise.all([
           this.resolveWorkspaceLayout(command, 'diagram'),
           this.blockGraphTools.inspectGraph(context)
         ])
-        const content = { ...invocation.input, edges: invocation.input.edges ?? [] }
+        const content = chooseDiagramContent(invocation.input)
         const occupied = [...canvasRegions, ...graph.blocks, ...graph.terminalGroups]
-        return done({
-          type: 'diagram',
-          diagram: await this.diagrams.create(scope, agentId, content, occupied, permission)
-        })
+        return detail(await this.diagrams.create(scope, agentId, content, occupied, permission))
       }
       case 'todo_inspect':
         return done(
