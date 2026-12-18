@@ -13,11 +13,25 @@ function pathFor(dir: string, id: string) {
   if (!isDiagramId(id)) throw new DiagramError('CANVAS_DIAGRAM_INVALID', 'Invalid diagram ID.')
   return join(dir, id + '.json')
 }
-async function read(dir: string, id: string) {
+async function snapshot(
+  dir: string,
+  id: string
+): Promise<{ diagram: Diagram; previous?: Diagram }> {
   const path = pathFor(dir, id)
   try {
     const data = JSON.parse(await readFile(path, 'utf8'))
-    if (data?.version === 1 && data.diagram?.id === id) return validateDiagram(data.diagram)
+    if (data?.version === 1 && data.diagram?.id === id) {
+      const diagram = validateDiagram(data.diagram)
+      if (data.previous?.id === id && data.previous?.revision === diagram.revision - 1) {
+        try {
+          return { diagram, previous: validateDiagram(data.previous) }
+        } catch {
+          // A damaged comparison must not make the live drawing unreadable.
+          return { diagram }
+        }
+      }
+      return { diagram }
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
       throw new DiagramError('CANVAS_DIAGRAM_MISSING', 'Diagram does not exist in this workspace.')
@@ -30,24 +44,30 @@ async function restore(dir: string): Promise<DiagramRestore> {
     throw err
   })
   const diagrams: Diagram[] = []
+  const previous: Diagram[] = []
   const unreadableIds: string[] = []
   for (const file of files.sort()) {
     const id = file.slice(0, -5)
     if (!file.endsWith('.json') || !isDiagramId(id)) continue
     try {
-      diagrams.push(await read(dir, id))
+      const entry = await snapshot(dir, id)
+      diagrams.push(entry.diagram)
+      if (entry.previous) previous.push(entry.previous)
     } catch {
       unreadableIds.push(id)
     }
   }
-  return { diagrams, unreadableIds }
+  return { diagrams, unreadableIds, ...(previous.length ? { previous } : {}) }
 }
-async function save(dir: string, diagram: Diagram, permission?: AbortSignal) {
+async function save(dir: string, diagram: Diagram, permission?: AbortSignal, previous?: Diagram) {
   const file = pathFor(dir, diagram.id)
   const temporary = file + '.' + randomUUID() + '.tmp'
   await mkdir(dir, { recursive: true })
   try {
-    await writeFile(temporary, JSON.stringify({ version: 1, diagram }), { flag: 'wx', flush: true })
+    await writeFile(temporary, JSON.stringify({ version: 1, diagram, previous }), {
+      flag: 'wx',
+      flush: true
+    })
     permission?.throwIfAborted()
     await rename(temporary, file)
     return diagram
@@ -81,7 +101,7 @@ export class FileDiagramRepository implements DiagramRepository {
     return this.enqueue(scope, restore)
   }
   read(target: DiagramTarget) {
-    return this.enqueue(target, (dir) => read(dir, target.id))
+    return this.enqueue(target, async (dir) => (await snapshot(dir, target.id)).diagram)
   }
   create(
     scope: DiagramScope,
@@ -93,9 +113,11 @@ export class FileDiagramRepository implements DiagramRepository {
     )
   }
   update(target: DiagramTarget, apply: (value: Diagram) => Diagram, permission?: AbortSignal) {
-    return this.enqueue(target, async (dir) =>
-      save(dir, apply(await read(dir, target.id)), permission)
-    )
+    return this.enqueue(target, async (dir) => {
+      const { diagram, previous } = await snapshot(dir, target.id)
+      const next = apply(diagram)
+      return save(dir, next, permission, next.revision === diagram.revision ? previous : diagram)
+    })
   }
   remove(target: DiagramTarget) {
     return this.enqueue(target, (dir) => rm(pathFor(dir, target.id), { force: true }))

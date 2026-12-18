@@ -3,7 +3,12 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { layoutDiagram } from '../../../../src/contexts/canvas-diagram/application/diagramLayout'
-import { CanvasDiagrams } from '../../../../src/contexts/canvas-diagram/application/CanvasDiagrams'
+import { diagramSamples } from '../../../fixtures/contexts/canvas-diagram/diagramSamples'
+import {
+  CanvasDiagrams,
+  diagramKinds,
+  diagramRegion
+} from '../../../../src/contexts/canvas-diagram/application/CanvasDiagrams'
 import { FileDiagramRepository } from '../../../../src/contexts/canvas-diagram/infrastructure/FileDiagramRepository'
 
 const scope = { projectId: 'p', workspaceId: 'w' }
@@ -90,4 +95,44 @@ it('isolates broken files and never overwrites them on attempted updates', async
   await writeFile(join(root, folder!, a.id + '.json'), '{')
   expect(await open().restore(scope)).toEqual({ diagrams: [b], unreadableIds: [a.id] })
   await expect(service.move({ ...scope, id: a.id, position: { x: 1, y: 2 } })).rejects.toThrow()
+})
+
+it.each([...diagramKinds])(
+  'round trips %s notation and preserves its expanded footprint through a revision',
+  async (kind) => {
+    const { open } = await setup()
+    const sample = diagramSamples(false)[kind]
+    const children = sample.nodes.map((n) => ({ ...n, parentId: 'overview' }))
+    const service = open()
+    const first = await service.create(
+      scope,
+      'author',
+      { ...sample, nodes: [{ id: 'overview', label: 'Summary' }, ...children] },
+      []
+    )
+    const next = await service.update(scope, { id: first.id, revision: 1, title: 'Updated' })
+    const read = await open().read({ ...scope, id: first.id })
+    expect(read).toEqual({ ...first, title: 'Updated', revision: 2 })
+    expect(read).toEqual(next)
+    const { size } = diagramRegion(read)
+    const detail = layoutDiagram(read, 'overview')
+    expect(detail.links.map((l) => l.edge)).toEqual(sample.edges)
+    expect(size.width).toBeGreaterThanOrEqual(detail.size.width)
+    expect(size.height).toBeGreaterThanOrEqual(detail.size.height)
+    const second = await open().create(scope, 'author', content, [])
+    expect(second.position.x).toBeGreaterThanOrEqual(first.position.x + size.width)
+  }
+)
+it('retains one preceding content revision across moves and restarts without exposing it to MCP reads', async () => {
+  const { open } = await setup()
+  const service = open()
+  const first = await service.create(scope, 'agent', content, [])
+  const second = await service.update(scope, { id: first.id, revision: 1, title: 'Update' })
+  await service.move({ ...scope, id: first.id, position: { x: 11, y: 21 } })
+  expect((await open().restore(scope)).previous).toEqual([first])
+  await service.update(scope, { id: first.id, revision: 2, title: 'Again' })
+  const restored = await open().restore(scope)
+  expect(restored.previous).toHaveLength(1)
+  expect(restored.previous![0]).toMatchObject({ revision: second.revision, title: second.title })
+  expect(await open().read({ ...scope, id: first.id })).not.toHaveProperty('previous')
 })

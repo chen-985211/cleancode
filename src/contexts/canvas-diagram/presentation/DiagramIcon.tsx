@@ -1,5 +1,7 @@
 import { memo } from 'react'
 import type { DiagramNode } from '../application/CanvasDiagrams'
+import { DiagramGlyph } from './DiagramGlyph'
+import type { DiagramGlyphName as SymbolName } from './diagramGlyphs'
 import brands from './diagramBrands.json'
 
 type Shape = Exclude<DiagramNode['shape'], 'text' | 'note' | undefined>
@@ -7,12 +9,13 @@ const shapeIcons = {
   client: 'laptop',
   service: 'cloud',
   database: 'database',
-  queue: 'mail_multiple',
-  document: 'document_text',
+  queue: 'queue',
+  document: 'document',
   process: 'settings',
-  decision: 'question_circle',
-  start: 'flag'
-} satisfies Record<Shape, string>
+  decision: 'decision',
+  start: 'flag',
+  end: 'flag'
+} satisfies Record<Shape, SymbolName>
 
 // Match names in mixed Chinese/English labels without matching parts of identifiers.
 // Only catalog entries can become asset paths. Labels never supply a URL.
@@ -37,18 +40,19 @@ function brandLookup(catalog: Record<string, string[]>) {
 const aiBrand = brandLookup(brands.lobe)
 const techBrand = brandLookup(brands.svgl)
 const darkVariants = new Map(Object.entries(brands.dark))
-const concepts: [RegExp, string][] = [
-  [/鉴权|认证|授权|权限|\b(?:auth|authentication|authorization|oauth2?)\b/, 'shield_checkmark'],
-  [/审批|审核|\b(?:review|approval)\b/, 'clipboard_task'],
-  [/清单|待办|\b(?:tasks?|todo)\b/, 'text_bullet_list_square'],
-  [/协作|团队|\b(?:collaboration|team)\b/, 'people_team'],
-  [/智能体|大模型|\b(?:agents?|ai|llm|chatbot)\b/, 'bot_sparkle'],
-  [/画布|图解|\b(?:canvas|diagram)\b/, 'board'],
+const concepts: [RegExp, SymbolName][] = [
+  [/鉴权|认证|授权|权限|\b(?:auth|authentication|authorization|oauth2?)\b/, 'auth'],
+  [/审批|审核|\b(?:review|approval)\b/, 'review'],
+  [/清单|待办|\b(?:tasks?|todo)\b/, 'tasks'],
+  [/协作|团队|\b(?:collaboration|team)\b/, 'team'],
+  [/智能体|大模型|\b(?:agents?|ai|llm|chatbot)\b/, 'agent'],
+  [/画布|图解|工作台|\b(?:canvas|diagram|workbench)\b/, 'board'],
+  [/调度器|\bscheduler\b/, 'settings'],
   [/工具桥|网关|\b(?:rpc|bridge|gateway)\b/, 'link'],
-  [/终端|命令行|\b(?:cli|terminal|shell)\b/, 'code_block'],
+  [/终端|命令行|\b(?:cli|terminal|shell)\b/, 'terminal'],
   [/工具执行|执行与审计|\b(?:tool execution|execution & audit)\b/, 'toolbox'],
   [/数据库|\b(?:database|db)\b/, 'database'],
-  [/消息队列|\bqueue\b/, 'mail_multiple'],
+  [/消息队列|\bqueue\b/, 'queue'],
   [/用户|\busers?\b/, 'person'],
   [/剪贴板|\bclipboard\b/, 'clipboard'],
   [/浏览器|\bbrowser\b/, 'globe']
@@ -57,12 +61,12 @@ const concepts: [RegExp, string][] = [
 function illustration(label: string, shape: Shape) {
   const name = label.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
   const ai = aiBrand(name)
-  if (ai) return { set: 'lobe', glyph: ai, monochrome: !ai.endsWith('-color') }
+  if (ai) return { set: 'lobe' as const, glyph: ai, monochrome: !ai.endsWith('-color') }
   const tech = techBrand(name)
-  if (tech) return { set: 'svgl', glyph: tech, dark: darkVariants.get(tech) }
+  if (tech) return { set: 'svgl' as const, glyph: tech, dark: darkVariants.get(tech) }
   const concept = shape !== 'decision' && concepts.find(([pattern]) => pattern.test(name))
   const glyph = concept ? concept[1] : shapeIcons[shape]
-  return { set: 'fluent-color', glyph: glyph + '_24_color' }
+  return { set: 'generic' as const, glyph }
 }
 
 const base = import.meta.env.BASE_URL + 'diagram-icons/'
@@ -74,7 +78,15 @@ export const DiagramIcon = memo(function DiagramIcon({
   label: string
   shape: Shape
 }) {
-  const { set, glyph, dark, monochrome } = illustration(label, shape)
+  const icon = illustration(label, shape)
+  if (icon.set === 'generic') {
+    return (
+      <span className="diagram-icon" aria-hidden="true" data-icon-glyph={icon.glyph}>
+        <DiagramGlyph name={icon.glyph} />
+      </span>
+    )
+  }
+  const { set, glyph, dark, monochrome } = icon
   const path = base + set + '/'
   return (
     <span

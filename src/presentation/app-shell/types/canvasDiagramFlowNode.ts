@@ -10,6 +10,8 @@ import type { WorkbenchObjectMotionNodeData } from './workbenchObjectMotion'
 
 interface CanvasDiagramNodeData extends Record<string, unknown>, WorkbenchObjectMotionNodeData {
   readonly identity: CanvasObjectIdentity
+  readonly previous?: Diagram
+  readonly readSource?: (path: string) => Promise<string>
   readonly diagram: Diagram
   readonly scene: DiagramScene
   readonly navigate: (parentId?: string) => void

@@ -100,27 +100,36 @@ it('names the text-only drag handle after the current diagram view and keeps bac
   fireEvent.click(screen.getByRole('button', { name: '返回上一级' }))
   expect(screen.getByRole('button', { name: '拖动图解「Architecture」' })).toBeVisible()
 })
-it('uses local illustrations for existing diagrams and keeps node names accessible', () => {
+it('uses monochrome symbols for concepts, local assets for brands and accessible node names', () => {
   const cases = [
-    ['Client', 'client', 'fluent-color/laptop_24_color'],
-    ['Cache', 'database', 'fluent-color/database_24_color'],
-    ['Local HTTP auth', 'service', 'fluent-color/shield_checkmark_24_color'],
-    ['本机鉴权', 'service', 'fluent-color/shield_checkmark_24_color'],
-    ['执行与审计', 'service', 'fluent-color/toolbox_24_color'],
-    ['Execution & audit', 'service', 'fluent-color/toolbox_24_color'],
-    ['Dispatch & review', 'queue', 'fluent-color/clipboard_task_24_color'],
-    ['TODO · 项目清单', 'document', 'fluent-color/text_bullet_list_square_24_color'],
-    ['Project tasks', 'document', 'fluent-color/text_bullet_list_square_24_color'],
-    ['Message bus', 'queue', 'fluent-color/mail_multiple_24_color'],
-    ['README', 'document', 'fluent-color/document_text_24_color'],
-    ['Save', 'process', 'fluent-color/settings_24_color'],
-    ['Allowed?', 'decision', 'fluent-color/question_circle_24_color'],
-    ['Begin', 'start', 'fluent-color/flag_24_color'],
+    ['Client', 'client', 'laptop'],
+    ['Cache', 'database', 'database'],
+    ['Local HTTP auth', 'service', 'auth'],
+    ['本机鉴权', 'service', 'auth'],
+    ['执行与审计', 'service', 'toolbox'],
+    ['Execution & audit', 'service', 'toolbox'],
+    ['Dispatch & review', 'queue', 'review'],
+    ['TODO · 项目清单', 'document', 'tasks'],
+    ['Project tasks', 'document', 'tasks'],
+    ['工作台', 'service', 'board'],
+    ['Scheduler', 'service', 'settings'],
+    ['Agent', 'service', 'agent'],
+    ['终端会话', 'process', 'terminal'],
+    ['Team', 'service', 'team'],
+    ['RPC', 'service', 'link'],
+    ['User', 'client', 'person'],
+    ['Clipboard', 'service', 'clipboard'],
+    ['浏览器', 'client', 'globe'],
+    ['Message bus', 'queue', 'queue'],
+    ['README', 'document', 'document'],
+    ['Save', 'process', 'settings'],
+    ['Allowed?', 'decision', 'decision'],
+    ['Begin', 'start', 'flag'],
     ['React 前端', 'client', 'svgl/react_light'],
     ['数据层（Postgres）', 'database', 'svgl/postgresql'],
     ['Redis缓存', 'database', 'svgl/redis'],
     ['Node.js API', 'service', 'svgl/nodejs'],
-    ['Go to checkout', 'process', 'fluent-color/settings_24_color'],
+    ['Go to checkout', 'process', 'settings'],
     ['Go 服务', 'service', 'svgl/golang'],
     ['Docker / OpenAI API', 'service', 'lobe/openai'],
     ['GitHub Copilot', 'client', 'lobe/githubcopilot'],
@@ -128,8 +137,8 @@ it('uses local illustrations for existing diagrams and keeps node names accessib
     ['Claude 4', 'service', 'lobe/claude-color'],
     ['DeepSeek-V3', 'service', 'lobe/deepseek-color'],
     ['Qwen3', 'service', 'lobe/qwen-color'],
-    ['Reactivate', 'service', 'fluent-color/cloud_24_color'],
-    ['https://example.org/unknown.svg', 'service', 'fluent-color/cloud_24_color'],
+    ['Reactivate', 'service', 'cloud'],
+    ['https://example.org/unknown.svg', 'service', 'cloud'],
     ['React', 'note', null],
     ['OpenAI', 'text', null]
   ] as const
@@ -146,6 +155,17 @@ it('uses local illustrations for existing diagrams and keeps node names accessib
     const card = screen.getByRole('button', { name: label })
     if (icon === null) {
       expect(card.querySelector('img, svg')).toBeNull()
+      continue
+    }
+    if (!icon.includes('/')) {
+      const symbol = card.querySelector('.diagram-icon')
+      expect(symbol, label).toHaveAttribute('data-icon-glyph', icon)
+      expect(symbol).toHaveAttribute('aria-hidden', 'true')
+      const vector = symbol?.querySelector('svg')
+      expect(vector).toHaveAttribute('stroke', 'currentColor')
+      expect(vector).toHaveAttribute('fill', 'none')
+      expect(vector?.querySelector('path')).toBeInTheDocument()
+      expect(card.querySelector('img')).toBeNull()
       continue
     }
     const image = card.querySelector('img')
@@ -168,12 +188,14 @@ it('refreshes the illustration when an existing node changes and falls back to i
   const icon = () => document.querySelector('.diagram-shape img')?.getAttribute('src')
   expect(icon()).toBe('/diagram-icons/svgl/docker.svg')
   rerender(view('Unknown', 'architecture'))
-  expect(icon()).toBe('/diagram-icons/fluent-color/cloud_24_color.svg')
+  expect(icon()).toBeUndefined()
+  const symbol = () => document.querySelector('.diagram-icon')?.getAttribute('data-icon-glyph')
+  expect(symbol()).toBe('cloud')
   rerender(view('Unknown', 'flow'))
-  expect(icon()).toBe('/diagram-icons/fluent-color/settings_24_color.svg')
+  expect(symbol()).toBe('settings')
 })
 
-it('uses Fluent Regular for all diagram actions, keeping the label and focus target on the button', () => {
+it('keeps the label and focus target on existing Fluent Regular navigation and inspector buttons', () => {
   setup()
   function action(name: string | RegExp, glyph: string) {
     const button = screen.getByRole('button', { name })
@@ -331,4 +353,24 @@ it('never silently falls back to a peer when the author is unavailable', () => {
   setup([bob])
   fireEvent.click(screen.getByText('追问'))
   expect(screen.getByRole('button', { name: '填入草稿' })).toBeDisabled()
+})
+it('shows a technical subtitle and tag with visual emphasis on the main relationship', () => {
+  const { container } = render(
+    <DiagramView
+      diagram={{
+        ...diagram,
+        nodes: [
+          { id: 'ui', label: 'Console', shape: 'client', subtitle: 'Renderer', tag: 'React' },
+          { id: 'db', label: 'Records', shape: 'database' }
+        ],
+        edges: [{ from: 'ui', to: 'db', variant: 'primary' }]
+      }}
+      openSource={vi.fn()}
+      recipients={[]}
+      remove={vi.fn()}
+    />
+  )
+  expect(screen.getByText('Renderer')).toBeVisible()
+  expect(screen.getByText('React')).toBeVisible()
+  expect(container.querySelector('.diagram-connection')).toHaveAttribute('data-primary', 'true')
 })

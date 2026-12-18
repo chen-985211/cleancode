@@ -9,11 +9,16 @@ import type {
 } from '../../../canvas-diagram/application/CanvasDiagrams'
 export interface AgentDiagramInputs {
   inspect_diagram: { readonly id?: string }
-  create_diagram: Omit<DiagramContent, 'edges'> & Partial<Pick<DiagramContent, 'edges'>>
+  create_diagram: Omit<DiagramContent, 'edges'> &
+    Partial<Pick<DiagramContent, 'edges'>> & { readonly question?: string }
   update_diagram: DiagramRevision
 }
 export type AgentDiagramOutput =
-  | { readonly type: 'diagram'; readonly diagram: Diagram }
+  | {
+      readonly type: 'diagram'
+      readonly diagram: Diagram
+      readonly layoutIssues: readonly string[]
+    }
   | {
       readonly type: 'diagrams'
       readonly items: readonly Pick<Diagram, 'id' | 'revision' | 'title'>[]

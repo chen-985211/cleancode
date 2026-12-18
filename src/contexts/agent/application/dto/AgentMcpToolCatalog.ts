@@ -9,7 +9,7 @@ export const canvasFamilies = {
   },
   canvas_create: {
     description:
-      'Draw a diagram (create_diagram), or create a terminal, connected workflow, independent units or visual group in one call.',
+      'Draw a diagram (create_diagram, choose kind by intent using canvas_inspect describe), or create a terminal, connected workflow, independent units or visual group in one call.',
     actions: [
       'create_diagram',
       'create_block',

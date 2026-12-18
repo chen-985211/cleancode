@@ -58,7 +58,7 @@ it('publishes only committed diagram changes from the authenticated workspace an
   expect(created).toMatchObject({
     status: 'completed',
     graphChanged: false,
-    output: { diagram: { agentId: 'author' } }
+    output: { diagram: { agentId: 'author' }, layoutIssues: [] }
   })
   const [first] = (await diagrams.restore(scope)).diagrams
   const { id, revision } = first!
@@ -87,4 +87,62 @@ it('publishes only committed diagram changes from the authenticated workspace an
   })
   expect(changed.mock.calls).toEqual([[{ ...scope, createdId: id }], [scope]])
   expect(JSON.stringify(append.mock.calls)).not.toContain('Private text')
+})
+
+it('chooses a view from a question without saving it and always respects a specified kind', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agent-diagram-choice-'))
+  onTestFinished(() => rm(dir, { force: true, recursive: true }))
+  const graph = unavailableGraphTools()
+  graph.inspectGraph = vi.fn().mockResolvedValue({ blocks: [], terminalGroups: [] })
+  const append = vi.fn()
+  const diagrams = new CanvasDiagrams(new FileDiagramRepository(dir), vi.fn())
+  const tools = new ExecuteAgentToolUseCase(
+    graph,
+    { append },
+    memoryRepository([agent('a', 'codex')]),
+    undefined,
+    undefined,
+    diagrams
+  )
+  const scope = { projectId: 'p', workspaceId: 'w' }
+  const questions = [
+    ['系统由哪些模块组成？', 'architecture'],
+    ['校验不通过时走哪个分支？', 'flow'],
+    ['点击运行后谁先调用谁？', 'sequence'],
+    ['Map the main topics and subtopics', 'mind-map'],
+    ['How does the session transition between states?', 'state'],
+    ['用户表和订单表如何关联？', 'er'],
+    ['Show inheritance and methods for these classes', 'class'],
+    ['产品、研发和测试分别负责什么，如何交接？', 'swimlane'],
+    ['Which packages depend on each other?', 'dependency'],
+    ['按时间梳理这次故障从发生到恢复的过程', 'timeline'],
+    ['How long did each request take, and which ones overlapped?', 'waterfall'],
+    ['画一张流程图解释状态机', 'flow'],
+    ['Show me the modules', 'architecture', 'architecture'],
+    ['调用时序是什么？', 'flow', 'flow']
+  ] as const
+  for (const [question, expected, kind] of questions) {
+    const result = await tools.execute({
+      ...scope,
+      agentId: 'a',
+      projectDirectory: dir,
+      toolName: 'create_diagram',
+      sessionId: 's',
+      toolCallId: crypto.randomUUID(),
+      input: {
+        title: 'Sample',
+        question,
+        ...(kind ? { kind } : {}),
+        nodes: [{ id: 'a', label: 'A' }]
+      }
+    })
+    expect(result, question).toMatchObject({
+      status: 'completed',
+      output: { diagram: { kind: expected } }
+    })
+  }
+  const restored = await new CanvasDiagrams(new FileDiagramRepository(dir), vi.fn()).restore(scope)
+  expect(restored.diagrams).toHaveLength(questions.length)
+  for (const [question] of questions)
+    expect(JSON.stringify([restored, append.mock.calls])).not.toContain(question)
 })

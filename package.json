@@ -79,6 +79,7 @@
   },
   "devDependencies": {
     "@animate-ui/react": "2.4.3",
+    "@babel/parser": "7.29.7",
     "@eslint/js": "9.39.4",
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",

@@ -97,3 +97,62 @@ it('rejects forged workspace ownership and keeps graphic text out of audits', ()
     'Private notes'
   )
 })
+
+it('describes how to choose a view and accepts the same eleven kinds on create and update', async () => {
+  const { describeCanvasAction } =
+    await import('../../../../src/contexts/agent/application/dto/AgentCanvasMcpCatalog')
+  const { diagramKinds } =
+    await import('../../../../src/contexts/canvas-diagram/application/CanvasDiagrams')
+  const catalog = describeCanvasAction({ action: 'create_diagram' })!
+  const id = 'diagram-12345678-1234-1234-1234-123456789abc'
+  expect(diagramKinds).toHaveLength(11)
+  for (const kind of diagramKinds) {
+    expect(catalog).toMatchObject({ description: expect.stringContaining(kind) })
+    for (const [tool, args] of [
+      ['create_diagram', { ...input, kind }],
+      ['update_diagram', { id, revision: 1, kind }]
+    ] as const)
+      expect(parseAgentToolInput(tool, args)).toEqual(args)
+  }
+  expect(createAgentMcpConfiguration().instructions).toMatch(/choose.*kind/i)
+  const nodes = [
+    { id: 'a', label: 'A', fields: [{ name: 'id', type: 'UUID', key: 'PK' }] },
+    { id: 'b', label: 'B', fields: [{ name: 'owner', key: 'FK' }] }
+  ]
+  const er = {
+    title: 'DB',
+    nodes,
+    question: 'Who owns this data?',
+    edges: [{ from: 'a', to: 'b', fromCardinality: '1', toCardinality: '0..*' }]
+  }
+  expect(parseAgentToolInput('create_diagram', er)).toEqual(er)
+  expect(agentToolAuditInput('create_diagram', er)).toEqual({ nodeCount: 2 })
+  expect(() =>
+    parseAgentToolInput('update_diagram', { id, revision: 1, question: 'rewrite' })
+  ).toThrow()
+  expect(() =>
+    parseAgentToolInput('create_diagram', {
+      ...er,
+      edges: [{ ...er.edges[0], relation: 'custom' }]
+    })
+  ).toThrow()
+})
+it('exposes technical labels and a main route to diagram authors', () => {
+  const content = {
+    title: 'App',
+    nodes: [
+      { id: 'ui', label: 'UI', subtitle: 'Web', tag: 'v3' },
+      { id: 'app', label: 'Server' }
+    ],
+    edges: [{ from: 'ui', to: 'app', variant: 'primary' }]
+  }
+  expect(parseAgentToolInput('create_diagram', content)).toEqual(content)
+})
+it('allows measured span metadata on time diagrams', () => {
+  const create = {
+    ...input,
+    kind: 'waterfall',
+    nodes: [{ ...input.nodes[0], timing: { startMs: 10, durationMs: 20, basis: 'measured' } }]
+  }
+  expect(parseAgentToolInput('create_diagram', create)).toEqual(create)
+})

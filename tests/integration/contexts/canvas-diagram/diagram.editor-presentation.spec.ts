@@ -1,5 +1,7 @@
 // @vitest-environment node
 import type {} from '../../../fixtures/presentation/canvasDiagram'
+import { diagramKinds } from '../../../../src/contexts/canvas-diagram/application/CanvasDiagrams'
+import { diagramSamples } from '../../../fixtures/contexts/canvas-diagram/diagramSamples'
 import { join } from 'node:path'
 import brands from '../../../../src/contexts/canvas-diagram/presentation/diagramBrands.json'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
@@ -135,15 +137,20 @@ it('loads local diagram icons and swaps theme variants without moving any labels
     const icons = await cards.evaluateAll((elements) =>
       Promise.all(
         elements.map(async (card) => {
-          const visible = [...card.querySelectorAll('img')].filter((img) => img.checkVisibility())
-          const img = visible[0]!
-          await img.decode()
-          const image = img.getBoundingClientRect()
+          const visible = [...card.querySelectorAll('.diagram-icon img, .diagram-icon svg')].filter(
+            (icon) => icon.checkVisibility()
+          )
+          const icon = visible[0]!
+          const img = icon instanceof HTMLImageElement ? icon : undefined
+          await img?.decode()
+          const image = icon.getBoundingClientRect()
           const label = card.querySelector('strong')!.getBoundingClientRect()
           return {
             count: visible.length,
-            local: new URL(img.src).origin === location.origin,
-            src: img.getAttribute('src'),
+            local: img
+              ? new URL(img.src).origin === location.origin
+              : icon instanceof SVGSVGElement,
+            src: img?.getAttribute('src'),
             fits:
               image.width > 0 &&
               image.right < label.left &&
@@ -155,6 +162,7 @@ it('loads local diagram icons and swaps theme variants without moving any labels
     expect(icons).toHaveLength(6)
     for (const icon of icons) expect(icon).toMatchObject({ count: 1, local: true, fits: true })
     expect(icons[0]?.src).toBe('/diagram-icons/svgl/react_' + theme + '.svg')
+    expect(icons[1]?.src).toBeUndefined()
     expect(await positions()).toEqual(before)
     await page.screenshot({ path: join(directory, 'brands-' + theme + '.png') })
   }
@@ -410,7 +418,10 @@ it.each(['light', 'dark'] as const)(
     await root.getByText(en ? 'Write PNG' : '写入 PNG').waitFor()
     const header = root.locator('header')
     await header.hover()
-    expect(await header.getByRole('button').count()).toBe(3)
+    expect(await header.getByRole('button').count()).toBe(4)
+    expect(
+      await header.getByRole('button', { name: en ? 'Diagram tools' : '图解工具' }).count()
+    ).toBe(1)
     expect(await header.textContent()).toBe(
       en ? 'From clipboard to canvas / Asset store' : '图片如何从剪贴板进入画布 / 图片存储'
     )
@@ -435,3 +446,213 @@ it.each(['light', 'dark'] as const)(
   },
   30000
 )
+
+it.each([...diagramKinds])(
+  'fits %s notation, labels and controls in a real canvas',
+  async (kind) => {
+    const { page } = host
+    for (const theme of ['light', 'dark']) {
+      const en = theme === 'dark'
+      const sample = diagramSamples(en)[kind]
+      await setElectronContentSize(
+        host.application,
+        en ? { width: 860, height: 612 } : { width: 1290, height: 810 }
+      )
+      await page.goto(
+        host.baseUrl +
+          'tests/fixtures/presentation/canvasDiagram.html?kind=' +
+          kind +
+          '&theme=' +
+          theme
+      )
+      const root = page.getByRole('region', { name: sample.title })
+      await root.waitFor()
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await Promise.all([...document.images].map((i) => i.decode()))
+      })
+      await page.mouse.move(1, 1)
+      await root.screenshot({ path: join(directory, kind + '-' + theme + '.png'), scale: 'css' })
+      // Equal roles use the same surface in either theme, independent of order.
+      const surface: Partial<Record<typeof kind, string>> = {
+        architecture: '.diagram-shape',
+        sequence: '.diagram-shape',
+        swimlane: '.diagram-group[data-lane] > span',
+        timeline: '.diagram-moment i',
+        waterfall: '.diagram-span i'
+      }
+      if (surface[kind]) {
+        const colors = await root
+          .locator(surface[kind])
+          .evaluateAll((items) => items.map((item) => getComputedStyle(item).backgroundColor))
+        expect(colors.length).toBeGreaterThan(1)
+        expect(new Set(colors).size).toBe(1)
+      }
+      const visible = await root.evaluate((el) => {
+        const stage = el.querySelector('.diagram-stage')!.getBoundingClientRect()
+        const tiles = Array.from(el.querySelectorAll('.diagram-shape'), (e) =>
+          e.getBoundingClientRect()
+        )
+        const labels = Array.from(el.querySelectorAll('.diagram-link:not(:empty)'), (e) =>
+          e.getBoundingClientRect()
+        )
+        const overlaps = (a: DOMRect, b: DOMRect) =>
+          a.right > b.x + 1 && a.x < b.right - 1 && a.bottom > b.y + 1 && a.y < b.bottom - 1
+        return {
+          clipped: [...tiles, ...labels].some(
+            (rect) =>
+              rect.x < stage.x - 1 ||
+              rect.y < stage.y - 1 ||
+              rect.right > stage.right + 1 ||
+              rect.bottom > stage.bottom + 1
+          ),
+          collisions: labels.some((a, i) =>
+            [...tiles, ...labels.slice(i + 1)].some((b) => overlaps(a, b))
+          ),
+          overflow: Array.from(el.querySelectorAll('.diagram-shape'))
+            .filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)
+            .map((e) => e.textContent),
+          // The compact state endpoints keep their names for screen readers only.
+          truncated: Array.from(
+            el.querySelectorAll('.diagram-link__label, .diagram-name strong, .diagram-member > *')
+          )
+            .filter(
+              (e) =>
+                !e.closest(
+                  '.diagram-stage[data-kind="state"] .diagram-shape:is([data-shape="start"], [data-shape="end"]):not([data-status="proposed"])'
+                )
+            )
+            .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+            .map((e) => e.textContent),
+          shapes: tiles.length,
+          paths: el.querySelectorAll('.diagram-connection').length
+        }
+      })
+      expect(visible, kind + ' ' + theme).toEqual({
+        clipped: false,
+        collisions: false,
+        overflow: [],
+        truncated: [],
+        shapes: sample.nodes.length,
+        paths: sample.edges.length
+      })
+      if (kind === 'sequence') {
+        const loop = await root.evaluate((el) => {
+          const path = el.querySelectorAll<SVGPathElement>('.diagram-connection')[1]!
+          const arc = path.getBoundingClientRect()
+          const badge = el.querySelector('[data-step="2"]')!.getBoundingClientRect()
+          const next = el.querySelector('[data-step="3"]')!.getBoundingClientRect()
+          const length = path.getTotalLength()
+          return {
+            aspect: arc.width / arc.height,
+            labelGap: badge.left - arc.right,
+            labelOffset: Math.abs((badge.top + badge.bottom - arc.top - arc.bottom) / 2),
+            nextGap: next.top - arc.bottom,
+            pointsLeft: path.getPointAtLength(length).x < path.getPointAtLength(length - 2).x
+          }
+        })
+        expect(loop.aspect).toBeGreaterThan(0.7)
+        expect(loop.aspect).toBeLessThan(1)
+        expect(loop.labelGap).toBeGreaterThan(5)
+        expect(loop.labelGap).toBeLessThan(15)
+        expect(loop.labelOffset).toBeLessThan(1)
+        expect(loop.nextGap).toBeGreaterThan(0)
+        expect(loop.pointsLeft).toBe(true)
+      }
+      if (kind === 'er') {
+        // Key indicators must not indent one field name relative to the next.
+        const columns = await root.locator('.diagram-shape').evaluateAll((tables) =>
+          tables.map((table) => {
+            const names = Array.from(table.querySelectorAll('.diagram-member > span'))
+            return new Set(names.map((field) => Math.round(field.getBoundingClientRect().left)))
+              .size
+          })
+        )
+        expect(columns).toEqual(sample.nodes.map(() => 1))
+      }
+      if (kind === 'mind-map') {
+        const strokes = await root
+          .locator('.diagram-connection')
+          .evaluateAll((paths) => paths.map((path) => getComputedStyle(path).stroke))
+        const color = (id: string) => strokes[sample.edges.findIndex((edge) => edge.to === id)]
+        expect(color('run')).not.toBe(color('model'))
+        expect(color('deps')).toBe(color('model'))
+        expect(color('sessions')).toBe(color('run'))
+      }
+      const first = root.locator('.diagram-shape').first()
+      await first.click()
+      await root.getByRole('button', { name: en ? 'Ask Agent' : '追问' }).waitFor()
+      await first.press('Escape')
+      expect(await first.evaluate((e) => document.activeElement === e)).toBe(true)
+    }
+  },
+  30000
+)
+
+it('keeps proposal text inside the shapes when names wrap in a narrow window', async () => {
+  const { page } = host
+  await setElectronContentSize(host.application, { width: 640, height: 600 })
+  for (const kind of diagramKinds) {
+    await page.goto(
+      host.baseUrl +
+        'tests/fixtures/presentation/canvasDiagram.html?theme=dark&longNames&kind=' +
+        kind
+    )
+    const root = page.getByRole('region', { name: diagramSamples(true)[kind].title })
+    await root.waitFor()
+    await page.evaluate(async () => {
+      await document.fonts.ready
+    })
+    const outside = await root.locator('.diagram-shape').evaluateAll((shapes) =>
+      shapes
+        .filter((button) => {
+          const rect = button.getBoundingClientRect()
+          const status = button.querySelector('small')
+          if (!status || status.scrollWidth > status.clientWidth + 1) return true
+          return [status, button.querySelector('strong')!].some((text) => {
+            const box = text.getBoundingClientRect()
+            return (
+              box.top <= rect.top ||
+              box.bottom >= rect.bottom ||
+              box.left <= rect.left ||
+              box.right >= rect.right
+            )
+          })
+        })
+        .map((button) => button.textContent)
+    )
+    expect.soft(outside, kind).toEqual([])
+  }
+}, 30000)
+
+it('preserves the proposal label on compact initial and final states in both languages', async () => {
+  const { page } = host
+  for (const theme of ['light', 'dark']) {
+    await page.goto(
+      host.baseUrl +
+        'tests/fixtures/presentation/canvasDiagram.html?kind=state&proposal&theme=' +
+        theme
+    )
+    const root = page.locator('.canvas-diagram')
+    await root.waitFor()
+    const proposals = root.locator('.diagram-shape small')
+    expect(await proposals.count()).toBe(2)
+    const readable = await proposals.evaluateAll((items) =>
+      items.every((el) => {
+        const label = el.getBoundingClientRect()
+        const box = el.parentElement!.getBoundingClientRect()
+        return (
+          label.width > 12 &&
+          label.height > 6 &&
+          box.width >= label.width - 1 &&
+          box.height >= label.height - 1
+        )
+      })
+    )
+    expect(readable).toBe(true)
+    await root.screenshot({
+      path: join(directory, 'state-proposed-' + theme + '.png'),
+      scale: 'css'
+    })
+  }
+})

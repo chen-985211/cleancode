@@ -20,10 +20,39 @@ export const diagramShapes = [
   'process',
   'decision',
   'start',
+  'end',
   'note',
   'text'
 ] as const
-export const diagramKinds = ['architecture', 'flow', 'sequence', 'mind-map'] as const
+export const diagramKinds = [
+  'architecture',
+  'flow',
+  'sequence',
+  'mind-map',
+  'state',
+  'er',
+  'class',
+  'swimlane',
+  'timeline',
+  'waterfall',
+  'dependency'
+] as const
+export type DiagramKind = (typeof diagramKinds)[number]
+export const fieldKeys = ['PK', 'FK', 'PK/FK'] as const
+export const cardinalities = ['1', '0..1', '0..*', '1..*'] as const
+export const diagramRelations = [
+  'association',
+  'inheritance',
+  'realization',
+  'aggregation',
+  'composition',
+  'dependency'
+] as const
+interface DiagramField {
+  readonly name: string
+  readonly type?: string
+  readonly key?: (typeof fieldKeys)[number]
+}
 export const diagramStates = ['implemented', 'proposed'] as const
 type Status = (typeof diagramStates)[number]
 export interface DiagramSource {
@@ -33,9 +62,21 @@ export interface DiagramSource {
   readonly endLine?: number
   readonly focus?: { readonly line: number; readonly endLine?: number }
 }
+export const edgeVariants = ['primary', 'async', 'return'] as const
+export const timeBases = ['measured', 'illustrative'] as const
+interface DiagramTiming {
+  readonly startMs: number
+  readonly durationMs?: number
+  readonly basis: (typeof timeBases)[number]
+}
 export interface DiagramNode {
+  readonly timing?: DiagramTiming
+  readonly subtitle?: string
+  readonly tag?: string
   readonly id: string
   readonly label: string
+  readonly fields?: readonly DiagramField[]
+  readonly methods?: readonly string[]
   readonly shape?: (typeof diagramShapes)[number]
   readonly note?: string
   readonly group?: string
@@ -44,6 +85,10 @@ export interface DiagramNode {
   readonly source?: DiagramSource
 }
 export interface DiagramEdge {
+  readonly variant?: (typeof edgeVariants)[number]
+  readonly relation?: (typeof diagramRelations)[number]
+  readonly fromCardinality?: (typeof cardinalities)[number]
+  readonly toCardinality?: (typeof cardinalities)[number]
   readonly from: string
   readonly to: string
   readonly label?: string
@@ -51,7 +96,7 @@ export interface DiagramEdge {
 }
 export interface DiagramContent {
   readonly title: string
-  readonly kind?: (typeof diagramKinds)[number]
+  readonly kind?: DiagramKind
   readonly nodes: readonly DiagramNode[]
   readonly edges: readonly DiagramEdge[]
 }
@@ -130,6 +175,37 @@ function invalid(message: string): never {
   throw new DiagramError('CANVAS_DIAGRAM_INVALID', message)
 }
 
+function validTiming(t: unknown) {
+  const ms = (v: unknown) =>
+    typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER
+  return (
+    record(t, ['startMs', 'durationMs', 'basis']) &&
+    t.basis !== undefined &&
+    choice(t.basis, timeBases) &&
+    ms(t.startMs) &&
+    (t.durationMs === undefined || ms(t.durationMs))
+  )
+}
+function validMembers(node: Record<string, unknown>) {
+  const { fields, methods } = node
+  return (
+    (fields === undefined ||
+      (Array.isArray(fields) &&
+        fields.length <= 32 &&
+        fields.every(
+          (field: unknown) =>
+            record(field, ['name', 'type', 'key']) &&
+            text(field.name, 96) &&
+            (field.type === undefined || text(field.type, 96)) &&
+            choice(field.key, fieldKeys)
+        ))) &&
+    (methods === undefined ||
+      (Array.isArray(methods) &&
+        methods.length <= 32 &&
+        methods.every((method) => text(method, 140))))
+  )
+}
+
 export function validateDiagram(value: unknown): Diagram {
   if (
     !record(value, ['title', 'kind', 'id', 'agentId', 'revision', 'position', 'nodes', 'edges']) ||
@@ -153,7 +229,25 @@ export function validateDiagram(value: unknown): Diagram {
   const parents = new Map<string, string | undefined>()
   for (const item of nodes as unknown[]) {
     if (
-      !record(item, ['id', 'label', 'shape', 'group', 'parentId', 'status', 'note', 'source']) ||
+      !record(item, [
+        'id',
+        'label',
+        'shape',
+        'subtitle',
+        'tag',
+        'timing',
+        'group',
+        'parentId',
+        'status',
+        'note',
+        'source',
+        'fields',
+        'methods'
+      ]) ||
+      (item.subtitle !== undefined && !text(item.subtitle, 96)) ||
+      (item.tag !== undefined && !text(item.tag, 32)) ||
+      (item.timing !== undefined && !validTiming(item.timing)) ||
+      !validMembers(item) ||
       !identifier(item.id) ||
       parents.has(item.id) ||
       !text(item.label, 96) ||
@@ -181,7 +275,20 @@ export function validateDiagram(value: unknown): Diagram {
   }
   for (const edge of edges as unknown[]) {
     if (
-      !record(edge, ['from', 'to', 'label', 'status']) ||
+      !record(edge, [
+        'from',
+        'to',
+        'label',
+        'status',
+        'relation',
+        'variant',
+        'fromCardinality',
+        'toCardinality'
+      ]) ||
+      !choice(edge.variant, edgeVariants) ||
+      !choice(edge.relation, diagramRelations) ||
+      !choice(edge.fromCardinality, cardinalities) ||
+      !choice(edge.toCardinality, cardinalities) ||
       !identifier(edge.from) ||
       !identifier(edge.to) ||
       !parents.has(edge.from) ||

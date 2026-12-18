@@ -1,6 +1,5 @@
 .canvas-diagram {
-  --cc-diagram-edge: color-mix(in srgb, var(--cc-muted) 78%, var(--cc-canvas));
-  --cc-diagram-band: color-mix(in srgb, var(--cc-surface-raised) 42%, var(--cc-canvas));
+  --cc-diagram-accent: var(--cc-primary);
   position: relative;
   box-sizing: border-box;
   color: var(--cc-foreground);
@@ -10,7 +9,7 @@
   user-select: none;
   pointer-events: none;
 }
-.canvas-diagram :is(button, .diagram-group, .diagram-link, .diagram-panel) {
+.canvas-diagram :is(button, .diagram-group, .diagram-link, .diagram-panel, .diagram-review) {
   corner-shape: var(--cc-corner-shape);
 }
 .canvas-diagram button:where(:not(.canvas-drag-label)) {
@@ -98,12 +97,12 @@
 }
 .diagram-group {
   position: absolute;
-  padding: 10px 15px;
+  padding: 8px 15px;
   border-radius: calc(14px * var(--cc-corner-radius-scale));
   background: var(--cc-diagram-band);
   color: var(--cc-muted-strong);
-  font-size: 12.5px;
-  font-weight: 535;
+  font-size: 13px;
+  font-weight: 590;
 }
 .diagram-lines {
   position: absolute;
@@ -114,12 +113,13 @@
 .diagram-lines line {
   fill: none;
   stroke: var(--cc-diagram-edge);
-  stroke-width: 1.55;
+  stroke-width: 1.5;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .diagram-connection[data-linked='true'] {
   stroke: var(--cc-primary);
-  stroke-width: 2.1;
+  stroke-width: 2.5;
 }
 .diagram-connection[data-status='proposed'],
 .diagram-lines line {
@@ -135,7 +135,8 @@
   gap: 4px;
   width: max-content;
   transform: translate(-50%, -50%);
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 475;
   padding: 1px 5px;
   color: var(--cc-muted-strong);
   background: var(--cc-canvas);
@@ -161,7 +162,7 @@
   font-weight: 540;
 }
 .diagram-stage[data-tracing='true'] .diagram-connection[data-linked='false'] {
-  opacity: 0.56;
+  opacity: 0.64;
 }
 .canvas-diagram .diagram-shape {
   position: absolute;
@@ -169,8 +170,8 @@
   justify-content: flex-start;
   gap: 8px;
   padding: 0 11px;
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
-  border: 1px solid color-mix(in srgb, var(--cc-border-strong) 70%, var(--cc-surface-raised));
+  border-radius: calc(12px * var(--cc-corner-radius-scale));
+  border: 1px solid var(--cc-border);
   background: var(--cc-surface-raised);
   box-shadow: var(--cc-shadow-xs);
   white-space: normal;
@@ -179,18 +180,18 @@
 .diagram-icon {
   display: grid;
   place-items: center;
-  flex: 0 0 28px;
-  height: 28px;
+  flex: 0 0 26px;
+  height: 26px;
+  color: var(--cc-muted-strong);
   pointer-events: none;
 }
 .diagram-icon img {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   object-fit: contain;
 }
-.diagram-icon[data-icon-set='fluent-color'] img {
-  width: 28px;
-  height: 28px;
+.diagram-shape:is([aria-pressed='true'], [data-related='true']) .diagram-icon {
+  color: var(--cc-link);
 }
 .diagram-icon [data-variant='dark'],
 :root[data-theme='dark'] .diagram-icon [data-variant='light'] {
@@ -209,7 +210,7 @@
   justify-content: center;
 }
 .canvas-diagram .diagram-shape[data-shape='note'] {
-  background: var(--cc-warning-soft);
+  background: var(--cc-diagram-band);
 }
 .diagram-name {
   min-width: 0;
@@ -222,8 +223,8 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 14px;
-  font-weight: 550;
-  letter-spacing: -0.12px;
+  font-weight: 560;
+  letter-spacing: -0.1px;
   text-wrap: balance;
   line-height: 19px;
 }
@@ -249,8 +250,8 @@
   border-color: var(--cc-primary-border);
 }
 .canvas-diagram .diagram-shape:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--cc-surface-raised) 92%, var(--cc-primary));
-  border-color: var(--cc-primary-border);
+  background: var(--cc-surface-raised);
+  border-color: var(--cc-border-strong);
   box-shadow: var(--cc-shadow-sm);
 }
 .canvas-diagram .diagram-shape[data-status='proposed'] {
@@ -264,10 +265,14 @@
     0 0 0 3px var(--cc-primary-ring),
     var(--cc-shadow-sm);
 }
-.diagram-panel {
+.diagram-panel,
+.diagram-report {
   position: absolute;
   transform-origin: top left;
   pointer-events: auto;
+}
+.diagram-panel,
+.diagram-review {
   overflow: auto;
   scrollbar-width: thin;
   container-type: inline-size;

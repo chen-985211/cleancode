@@ -12,7 +12,11 @@ import {
   type E2eWorkbench
 } from '../support/e2eWorkbench'
 import { asE2eTerminalInput, createE2ePrintCommand } from '../support/e2eTerminal'
-import { stopAgentLaunchForShellSetup, writeAgentTerminalInput } from '../support/e2eAgentRuntime'
+import {
+  stopAgentLaunchForShellSetup,
+  waitForAgentTerminalReady,
+  writeAgentTerminalInput
+} from '../support/e2eAgentRuntime'
 import {
   createCodexAgent,
   launchWorkspaceAgentsE2e,
@@ -25,6 +29,7 @@ import {
   readXtermSelection,
   selectExactXtermText,
   setCanvasZoomFromDefault,
+  waitForCanvasViewportToSettle,
   waitForTerminalDomText
 } from '../support/terminalSelectionE2e'
 
@@ -96,12 +101,22 @@ describe('workspace Agent selection e2e', () => {
       await expectDesktopRuntime(page)
       await page.getByRole('button', { name: '添加项目' }).click()
       await createCodexAgent(page)
-      await waitForAgentCount(page, 1)
+      const firstAgent = await waitForAgentTerminalReady(page)
       await page.getByRole('button', { name: '新建 Agent' }).click()
       await waitForAgentCount(page, 2)
       await waitForAgentTerminals(page, 2)
-      await page.locator('.react-flow__pane').click({ force: true, position: { x: 8, y: 8 } })
+      // Both terminals can mount before the new Agent receives its scheduled creation focus.
+      await page.waitForFunction((firstId) => {
+        const agent = document.activeElement?.closest('[data-agent-console-node]')
+        return (
+          agent?.getAttribute('data-selection-state') === 'selected' &&
+          agent.getAttribute('data-agent-console-node') !== firstId &&
+          document.activeElement?.matches('.xterm-helper-textarea')
+        )
+      }, firstAgent.agentId)
+      await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } })
       await waitForAllAgentsUnselected(page)
+      await waitForCanvasViewportToSettle(page)
 
       const agents = page.locator('[data-agent-console-node]')
       const target = await agents.evaluateAll((elements) => {

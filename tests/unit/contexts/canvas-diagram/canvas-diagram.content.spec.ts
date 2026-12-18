@@ -74,3 +74,67 @@ it.each([
 ])('rejects invalid relationships and unsafe source references %#', (change) => {
   expect(() => validateDiagram({ ...original, ...change })).toThrow()
 })
+
+const entity = { ...root, fields: [{ name: 'id', type: 'UUID', key: 'PK' }] }
+const relation = { from: root.id, to: api.id, fromCardinality: '1', toCardinality: '0..*' }
+it('keeps entity keys and cardinality through revisions and accepts class compartments', () => {
+  const er = validateDiagram({ ...original, kind: 'er', nodes: [entity, api], edges: [relation] })
+  expect(reviseDiagram(er, { id: er.id, revision: 1, title: 'Entities' })).toEqual({
+    ...er,
+    revision: 2,
+    title: 'Entities'
+  })
+  const derived = {
+    ...root,
+    fields: [{ name: '-token', type: 'string' }],
+    methods: ['+open(): void']
+  }
+  const edges = [{ from: root.id, to: api.id, relation: 'inheritance' }] as const
+  expect(
+    reviseDiagram(er, { id: er.id, revision: 1, kind: 'class', nodes: [derived], edges })
+  ).toMatchObject({ kind: 'class', nodes: [derived, api], edges })
+})
+
+it.each([
+  { fields: [{ name: 'x', key: 'guess' }] },
+  { fields: [{ name: '', type: 'int' }] },
+  { fields: [{ name: 'x', raw: '<html>' }] },
+  { fields: [{ name: 'x', type: 3 }] },
+  { fields: Array(33).fill({ name: 'x' }) },
+  { methods: [''] },
+  { methods: Array(33).fill('f()') }
+])('rejects malformed or excessive member data %#', (extra) => {
+  expect(() =>
+    validateDiagram({ ...original, kind: 'class', nodes: [{ ...root, ...extra }, api] })
+  ).toThrow()
+})
+it.each([{ fromCardinality: 'most' }, { toCardinality: '*many' }, { relation: 'unknown' }])(
+  'rejects invalid relationship notation %#',
+  (extra) => {
+    expect(() =>
+      validateDiagram({ ...original, kind: 'er', edges: [{ ...relation, ...extra }] })
+    ).toThrow()
+  }
+)
+it('accepts optional node context and distinguishes the primary route without treating a proposal as verified', () => {
+  const web = { ...root, subtitle: 'renderer', tag: 'UI' }
+  const edges = [{ from: 'browser', to: 'api', variant: 'primary' }]
+  const value = { ...original, nodes: [web, api], edges }
+  expect(validateDiagram(value)).toEqual(value)
+  for (const edit of [{ subtitle: ' ' }, { tag: 'x'.repeat(33) }])
+    expect(() => validateDiagram({ ...value, nodes: [{ ...web, ...edit }, api] })).toThrow()
+  expect(() => validateDiagram({ ...value, edges: [{ ...edges[0], variant: 'orange' }] })).toThrow()
+})
+it('rejects invented or invalid timing metadata and accepts explicitly illustrative spans', () => {
+  const timing = { startMs: 10, durationMs: 30, basis: 'illustrative' }
+  const draw = (t: unknown) =>
+    validateDiagram({ ...original, kind: 'waterfall', nodes: [{ ...root, timing: t }], edges: [] })
+  expect(draw(timing).nodes[0]!.timing).toEqual(timing)
+  for (const bad of [
+    { startMs: 1 },
+    { ...timing, durationMs: -1 },
+    { ...timing, startMs: Infinity },
+    { ...timing, basis: 'verified' }
+  ])
+    expect(() => draw(bad)).toThrow()
+})
