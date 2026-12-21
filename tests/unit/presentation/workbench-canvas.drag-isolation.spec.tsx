@@ -71,7 +71,7 @@ describe('workbench canvas drag isolation', () => {
   })
 
   it.each(['release', 'Escape', 'pointercancel', 'lostpointercapture', 'blur'])(
-    'raises the complete workflow and retains only a successful %s',
+    'restores the selected Agent after %s and reveals the workflow order on deselection',
     async (finish) => {
       const { agentNode, terminalNode } = createNodes()
       const second = { ...terminalNode, id: 'terminal-2' }
@@ -82,7 +82,7 @@ describe('workbench canvas drag isolation', () => {
         target: second.id,
         type: 'terminalDependency'
       }
-      renderCanvas(nodes, vi.fn(), vi.fn(), vi.fn(), {
+      const store = renderCanvas(nodes, vi.fn(), vi.fn(), vi.fn(), {
         terminalWorkflow: { ...inactiveTerminalWorkflowController, edges: [edge] }
       })
       const readLayers = () => ({
@@ -110,6 +110,8 @@ describe('workbench canvas drag isolation', () => {
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
         else window.dispatchEvent(new Event(finish))
       })
+      expect(readLayers()).toEqual(before)
+      act(() => store.selection.select(null))
       expect(readLayers()).toEqual(finish === 'release' ? during : before)
       expect(reactFlowProps.latest!.zIndexMode).toBe('manual')
     }
@@ -141,7 +143,7 @@ describe('workbench canvas drag isolation', () => {
         terminalGroups: [],
         quickExecutionSlots: []
       }
-      renderCanvas([agentNode, terminalNode, second], vi.fn(), vi.fn(), vi.fn(), {
+      const store = renderCanvas([agentNode, terminalNode, second], vi.fn(), vi.fn(), vi.fn(), {
         currentWorkbench: {
           graph,
           gitBranches: [],
@@ -169,17 +171,16 @@ describe('workbench canvas drag isolation', () => {
         [...reactFlowProps.latest!.nodes!]
           .sort((a, b) => a.zIndex! - b.zIndex!)
           .map((node) => node.id)
-      // First cover the stack, then drag it back above the Agent.
+      const agentOnTop = [terminalNode.id, second.id, agentNode.id]
+      const stackOnTop = [agentNode.id, terminalNode.id, second.id]
       act(() => reactFlowProps.latest!.onNodeDragStart!({} as MouseEvent, agentNode))
       await act(async () => {
-        reactFlowProps.latest!.onNodeDragStop!({} as MouseEvent, {
-          ...agentNode,
-          position: { x: 50, y: 70 }
-        })
+        const movedAgent = { ...agentNode, position: { x: 50, y: 70 } }
+        reactFlowProps.latest!.onNodeDragStop!({} as MouseEvent, movedAgent)
       })
-      const before = readOrder()
-      expect(before.at(-1)).toBe(agentNode.id)
+      expect(readOrder()).toEqual(agentOnTop)
       act(() => reactFlowProps.latest!.onNodeDragStart!({} as MouseEvent, terminalNode))
+      expect(readOrder()).toEqual(stackOnTop)
       act(() =>
         reactFlowProps.latest!.onNodeDragStop!({} as MouseEvent, {
           ...terminalNode,
@@ -189,9 +190,11 @@ describe('workbench canvas drag isolation', () => {
       expect(onMoveCanvasStack).toHaveBeenCalledOnce()
       expect(onCancelNodeDrag).toHaveBeenCalledWith(terminalNode.id)
       expect(onNodeDragStop).toHaveBeenCalledOnce()
-      expect(readOrder()).toEqual([agentNode.id, terminalNode.id, second.id])
+      expect(readOrder()).toEqual(agentOnTop)
+      act(() => store.selection.select(null))
+      expect(readOrder()).toEqual(stackOnTop)
       await act(async () => complete(success))
-      expect(readOrder()).toEqual(success ? [agentNode.id, terminalNode.id, second.id] : before)
+      expect(readOrder()).toEqual(success ? stackOnTop : agentOnTop)
     }
   )
 
@@ -543,9 +546,8 @@ function renderCanvas(
   onPaneClick = vi.fn(),
   onViewportInteractionStart = vi.fn(),
   overrides: Partial<WorkbenchCanvasProps> = {}
-): void {
+) {
   const nodeStore = createWorkbenchNodeStore(nodes)
-
   render(
     <WorkbenchCanvas
       shortcutTooltips={{
@@ -609,6 +611,7 @@ function renderCanvas(
       {...overrides}
     />
   )
+  return nodeStore
 }
 
 function createRenderingCoordinator() {
