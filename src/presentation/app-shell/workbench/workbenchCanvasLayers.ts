@@ -4,6 +4,7 @@ import type { CanvasArrangementSnapshot } from '../../../contexts/canvas-arrange
 import { canvasArrangementItemKey } from '../../../contexts/canvas-arrangement/presentation/view-models/canvasArrangementSelection'
 import { analyzeCanvasExecutionSelection } from '../../../shared-kernel/domain/policies/CanvasExecutionSemantics'
 import { readAgentIdFromFlowNodeId } from '../projections/agentConsoleFlowNode'
+import { isWorkbenchNodePresentationHidden } from '../projections/workbenchNodeVisibility'
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import { imageFlowNodeId } from './nodes/image/workbenchImageNodes'
 
@@ -58,47 +59,59 @@ export function projectWorkbenchCanvasLayers({
     const known = ids.flatMap((id) => (orderById.has(id) ? [orderById.get(id)!] : []))
     return known.length ? Math.max(...known) : Infinity
   }
-  const layerIds = (layer: CanvasLayer) => [
-    ...(layer.shellId ? [layer.shellId] : []),
-    ...[...layer.units.values()].flat()
-  ]
-  let ordered = [
-    ...[...layers.values()].filter((layer) => !stackedKeys.has(layer.key)).map((layer) => [layer]),
-    ...stacks
-  ].sort((a, b) => priority(a.flatMap(layerIds)) - priority(b.flatMap(layerIds)))
   const unitsByLayer = new Map(
     [...layers.values()].map((layer) => [
       layer.key,
       [...layer.units.values()].sort((a, b) => priority(a) - priority(b))
     ])
   )
-  // Apply releases in gesture order, regardless of save completion order.
-  // Stack members are one outer unit; their persisted internal order wins.
-  for (const ids of [...promotions, draggedNodeIds]) {
-    const dragged = new Set(ids)
-    const isDraggedUnit = (members: readonly string[]) => members.some((id) => dragged.has(id))
-    ordered = raiseLast(ordered, (group) => group.some((layer) => isDraggedUnit(layerIds(layer))))
+  const layerIds = (layer: CanvasLayer) => [
+    ...(layer.shellId ? [layer.shellId] : []),
+    ...unitsByLayer.get(layer.key)!.flat()
+  ]
+  let ordered = [
+    ...[...layers.values()].filter((layer) => !stackedKeys.has(layer.key)).map((layer) => [layer]),
+    ...stacks
+  ].sort((a, b) => priority(a.flatMap(layerIds)) - priority(b.flatMap(layerIds)))
+  function promote(ids: readonly string[]) {
+    const targets = new Set(ids)
+    const matches = (members: readonly string[]) => members.some((id) => targets.has(id))
+    const matchesLayer = (layer: CanvasLayer) =>
+      (layer.shellId !== undefined && targets.has(layer.shellId)) ||
+      unitsByLayer.get(layer.key)!.some(matches)
+    ordered = raiseLast(ordered, (group) => group.some(matchesLayer))
     for (const layer of layers.values()) {
-      if (layer.shellId && dragged.has(layer.shellId)) continue
-      unitsByLayer.set(layer.key, raiseLast(unitsByLayer.get(layer.key)!, isDraggedUnit))
+      if (layer.units.size < 2 || (layer.shellId && targets.has(layer.shellId))) continue
+      unitsByLayer.set(layer.key, raiseLast(unitsByLayer.get(layer.key)!, matches))
     }
   }
+  // Apply releases in gesture order, regardless of save completion order.
+  for (const ids of promotions) promote(ids)
+  if (draggedNodeIds.length) promote(draggedNodeIds)
+  const nextOrder = ordered.flatMap((group) => group.flatMap(layerIds))
+
+  // Selection only affects display ranks. Keep the order used by drag commits intact.
+  const selected = draggedNodeIds.length
+    ? []
+    : nodes.filter((node) => node.selected && !isWorkbenchNodePresentationHidden(node))
+  const foregroundId = selected.length === 1 ? selected[0]!.id : undefined
+  if (foregroundId) promote([foregroundId])
+  const displayLayers = ordered.flatMap((group) =>
+    foregroundId && group.length > 1
+      ? raiseLast(group, (layer) => layerIds(layer).includes(foregroundId))
+      : group
+  )
   const nodeRanks = new Map<string, number>()
   const edgeRanks = new Map<string, number>()
-  const nextOrder: string[] = []
   let rank = 1
-  for (const layer of ordered.flat()) {
-    if (layer.shellId) {
-      nodeRanks.set(layer.shellId, rank++)
-      nextOrder.push(layer.shellId)
-    }
+  for (const layer of displayLayers) {
+    if (layer.shellId) nodeRanks.set(layer.shellId, rank++)
     for (const ids of unitsByLayer.get(layer.key)!) {
-      nextOrder.push(...ids)
       const edgeRank = rank++
       const nodeRank = rank++
       for (const id of ids) {
         edgeRanks.set(id, edgeRank)
-        nodeRanks.set(id, nodeRank)
+        nodeRanks.set(id, id === foregroundId && ids.length > 1 ? rank++ : nodeRank)
       }
     }
   }

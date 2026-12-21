@@ -12,11 +12,15 @@
   );
 
   position: fixed;
-  top: var(--notification-viewport-top);
-  right: calc(var(--cc-shell-control-inset) - 4px);
+  position-anchor: --workbench-canvas;
+  top: calc(anchor(top, 0px) + var(--notification-viewport-top));
+  right: calc(anchor(right, 0px) + var(--cc-shell-control-inset) - 4px);
   z-index: 40;
   width: max-content;
-  max-height: calc(100vh - var(--notification-viewport-top) - 16px);
+  max-width: calc(
+    anchor-size(--workbench-visible-canvas width, 100vw) - var(--cc-shell-control-inset) * 2
+  );
+  max-height: calc(anchor-size(height, 100vh) - var(--notification-viewport-top) - 16px);
   box-sizing: content-box;
   overflow-x: hidden;
   overflow-y: auto;
@@ -30,7 +34,8 @@
 
 .notification-stack {
   position: relative;
-  width: min(248px, calc(100vw - var(--cc-shell-control-inset) * 2));
+  width: 248px;
+  max-width: 100%;
   height: calc(
     var(--notification-card-height) + var(--notification-depth) * var(--notification-peek)
   );

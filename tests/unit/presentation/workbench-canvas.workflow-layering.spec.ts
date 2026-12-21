@@ -2,6 +2,7 @@ import type { Edge } from '@xyflow/react'
 import type { BlockGraphSnapshot } from '../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import type { CanvasArrangementSnapshot } from '../../../src/contexts/canvas-arrangement/application/dto/CanvasArrangementSnapshot'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
+import { workbenchNodeBehaviors } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeBehavior'
 import { projectWorkbenchCanvasLayers } from '../../../src/presentation/app-shell/workbench/workbenchCanvasLayers'
 
 const dependency = (source: string, target: string): Edge => ({
@@ -56,6 +57,91 @@ const flowNodes = [
 const flowEdges = [dependency('a', 'b'), dependency('c', 'b'), dependency('d', 'e')]
 
 describe('workbench canvas workflow layering', () => {
+  it.each(Object.keys(workbenchNodeBehaviors) as WorkbenchFlowNode['type'][])(
+    'shows the selected %s above an overlapping node without changing the saved order',
+    (type) => {
+      const back = node(type === 'agentConsole' ? 'agent:back' : 'back', type)
+      const front = node('front')
+      const base = layers([back, front], [])
+      for (const [selected, other] of [
+        [back, front],
+        [front, back]
+      ] as const) {
+        const projection = layers(
+          [back, front].map((item) => ({ ...item, selected: item === selected })),
+          []
+        )
+        expectAbove(projection, [selected.id], [other.id])
+        expect(projection.nodeOrder).toEqual(base.nodeOrder)
+      }
+    }
+  )
+
+  it('raises a selected workflow member inside its combination, keeping the links underneath', () => {
+    const nodes = [
+      node('group', 'terminalGroup', ['a', 'b', 'c']),
+      { ...node('a'), selected: true },
+      node('b'),
+      node('c'),
+      node('outside')
+    ]
+    const projection = layers(nodes, [dependency('a', 'b')])
+    expectAbove(projection, ['a'], ['b'])
+    expectAbove(projection, ['b'], ['a-b'])
+    expectAbove(projection, ['a-b'], ['c'])
+    expectAbove(projection, ['c'], ['group'])
+    expectAbove(projection, ['group'], ['outside'])
+    expect(projection.nodeOrder).toEqual(['group', 'a', 'b', 'c', 'outside'])
+  })
+
+  it('temporarily exposes a selected lower stack member without reordering the stack', () => {
+    const nodes = [node('a'), node('b'), node('outside')]
+    const arrangement: CanvasArrangementSnapshot = {
+      projectId: 'project',
+      workspaceId: 'main',
+      stacks: [
+        {
+          id: 'stack',
+          anchor: { x: 0, y: 0 },
+          items: [
+            { kind: 'terminal', terminalId: 'a' },
+            { kind: 'terminal', terminalId: 'b' }
+          ]
+        }
+      ]
+    }
+    const selected = nodes.map((item) => ({ ...item, selected: item.id === 'a' }))
+    const projection = layers(selected, [], [], arrangement)
+    expectAbove(projection, ['a'], ['b', 'outside'])
+    expectAbove(layers(selected, [], ['outside'], arrangement), ['outside'], ['a', 'b'])
+    expectAbove(layers(nodes, [], [], arrangement), ['b'], ['a'])
+    expect(projection.nodeOrder).toEqual(['outside', 'a', 'b'])
+  })
+
+  it('keeps the base order when the selection contains both a combination and a candidate', () => {
+    const group = { ...node('group', 'terminalGroup'), selected: true }
+    const candidate = { ...node('candidate'), selected: true }
+    expectAbove(layers([group, candidate, node('front')], []), ['front'], ['group', 'candidate'])
+  })
+
+  it('keeps a drag ahead of the selection and excludes the selection from the release order', () => {
+    const nodes = [{ ...node('back'), selected: true }, node('dragged'), node('front')]
+    expectAbove(layers(nodes, [], ['dragged']), ['dragged'], ['back', 'front'])
+    const released = projectWorkbenchCanvasLayers({
+      nodes,
+      edges: [],
+      graph: null,
+      promotions: [['dragged']]
+    })
+    expectAbove(released, ['back'], ['dragged', 'front'])
+    expect(released.nodeOrder).toEqual(['back', 'front', 'dragged'])
+  })
+
+  it('does not promote a hidden selection with its visible workflow', () => {
+    const nodes = [{ ...node('a'), selected: true, hidden: true }, node('b'), node('outside')]
+    expectAbove(layers(nodes, [dependency('a', 'b')]), ['outside'], ['b', 'a-b'])
+  })
+
   it('retains a saved workflow order across selection and projection changes', () => {
     const raised = layers(flowNodes, flowEdges, ['b'])
     const retained = projectWorkbenchCanvasLayers({
