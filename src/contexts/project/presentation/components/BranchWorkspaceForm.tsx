@@ -3,6 +3,7 @@ import { useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import type { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
 import { ChoiceSelect } from '../../../../presentation/shared/components/ChoiceSelect'
+import { WorkbenchIcon } from '../../../../presentation/shared/components/WorkbenchIcons'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { useBranchWorkspaceFormSpring } from '../motion/useBranchWorkspaceFormSpring'
 
@@ -113,9 +114,21 @@ export function BranchWorkspaceForm({
             />
           )}
         </label>
-        <button type="submit" disabled={isSubmitting || !branchName.trim() || !base.value}>
-          <FoldersIcon size={13} weight="bold" aria-hidden="true" />
-          <span>{t('branchWorkspace.createWorktree')}</span>
+        <button
+          type="submit"
+          aria-busy={isSubmitting}
+          disabled={isSubmitting || !branchName.trim() || !base.value}
+        >
+          {isSubmitting ? (
+            <WorkbenchIcon role="loading" size={13} />
+          ) : (
+            <FoldersIcon size={13} weight="bold" aria-hidden="true" />
+          )}
+          <span>
+            {t(
+              isSubmitting ? 'branchWorkspace.creatingWorktree' : 'branchWorkspace.createWorktree'
+            )}
+          </span>
         </button>
       </form>
     </div>

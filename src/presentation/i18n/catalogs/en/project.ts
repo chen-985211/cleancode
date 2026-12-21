@@ -191,6 +191,7 @@ export const enProjectMessages = {
   'branchWorkspace.branchName': 'Branch name',
   'branchWorkspace.newBranchPlaceholder': 'New branch name',
   'branchWorkspace.createWorktree': 'Create worktree',
+  'branchWorkspace.creatingWorktree': 'Creating worktree…',
   'projectRemoval.dialog': 'Remove project {projectName}',
   'projectRemoval.title': 'Remove project?',
   'projectRemoval.description':

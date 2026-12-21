@@ -183,6 +183,7 @@ export const zhCNProjectMessages = {
   'branchWorkspace.branchName': '分支名称',
   'branchWorkspace.newBranchPlaceholder': '新分支名称',
   'branchWorkspace.createWorktree': '创建 Worktree',
+  'branchWorkspace.creatingWorktree': '正在创建 Worktree…',
   'projectRemoval.dialog': '移除项目 {projectName}',
   'projectRemoval.title': '移除项目？',
   'projectRemoval.description': '停止会话并从列表移除，本地文件保留。',
