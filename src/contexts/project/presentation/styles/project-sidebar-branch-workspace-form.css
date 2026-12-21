@@ -77,6 +77,21 @@
   background: var(--cc-surface-subtle);
 }
 
+.branch-workspace-form button[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+}
+
+.branch-workspace-form button[aria-busy='true'] svg {
+  animation: branch-workspace-spin var(--cc-motion-duration-spinner) linear infinite;
+}
+
+@keyframes branch-workspace-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 .branch-workspace-form input:focus-visible,
 .branch-workspace-form button[type='submit']:focus-visible {
   border-color: var(--cc-sidebar-focus-ring);
