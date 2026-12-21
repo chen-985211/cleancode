@@ -127,6 +127,7 @@
 
 .canvas-surface {
   --cc-canvas-pointer: url('./assets/canvas-pointer.svg') 3 3, default;
+  anchor-name: --workbench-canvas;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -136,6 +137,7 @@
 }
 
 .workbench-canvas__spatial-motion-surface {
+  anchor-name: --workbench-visible-canvas;
   position: absolute;
   inset: 0;
   z-index: 0;

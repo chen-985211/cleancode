@@ -7,6 +7,23 @@ const projectRemovalStyles = readProjectStyles('project-sidebar-project-removal.
 const applicationSettingsStyles = readStyles('app-features/settings/application-settings.css')
 
 describe('status and pane motion styles', () => {
+  it('bounds the notification stack to the canvas even when a drawer occupies the right column', () => {
+    const canvasStyles = readStyles('workbench/workbench-canvas.css')
+    const surface = readRule(canvasStyles, '.canvas-surface')
+    const visibleCanvas = readRule(canvasStyles, '.workbench-canvas__spatial-motion-surface')
+    const viewport = readRule(notificationStyles, '.notification-viewport')
+    const anchor = readDeclaration(surface, 'anchor-name')
+    const widthAnchor = readDeclaration(visibleCanvas, 'anchor-name')
+    expect(anchor).toMatch(/^--/)
+    expect(widthAnchor).toMatch(/^--/)
+    expect(readDeclaration(viewport, 'position-anchor')).toBe(anchor)
+    expect(readDeclaration(viewport, 'right')).toContain('anchor(right, 0px)')
+    expect(readDeclaration(viewport, 'max-width')).toContain(
+      `anchor-size(${widthAnchor} width, 100vw)`
+    )
+    expect(readDeclaration(viewport, 'max-height')).toContain('anchor-size(height, 100vh)')
+  })
+
   it('keeps every notification on one fixed card geometry and surface', () => {
     const cardRule = readRule(notificationStyles, '.notification-card')
     const bodyRule = readRule(notificationStyles, '.notification-card__body')
@@ -16,12 +33,10 @@ describe('status and pane motion styles', () => {
     const viewportRule = readRule(notificationStyles, '.notification-viewport')
     const cardHeight = readDeclaration(cardRule, 'height')
 
-    expect(readDeclaration(readRule(notificationStyles, '.notification-stack'), 'width')).toMatch(
-      /^min\(.+, calc\(100vw - /
-    )
-    expect(readDeclaration(viewportRule, 'max-height')).toContain(
-      'calc(100vh - var(--notification-viewport-top)'
-    )
+    const stackRule = readRule(notificationStyles, '.notification-stack')
+    expect(readDeclaration(viewportRule, 'width')).toBe('max-content')
+    expect(readDeclaration(stackRule, 'width')).toBe('248px')
+    expect(readDeclaration(stackRule, 'max-width')).toBe('100%')
     expect(viewportRule).toContain('background: transparent;')
     expect(viewportRule).toContain('overflow-y: auto;')
     expect(notificationStyles).not.toContain('.notification-card--compact')
