@@ -412,7 +412,10 @@ it('tracks soft-wrapped image paths through live output, scrollback and full scr
   const first = (await image.boundingBox())!
   await page.evaluate(() => window.terminalPresentationFixture.appendOutput('another line\r\n'))
   await page.waitForFunction(
-    (y) => document.querySelector('.terminal-inline-image img')!.getBoundingClientRect().y < y - 5,
+    (y) => {
+      const thumbnail = document.querySelector('.terminal-inline-image img')
+      return thumbnail !== null && thumbnail.getBoundingClientRect().y < y - 5
+    },
     first.y,
     { timeout: 2000 }
   )
@@ -420,9 +423,10 @@ it('tracks soft-wrapped image paths through live output, scrollback and full scr
   await page.mouse.move(300, 240)
   await page.mouse.wheel(0, -42)
   await page.waitForFunction(
-    (y) =>
-      (document.querySelector('.terminal-inline-image img')?.getBoundingClientRect().y ?? 0) >
-      y + 5,
+    (y) => {
+      const thumbnail = document.querySelector('.terminal-inline-image img')
+      return thumbnail !== null && thumbnail.getBoundingClientRect().y > y + 5
+    },
     second.y,
     { timeout: 2000 }
   )

@@ -11,6 +11,7 @@ import {
   expectDesktopRuntime,
   launchApp,
   teardownE2eScenario,
+  waitForTextFile,
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
 
@@ -393,10 +394,8 @@ it(
     const path = join(directory, 'hello.ts')
     const onDisk = () => readFile(path, 'utf8')
     const waitForSave = (text: string, timeoutMs: number) =>
-      pollUntilState({
-        observe: onDisk,
-        accept: (contents) => contents === text,
-        description: 'the file sidebar draft to reach disk',
+      waitForTextFile(path, {
+        isComplete: (contents) => contents === text,
         timeoutMs
       })
     await editor.fill('export const 语言 = "自动保存"\n')
@@ -656,7 +655,8 @@ it(
       }, marker)
       await page.mouse.click(point.x, point.y)
       await page.keyboard.insertText('!')
-      expect(await editor.inputValue()).toBe(text.replace(marker, '!' + marker))
+      const edited = text.replace(marker, '!' + marker)
+      expect(await editor.inputValue()).toBe(edited)
       await editor.press('Shift+ArrowLeft')
       const selection = await editor.evaluate((input: HTMLTextAreaElement) => ({
         text: input.value.slice(input.selectionStart, input.selectionEnd),
@@ -666,10 +666,8 @@ it(
       expect(selection.text).toBe('!')
       expect(selection.color).toBe(selection.foreground)
       await editor.press('Control+s')
-      await pollUntilState({
-        observe: () => readFile(path, 'utf8'),
-        accept: (value) => value.endsWith('!target'),
-        description: 'the edit at the clicked source location to reach disk',
+      await waitForTextFile(path, {
+        isComplete: (contents) => contents === edited,
         timeoutMs: 2000
       })
     }
