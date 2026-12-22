@@ -113,6 +113,7 @@ export const zhCNTerminalMessages = {
   'terminal.search.previous': '上一个匹配项',
   'terminal.search.next': '下一个匹配项',
   'terminal.search.close': '关闭搜索',
+  'terminal.preview.close': '关闭图片预览',
   'terminal.link.openFailed': '无法打开这个终端链接',
   'terminal.paste.confirmTitle': '确认终端粘贴',
   'terminal.paste.confirmControls': '内容包含控制字符，粘贴后可能立即改变终端状态。',

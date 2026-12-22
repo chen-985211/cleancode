@@ -1,4 +1,4 @@
-import { act, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 
 import type { AgentSessionSnapshot } from '../../../src/contexts/agent/application/dto/AgentSessionProtocol'
@@ -53,6 +53,55 @@ describe('Agent shared terminal view', () => {
 
   afterEach(() => {
     Reflect.deleteProperty(window, 'cleancode')
+  })
+
+  it('finds text in the current Agent, navigates with the keyboard and returns focus without sending input', async () => {
+    const registry = new TerminalSurfaceRegistry()
+    const writeAgentSession = vi.fn()
+    Object.defineProperty(window, 'cleancode', {
+      configurable: true,
+      value: {
+        ...createRuntimeApi({ writeAgentSession }),
+        attachTerminalView: vi.fn(async (command) => createSnapshot(command.viewId)),
+        detachTerminalView: vi.fn(async () => undefined)
+      }
+    })
+    const view = render(
+      <TerminalSurfaceRegistryProvider registry={registry}>
+        <Harness session={createSession()} />
+      </TerminalSurfaceRegistryProvider>
+    )
+    const surface = terminalViewMockState.surfaces[0]!
+    await waitFor(() => expect(surface.restore).toHaveBeenCalledOnce())
+    const attached = vi.mocked(surface.attach).mock.calls[0]![0]
+    act(() => attached.onOpenSearch())
+    const input = view.getByRole('searchbox')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: '截图' } })
+    expect(surface.find).toHaveBeenCalledWith('截图', 'incremental')
+    act(() => attached.onSearchResultsChange({ resultCount: 3, resultIndex: 1 }))
+    expect(view.getByText('2 / 3')).toBeTruthy()
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(surface.find).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(surface.find).toHaveBeenLastCalledWith('截图', 'next')
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    expect(surface.find).toHaveBeenLastCalledWith('截图', 'previous')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(view.queryByRole('searchbox')).toBeNull()
+    expect(surface.clearSearch).toHaveBeenCalled()
+    expect(surface.focus).toHaveBeenCalled()
+    expect(writeAgentSession).not.toHaveBeenCalled()
+    expect(surface.attach).toHaveBeenCalledTimes(1)
+    act(() => attached.onOpenSearch())
+    view.rerender(
+      <TerminalSurfaceRegistryProvider registry={registry}>
+        <Harness session={null} />
+      </TerminalSurfaceRegistryProvider>
+    )
+    expect(view.queryByRole('searchbox')).toBeNull()
+    view.unmount()
+    registry.disposeAll()
   })
 
   it('restores the Agent binding before the first returning render without another attach round trip', async () => {
@@ -144,6 +193,7 @@ describe('Agent shared terminal view', () => {
       kind: 'external' as const,
       target: 'https://example.com/agent'
     }))
+    const previewTerminalFile = vi.fn(async () => null)
     const resizeAgentSession = vi.fn(async () => undefined)
     const writeAgentSession = vi.fn(async () => undefined)
     Object.defineProperty(window, 'cleancode', {
@@ -152,7 +202,8 @@ describe('Agent shared terminal view', () => {
         ...createRuntimeApi({ resizeAgentSession, writeAgentSession }),
         attachTerminalView,
         detachTerminalView,
-        openTerminalLink
+        openTerminalLink,
+        previewTerminalFile
       }
     })
 
@@ -212,6 +263,12 @@ describe('Agent shared terminal view', () => {
       sessionId: 'terminal-session-1',
       viewId: 'agent-view-1',
       workspaceId: 'main'
+    })
+    await attachment.preview!.load('shot.png', 'image')
+    expect(previewTerminalFile).toHaveBeenCalledWith({
+      ...attachTerminalView.mock.calls[0]![0],
+      rawTarget: 'shot.png',
+      kind: 'image'
     })
     expect(surface.write).toHaveBeenCalledWith({ data: 'live output', sequence: 5 })
 
@@ -439,7 +496,7 @@ function Harness({
 }) {
   const dimensionsRef = useRef(null)
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
-  useAgentTerminalView({
+  const { search } = useAgentTerminalView({
     colorPairs,
     dimensionsRef,
     enabled: true,
@@ -449,11 +506,14 @@ function Harness({
     workspaceKey: 'project-1\0main\0\0agent-1'
   })
   return (
-    <div
-      data-agent-terminal-session-id={session?.sessionId}
-      data-agent-terminal-view-session-id={session?.runtime.terminal.viewIdentity?.sessionId}
-      ref={terminalElementRef}
-    />
+    <>
+      {search}
+      <div
+        data-agent-terminal-session-id={session?.sessionId}
+        data-agent-terminal-view-session-id={session?.runtime.terminal.viewIdentity?.sessionId}
+        ref={terminalElementRef}
+      />
+    </>
   )
 }
 

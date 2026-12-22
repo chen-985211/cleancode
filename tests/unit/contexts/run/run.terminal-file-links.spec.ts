@@ -13,4 +13,25 @@ describe('terminal file link recognition', () => {
       findTerminalFileLinkCandidates('https://example.com/a.ts --config option package.json')
     ).toEqual([])
   })
+
+  it.each([
+    ['![result](./shots/页面.png)', './shots/页面.png'],
+    ['shot.png', 'shot.png'],
+    ['Saved "my screen.v2.png"', 'my screen.v2.png'],
+    ['see `package.json`', 'package.json'],
+    ['![result](./out/shot (1).png)', './out/shot (1).png'],
+    ['修复了 `src/view.tsx:23:5`。', 'src/view.tsx:23:5'],
+    ['"src/my view.ts:3"', 'src/my view.ts:3'],
+    ['![shot](./my shots/home page.png)', './my shots/home page.png'],
+    [String.raw`C:\repo\shot.png`, String.raw`C:\repo\shot.png`],
+    ['main.ts:34', 'main.ts:34'],
+    ['截图：./test.png。', './test.png']
+  ])('recognizes path in %s', (line, text) => {
+    expect(findTerminalFileLinkCandidates(line)).toEqual([{ startIndex: line.indexOf(text), text }])
+  })
+  it('does not reinterpret remote images as local files', () => {
+    expect(
+      findTerminalFileLinkCandidates('![screen](https://host/a.png) file:///home/b.jpg')
+    ).toEqual([])
+  })
 })

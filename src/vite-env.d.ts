@@ -1,4 +1,8 @@
 /// <reference types="vite/client" />
+import type {
+  PreviewTerminalFileCommand,
+  TerminalFilePreview
+} from './contexts/run/application/dto/TerminalLink'
 import type { DiagramApi } from './contexts/canvas-diagram/application/CanvasDiagrams'
 import type { CanvasImageApi } from './contexts/canvas-image/application/CanvasImages'
 import type { DesktopWindowControlsApi } from './platform/ipc/desktopWindowControls'
@@ -532,6 +536,7 @@ declare global {
         readonly sessionId: string
         readonly generation: number
       }): Promise<void>
+      previewTerminalFile(command: PreviewTerminalFileCommand): Promise<TerminalFilePreview | null>
       openTerminalLink(command: {
         readonly projectId: string
         readonly workspaceId: string

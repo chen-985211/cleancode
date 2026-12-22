@@ -1,3 +1,4 @@
+import { TerminalFilePreviews } from './terminalFilePreviews'
 import { TerminalSurfacePresentation } from './terminalSurfacePresentation'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
@@ -48,6 +49,7 @@ export function createTerminalXtermSurface(
 class XtermTerminalSurface implements TerminalSurface {
   private readonly projectionFrames: TerminalProjectionFrames
   private readonly terminal: XTerm
+  private previews?: TerminalFilePreviews
   private readonly presentation: TerminalSurfacePresentation
   private restoreRevision = 0
   private readonly fitAddon = new FitAddon()
@@ -148,7 +150,12 @@ class XtermTerminalSurface implements TerminalSurface {
     this.registerColorQueryHandler(10)
     this.registerColorQueryHandler(11)
     this.fileLinkProviderSubscription = this.terminal.registerLinkProvider(
-      createTerminalFileLinkProvider(this.terminal, (target) => this.onOpenLink(target))
+      createTerminalFileLinkProvider(
+        this.terminal,
+        (target) => this.onOpenLink(target),
+        (target, event) => this.previews?.hover(target, event),
+        () => this.previews?.leave()
+      )
     )
   }
 
@@ -199,6 +206,11 @@ class XtermTerminalSurface implements TerminalSurface {
       if (this.terminal.element) attachment.element.append(this.terminal.element)
     }
 
+    this.previews?.dispose()
+    const enableRows = () => this.rendererController.useDomForImages()
+    this.previews = attachment.preview
+      ? new TerminalFilePreviews(this.terminal, attachment.preview, enableRows)
+      : undefined
     this.projectionFrames.attach(attachment.element)
     this.retainedHost?.remove()
     this.retainedHost = null
@@ -212,6 +224,8 @@ class XtermTerminalSurface implements TerminalSurface {
   detach(element: HTMLDivElement, preserve = false): void {
     if (this.element !== element) return
     this.restoreRevision += 1
+    this.previews?.dispose()
+    this.previews = undefined
     this.presentation.detach(preserve)
     if (this.pendingFitAnimationFrame !== null) {
       window.cancelAnimationFrame(this.pendingFitAnimationFrame)
@@ -235,6 +249,8 @@ class XtermTerminalSurface implements TerminalSurface {
   }
 
   clearSearch(): void {
+    if (this.searchQuery && this.terminal.hasSelection()) this.terminal.clearSelection()
+    this.previews?.showSearchMatch(false)
     this.searchQuery = ''
     this.searchAddon.clearDecorations()
     this.onSearchResultsChange({ resultCount: 0, resultIndex: 0 })
@@ -247,12 +263,11 @@ class XtermTerminalSurface implements TerminalSurface {
     }
     this.searchQuery = query
 
-    const options: ISearchOptions = {
-      decorations: readSearchDecorations(this.terminal.element),
-      incremental: direction === 'incremental'
-    }
+    const decorations = readSearchDecorations(this.terminal.element)
+    const options = { decorations, incremental: direction === 'incremental' }
     if (direction === 'previous') this.searchAddon.findPrevious(query, options)
     else this.searchAddon.findNext(query, options)
+    this.previews?.showSearchMatch(true)
   }
 
   getDiagnostics() {
@@ -294,6 +309,7 @@ class XtermTerminalSurface implements TerminalSurface {
   async restore(snapshot: TerminalSnapshot): Promise<TerminalRestoreResult> {
     if (this.isDisposed) return 'retry'
     const revision = ++this.restoreRevision
+    this.previews?.reset()
     this.presentation.conceal()
     this.isRestoring = true
     this.notifyPendingOutputChange()
@@ -553,6 +569,7 @@ class XtermTerminalSurface implements TerminalSurface {
 
   private requestRestore(): void {
     if (this.isRestoring) return
+    this.previews?.reset()
     this.presentation.conceal()
     this.isRestoring = true
     this.clearPendingOutputs(this.expectedSequence)

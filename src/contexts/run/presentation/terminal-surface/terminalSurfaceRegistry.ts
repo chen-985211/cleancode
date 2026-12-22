@@ -1,3 +1,4 @@
+import type { TerminalFilePreviewSource } from './terminalFilePreviewSource'
 import { TerminalSurfaceRetention } from './terminalSurfaceRetention'
 import type { TerminalSnapshot } from '../../application/dto/TerminalModelSnapshot'
 import type { TerminalRunIdentity } from '../../application/dto/TerminalRunEvent'
@@ -25,6 +26,7 @@ import {
  */
 
 export interface TerminalSurfaceAttachment {
+  readonly preview?: TerminalFilePreviewSource
   readonly resume?: boolean
   readonly element: HTMLDivElement
   readonly isResizeSuspended: boolean

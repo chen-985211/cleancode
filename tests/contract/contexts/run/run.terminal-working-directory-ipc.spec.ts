@@ -237,6 +237,7 @@ function createTerminalIpcHandlersInput(input: {
     listTerminalWorkingDirectories: input.listTerminalWorkingDirectories,
     logger: new SilentLogger(),
     openTerminalLink: vi.fn(),
+    previewTerminalFile: vi.fn(),
     openTerminalServiceEndpoint: vi.fn(),
     resizeTerminal: input.resizeTerminal ?? vi.fn(),
     retryTerminalRuntime:

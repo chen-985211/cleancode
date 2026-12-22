@@ -21,7 +21,7 @@ import { ignoreAppNotifications } from '../../../src/presentation/shared/notific
 
 const { pastePrompt } = vi.hoisted(() => ({ pastePrompt: vi.fn<AgentPromptWriter>() }))
 vi.mock('../../../src/presentation/app-shell/coordinators/useAgentTerminalView', () => ({
-  useAgentTerminalView: () => ({ current: pastePrompt })
+  useAgentTerminalView: () => ({ promptWriter: { current: pastePrompt }, search: null })
 }))
 
 describe('project to-do drag and drop', () => {

@@ -259,9 +259,15 @@ localX = (clientX - rect.left) / scaleX - leftPadding
 localY = (clientY - rect.top) / scaleY - topPadding
 ```
 
-这里必须先逆缩放，再减去以布局像素表示的 xterm padding。补丁修改可读源码和当前 Vite renderer 实际加载的 ESM 产物；项目没有加载 CommonJS 产物，因此不复制一份巨大的单行 bundle 补丁。依赖入口或打包方式改变时，必须重新核对这个假设。
+这里必须先逆缩放，再减去以布局像素表示的 xterm padding。补丁同步修改可读源码、ESM 和 CommonJS 产物。存在内嵌图片时，屏幕元素上的 `terminalGridY` 再把本地纵坐标还原为网格纵坐标，供选区、链接和 TUI 鼠标事件共用。
 
 该换算支持当前 React Flow 使用的正向、轴对齐 `translate + scale`，并在 100% 缩放下保持等价；它不承诺支持旋转、倾斜或负缩放。补丁只修复指针坐标，不改变 FitAddon、PTY 行列、文本 reflow 或 session 生命周期。上游跟踪见 [xterm.js #6023](https://github.com/xtermjs/xterm.js/issues/6023)；升级 xterm 时应先检查上游是否已修复，再删除本地补丁并运行完整缩放回归。
+
+### 内嵌图片与代码预览
+
+`TerminalFilePreviews` 从当前 xterm buffer 读取可见逻辑行，拼接软换行，按出现位置和路径跟踪图片。每个视图最多保留可见范围内最后 8 个图片候选，同时处理 2 个。第一次成功解码图片后，该 surface 切换至 DOM renderer，以便 `TerminalPreviewLayout` 在路径行下方给缩略图留出空间，同步移动选区、搜索标记与输入层。实际字符、PTY 行列与快照内容保持原样。
+
+排障时先核对当前视图与工作区授权，再检查逻辑行、图片位置和下方文本的命中行。用 `run.terminal-previews.spec.ts` 检查缩放、拖选、滚动、缓冲区切换和悬停，用 `agent-terminal-previews.e2e.spec.ts` 验证真实 Agent PTY 到 Electron 的读取与搜索链路。
 
 ## 关键证据
 

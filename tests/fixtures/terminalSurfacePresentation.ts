@@ -1,3 +1,5 @@
+import '../../src/presentation/app-shell/styles/theme.css'
+import '../../src/contexts/run/presentation/styles/terminal-theme-projection.css'
 import '@xterm/xterm/css/xterm.css'
 
 import type { TerminalSnapshot } from '../../src/contexts/run/application/dto/TerminalModelSnapshot'
@@ -99,13 +101,21 @@ function unmount(retainMounted = false): void {
   current = null
 }
 
-function mount(options: { generation?: number; width?: number; hot?: boolean } = {}) {
+function mount(
+  options: {
+    previews?: boolean
+    generation?: number
+    width?: number
+    height?: number
+    hot?: boolean
+  } = {}
+) {
   unmount(options.hot)
   firstFrame = null
   hiddenBeforeReady = true
   const host = document.createElement('div')
   host.id = 'terminal'
-  host.style.cssText = `width:${options.width ?? 800}px;height:360px;`
+  host.style.cssText = `width:${options.width ?? 800}px;height:${options.height ?? 360}px;`
   document.body.append(host)
   const scope = { ...identity, generation: options.generation ?? 1 }
   const lease = registry.create(scope)
@@ -132,6 +142,41 @@ function mount(options: { generation?: number; width?: number; hot?: boolean } =
     },
     onInput: (input) => responses.push(input),
     onOpenLink: () => undefined,
+    preview: options.previews
+      ? {
+          closeLabel: '关闭预览',
+          load: async (rawTarget: string, kind: 'code' | 'image') => {
+            if (kind === 'code')
+              return {
+                kind: 'code',
+                firstLine: 5,
+                line: 9,
+                language: 'typescript',
+                text: '// example\nexport function run() {\n  const name = "CleanCode"\n\n  const language = "zh-CN"\n  console.log(name, language)\n}\n\nrun()'
+              }
+            if (rawTarget === './new-image.png' && !host.dataset.attempted) {
+              host.dataset.attempted = 'true'
+              return null
+            }
+            if (!rawTarget.endsWith('image.png')) return null
+            const canvas = document.createElement('canvas')
+            canvas.width = 400
+            canvas.height = 200
+            const ctx = canvas.getContext('2d')!
+            ctx.fillStyle = 'teal'
+            ctx.fillRect(0, 0, 400, 200)
+            ctx.fillStyle = 'white'
+            ctx.font = '22px sans-serif'
+            ctx.fillText('CleanCode', 40, 55)
+            const image = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve))
+            return {
+              kind: 'image',
+              mime: 'image/png',
+              bytes: new Uint8Array(await image!.arrayBuffer())
+            }
+          }
+        }
+      : undefined,
     onOpenSearch: () => undefined,
     onRestoreRequired: () => undefined,
     onSearchResultsChange: () => undefined
@@ -191,6 +236,15 @@ async function restore(color: 'green' | 'blue' | 'unchanged') {
 
 const fixture = {
   mount,
+  search(query: string) {
+    if (query) current?.lease.surface.find(query, 'incremental')
+    else current?.lease.surface.clearSearch()
+  },
+  appendOutput(data: string) {
+    content += data
+    sequence++
+    current?.lease.surface.write({ sequence, data })
+  },
   restoreContent: (data: string) => {
     content = data
     sequence += 1

@@ -1,3 +1,4 @@
+import { PreviewTerminalFileUseCase } from '../../../../src/contexts/run/application/use-cases/PreviewTerminalFileUseCase'
 import { OpenTerminalLinkUseCase } from '../../../../src/contexts/run/application/use-cases/OpenTerminalLinkUseCase'
 
 describe('open terminal link use case', () => {
@@ -79,4 +80,41 @@ describe('open terminal link use case', () => {
     ).rejects.toMatchObject({ code: 'TERMINAL_LINK_NOT_ALLOWED', isExpected: true })
     expect(opener.openLocal).not.toHaveBeenCalled()
   })
+})
+
+it('rejects stale, remote and non-source preview targets without reading their bytes', async () => {
+  const read = vi.fn()
+  const resolve = vi.fn(async () => ({
+    kind: 'file' as const,
+    relativeSegments: ['.env'],
+    canonicalPath: '/work/.env'
+  }))
+  const getTerminalLinkContext = vi.fn(async () => ({
+    workingDirectory: '/work',
+    workspaceDirectory: '/work'
+  }))
+  const service = new PreviewTerminalFileUseCase({ getTerminalLinkContext }, { resolve, read })
+  const command = {
+    projectId: 'p',
+    workspaceId: 'w',
+    blockId: 'b',
+    sessionId: 's',
+    runId: 'r',
+    generation: 1,
+    viewId: 'v',
+    kind: 'code' as const
+  }
+  for (const rawTarget of [
+    'https://site/source.ts',
+    'file:///a.ts',
+    './.env',
+    './linked.ts',
+    '//share/test.ts'
+  ]) {
+    expect(await service.execute({ ...command, rawTarget })).toBeNull()
+  }
+  expect(resolve).toHaveBeenCalledTimes(1)
+  getTerminalLinkContext.mockRejectedValueOnce(new Error('stale'))
+  expect(await service.execute({ ...command, rawTarget: 'src/view.ts' })).toBeNull()
+  expect(read).not.toHaveBeenCalled()
 })

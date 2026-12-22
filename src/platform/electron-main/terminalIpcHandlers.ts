@@ -7,6 +7,8 @@ import type { ActualServiceEndpoint } from '../../contexts/run/domain/value-obje
 import type { TerminalSourceTheme } from '../../contexts/run/domain/aggregates/TerminalSession'
 import type {
   OpenTerminalLinkCommand,
+  PreviewTerminalFileCommand,
+  TerminalFilePreview,
   TerminalLinkOpenResult
 } from '../../contexts/run/application/dto/TerminalLink'
 import type { TerminalSnapshot } from '../../contexts/run/application/dto/TerminalModelSnapshot'
@@ -106,6 +108,9 @@ export interface TerminalIpcHandlersInput {
     readonly sessionId: string
     readonly generation: number
   }) => Promise<void>
+  readonly previewTerminalFile: (
+    command: PreviewTerminalFileCommand
+  ) => Promise<TerminalFilePreview | null>
   readonly openTerminalLink: (command: OpenTerminalLinkCommand) => Promise<TerminalLinkOpenResult>
   readonly resolveManagedServiceOwner?: ManagedServiceOwnerResolver
   readonly resizeTerminal: (
@@ -271,6 +276,23 @@ export function registerTerminalIpcHandlers(
     operation: 'launchTerminal',
     scope: 'run.terminal',
     successLogLevel: 'info'
+  })
+
+  registerIpcHandler<PreviewTerminalFileCommand, TerminalFilePreview | null>({
+    channel: 'cleancode:preview-terminal-file',
+    handler: async (command, event) => {
+      const target = readTerminalLinkCommand(command)
+      if (command.kind !== 'image' && command.kind !== 'code')
+        throw createIpcError('INVALID_IPC_COMMAND', 'Invalid terminal preview type.')
+      const sender = readTerminalViewIpcSender(event)
+      if (!viewLifecycle.ownsView(target, sender)) return null
+      const result = await input.previewTerminalFile({ ...target, kind: command.kind })
+      return viewLifecycle.ownsView(target, sender) ? result : null
+    },
+    ipcMain: input.ipcMain,
+    logger: input.logger,
+    operation: 'previewTerminalFile',
+    scope: 'run.terminal-link'
   })
 
   registerIpcHandler<OpenTerminalLinkCommand, TerminalLinkOpenResult>({
