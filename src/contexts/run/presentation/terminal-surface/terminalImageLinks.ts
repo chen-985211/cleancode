@@ -1,7 +1,8 @@
-import type { IBufferCell, IBufferRange, Terminal } from '@xterm/xterm'
+import type { IBufferRange, Terminal } from '@xterm/xterm'
 import { terminalPreviewFormat } from '../../application/services/terminalPreviewFormat'
 import {
   findTerminalFileLinkCandidates,
+  oscLinkId,
   readTerminalLogicalLine,
   overlaps,
   type TerminalImageLink
@@ -35,7 +36,6 @@ type OscTerminal = Terminal & {
     }
   }
 }
-type OscCell = IBufferCell & { hasExtendedAttrs?(): boolean; extended?: { urlId: number } }
 type OscSpan = { id: number; range: IBufferRange; target: string | null }
 
 function readOscSpans(terminal: Terminal, start: number, end: number) {
@@ -43,13 +43,13 @@ function readOscSpans(terminal: Terminal, start: number, end: number) {
   const service = (terminal as OscTerminal)._core?._oscLinkService
   if (!service?.getLinkData || service._dataByLinkId?.size === 0) return spans
   const buffer = terminal.buffer.active
-  const cell = buffer.getNullCell() as OscCell
+  const cell = buffer.getNullCell()
   for (let row = start; row < end; row++) {
     const line = buffer.getLine(row)
     if (!line) continue
     for (let x = 0; x < line.length; x++) {
       line.getCell(x, cell)
-      const id = cell.hasExtendedAttrs?.() && cell.extended?.urlId
+      const id = oscLinkId(cell)
       if (!id) continue
       const prev = spans.at(-1)
       const pos = { x: x + 1, y: row + 1 }

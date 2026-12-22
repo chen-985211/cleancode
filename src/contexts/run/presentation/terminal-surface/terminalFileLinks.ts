@@ -1,4 +1,5 @@
 import type {
+  IBufferCell,
   IBufferRange,
   IBufferLine,
   ILink,
@@ -16,6 +17,13 @@ export interface TerminalImageLink {
   readonly target: string
   readonly range: IBufferRange
   readonly explicit: boolean
+}
+
+// xterm may reuse an extended attribute object when loading a plain cell.
+// The flag on the cell determines whether its OSC 8 ID is current.
+type OscCell = IBufferCell & { hasExtendedAttrs?(): boolean; extended?: { urlId: number } }
+export function oscLinkId(cell: OscCell) {
+  return cell.hasExtendedAttrs?.() ? cell.extended?.urlId : undefined
 }
 
 // Consume quoted paths and Markdown destinations as units, including spaces.
@@ -39,7 +47,7 @@ export function findTerminalFileLinkCandidates(line: string): TerminalFileLinkCa
   const candidates: TerminalFileLinkCandidate[] = []
   for (const match of line.matchAll(localPathPattern)) {
     const raw = match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? ''
-    const text = trimTrailingPunctuation(raw)
+    const text = trimTrailingPunctuation(match[5] === undefined ? raw : trimDiagnostic(raw))
     if (!text || text.includes('://') || text.length > 4096 || /^[\\/]{2}/u.test(text)) continue
     if (text.startsWith('![') || text.startsWith('[')) continue
     if (
@@ -50,6 +58,14 @@ export function findTerminalFileLinkCandidates(line: string): TerminalFileLinkCa
     candidates.push({ startIndex: match.index + match[0].indexOf(raw), text })
   }
   return candidates
+}
+
+function trimDiagnostic(raw: string) {
+  // The colon after :line[:column] separates a diagnostic or matching source text.
+  const position = /:\d+(?::\d+)?/u.exec(raw)
+  if (!position) return raw
+  const end = position.index + position[0].length
+  return raw[end] === ':' ? raw.slice(0, end) : raw
 }
 
 export function readTerminalLogicalLine(terminal: XTerm, row: number) {
@@ -64,8 +80,14 @@ export function readTerminalLogicalLine(terminal: XTerm, row: number) {
     const line = buffer.getLine(last)
     if (!line) break
     spans.push({ row: last, line, start: text.length })
-    const continued = buffer.getLine(last + 1)?.isWrapped
-    const part = line.translateToString(!continued)
+    const next = buffer.getLine(last + 1)
+    const continued = next?.isWrapped
+    const tail = continued ? line.getCell(line.length - 1) : undefined
+    // A double-width glyph wraps before the last column. Skip only the null
+    // placeholder left there, never a literal space or half of a wide glyph.
+    const padding =
+      tail?.getCode() === 0 && tail.getWidth() === 1 && next?.getCell(0)?.getWidth() === 2
+    const part = line.translateToString(!continued, 0, padding ? line.length - 1 : line.length)
     if (part.trim()) lastNonEmpty = last
     text += part
     if (!continued || text.length > 8192 || last - first >= 64) break
@@ -77,7 +99,22 @@ export function readTerminalLogicalLine(terminal: XTerm, row: number) {
     const x = mapStringIndexToCell(span.line, index - span.start)
     return x === null ? null : { x, y: span.row + 1 }
   }
-  return { last, lastNonEmpty, text, cell }
+  function hasOscLink({ start, end }: IBufferRange) {
+    // A native link owns its entire label, including rejected destinations
+    // and cells on another row of a wrapped filename.
+    const scratch = buffer.getNullCell()
+    for (const span of spans) {
+      const y = span.row + 1
+      if (y < start.y || y > end.y) continue
+      const limit = y === end.y ? end.x : span.line.length
+      for (let x = y === start.y ? start.x - 1 : 0; x < limit; x++) {
+        const value = span.line.getCell(x, scratch)
+        if (value && oscLinkId(value)) return true
+      }
+    }
+    return false
+  }
+  return { last, lastNonEmpty, text, cell, hasOscLink }
 }
 
 export function overlaps(a: IBufferRange, b: IBufferRange) {
@@ -106,7 +143,11 @@ export function createTerminalFileLinkProvider(
         const end = line.cell(candidate.startIndex + candidate.text.length - 1)
         if (!start || !end) continue
         const range = { start, end }
-        if (onRow(range) && !targets.some((link) => overlaps(link.range, range)))
+        if (
+          onRow(range) &&
+          !line.hasOscLink(range) &&
+          !targets.some((link) => overlaps(link.range, range))
+        )
           targets.push({ target: candidate.text, range, explicit: false })
       }
       const links: ILink[] = targets.map(({ target, range }) => ({

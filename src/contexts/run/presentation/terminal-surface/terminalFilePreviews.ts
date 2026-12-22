@@ -39,7 +39,7 @@ export class TerminalFilePreviews {
     private readonly enableRows: () => void
   ) {
     this.host = terminal.element!
-    this.layout = new TerminalPreviewLayout(terminal)
+    this.layout = new TerminalPreviewLayout(terminal, this.leave)
     this.bufferType = terminal.buffer.active.type
     this.subscriptions = [
       terminal.onRender(this.refresh),
@@ -79,7 +79,7 @@ export class TerminalFilePreviews {
     panel.setAttribute('role', 'tooltip')
     const image = picture.image.cloneNode() as HTMLImageElement
     image.alt = picture.image.alt
-    image.style.maxHeight = Math.max(1, Math.max(y, this.host.clientHeight - y) - 32) + 'px'
+    image.style.maxHeight = Math.max(1, Math.max(y, this.host.clientHeight - y) - 16) + 'px'
     panel.append(image)
     this.positionPanel(panel, x, y)
   }

@@ -22,7 +22,10 @@ export class TerminalPreviewLayout {
   private following = true
   private match?: number
 
-  constructor(private readonly terminal: Terminal) {
+  constructor(
+    private readonly terminal: Terminal,
+    private readonly onOverflowScroll: () => void
+  ) {
     this.screen = terminal.element!.querySelector('.xterm-screen')!
     this.observer = new MutationObserver(() => this.alignOverlays())
     this.screen.addEventListener('wheel', this.wheel, { capture: true, passive: false })
@@ -124,6 +127,8 @@ export class TerminalPreviewLayout {
   }
 
   private readonly gridY = (y: number) => {
+    // xterm uses the distance past either edge to drive selection auto-scroll.
+    if (y < 0 || y >= this.rowHeight * this.offsets.length) return y
     for (let row = this.offsets.length - 1; row >= 0; row--) {
       const value = y - this.offsets[row]!
       if (value >= row * this.rowHeight) return Math.min(value, (row + 1) * this.rowHeight)
@@ -147,6 +152,7 @@ export class TerminalPreviewLayout {
     if (next === this.scrollOffset) return
     event.preventDefault()
     event.stopImmediatePropagation()
+    this.onOverflowScroll()
     this.scrollOffset = next
     this.following = next === this.overflow
     this.render()

@@ -36,6 +36,12 @@ describe('terminal file link recognition', () => {
   })
 
   it.each([
+    ['src/app.ts:17:3: error TS1001', 'src/app.ts:17:3'],
+    ['src/app.ts:17:const x', 'src/app.ts:17'],
+    ['src/app.ts:17:3:const x', 'src/app.ts:17:3'],
+    ['main.ts:17: error', 'main.ts:17'],
+    ['at C:\\work\\app.ts:17:3: error', 'C:\\work\\app.ts:17:3'],
+    ['"src/app.ts:17:literal"', 'src/app.ts:17:literal'],
     ['![result](./shots/页面.png)', './shots/页面.png'],
     ['shot.png', 'shot.png'],
     ['Saved "my screen.v2.png"', 'my screen.v2.png'],

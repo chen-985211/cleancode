@@ -138,19 +138,13 @@
 .terminal-image-preview {
   position: absolute;
   z-index: 3;
-  box-sizing: border-box;
   max-width: min(540px, calc(100% - 12px));
   width: max-content;
-  padding: 5px;
-  border: 1px solid var(--cc-border-strong);
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
-  background: var(--cc-surface);
-  box-shadow: var(--cc-shadow-sm);
   pointer-events: none;
 }
 .terminal-image-preview img {
   display: block;
   max-width: 100%;
-  object-fit: contain;
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  box-shadow: var(--cc-shadow-sm);
 }

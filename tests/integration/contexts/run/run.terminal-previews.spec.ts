@@ -20,6 +20,88 @@ async function mountLinks(output: string) {
   return page
 }
 
+it.each(['light', 'dark'])(
+  'fits the hover surface to the image without padding or a border (%s)',
+  async (theme) => {
+    const page = await mountLinks('Viewed image ./image.png\r\n> ')
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme
+    }, theme)
+    await page.locator('.terminal-inline-image img').waitFor({ timeout: 2500 })
+    const path = (await page
+      .locator('.xterm-rows > div')
+      .filter({ hasText: 'Viewed image' })
+      .boundingBox())!
+    await page.mouse.move(path.x + 145, path.y + path.height / 2)
+    const panel = page.locator('.terminal-image-preview')
+    const image = panel.locator('img')
+    await image.waitFor({ timeout: 2000 })
+    await page
+      .locator('#terminal')
+      .screenshot({ path: join(directory, theme + '-image-hover.png') })
+    const bounds = (await image.boundingBox())!
+    expect(await panel.boundingBox()).toEqual(bounds)
+    expect(bounds.width / bounds.height).toBeCloseTo(2, 2)
+    expect(await panel.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+      'rgba(0, 0, 0, 0)'
+    )
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
+  }
+)
+
+it.each(['source.ts:9', './image.png'])(
+  'dismisses the hover on %s when only the image overflow scrolls',
+  async (target) => {
+    const page = await mountLinks('')
+    await page.evaluate(async (target) => {
+      const app = window.terminalPresentationFixture
+      const { rows } = app.state().dimensions
+      const lines = Array.from({ length: rows }, (_, index) => 'output ' + index)
+      lines[rows - 7] = target
+      if (target !== './image.png') lines[rows - 6] = './image.png'
+      await app.restoreContent(lines.join('\r\n'))
+    }, target)
+    const image = page.locator('.terminal-inline-image img')
+    await image.waitFor({ timeout: 2500 })
+    const path = (await page
+      .locator('.xterm-rows > div')
+      .filter({ hasText: target })
+      .boundingBox())!
+    await page.mouse.move(path.x + 12, path.y + path.height / 2)
+    const panel = page.locator('.terminal-image-preview,.terminal-code-preview')
+    await panel.waitFor({ timeout: 2500 })
+    const original = (await image.boundingBox())!
+    await page.locator('.xterm-screen').dispatchEvent('wheel', { deltaY: -32, deltaMode: 0 })
+    expect((await image.boundingBox())!.y).toBeGreaterThan(original.y + 20)
+    expect(await panel.count()).toBe(0)
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
+  }
+)
+
+it('scrolls forward when dragging a selection below the viewport with an image in history', async () => {
+  const page = await mountLinks(
+    'history\r\n'.repeat(50) + './image.png\r\n' + 'after image\r\n'.repeat(12) + 'end marker'
+  )
+  const image = page.locator('.terminal-inline-image img')
+  await image.waitFor({ timeout: 2500 })
+  const screen = (await page.locator('.xterm-screen').boundingBox())!
+  const end = page.locator('.xterm-rows > div').filter({ hasText: 'end marker' })
+  await end.waitFor({ timeout: 2000 })
+  await page.mouse.move(screen.x + 25, screen.y + 125)
+  await page.mouse.wheel(0, -36)
+  await end.waitFor({ state: 'detached', timeout: 2000 })
+  expect(await image.count()).toBe(1)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(screen.x + 100, screen.y + screen.height + 36, { steps: 4 })
+    await page.locator('.xterm-selection > div').first().waitFor({ timeout: 2000 })
+    await end.waitFor({ timeout: 2000 })
+  } finally {
+    await page.mouse.up()
+  }
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
 it('uses the OSC 8 destination for inline images and hover, even for a non-path label', async () => {
   const page = await mountLinks(
     'Viewed image \x1b]8;;file:///work/my%20shots/image.png\x07branch-workspace.png\x1b]8;;\x07\r\n' +
