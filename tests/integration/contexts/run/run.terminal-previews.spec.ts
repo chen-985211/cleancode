@@ -12,33 +12,51 @@ const fixture = useElectronComponentWindow(undefined, {
 // every test a fresh document, including a fresh terminal registry.
 beforeEach(async () => {
   const page = fixture.page
+  // Navigation retains the pointer. Enter the terminal only after it is ready.
+  await page.mouse.move(0, 0)
   await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
   await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
 })
 
-async function mountLinks(output: string) {
+async function mountLinks(output: string, size = { width: 616, height: 580 }) {
   const page = fixture.page
-  await page.evaluate(async (text) => {
-    const app = window.terminalPresentationFixture
-    app.mount({ previews: true, width: 616, height: 580 })
-    await app.restoreContent(text)
-  }, output)
+  await page.evaluate(
+    async ({ output, size }) => {
+      const app = window.terminalPresentationFixture
+      app.mount({ previews: true, ...size })
+      await app.restoreContent(output)
+    },
+    { output, size }
+  )
+  // Buffer restoration finishes before xterm has presented its first interactive frame.
+  await page.locator('#terminal[data-terminal-content-ready="true"]').waitFor()
   return page
+}
+
+async function hoverCell(column: number, row: number) {
+  const screen = fixture.page.locator('#terminal[data-terminal-content-ready="true"] .xterm-screen')
+  const position = await screen.evaluate(
+    (element, { column, row }) => {
+      const { columns, rows } = window.terminalPresentationFixture.state().dimensions
+      return {
+        x: ((column + 0.5) * element.clientWidth) / columns,
+        y: ((row + 0.5) * element.clientHeight) / rows
+      }
+    },
+    { column, row }
+  )
+  await screen.hover({ position })
 }
 
 it.each(['light', 'dark'])(
   'fits the hover surface to the image without padding or a border (%s)',
   async (theme) => {
-    const page = await mountLinks('Viewed image ./image.png\r\n> ')
-    await page.evaluate((theme) => {
+    await fixture.page.evaluate((theme) => {
       document.documentElement.dataset.theme = theme
     }, theme)
+    const page = await mountLinks('Viewed image ./image.png\r\n> ')
     await page.locator('.terminal-inline-image img').waitFor({ timeout: 2500 })
-    const path = (await page
-      .locator('.xterm-rows > div')
-      .filter({ hasText: 'Viewed image' })
-      .boundingBox())!
-    await page.mouse.move(path.x + 145, path.y + path.height / 2)
+    await hoverCell('Viewed image ./'.length, 0)
     const panel = page.locator('.terminal-image-preview')
     const image = panel.locator('img')
     await image.waitFor({ timeout: 2000 })
@@ -67,7 +85,9 @@ it.each(['source.ts:9', './image.png'])(
       if (target !== './image.png') lines[rows - 6] = './image.png'
       await app.restoreContent(lines.join('\r\n'))
     }, target)
-    const image = page.locator('.terminal-inline-image img')
+    const image = page.locator(
+      '#terminal[data-terminal-content-ready="true"] .terminal-inline-image img'
+    )
     await image.waitFor({ timeout: 2500 })
     const path = (await page
       .locator('.xterm-rows > div')
@@ -300,15 +320,11 @@ it.each(['dark', 'light'])(
 )
 
 it('keeps the requested source line visible in a short viewport', async () => {
-  const page = fixture.page
-  await page.evaluate(async () => {
-    const app = window.terminalPresentationFixture
-    app.mount({ previews: true, width: 400, height: 200 })
-    await app.restoreContent('before\r\n'.repeat(4) + './source.ts:9\r\n> ')
+  const page = await mountLinks('before\r\n'.repeat(4) + './source.ts:9\r\n> ', {
+    width: 400,
+    height: 200
   })
-  const rows = await page.evaluate(() => window.terminalPresentationFixture.state().dimensions.rows)
-  const screen = (await page.locator('.xterm-screen').boundingBox())!
-  await page.mouse.move(screen.x + 18, screen.y + (4.5 * screen.height) / rows)
+  await hoverCell(2, 4)
   const panel = page.locator('.terminal-code-preview')
   const current = (await panel.locator('[data-current]').boundingBox({ timeout: 3000 }))!
   const box = (await panel.boundingBox())!
