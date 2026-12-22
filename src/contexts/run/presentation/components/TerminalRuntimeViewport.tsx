@@ -1,13 +1,13 @@
+import { useTerminalFilePreviewSource } from '../terminal-surface/terminalFilePreviewSource'
+import { useTerminalSearch } from './useTerminalSearch'
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
-  type ChangeEvent,
   type ClipboardEvent,
-  type FocusEvent,
-  type KeyboardEvent
+  type FocusEvent
 } from 'react'
 import { ArrowClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowClockwise'
 
@@ -23,7 +23,6 @@ import {
 import { bindTerminalSurfaceAttachmentIdentity } from '../terminal-surface/terminalSurfaceAttachmentIdentity'
 import {
   createTerminalSurfaceKey,
-  type TerminalSearchResults,
   type TerminalSurface
 } from '../terminal-surface/terminalSurfaceRegistry'
 import { readTerminalSourceTheme } from '../terminal-surface/terminalTheme'
@@ -81,9 +80,9 @@ export function TerminalRuntimeViewport({
   onPaste = async () => undefined
 }: TerminalRuntimeViewportProps) {
   const { t } = useI18n()
+  const terminalFilePreviewSource = useTerminalFilePreviewSource()
   const surfaceRegistry = useTerminalSurfaceRegistry()
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
-  const searchInputRef = useRef<HTMLInputElement | null>(null)
   const outputTailElementRef = useRef<HTMLPreElement | null>(null)
   const surfaceRef = useRef<TerminalSurface | null>(null)
   const unboundSurfaceRef = useRef<{
@@ -99,16 +98,10 @@ export function TerminalRuntimeViewport({
   const onPasteRef = useRef(onPaste)
   const isResizeSuspendedRef = useRef(isResizeSuspended)
   const isInputDisabledRef = useRef(isInputDisabled)
-  const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [hasLinkError, setHasLinkError] = useState(false)
   const [pasteState, setPasteState] = useState<TerminalPasteState>({ status: 'idle' })
   const [pendingPaste, setPendingPaste] = useState<PendingPasteConfirmation | null>(null)
   const [pasteNotice, setPasteNotice] = useState<PasteNotice | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<TerminalSearchResults>({
-    resultCount: 0,
-    resultIndex: 0
-  })
   const [restoreStatus, setRestoreStatus] = useState<'failed' | 'ready' | 'restoring'>('restoring')
   const terminalSourceTheme = session.terminalSourceTheme ?? readTerminalSourceTheme()
   const attachedSessionId = session.sessionId
@@ -171,40 +164,7 @@ export function TerminalRuntimeViewport({
   const focusTerminal = useCallback(() => {
     surfaceRef.current?.focus()
   }, [])
-  const openSearch = useCallback(() => setIsSearchOpen(true), [])
-  const closeSearch = useCallback(() => {
-    surfaceRef.current?.clearSearch()
-    setIsSearchOpen(false)
-    focusTerminal()
-  }, [focusTerminal])
-
-  useEffect(() => {
-    if (!isSearchOpen) return
-    searchInputRef.current?.focus()
-    searchInputRef.current?.select()
-  }, [isSearchOpen])
-
-  const changeSearchQuery = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const query = event.target.value
-    setSearchQuery(query)
-    surfaceRef.current?.find(query, 'incremental')
-  }, [])
-
-  const handleSearchKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeSearch()
-        return
-      }
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      surfaceRef.current?.find(searchQuery, event.shiftKey ? 'previous' : 'next')
-    },
-    [closeSearch, searchQuery]
-  )
-
+  const { openSearch, setSearchResults, search } = useTerminalSearch(surfaceRef, surfaceIdentityKey)
   const startPaste = useCallback((text: string) => {
     setPendingPaste(null)
     setPasteNotice(null)
@@ -217,6 +177,7 @@ export function TerminalRuntimeViewport({
 
   const handlePaste = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
+      if ((event.target as Element).closest('.terminal-search')) return
       event.preventDefault()
       event.stopPropagation()
       if (isInputDisabled) return
@@ -301,6 +262,10 @@ export function TerminalRuntimeViewport({
     surface.attach({
       element,
       resume: lease?.retained,
+      preview:
+        runIdentity && lease
+          ? terminalFilePreviewSource({ ...runIdentity, viewId: lease.viewId })
+          : undefined,
       isResizeSuspended: isResizeSuspendedRef.current,
       onDimensionsChange: (dimensions) => onDimensionsChangeRef.current(dimensions),
       onInput: (input) => {
@@ -417,7 +382,15 @@ export function TerminalRuntimeViewport({
       } else if (lease) surfaceRegistry?.release(lease.viewId)
       else if (!pendingSurface) surface.dispose()
     }
-  }, [attachedSessionId, openSearch, surfaceIdentityKey, surfaceRegistry, terminalSourceTheme])
+  }, [
+    attachedSessionId,
+    openSearch,
+    setSearchResults,
+    terminalFilePreviewSource,
+    surfaceIdentityKey,
+    surfaceRegistry,
+    terminalSourceTheme
+  ])
 
   useEffect(
     () => () => {
@@ -447,48 +420,12 @@ export function TerminalRuntimeViewport({
   return (
     <div
       className="terminal-output-shell nodrag nopan nowheel"
-      onPointerDownCapture={focusTerminal}
+      onPointerDownCapture={(event) => {
+        if (!(event.target as Element).closest('.terminal-search')) focusTerminal()
+      }}
       onPasteCapture={handlePaste}
     >
-      {isSearchOpen ? (
-        <div
-          className="terminal-search"
-          role="group"
-          aria-label={t('terminal.search.controls')}
-          onPointerDownCapture={(event) => event.stopPropagation()}
-        >
-          <input
-            ref={searchInputRef}
-            type="search"
-            value={searchQuery}
-            aria-label={t('terminal.search.input')}
-            placeholder={t('terminal.search.placeholder')}
-            onChange={changeSearchQuery}
-            onKeyDown={handleSearchKeyDown}
-          />
-          <span className="terminal-search__results" aria-live="polite">
-            {searchResults.resultCount > 0 ? searchResults.resultIndex + 1 : 0} /{' '}
-            {searchResults.resultCount}
-          </span>
-          <button
-            type="button"
-            aria-label={t('terminal.search.previous')}
-            onClick={() => surfaceRef.current?.find(searchQuery, 'previous')}
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            aria-label={t('terminal.search.next')}
-            onClick={() => surfaceRef.current?.find(searchQuery, 'next')}
-          >
-            ↓
-          </button>
-          <button type="button" aria-label={t('terminal.search.close')} onClick={closeSearch}>
-            ×
-          </button>
-        </div>
-      ) : null}
+      {search}
       {hasLinkError ? (
         <div className="terminal-link-feedback" role="status">
           {t('terminal.link.openFailed')}

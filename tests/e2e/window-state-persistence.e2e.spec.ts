@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import type { ElectronApplication } from 'playwright'
+import { setElectronWindowSize } from '../support/e2eWindow'
 
 import {
   closeElectronApp,
@@ -39,8 +40,7 @@ describe('window state persistence e2e', () => {
     'restores the previous normal window size in a new application process',
     async () => {
       const expectedSize = { width: 1_000, height: 700 }
-      const resized = await readMainWindowSizeAfterResize(electronApp, expectedSize)
-      expect(resized).toEqual(expectedSize)
+      await setElectronWindowSize(electronApp, expectedSize)
 
       await closeElectronApp(electronApp)
       resources.electronApp = undefined
@@ -55,19 +55,6 @@ describe('window state persistence e2e', () => {
     electronScenarioTimeoutMs
   )
 })
-
-async function readMainWindowSizeAfterResize(
-  electronApp: ElectronApplication,
-  size: { readonly width: number; readonly height: number }
-): Promise<{ readonly width: number; readonly height: number }> {
-  return electronApp.evaluate(({ BrowserWindow }, expectedSize) => {
-    const mainWindow = BrowserWindow.getAllWindows()[0]
-    if (!mainWindow) throw new Error('Expected the main window to exist.')
-    mainWindow.setSize(expectedSize.width, expectedSize.height)
-    const [width, height] = mainWindow.getSize()
-    return { width, height }
-  }, size)
-}
 
 async function readMainWindowSize(
   electronApp: ElectronApplication

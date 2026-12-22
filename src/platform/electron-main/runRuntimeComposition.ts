@@ -1,3 +1,4 @@
+import { PreviewTerminalFileUseCase } from '../../contexts/run/application/use-cases/PreviewTerminalFileUseCase'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -102,17 +103,15 @@ export function createRunRuntime(input: {
       await shell.openExternal(address)
     }
   })
-  const openTerminalLink = new OpenTerminalLinkUseCase(
-    sessions,
-    new NodeTerminalLinkFileSystemAdapter(),
-    {
-      openExternal: async (address) => shell.openExternal(address),
-      openLocal: async ({ path }) => {
-        const error = await shell.openPath(path)
-        if (error) throw new Error(error)
-      }
+  const linkFiles = new NodeTerminalLinkFileSystemAdapter()
+  const previewTerminalFile = new PreviewTerminalFileUseCase(sessions, linkFiles)
+  const openTerminalLink = new OpenTerminalLinkUseCase(sessions, linkFiles, {
+    openExternal: async (address) => shell.openExternal(address),
+    openLocal: async ({ path }) => {
+      const error = await shell.openPath(path)
+      if (error) throw new Error(error)
     }
-  )
+  })
   const workflow = new TerminalWorkflowService(
     input.workflowPlans,
     new TerminalSessionWorkflowRuntimeAdapter(sessions),
@@ -147,6 +146,7 @@ export function createRunRuntime(input: {
     managedServices,
     openTerminalServiceEndpoint,
     openTerminalLink,
+    previewTerminalFile,
     sessions,
     workflow,
     getRuntimeAvailability: () => lifecycle.getRuntimeAvailability(),

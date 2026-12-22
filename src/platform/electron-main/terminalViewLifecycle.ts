@@ -11,6 +11,7 @@ export interface TerminalViewIpcSender {
 }
 
 export interface TerminalViewLifecycle {
+  ownsView(command: TerminalViewIdentityCommand, sender: TerminalViewIpcSender): boolean
   registerView(command: TerminalViewIdentityCommand, sender: TerminalViewIpcSender): void
   discardView(command: TerminalViewIdentityCommand): void
   releaseView(command: TerminalViewIdentityCommand): Promise<void>
@@ -143,7 +144,19 @@ export function createTerminalViewLifecycle(input: {
     return shutdownPromise
   }
 
-  return { discardView, prepareApplicationShutdown, registerView, releaseView }
+  function ownsView(command: TerminalViewIdentityCommand, sender: TerminalViewIpcSender) {
+    const view = registrations.get(command.viewId)
+    return (
+      !!view &&
+      view.sender === sender &&
+      !sender.isDestroyed() &&
+      isSameViewIdentity(view.command, command) &&
+      view.command.owner?.kind === command.owner?.kind &&
+      view.command.owner?.id === command.owner?.id
+    )
+  }
+
+  return { discardView, prepareApplicationShutdown, registerView, releaseView, ownsView }
 }
 
 function createDeferredRelease(): DeferredRelease {

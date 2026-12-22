@@ -28,6 +28,7 @@ export class TerminalRendererController {
   private contextLossSubscription: IDisposable | null = null
   private terminal: TerminalRendererHost | null = null
   private isDisposed = false
+  private inlineImages = false
   private activationId = 0
   private currentState: TerminalRendererState = 'dom'
   private rasterScale: TerminalRasterScale = 1
@@ -56,7 +57,7 @@ export class TerminalRendererController {
   }
 
   async activate(terminal: TerminalRendererHost): Promise<void> {
-    if (this.isDisposed || this.addon) return
+    if (this.isDisposed || this.addon || this.inlineImages) return
     const activationId = ++this.activationId
 
     try {
@@ -99,6 +100,15 @@ export class TerminalRendererController {
     this.addon?.dispose()
     this.addon = null
     this.terminal = null
+  }
+
+  // A WebGL canvas cannot move individual text rows. Use xterm's DOM renderer
+  // for this surface once an inline image needs independent row positions.
+  useDomForImages(): void {
+    if (this.inlineImages) return
+    this.inlineImages = true
+    this.activationId++
+    this.fallBackToDom()
   }
 
   private fallBackToDom(): void {

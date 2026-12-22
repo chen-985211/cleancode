@@ -109,7 +109,7 @@ export function AgentConsole({
     scopeKey: currentWorkspaceKey
   })
   const displayedSession = useWorkbenchNodeExitView(session, isExiting)
-  const promptWriter = useAgentTerminalView({
+  const { promptWriter, search } = useAgentTerminalView({
     colorPairs: providerCatalog.descriptor?.terminalColorPairs,
     imagePasteLabel: providerCatalog.descriptor?.capabilities.imagePasteLabel,
     dimensionsRef,
@@ -380,6 +380,7 @@ export function AgentConsole({
           role="region"
           aria-label={t('agent.cliSession', { provider: providerName })}
         >
+          {search}
           {providerFeedback.blocking ? (
             <AgentProviderBlockingState
               blocking={providerFeedback.blocking}

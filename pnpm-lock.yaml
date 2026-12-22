@@ -12,7 +12,7 @@ patchedDependencies:
     hash: acc5ab8ba082132b090ca3e11423f13a60e3669c0b4993f20d1495b5b20a0ac2
     path: patches/@xterm__addon-webgl@0.19.0.patch
   '@xterm/xterm@6.0.0':
-    hash: 45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404
+    hash: 4e48d1d376d4bf549faba44fa4be33304c065d89e7f1b49f4a8d2b4bacc1c677
     path: patches/@xterm__xterm@6.0.0.patch
   node-pty@1.1.0:
     hash: cd22b37e3ea1792204d1a9ef5546ba8e21ba70167ae6e35c67b4774ba5c54bd2
@@ -112,7 +112,7 @@ importers:
         version: 0.19.0(patch_hash=acc5ab8ba082132b090ca3e11423f13a60e3669c0b4993f20d1495b5b20a0ac2)
       '@xterm/xterm':
         specifier: 6.0.0
-        version: 6.0.0(patch_hash=45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404)
+        version: 6.0.0(patch_hash=4e48d1d376d4bf549faba44fa4be33304c065d89e7f1b49f4a8d2b4bacc1c677)
       '@xyflow/react':
         specifier: 12.11.1
         version: 12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -7267,7 +7267,7 @@ snapshots:
 
   '@xterm/headless@6.0.0': {}
 
-  '@xterm/xterm@6.0.0(patch_hash=45b6d25f84c5588d57435c05bfe98644c95988cafc603e4bb2d2d6f168a3c404)': {}
+  '@xterm/xterm@6.0.0(patch_hash=4e48d1d376d4bf549faba44fa4be33304c065d89e7f1b49f4a8d2b4bacc1c677)': {}
 
   '@xyflow/react@12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:

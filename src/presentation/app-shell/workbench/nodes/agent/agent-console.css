@@ -180,6 +180,7 @@
 }
 
 .agent-console__terminal-shell {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;

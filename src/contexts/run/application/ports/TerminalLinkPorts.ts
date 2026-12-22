@@ -31,3 +31,7 @@ export interface TerminalLinkOpenerPort {
     readonly column?: number
   }): Promise<void>
 }
+
+export interface TerminalPreviewFilePort extends TerminalLinkFileSystemPort {
+  read(canonicalPath: string, maximumBytes: number): Promise<Uint8Array | null>
+}

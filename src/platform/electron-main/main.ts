@@ -216,6 +216,7 @@ const {
   lifecycle: runLifecycleService,
   openTerminalServiceEndpoint,
   openTerminalLink,
+  previewTerminalFile,
   retryInitialize: retryTerminalRuntime,
   sessions: terminalSessionService,
   terminalRuns,
@@ -438,7 +439,6 @@ registerBlockGraphIpcHandlers({
   updateTerminalDefinition: (command) => updateTerminalDefinitionUseCase.execute(command),
   updateTerminalExecutionConfig: (command) => updateTerminalExecutionConfigUseCase.execute(command)
 })
-
 blockTemplates.register(ipcMain, consoleLogger)
 workspaceInitialization.register(ipcMain, consoleLogger)
 canvasArrangementRuntime.registerIpcHandlers(ipcMain, consoleLogger)
@@ -456,6 +456,7 @@ const terminalViewLifecycle = registerTerminalIpcHandlers({
     terminalSessionService.listWorkingDirectories(sessionIds),
   logger: consoleLogger,
   openTerminalServiceEndpoint: (command) => openTerminalServiceEndpoint.execute(command),
+  previewTerminalFile: (command) => previewTerminalFile.execute(command),
   openTerminalLink: (command) => openTerminalLink.execute(command),
   resolveManagedServiceOwner,
   resizeTerminal: (sessionId, columns, rows) =>

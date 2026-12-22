@@ -1,3 +1,5 @@
+import { useTerminalFilePreviewSource } from '../../../contexts/run/presentation/terminal-surface/terminalFilePreviewSource'
+import { useTerminalSearch } from '../../../contexts/run/presentation/components/useTerminalSearch'
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 
 import type {
@@ -45,6 +47,7 @@ export function useAgentTerminalView({
   readonly workspaceKey: string | null
   readonly onDimensionsChange: (dimensions: TerminalDimensions) => void
 }) {
+  const terminalFilePreviewSource = useTerminalFilePreviewSource()
   const activeSurface = useRef<TerminalSurface | null>(null)
   const imageLabelRef = useRef(imagePasteLabel)
   imageLabelRef.current = imagePasteLabel
@@ -58,6 +61,8 @@ export function useAgentTerminalView({
   const identityKey = identity
     ? [identity.sessionId, identity.runId, identity.generation].join('\0')
     : null
+
+  const { search, openSearch, setSearchResults } = useTerminalSearch(activeSurface, identityKey)
 
   useLayoutEffect(() => {
     const element = terminalElementRef.current
@@ -167,6 +172,7 @@ export function useAgentTerminalView({
     surface.attach({
       element,
       resume: lease.retained,
+      preview: terminalFilePreviewSource({ ...identity, viewId: lease.viewId }),
       isResizeSuspended: false,
       onDimensionsChange: (dimensions) => {
         dimensionsRef.current = { dimensions, workspaceKey }
@@ -180,9 +186,9 @@ export function useAgentTerminalView({
           .openTerminalLink({ ...identity, viewId: lease.viewId, rawTarget })
           .catch(() => undefined)
       },
-      onOpenSearch: () => undefined,
+      onOpenSearch: openSearch,
       onRestoreRequired: requestRestore,
-      onSearchResultsChange: () => undefined
+      onSearchResultsChange: setSearchResults
     })
     const releaseAttachmentIdentity = bindTerminalSurfaceAttachmentIdentity(
       element,
@@ -221,9 +227,12 @@ export function useAgentTerminalView({
     dimensionsRef,
     enabled,
     identityKey,
+    openSearch,
+    setSearchResults,
     runtimeSessionId,
     surfaceRegistry,
     terminalElementRef,
+    terminalFilePreviewSource,
     terminalSourceTheme,
     workspaceKey
   ])
@@ -234,5 +243,5 @@ export function useAgentTerminalView({
       session?.runtime.launch.status === 'running' ? colorPairs : undefined
     )
   })
-  return promptWriter
+  return { promptWriter, search }
 }

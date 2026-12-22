@@ -23,3 +23,17 @@ export type TerminalLinkOpenResult =
       readonly line?: number
       readonly column?: number
     }
+
+export interface PreviewTerminalFileCommand extends OpenTerminalLinkCommand {
+  readonly kind: 'image' | 'code'
+}
+
+export type TerminalFilePreview =
+  | { readonly kind: 'image'; readonly mime: string; readonly bytes: Uint8Array }
+  | {
+      readonly kind: 'code'
+      readonly text: string
+      readonly language: string
+      readonly firstLine: number
+      readonly line?: number
+    }

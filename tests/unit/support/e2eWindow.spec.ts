@@ -1,8 +1,27 @@
 import type { ElectronApplication } from 'playwright'
-import { setElectronContentSize } from '../../support/e2eWindow'
+import { setElectronContentSize, setElectronWindowSize } from '../../support/e2eWindow'
 
 describe('native Electron window sizing', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('checks the exact outer size after a lost resize response without resizing twice', async () => {
+    vi.useFakeTimers()
+    const setSize = vi.fn()
+    const getSize = vi.fn().mockReturnValueOnce([1016, 739]).mockReturnValue([1000, 700])
+    const BrowserWindow = { getAllWindows: () => [{ setSize, getSize }] }
+    const evaluate = vi.fn(async (action, size) => {
+      const result = action({ BrowserWindow }, size)
+      if (size) throw new Error('Execution context was destroyed')
+      return result
+    })
+    const result = setElectronWindowSize({ evaluate } as unknown as ElectronApplication, {
+      width: 1000,
+      height: 700
+    })
+    await Promise.all([expect(result).resolves.toBeUndefined(), vi.advanceTimersByTimeAsync(5000)])
+    expect(setSize).toHaveBeenCalledExactlyOnceWith(1000, 700)
+    expect(getSize).toHaveBeenCalledTimes(2)
+  })
 
   it('accepts a lost evaluation response only when the native size was applied', async () => {
     const evaluate = vi

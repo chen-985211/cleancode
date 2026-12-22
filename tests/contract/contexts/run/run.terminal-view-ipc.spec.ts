@@ -277,6 +277,41 @@ describe('terminal view IPC contract', () => {
     expect(updateTerminalScrollback).toHaveBeenCalledWith(5000)
   })
 
+  it('previews local content only for the attached renderer with a bounded target and matching view', async () => {
+    const ipcMain = new FakeIpcMain()
+    const sender = new FakeSender()
+    const result = {
+      kind: 'code' as const,
+      text: 'const a=1',
+      firstLine: 1,
+      line: 1,
+      language: 'typescript'
+    }
+    const previewTerminalFile = vi.fn(async () => result)
+    registerTerminalIpcHandlers(createInput({ ipcMain, previewTerminalFile }))
+    const command = { ...viewCommand(), rawTarget: 'src/a.ts:1', kind: 'code' }
+    const preview = (change = {}, source = sender) =>
+      ipcMain.invoke('cleancode:preview-terminal-file', { ...command, ...change }, source)
+    await ipcMain.invoke('cleancode:attach-terminal-view', viewCommand(), sender)
+    await expect(preview()).resolves.toEqual({ ok: true, value: result })
+    await expect(preview({}, new FakeSender())).resolves.toMatchObject({ ok: true, value: null })
+    await expect(preview({ generation: 42 })).resolves.toMatchObject({ ok: true, value: null })
+    for (const bad of [{ rawTarget: 'a'.repeat(4097) }, { kind: 'anything' }]) {
+      await expect(preview(bad)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_IPC_COMMAND' }
+      })
+    }
+    previewTerminalFile.mockImplementationOnce(async () => {
+      await ipcMain.invoke('cleancode:detach-terminal-view', viewCommand(), sender)
+      return result
+    })
+    await expect(preview()).resolves.toMatchObject({ ok: true, value: null })
+    await expect(preview()).resolves.toMatchObject({ ok: true, value: null })
+    expect(previewTerminalFile).toHaveBeenCalledTimes(2)
+    expect(previewTerminalFile).toHaveBeenCalledWith(command)
+  })
+
   it('forwards a bounded link target with the exact terminal view identity', async () => {
     const ipcMain = new FakeIpcMain()
     const openTerminalLink = vi.fn(async () => ({
@@ -369,6 +404,7 @@ function createInput(input: {
   readonly ipcMain: IpcMainLike
   readonly attachTerminalView?: TerminalIpcHandlersInput['attachTerminalView']
   readonly detachTerminalView?: TerminalIpcHandlersInput['detachTerminalView']
+  readonly previewTerminalFile?: TerminalIpcHandlersInput['previewTerminalFile']
   readonly openTerminalLink?: TerminalIpcHandlersInput['openTerminalLink']
   readonly updateTerminalScrollback?: TerminalIpcHandlersInput['updateTerminalScrollback']
   readonly logger?: Logger
@@ -382,6 +418,7 @@ function createInput(input: {
     listTerminalSessions: vi.fn(() => []),
     listTerminalWorkingDirectories: vi.fn(async () => []),
     logger: input.logger ?? new SilentLogger(),
+    previewTerminalFile: input.previewTerminalFile ?? vi.fn(),
     openTerminalLink: input.openTerminalLink ?? vi.fn(),
     openTerminalServiceEndpoint: vi.fn(),
     resizeTerminal: vi.fn(),

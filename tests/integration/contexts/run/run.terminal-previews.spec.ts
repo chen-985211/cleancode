@@ -1,0 +1,456 @@
+import { join } from 'node:path'
+import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
+import type {} from '../../../fixtures/terminalSurfacePresentation'
+
+const directory = join('test-results', 'terminal-previews')
+const fixture = useElectronComponentWindow(undefined, {
+  directory,
+  scope: 'Terminal path previews, inline layout, selection, hover, zoom and redraw'
+})
+
+// Keep Vite's cold module load outside the interaction deadline and give
+// every test a fresh document, including a fresh terminal registry.
+beforeEach(async () => {
+  const page = fixture.page
+  // Navigation retains the pointer. Enter the terminal only after it is ready.
+  await page.mouse.move(0, 0)
+  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
+  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
+})
+
+async function mountLinks(output: string, size = { width: 616, height: 580 }) {
+  const page = fixture.page
+  await page.evaluate(
+    async ({ output, size }) => {
+      const app = window.terminalPresentationFixture
+      app.mount({ previews: true, ...size })
+      await app.restoreContent(output)
+    },
+    { output, size }
+  )
+  // Buffer restoration finishes before xterm has presented its first interactive frame.
+  await page.locator('#terminal[data-terminal-content-ready="true"]').waitFor()
+  return page
+}
+
+async function hoverCell(column: number, row: number) {
+  const screen = fixture.page.locator('#terminal[data-terminal-content-ready="true"] .xterm-screen')
+  const position = await screen.evaluate(
+    (element, { column, row }) => {
+      const { columns, rows } = window.terminalPresentationFixture.state().dimensions
+      return {
+        x: ((column + 0.5) * element.clientWidth) / columns,
+        y: ((row + 0.5) * element.clientHeight) / rows
+      }
+    },
+    { column, row }
+  )
+  await screen.hover({ position })
+}
+
+it.each(['light', 'dark'])(
+  'fits the hover surface to the image without padding or a border (%s)',
+  async (theme) => {
+    await fixture.page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme
+    }, theme)
+    const page = await mountLinks('Viewed image ./image.png\r\n> ')
+    await page.locator('.terminal-inline-image img').waitFor({ timeout: 2500 })
+    await hoverCell('Viewed image ./'.length, 0)
+    const panel = page.locator('.terminal-image-preview')
+    const image = panel.locator('img')
+    await image.waitFor({ timeout: 2000 })
+    await page
+      .locator('#terminal')
+      .screenshot({ path: join(directory, theme + '-image-hover.png') })
+    const bounds = (await image.boundingBox())!
+    expect(await panel.boundingBox()).toEqual(bounds)
+    expect(bounds.width / bounds.height).toBeCloseTo(2, 2)
+    expect(await panel.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+      'rgba(0, 0, 0, 0)'
+    )
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
+  }
+)
+
+it.each(['source.ts:9', './image.png'])(
+  'dismisses the hover on %s when only the image overflow scrolls',
+  async (target) => {
+    const page = await mountLinks('')
+    await page.evaluate(async (target) => {
+      const app = window.terminalPresentationFixture
+      const { rows } = app.state().dimensions
+      const lines = Array.from({ length: rows }, (_, index) => 'output ' + index)
+      lines[rows - 7] = target
+      if (target !== './image.png') lines[rows - 6] = './image.png'
+      await app.restoreContent(lines.join('\r\n'))
+    }, target)
+    const image = page.locator(
+      '#terminal[data-terminal-content-ready="true"] .terminal-inline-image img'
+    )
+    await image.waitFor({ timeout: 2500 })
+    const path = (await page
+      .locator('.xterm-rows > div')
+      .filter({ hasText: target })
+      .boundingBox())!
+    await page.mouse.move(path.x + 12, path.y + path.height / 2)
+    const panel = page.locator('.terminal-image-preview,.terminal-code-preview')
+    await panel.waitFor({ timeout: 2500 })
+    const original = (await image.boundingBox())!
+    await page.locator('.xterm-screen').dispatchEvent('wheel', { deltaY: -32, deltaMode: 0 })
+    expect((await image.boundingBox())!.y).toBeGreaterThan(original.y + 20)
+    expect(await panel.count()).toBe(0)
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
+  }
+)
+
+it('scrolls forward when dragging a selection below the viewport with an image in history', async () => {
+  const page = await mountLinks(
+    'history\r\n'.repeat(50) + './image.png\r\n' + 'after image\r\n'.repeat(12) + 'end marker'
+  )
+  const image = page.locator('.terminal-inline-image img')
+  await image.waitFor({ timeout: 2500 })
+  const screen = (await page.locator('.xterm-screen').boundingBox())!
+  const end = page.locator('.xterm-rows > div').filter({ hasText: 'end marker' })
+  await end.waitFor({ timeout: 2000 })
+  await page.mouse.move(screen.x + 25, screen.y + 125)
+  await page.mouse.wheel(0, -36)
+  await end.waitFor({ state: 'detached', timeout: 2000 })
+  expect(await image.count()).toBe(1)
+  await page.mouse.down()
+  try {
+    await page.mouse.move(screen.x + 100, screen.y + screen.height + 36, { steps: 4 })
+    await page.locator('.xterm-selection > div').first().waitFor({ timeout: 2000 })
+    await end.waitFor({ timeout: 2000 })
+  } finally {
+    await page.mouse.up()
+  }
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('uses the OSC 8 destination for inline images and hover, even for a non-path label', async () => {
+  const page = await mountLinks(
+    'Viewed image \x1b]8;;file:///work/my%20shots/image.png\x07branch-workspace.png\x1b]8;;\x07\r\n' +
+      '\x1b]8;;./shots/image.png\x1b\\查看截图\x1b]8;;\x1b\\\r\n> '
+  )
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  expect(
+    await images.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('alt')))
+  ).toEqual(['/work/my shots/image.png', './shots/image.png'])
+  const label = page.locator('.xterm-rows > div').filter({ hasText: 'branch-workspace.png' })
+  const bounds = (await label.boundingBox())!
+  await page.mouse.move(bounds.x + 145, bounds.y + bounds.height / 2)
+  const hover = page.locator('.terminal-image-preview img')
+  await hover.waitFor({ timeout: 2500 })
+  expect(await hover.getAttribute('src')).toBe(await images.first().getAttribute('src'))
+  await page.keyboard.press('Escape')
+  await hover.waitFor({ state: 'hidden', timeout: 1500 })
+  await page.mouse.move(20, 20)
+  const caption = (await page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: '查看截图' })
+    .boundingBox())!
+  await page.mouse.move(caption.x + 12, caption.y + caption.height / 2)
+  await hover.waitFor({ timeout: 2500 })
+  expect(await hover.getAttribute('src')).toBe(await images.nth(1).getAttribute('src'))
+  await page.mouse.move(20, 20)
+  await hover.waitFor({ state: 'hidden', timeout: 1500 })
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('does not read a local lookalike when the link is remote, unsupported or invalid', async () => {
+  const page = await mountLinks(
+    [
+      'https://site/image.png',
+      'file://server/share/image.png',
+      'file:///bad%ZZ.png',
+      'javascript:alert(1)',
+      'file:///work/text.txt'
+    ]
+      .map((uri) => '\x1b]8;;' + uri + '\x07image.png\x1b]8;;\x07\r\n')
+      .join('') + './ok/image.png'
+  )
+  await page.locator('.terminal-inline-image img[alt="./ok/image.png"]').waitFor({ timeout: 2500 })
+  expect(
+    JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  ).toEqual(['./ok/image.png'])
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('merges a repeated OSC destination on a hard wrap without duplicating a completed link', async () => {
+  const link = (label: string) => '\x1b]8;;./test-results/image.png\x07' + label + '\x1b]8;;\x07'
+  const page = await mountLinks(
+    'Screenshot ' +
+      link('test-') +
+      '\r\n  ' +
+      link('results/image.png') +
+      '\r\n' +
+      link('image.png')
+  )
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  const list = JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  expect(list).toEqual(['./test-results/image.png', './test-results/image.png'])
+  const row = (await page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: 'results/image.png' })
+    .boundingBox())!
+  expect((await images.first().boundingBox())!.y).toBeGreaterThan(row.y)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('preserves separate paths after sentence punctuation and declines ambiguous short labels', async () => {
+  const page = await mountLinks(
+    'Viewed image image.png\r\nSaved.\r\n./first/image.png\r\n./other/image.png'
+  )
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  const list = JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  expect(list).toEqual(['./first/image.png', './other/image.png'])
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('keeps a standalone short image name independent from the preceding message', async () => {
+  const page = await mountLinks('Done.\r\nshot.png\r\nMore\r\nmy files\r\n./image.png')
+  await page.locator('.terminal-inline-image img').waitFor({ timeout: 2000 })
+  const list = JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  expect(list).toEqual(['shot.png', './image.png'])
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('joins indented filename and extension breaks and drops hover on redraw', async () => {
+  const page = await mountLinks('Result ./gallery/ima\r\n  ge.p\r\n  ng\r\n> ')
+  const image = page.locator('.terminal-inline-image img[alt="./gallery/image.png"]')
+  await image.waitFor({ timeout: 2000 })
+  const line = page.locator('.xterm-rows > div').filter({ hasText: 'gallery' })
+  const rect = (await line.boundingBox())!
+  await page.mouse.move(rect.x + 96, rect.y + rect.height / 2)
+  const preview = page.locator('.terminal-image-preview')
+  await preview.waitFor({ timeout: 2000 })
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('\x1b[H\x1b[2Jnew output')
+  )
+  await preview.waitFor({ state: 'hidden', timeout: 2000 })
+  await image.waitFor({ state: 'hidden', timeout: 2000 })
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('resolves the Viewed image basename and both parts of a path split by Codex', async () => {
+  const page = await mountLinks(
+    'Viewed image branch-workspace.png\r\n\r\n查看测试卡片截图 (test-\r\n  results/todo-drawer/branch-workspace.png)\r\n> '
+  )
+  const target = 'test-results/todo-drawer/branch-workspace.png'
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  expect(await images.count()).toBe(2)
+  for (const index of [0, 1]) expect(await images.nth(index).getAttribute('alt')).toBe(target)
+  const preview = page.locator('.terminal-image-preview img')
+  for (const [text, x] of [
+    ['Viewed image', 140],
+    ['test-', 160],
+    ['results/', 36]
+  ] as const) {
+    const rect = (await page.locator('.xterm-rows > div').filter({ hasText: text }).boundingBox())!
+    await page.mouse.move(rect.x + x, rect.y + rect.height / 2)
+    await preview.waitFor({ timeout: 2000 })
+    expect(await preview.getAttribute('alt')).toBe(target)
+    await page.mouse.move(20, 20)
+    await preview.waitFor({ state: 'hidden', timeout: 1500 })
+  }
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it.each(['dark', 'light'])(
+  'shows an inline screenshot between selectable lines and hovers a highlighted code location (%s)',
+  async (theme) => {
+    const page = fixture.page
+    page.setDefaultTimeout(3000)
+    await page.evaluate(async (theme) => {
+      document.documentElement.dataset.theme = theme
+      const app = window.terminalPresentationFixture
+      app.mount({ previews: true, width: theme === 'light' ? 400 : 640 })
+      const host = document.getElementById('terminal')!
+      host.style.transformOrigin = 'top left'
+      host.style.transform = theme === 'light' ? 'scale(0.85)' : 'none'
+      await app.restoreContent(
+        '完成截图\r\n![首页](./shots/image.png)\r\nsource.ts:9\r\nselectable text\r\n> '
+      )
+    }, theme)
+    const image = page.locator('.terminal-inline-image img')
+    await image.waitFor({ timeout: 2500 })
+    const path = page.locator('.xterm-rows > div').filter({ hasText: './shots/image.png' })
+    const code = page.locator('.xterm-rows > div').filter({ hasText: 'source.ts' })
+    const [before, box, after] = await Promise.all([
+      path.boundingBox(),
+      image.boundingBox(),
+      code.boundingBox()
+    ])
+    expect(box!.height).toBeGreaterThan(40)
+    expect(box!.y).toBeGreaterThanOrEqual(before!.y + before!.height - 1)
+    expect(after!.y).toBeGreaterThanOrEqual(box!.y + box!.height - 1)
+    await page.locator('#terminal').screenshot({ path: join(directory, theme + '-inline.png') })
+    await page.mouse.move(after!.x + 20, after!.y + after!.height / 2)
+    const hover = page.locator('.terminal-code-preview')
+    await hover.locator('[data-current] .hljs-keyword').waitFor({ timeout: 3000 })
+    expect(await hover.locator('[data-current]').textContent()).toContain('const language')
+    await page.locator('#terminal').screenshot({ path: join(directory, theme + '.png') })
+    await page.keyboard.press('Escape')
+    await hover.waitFor({ state: 'hidden', timeout: 1000 })
+    await image.click()
+    await page.locator('dialog img').waitFor({ timeout: 1000 })
+    await page.keyboard.press('Escape')
+    await page.locator('dialog').waitFor({ state: 'hidden', timeout: 1000 })
+    const row = page.locator('.xterm-rows > div').filter({ hasText: 'selectable text' })
+    const bounds = (await row.boundingBox())!
+    await page.mouse.move(bounds.x + 1, bounds.y + bounds.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + 56, bounds.y + bounds.height / 2, { steps: 4 })
+    await page.mouse.up()
+    const selected = await page
+      .locator('.xterm-selection > div')
+      .first()
+      .boundingBox({ timeout: 1500 })
+    expect(Math.abs(selected!.y - bounds.y)).toBeLessThan(1)
+    await page.evaluate(() => window.terminalPresentationFixture.restoreContent('new output'))
+    await image.waitFor({ state: 'hidden', timeout: 1500 })
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
+  },
+  15000
+)
+
+it('keeps the requested source line visible in a short viewport', async () => {
+  const page = await mountLinks('before\r\n'.repeat(4) + './source.ts:9\r\n> ', {
+    width: 400,
+    height: 200
+  })
+  await hoverCell(2, 4)
+  const panel = page.locator('.terminal-code-preview')
+  const current = (await panel.locator('[data-current]').boundingBox({ timeout: 3000 }))!
+  const box = (await panel.boundingBox())!
+  expect(
+    await panel.locator('strong').evaluate((label) => {
+      const text = document.createTreeWalker(label, NodeFilter.SHOW_TEXT).nextNode()!
+      const range = document.createRange()
+      range.setStart(text, 0)
+      range.setEnd(text, 1)
+      const first = range.getBoundingClientRect().x
+      range.setStart(text, 2)
+      range.setEnd(text, 3)
+      return first < range.getBoundingClientRect().x
+    })
+  ).toBe(true)
+  expect(current.y).toBeGreaterThan(box.y)
+  expect(current.y + current.height).toBeLessThanOrEqual(box.y + box.height)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('retries a path when the result follows a command mentioning a missing file', async () => {
+  const page = fixture.page
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true })
+    await app.restoreContent('save ./new-image.png\r\n')
+  })
+  await page.locator('#terminal[data-attempted]').waitFor({ timeout: 2000 })
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('saved ./new-image.png\r\n> ')
+  )
+  const image = page.locator('.terminal-inline-image img')
+  await image.waitFor({ timeout: 2000 })
+  const result = await page.locator('.xterm-rows > div').filter({ hasText: 'saved' }).boundingBox()
+  expect((await image.boundingBox())!.y).toBeGreaterThan(result!.y + result!.height)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('anchors the preview at the end of the path when a TUI repaints wrapped rows in place', async () => {
+  const page = fixture.page
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true })
+    const { columns, rows } = app.state().dimensions
+    await app.restoreContent(' '.repeat(columns * rows) + '\x1b[2;1H./image.png\x1b[3;1Hnext row')
+  })
+  const image = page.locator('.terminal-inline-image img')
+  await image.waitFor({ timeout: 2000 })
+  const next = page.locator('.xterm-rows > div').filter({ hasText: 'next row' })
+  const thumbnail = (await image.boundingBox())!
+  expect((await next.boundingBox())!.y).toBeGreaterThanOrEqual(thumbnail.y + thumbnail.height)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('reveals a match above image overflow and returns to the prompt when closing search', async () => {
+  const page = fixture.page
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true })
+    const { rows } = app.state().dimensions
+    await app.restoreContent('needle\r\n./image.png\r\n' + 'text\r\n'.repeat(rows - 3) + 'prompt')
+  })
+  await page.locator('.terminal-inline-image img').waitFor({ timeout: 2000 })
+  const screen = (await page.locator('.xterm-screen').boundingBox())!
+  const row = page.locator('.xterm-rows > div').filter({ hasText: 'needle' })
+  expect((await row.boundingBox())!.y).toBeLessThan(screen.y)
+  await page.evaluate(() => window.terminalPresentationFixture.search('needle'))
+  await page.locator('.xterm-selection > div').first().waitFor({ timeout: 2000 })
+  expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(screen.y)
+  await page.evaluate(() => window.terminalPresentationFixture.search(''))
+  await page.locator('.xterm-selection > div').first().waitFor({ state: 'hidden', timeout: 2000 })
+  const prompt = (await page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: 'prompt' })
+    .boundingBox())!
+  expect(prompt.y + prompt.height).toBeLessThanOrEqual(screen.y + screen.height + 1)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('tracks soft-wrapped image paths through live output, scrollback and full screen redraws', async () => {
+  const page = fixture.page
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true, width: 416 })
+    await app.restoreContent(
+      'history\r\n'.repeat(30) +
+        './' +
+        'folder/'.repeat(8) +
+        'image.png\r\n' +
+        'below\r\n'.repeat(3)
+    )
+  })
+  const image = page.locator('.terminal-inline-image img')
+  await image.waitFor({ timeout: 3000 })
+  const first = (await image.boundingBox())!
+  await page.evaluate(() => window.terminalPresentationFixture.appendOutput('another line\r\n'))
+  await page.waitForFunction(
+    (y) => {
+      const thumbnail = document.querySelector('.terminal-inline-image img')
+      return thumbnail !== null && thumbnail.getBoundingClientRect().y < y - 5
+    },
+    first.y,
+    { timeout: 2000 }
+  )
+  const second = (await image.boundingBox())!
+  await page.mouse.move(300, 240)
+  await page.mouse.wheel(0, -42)
+  await page.waitForFunction(
+    (y) => {
+      const thumbnail = document.querySelector('.terminal-inline-image img')
+      return thumbnail !== null && thumbnail.getBoundingClientRect().y > y + 5
+    },
+    second.y,
+    { timeout: 2000 }
+  )
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('\x1b[?1049h\x1b[H\x1b[2Jalternate screen')
+  )
+  await image.waitFor({ state: 'hidden', timeout: 2000 })
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('\x1b[H\x1b[2K./image.png\r\nvisible')
+  )
+  await image.waitFor({ timeout: 2000 })
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('\x1b[H\x1b[2Jnew frame')
+  )
+  await image.waitFor({ state: 'hidden', timeout: 2000 })
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+}, 15000)

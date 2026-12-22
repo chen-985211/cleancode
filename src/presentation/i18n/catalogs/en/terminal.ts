@@ -123,6 +123,7 @@ export const enTerminalMessages = {
   'terminal.search.previous': 'Previous match',
   'terminal.search.next': 'Next match',
   'terminal.search.close': 'Close search',
+  'terminal.preview.close': 'Close image preview',
   'terminal.link.openFailed': 'This terminal link could not be opened',
   'terminal.paste.confirmTitle': 'Confirm terminal paste',
   'terminal.paste.confirmControls':

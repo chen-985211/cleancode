@@ -187,6 +187,38 @@ it('keeps full-width punctuation at a stable Agent terminal cell width', async (
   expect(Math.abs(punctuationWidths.repeated - punctuationWidths.single)).toBeLessThanOrEqual(0.1)
 })
 
+it('searches only the focused Agent, then returns keyboard input to its terminal', async () => {
+  await mountAgentWorkspace('dom')
+  const shell = page.locator('.agent-console__terminal-shell').first()
+  const input = shell.locator('textarea.xterm-helper-textarea')
+  await input.focus()
+  await page.keyboard.press('Control+f')
+  const search = shell.getByRole('searchbox')
+  await search.waitFor({ timeout: 2500 })
+  await search.fill('latest')
+  await page.waitForFunction(
+    () =>
+      /^[1-9]\d* \/ [1-9]/u.test(
+        document.querySelector('.terminal-search__results')?.textContent ?? ''
+      ),
+    undefined,
+    { timeout: 2500 }
+  )
+  expect(await page.getByRole('searchbox').count()).toBe(1)
+  const results = shell.locator('.terminal-search__results')
+  const first = await results.textContent()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(
+    (count) => document.querySelector('.terminal-search__results')?.textContent !== count,
+    first,
+    { timeout: 2500 }
+  )
+  await shell.screenshot({ path: join('test-results', 'terminal-previews', 'agent-search.png') })
+  await page.keyboard.press('Escape')
+  await search.waitFor({ state: 'hidden', timeout: 2500 })
+  expect(await input.evaluate((element) => element === document.activeElement)).toBe(true)
+})
+
 async function mountAgentWorkspace(renderer: 'webgl' | 'dom') {
   await page.goto(
     `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?${renderer}`

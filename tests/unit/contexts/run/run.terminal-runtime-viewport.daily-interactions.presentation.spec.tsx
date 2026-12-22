@@ -209,9 +209,11 @@ describe('terminal viewport daily interactions', () => {
     Object.defineProperty(composing, 'isComposing', { value: true })
     expect(handler?.(composing)).toBe(true)
 
-    expect(
-      handler?.(new KeyboardEvent('keydown', { cancelable: true, key: 'f', metaKey: true }))
-    ).toBe(false)
+    act(() => {
+      expect(
+        handler?.(new KeyboardEvent('keydown', { cancelable: true, key: 'f', metaKey: true }))
+      ).toBe(false)
+    })
     const input = await workspace.findByRole('searchbox', { name: '搜索终端输出' })
     const search = phaseTwoMockState.searchAddons[0]
     fireEvent.change(input, { target: { value: 'error' } })
