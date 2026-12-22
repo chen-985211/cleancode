@@ -153,8 +153,9 @@ class XtermTerminalSurface implements TerminalSurface {
       createTerminalFileLinkProvider(
         this.terminal,
         (target) => this.onOpenLink(target),
-        (target, event) => this.previews?.hover(target, event),
-        () => this.previews?.leave()
+        (target, event, range) => this.previews?.hover(target, event, range),
+        () => this.previews?.leave(),
+        () => this.previews?.links
       )
     )
   }

@@ -1,4 +1,10 @@
-import type { IBufferLine, ILink, ILinkProvider, Terminal as XTerm } from '@xterm/xterm'
+import type {
+  IBufferRange,
+  IBufferLine,
+  ILink,
+  ILinkProvider,
+  Terminal as XTerm
+} from '@xterm/xterm'
 import { terminalPreviewFormat } from '../../application/services/terminalPreviewFormat'
 
 export interface TerminalFileLinkCandidate {
@@ -6,9 +12,15 @@ export interface TerminalFileLinkCandidate {
   readonly text: string
 }
 
+export interface TerminalImageLink {
+  readonly target: string
+  readonly range: IBufferRange
+  readonly explicit: boolean
+}
+
 // Consume quoted paths and Markdown destinations as units, including spaces.
 const localPathPattern =
-  /\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)|(?:^|[\s(（：])(?:"([^"]+)"|'([^']+)'|`([^`]+)`|([^\s"'`<>：\]]+))/gu
+  /\]\(((?:[^()\r\n]|\([^()\r\n]*\))+)\)|(?:^|[\s(（：])(?:"([^"]+)"|'([^']+)'|`([^`]+)`|(?![(（])([^\s"'`<>：\]]+))/gu
 
 function isBareFile(text: string, explicit: boolean) {
   const format = terminalPreviewFormat(text)
@@ -68,32 +80,45 @@ export function readTerminalLogicalLine(terminal: XTerm, row: number) {
   return { last, lastNonEmpty, text, cell }
 }
 
+export function overlaps(a: IBufferRange, b: IBufferRange) {
+  const before = (p: IBufferRange['start'], q: IBufferRange['end']) =>
+    p.y < q.y || (p.y === q.y && p.x < q.x)
+  return !before(a.end, b.start) && !before(b.end, a.start)
+}
+
 export function createTerminalFileLinkProvider(
   terminal: XTerm,
   onActivate: (target: string) => void,
-  onHover?: (target: string, event: MouseEvent) => void,
-  onLeave?: () => void
+  onHover?: (target: string, event: MouseEvent, range: IBufferRange) => void,
+  onLeave?: () => void,
+  getImages?: () => readonly TerminalImageLink[] | undefined
 ): ILinkProvider {
   return {
     provideLinks: (bufferLineNumber, callback) => {
       const line = readTerminalLogicalLine(terminal, bufferLineNumber - 1)
-      const links = findTerminalFileLinkCandidates(line.text).flatMap((candidate) => {
+      const images = getImages?.()
+      const onRow = (range: IBufferRange) =>
+        range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
+      const targets = images?.filter((image) => onRow(image.range)) ?? []
+      for (const candidate of findTerminalFileLinkCandidates(line.text)) {
+        if (images && terminalPreviewFormat(candidate.text)?.kind === 'image') continue
         const start = line.cell(candidate.startIndex)
         const end = line.cell(candidate.startIndex + candidate.text.length - 1)
-        if (!start || !end || start.y > bufferLineNumber || end.y < bufferLineNumber) return []
-        return [
-          {
-            activate: (event: MouseEvent, text: string) => {
-              if (hasOpenModifier(event)) onActivate(text)
-            },
-            hover: (event) => onHover?.(candidate.text, event),
-            leave: () => onLeave?.(),
-            decorations: { pointerCursor: true, underline: true },
-            range: { start, end },
-            text: candidate.text
-          } satisfies ILink
-        ]
-      })
+        if (!start || !end) continue
+        const range = { start, end }
+        if (onRow(range) && !targets.some((link) => overlaps(link.range, range)))
+          targets.push({ target: candidate.text, range, explicit: false })
+      }
+      const links: ILink[] = targets.map(({ target, range }) => ({
+        activate: (event) => {
+          if (hasOpenModifier(event)) onActivate(target)
+        },
+        hover: (event) => onHover?.(target, event, range),
+        leave: () => onLeave?.(),
+        decorations: { pointerCursor: true, underline: true },
+        range,
+        text: target
+      }))
       callback(links.length > 0 ? links : undefined)
     }
   }

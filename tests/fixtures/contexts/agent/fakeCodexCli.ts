@@ -134,6 +134,8 @@ export async function readFakeCodexCliReports(
 function createFakeCodexProgram(): string {
   return `import { spawn } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { join } from 'node:path'
 
 const CSI = '\\x1b['
 const OSC = '\\x1b]'
@@ -355,7 +357,9 @@ function draw() {
     CSI +
     '0m'
   if (process.env.CLEANCODE_FAKE_CODEX_FILE_PATHS === '1') {
-    output += CSI + '3;1H' + 'Screenshot ./home.png' + CSI + '4;1H' + './home.ts:2'
+    const uri = pathToFileURL(join(cwd, 'test results', 'home.png')).href
+    output += CSI + '3;1H' + 'Viewed image ' + OSC + '8;;' + uri + ST + 'home.png' + OSC + '8;;' + ST
+    output += CSI + '4;1H' + './home.ts:2'
   }
   if (process.env.CLEANCODE_FAKE_CODEX_RASTER === '1') {
     for (let row = 2; row <= Math.min(rows, 8); row++) {

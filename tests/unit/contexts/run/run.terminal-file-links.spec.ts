@@ -1,4 +1,25 @@
 import { findTerminalFileLinkCandidates } from '../../../../src/contexts/run/presentation/terminal-surface/terminalFileLinks'
+import { localImageTarget } from '../../../../src/contexts/run/presentation/terminal-surface/terminalImageLinks'
+
+describe('OSC 8 image destinations', () => {
+  it.each([
+    ['file:///work/test%20results/%E5%9B%BE.png#part', '/work/test results/图.png'],
+    ['file:///C:/My%20Project/home.png', 'C:/My Project/home.png'],
+    ['file://localhost/work/file.jpg', '/work/file.jpg'],
+    ['test-results/图.png', 'test-results/图.png'],
+    [String.raw`C:\work\home.jpeg`, String.raw`C:\work\home.jpeg`],
+    ['https://site/test.png', null],
+    ['file://network/share/test.png', null],
+    ['file:////share/test.png', null],
+    ['file:///x%2fy.png', null],
+    ['file:///bad%00.png', null],
+    ['file:///bad%XX.png', null],
+    ['file:///etc/file.ts', null],
+    ['ssh:folder/a.png', null]
+  ])('resolves only local image references in %s', (input, expected) => {
+    expect(localImageTarget(input)).toBe(expected)
+  })
+})
 
 describe('terminal file link recognition', () => {
   it('recognizes workspace-style paths with optional line and column suffixes', () => {

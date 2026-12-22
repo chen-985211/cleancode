@@ -146,6 +146,10 @@ function mount(
       ? {
           closeLabel: '关闭预览',
           load: async (rawTarget: string, kind: 'code' | 'image') => {
+            if (kind === 'image') {
+              const requests = JSON.parse(host.dataset.imageRequests ?? '[]') as string[]
+              host.dataset.imageRequests = JSON.stringify([...requests, rawTarget])
+            }
             if (kind === 'code')
               return {
                 kind: 'code',
@@ -158,7 +162,11 @@ function mount(
               host.dataset.attempted = 'true'
               return null
             }
-            if (!rawTarget.endsWith('image.png')) return null
+            if (
+              !rawTarget.endsWith('image.png') &&
+              rawTarget !== 'test-results/todo-drawer/branch-workspace.png'
+            )
+              return null
             const canvas = document.createElement('canvas')
             canvas.width = 400
             canvas.height = 200

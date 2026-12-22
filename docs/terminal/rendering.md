@@ -267,6 +267,8 @@ localY = (clientY - rect.top) / scaleY - topPadding
 
 `TerminalFilePreviews` 从当前 xterm buffer 读取可见逻辑行，拼接软换行，按出现位置和路径跟踪图片。每个视图最多保留可见范围内最后 8 个图片候选，同时处理 2 个。第一次成功解码图片后，该 surface 切换至 DOM renderer，以便 `TerminalPreviewLayout` 在路径行下方给缩略图留出空间，同步移动选区、搜索标记与输入层。实际字符、PTY 行列与快照内容保持原样。
 
+`readTerminalImages` 读取 xterm 字符格保存的 OSC 8 链接，按真实目标识别图片。仅将本地 `file:` 地址转换成路径，交给既有 Run 预览授权。纯文本路径按软换行和有限的相邻行线索拼接，按末字符定位缩略图。悬浮预览复用同一位置的图片资源。xterm 6 的公开链接事件只在交互时触发，内嵌识别依赖内部字符属性和链接服务。升级时需验证这些字段及原生链接的命中优先级。恢复后若快照只保留文字，则仅使用文字线索。
+
 排障时先核对当前视图与工作区授权，再检查逻辑行、图片位置和下方文本的命中行。用 `run.terminal-previews.spec.ts` 检查缩放、拖选、滚动、缓冲区切换和悬停，用 `agent-terminal-previews.e2e.spec.ts` 验证真实 Agent PTY 到 Electron 的读取与搜索链路。
 
 ## 关键证据

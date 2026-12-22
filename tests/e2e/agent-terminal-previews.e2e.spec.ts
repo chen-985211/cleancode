@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForAgentTerminalReady } from '../support/e2eAgentRuntime'
 import { createCodexAgent, launchWorkspaceAgentsE2e } from '../support/e2eWorkspaceAgents'
@@ -27,7 +27,8 @@ it(
     })
     await page.getByRole('button', { name: '添加项目' }).click()
     await writeFile(join(workbench.projectDirectory, 'home.ts'), '// home\nexport const home = 1')
-    await page.screenshot({ path: join(workbench.projectDirectory, 'home.png') })
+    await mkdir(join(workbench.projectDirectory, 'test results'))
+    await page.screenshot({ path: join(workbench.projectDirectory, 'test results', 'home.png') })
     await createCodexAgent(page)
     const { agentId } = await waitForAgentTerminalReady(page)
     const node = page.locator('[data-agent-console-node="' + agentId + '"]')
@@ -35,6 +36,17 @@ it(
     await image.waitFor({ timeout: 10000 })
     await waitForCanvasViewportToSettle(page)
     expect(await image.evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(1)
+    const label = node.locator('.xterm-rows > div').filter({ hasText: 'Viewed image home.png' })
+    const labelBounds = (await label.boundingBox())!
+    await page.mouse.move(labelBounds.x + 135, labelBounds.y + labelBounds.height / 2)
+    const preview = node.locator('.terminal-image-preview img')
+    await preview.waitFor({ timeout: 5000 })
+    expect(await preview.getAttribute('src')).toBe(await image.getAttribute('src'))
+    await node.screenshot({
+      path: join('test-results', 'terminal-previews', 'codex-image-hover.png')
+    })
+    await page.mouse.move(10, 10)
+    await preview.waitFor({ state: 'hidden' })
     await image.click()
     await node.locator('dialog img').waitFor({ timeout: 5000 })
     await page.keyboard.press('Escape')

@@ -8,6 +8,151 @@ const fixture = useElectronComponentWindow(undefined, {
   scope: 'Terminal path previews, inline layout, selection, hover, zoom and redraw'
 })
 
+async function mountLinks(output: string) {
+  const page = fixture.page
+  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
+  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
+  await page.evaluate(async (text) => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true, width: 616, height: 580 })
+    await app.restoreContent(text)
+  }, output)
+  return page
+}
+
+it('uses the OSC 8 destination for inline images and hover, even for a non-path label', async () => {
+  const page = await mountLinks(
+    'Viewed image \x1b]8;;file:///work/my%20shots/image.png\x07branch-workspace.png\x1b]8;;\x07\r\n' +
+      '\x1b]8;;./shots/image.png\x1b\\查看截图\x1b]8;;\x1b\\\r\n> '
+  )
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  expect(
+    await images.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('alt')))
+  ).toEqual(['/work/my shots/image.png', './shots/image.png'])
+  const label = page.locator('.xterm-rows > div').filter({ hasText: 'branch-workspace.png' })
+  const bounds = (await label.boundingBox())!
+  await page.mouse.move(bounds.x + 145, bounds.y + bounds.height / 2)
+  const hover = page.locator('.terminal-image-preview img')
+  await hover.waitFor({ timeout: 2500 })
+  expect(await hover.getAttribute('src')).toBe(await images.first().getAttribute('src'))
+  await page.keyboard.press('Escape')
+  await hover.waitFor({ state: 'hidden', timeout: 1500 })
+  await page.mouse.move(20, 20)
+  const caption = (await page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: '查看截图' })
+    .boundingBox())!
+  await page.mouse.move(caption.x + 12, caption.y + caption.height / 2)
+  await hover.waitFor({ timeout: 2500 })
+  expect(await hover.getAttribute('src')).toBe(await images.nth(1).getAttribute('src'))
+  await page.mouse.move(20, 20)
+  await hover.waitFor({ state: 'hidden', timeout: 1500 })
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('does not read a local lookalike when the link is remote, unsupported or invalid', async () => {
+  const page = await mountLinks(
+    [
+      'https://site/image.png',
+      'file://server/share/image.png',
+      'file:///bad%ZZ.png',
+      'javascript:alert(1)',
+      'file:///work/text.txt'
+    ]
+      .map((uri) => '\x1b]8;;' + uri + '\x07image.png\x1b]8;;\x07\r\n')
+      .join('') + './ok/image.png'
+  )
+  await page.locator('.terminal-inline-image img[alt="./ok/image.png"]').waitFor({ timeout: 2500 })
+  expect(
+    JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  ).toEqual(['./ok/image.png'])
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('merges a repeated OSC destination on a hard wrap without duplicating a completed link', async () => {
+  const link = (label: string) => '\x1b]8;;./test-results/image.png\x07' + label + '\x1b]8;;\x07'
+  const page = await mountLinks(
+    'Screenshot ' +
+      link('test-') +
+      '\r\n  ' +
+      link('results/image.png') +
+      '\r\n' +
+      link('image.png')
+  )
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  const list = JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  expect(list).toEqual(['./test-results/image.png', './test-results/image.png'])
+  const row = (await page
+    .locator('.xterm-rows > div')
+    .filter({ hasText: 'results/image.png' })
+    .boundingBox())!
+  expect((await images.first().boundingBox())!.y).toBeGreaterThan(row.y)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('preserves separate paths after sentence punctuation and declines ambiguous short labels', async () => {
+  const page = await mountLinks(
+    'Viewed image image.png\r\nSaved.\r\n./first/image.png\r\n./other/image.png'
+  )
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  const list = JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  expect(list).toEqual(['./first/image.png', './other/image.png'])
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('keeps a standalone short image name independent from the preceding message', async () => {
+  const page = await mountLinks('Done.\r\nshot.png\r\nMore\r\nmy files\r\n./image.png')
+  await page.locator('.terminal-inline-image img').waitFor({ timeout: 2000 })
+  const list = JSON.parse((await page.locator('#terminal').getAttribute('data-image-requests'))!)
+  expect(list).toEqual(['shot.png', './image.png'])
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('joins indented filename and extension breaks and drops hover on redraw', async () => {
+  const page = await mountLinks('Result ./gallery/ima\r\n  ge.p\r\n  ng\r\n> ')
+  const image = page.locator('.terminal-inline-image img[alt="./gallery/image.png"]')
+  await image.waitFor({ timeout: 2000 })
+  const line = page.locator('.xterm-rows > div').filter({ hasText: 'gallery' })
+  const rect = (await line.boundingBox())!
+  await page.mouse.move(rect.x + 96, rect.y + rect.height / 2)
+  const preview = page.locator('.terminal-image-preview')
+  await preview.waitFor({ timeout: 2000 })
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('\x1b[H\x1b[2Jnew output')
+  )
+  await preview.waitFor({ state: 'hidden', timeout: 2000 })
+  await image.waitFor({ state: 'hidden', timeout: 2000 })
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('resolves the Viewed image basename and both parts of a path split by Codex', async () => {
+  const page = await mountLinks(
+    'Viewed image branch-workspace.png\r\n\r\n查看测试卡片截图 (test-\r\n  results/todo-drawer/branch-workspace.png)\r\n> '
+  )
+  const target = 'test-results/todo-drawer/branch-workspace.png'
+  const images = page.locator('.terminal-inline-image img')
+  await images.nth(1).waitFor({ timeout: 2500 })
+  expect(await images.count()).toBe(2)
+  for (const index of [0, 1]) expect(await images.nth(index).getAttribute('alt')).toBe(target)
+  const preview = page.locator('.terminal-image-preview img')
+  for (const [text, x] of [
+    ['Viewed image', 140],
+    ['test-', 160],
+    ['results/', 36]
+  ] as const) {
+    const rect = (await page.locator('.xterm-rows > div').filter({ hasText: text }).boundingBox())!
+    await page.mouse.move(rect.x + x, rect.y + rect.height / 2)
+    await preview.waitFor({ timeout: 2000 })
+    expect(await preview.getAttribute('alt')).toBe(target)
+    await page.mouse.move(20, 20)
+    await preview.waitFor({ state: 'hidden', timeout: 1500 })
+  }
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
 it.each(['dark', 'light'])(
   'shows an inline screenshot between selectable lines and hovers a highlighted code location (%s)',
   async (theme) => {

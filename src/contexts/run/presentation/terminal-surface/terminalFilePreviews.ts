@@ -1,6 +1,7 @@
-import type { Terminal, IDisposable } from '@xterm/xterm'
+import type { Terminal, IDisposable, IBufferRange } from '@xterm/xterm'
 import { terminalPreviewFormat } from '../../application/services/terminalPreviewFormat'
-import { findTerminalFileLinkCandidates, readTerminalLogicalLine } from './terminalFileLinks'
+import { readTerminalImages } from './terminalImageLinks'
+import type { TerminalImageLink } from './terminalFileLinks'
 import type { TerminalFilePreviewSource } from './terminalFilePreviewSource'
 import { TerminalPreviewLayout, type InlinePicture } from './terminalPreviewLayout'
 import { renderCodePreview } from './terminalCodePreview'
@@ -13,7 +14,13 @@ interface PictureResource {
 const maxVisibleImages = 8
 const maxPendingImages = 2
 
+function imageKey(target: string, range: IBufferRange) {
+  return [range.end.y, range.end.x, target].join(':')
+}
+
 export class TerminalFilePreviews {
+  links: readonly TerminalImageLink[] = []
+  private imageHover?: { key: string; x: number; y: number }
   private readonly pictures = new Map<string, PictureResource>()
   private pending = 0
   private readonly layout: TerminalPreviewLayout
@@ -46,16 +53,35 @@ export class TerminalFilePreviews {
     this.layout.revealMatch(active ? this.terminal.getSelectionPosition()?.start.y : undefined)
   }
 
-  hover(target: string, event: MouseEvent) {
+  hover(target: string, event: MouseEvent, range: IBufferRange) {
     this.leave()
-    if (terminalPreviewFormat(target)?.kind !== 'code') return
+    const format = terminalPreviewFormat(target)
+    if (!format) return
     const revision = this.hoverId
     const rect = this.host.getBoundingClientRect()
     const x = ((event.clientX - rect.left) * this.host.clientWidth) / rect.width
     const y = ((event.clientY - rect.top) * this.host.clientHeight) / rect.height
     this.timer = window.setTimeout(() => {
-      void this.showCode(target, revision, x, y).catch(() => undefined)
+      if (format.kind === 'image') {
+        this.imageHover = { key: imageKey(target, range), x, y }
+        this.showImage()
+      } else void this.showCode(target, revision, x, y).catch(() => undefined)
     }, 280)
+  }
+
+  private showImage() {
+    if (!this.imageHover || this.panel) return
+    const { key, x, y } = this.imageHover
+    const picture = this.pictures.get(key)?.picture
+    if (!picture) return
+    const panel = document.createElement('div')
+    panel.className = 'terminal-image-preview'
+    panel.setAttribute('role', 'tooltip')
+    const image = picture.image.cloneNode() as HTMLImageElement
+    image.alt = picture.image.alt
+    image.style.maxHeight = Math.max(1, Math.max(y, this.host.clientHeight - y) - 32) + 'px'
+    panel.append(image)
+    this.positionPanel(panel, x, y)
   }
 
   private async showCode(target: string, revision: number, x: number, y: number) {
@@ -63,6 +89,10 @@ export class TerminalFilePreviews {
     if (this.hoverId !== revision || code?.kind !== 'code') return
     const panel = await renderCodePreview(target, code)
     if (this.hoverId !== revision) return
+    this.positionPanel(panel, x, y)
+  }
+
+  private positionPanel(panel: HTMLElement, x: number, y: number) {
     document.addEventListener('keydown', this.keydown, true)
     this.panel = panel
     this.host.append(panel)
@@ -95,6 +125,7 @@ export class TerminalFilePreviews {
   }
 
   readonly leave = () => {
+    this.imageHover = undefined
     this.hoverId++
     window.clearTimeout(this.timer)
     document.removeEventListener('keydown', this.keydown, true)
@@ -120,25 +151,13 @@ export class TerminalFilePreviews {
       this.reset()
       this.bufferType = buffer.type
     }
-    const first = buffer.viewportY
-    const end = first + terminal.rows
-    let lastRow = Math.min(terminal.rows - 1, buffer.baseY + buffer.cursorY - first)
+    const { images, lastRow } = readTerminalImages(terminal)
+    this.links = images
     const visible = new Map<string, { row: number; target: string }>()
-    for (let i = first; i < end;) {
-      const line = readTerminalLogicalLine(terminal, i)
-      lastRow = Math.max(lastRow, Math.min(line.lastNonEmpty, end - 1) - first)
-      if (/\.(?:png|jpe?g|webp|gif)\b/iu.test(line.text)) {
-        for (const { text: target, startIndex } of findTerminalFileLinkCandidates(line.text)) {
-          if (terminalPreviewFormat(target)?.kind !== 'image') continue
-          // Cursor-addressed TUI redraws can retain wrap flags on subsequent rows.
-          const anchor = line.cell(startIndex + target.length - 1)
-          if (!anchor || anchor.y <= first || anchor.y > end) continue
-          if (visible.size >= maxVisibleImages) visible.delete(visible.keys().next().value!)
-          visible.set([anchor.y, anchor.x, target].join(':'), { row: anchor.y - first - 1, target })
-        }
-      }
-      i = Math.max(line.last + 1, i + 1)
+    for (const { target, range } of images.slice(-maxVisibleImages)) {
+      visible.set(imageKey(target, range), { row: range.end.y - buffer.viewportY - 1, target })
     }
+    if (this.imageHover && !visible.has(this.imageHover.key)) this.leave()
     // A command can mention a path before the file exists. A later result at
     // the same path is a new occurrence, including when it replaces an image.
     for (const [key, resource] of this.pictures) {
@@ -159,6 +178,7 @@ export class TerminalFilePreviews {
     }
     if (rendered.length) this.enableRows()
     this.layout.show(rendered, lastRow)
+    this.showImage()
   }
 
   private async loadImage(key: string, target: string, row: number, resource: PictureResource) {
@@ -169,6 +189,7 @@ export class TerminalFilePreviews {
       const blob = new Blob([new Uint8Array(result.bytes)], { type: result.mime })
       resource.url = URL.createObjectURL(blob)
       const image = new Image()
+      image.alt = target
       image.src = resource.url
       await image.decode()
       if (this.pictures.get(key) !== resource) return
@@ -224,6 +245,7 @@ export class TerminalFilePreviews {
     this.dialog?.close()
     this.dialog = null
     this.leave()
+    this.links = []
     this.layout.reset()
     for (const entry of this.pictures.values()) if (entry.url) URL.revokeObjectURL(entry.url)
     this.pictures.clear()
