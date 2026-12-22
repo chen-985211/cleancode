@@ -8,10 +8,16 @@ const fixture = useElectronComponentWindow(undefined, {
   scope: 'Terminal path previews, inline layout, selection, hover, zoom and redraw'
 })
 
-async function mountLinks(output: string) {
+// Keep Vite's cold module load outside the interaction deadline and give
+// every test a fresh document, including a fresh terminal registry.
+beforeEach(async () => {
   const page = fixture.page
   await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
   await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
+})
+
+async function mountLinks(output: string) {
+  const page = fixture.page
   await page.evaluate(async (text) => {
     const app = window.terminalPresentationFixture
     app.mount({ previews: true, width: 616, height: 580 })
@@ -240,8 +246,6 @@ it.each(['dark', 'light'])(
   async (theme) => {
     const page = fixture.page
     page.setDefaultTimeout(3000)
-    await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
-    await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
     await page.evaluate(async (theme) => {
       document.documentElement.dataset.theme = theme
       const app = window.terminalPresentationFixture
@@ -297,8 +301,6 @@ it.each(['dark', 'light'])(
 
 it('keeps the requested source line visible in a short viewport', async () => {
   const page = fixture.page
-  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
-  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
   await page.evaluate(async () => {
     const app = window.terminalPresentationFixture
     app.mount({ previews: true, width: 400, height: 200 })
@@ -329,8 +331,6 @@ it('keeps the requested source line visible in a short viewport', async () => {
 
 it('retries a path when the result follows a command mentioning a missing file', async () => {
   const page = fixture.page
-  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
-  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
   await page.evaluate(async () => {
     const app = window.terminalPresentationFixture
     app.mount({ previews: true })
@@ -349,8 +349,6 @@ it('retries a path when the result follows a command mentioning a missing file',
 
 it('anchors the preview at the end of the path when a TUI repaints wrapped rows in place', async () => {
   const page = fixture.page
-  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
-  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
   await page.evaluate(async () => {
     const app = window.terminalPresentationFixture
     app.mount({ previews: true })
@@ -367,8 +365,6 @@ it('anchors the preview at the end of the path when a TUI repaints wrapped rows 
 
 it('reveals a match above image overflow and returns to the prompt when closing search', async () => {
   const page = fixture.page
-  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
-  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
   await page.evaluate(async () => {
     const app = window.terminalPresentationFixture
     app.mount({ previews: true })
@@ -394,8 +390,6 @@ it('reveals a match above image overflow and returns to the prompt when closing 
 
 it('tracks soft-wrapped image paths through live output, scrollback and full screen redraws', async () => {
   const page = fixture.page
-  await page.goto(fixture.baseUrl + 'tests/fixtures/terminalSurfacePresentation.html')
-  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
   await page.evaluate(async () => {
     const app = window.terminalPresentationFixture
     app.mount({ previews: true, width: 416 })
