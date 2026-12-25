@@ -135,7 +135,13 @@ export function AgentSettingsPane({
         <h2>{t('settings.agents.title')}</h2>
       </header>
 
-      <section className="agent-settings-preferences" aria-label={t('settings.agents.preferences')}>
+      <h3 id="agent-defaults-heading" className="settings-group-title">
+        {t('settings.agents.preferences')}
+      </h3>
+      <section
+        className="agent-settings-preferences settings-group-surface"
+        aria-labelledby="agent-defaults-heading"
+      >
         <div className="agent-settings-preference-row">
           <span>
             <strong>{t('settings.agents.permission')}</strong>

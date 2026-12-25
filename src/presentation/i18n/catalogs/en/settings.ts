@@ -71,6 +71,8 @@ export const enSettingsMessages = {
   'settings.shortcuts.command.quickExecution3': 'Run quick slot 3',
   'settings.shortcuts.command.quickExecution4': 'Run quick slot 4',
   'settings.shortcuts.command.quickExecution5': 'Run quick slot 5',
+  'settings.canvas.navigation': 'View and navigation',
+  'settings.canvas.details': 'Display details',
   'settings.canvas.title': 'Canvas',
   'settings.canvas.zoomOnBlankClick': 'Zoom out on blank canvas click',
   'settings.canvas.zoomOnBlankClickDescription':
@@ -88,6 +90,8 @@ export const enSettingsMessages = {
   'settings.canvas.followQuickExecutionTarget': 'Follow quick execution targets',
   'settings.canvas.followQuickExecutionTargetDescription':
     'After running a keyboard shortcut, bring its terminal, workflow, or combination into view.',
+  'settings.terminal.output': 'Output',
+  'settings.terminal.workflow': 'Workflow',
   'settings.terminal.title': 'Terminal',
   'settings.terminal.scrollback': 'Scrollback history',
   'settings.terminal.scrollbackRows': '{rows} lines',
@@ -133,6 +137,8 @@ export const enSettingsMessages = {
   'settings.agents.saveLaunch': 'Save',
   'settings.agents.openDocumentation': 'Open {agent} documentation',
   'settings.agents.installGuide': 'Install guide',
+  'settings.mcp.defaults': 'Defaults',
+  'settings.mcp.categories': 'Tool categories',
   'settings.mcp.title': 'CleanCode MCP',
   'settings.mcp.loading': 'Loading MCP settings…',
   'settings.mcp.unavailable': 'MCP settings are unavailable. Reopen settings to try again.',

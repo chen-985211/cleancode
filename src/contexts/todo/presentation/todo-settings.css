@@ -1,0 +1,34 @@
+.todo-settings-pane {
+  width: min(100%, 760px);
+  justify-self: center;
+}
+
+.todo-settings-pane .todo-settings-pane__header h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.todo-settings-drop {
+  margin-block: 36px;
+}
+
+.todo-settings-drop h3 {
+  margin: 0 0 12px;
+  color: var(--cc-foreground);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.todo-settings-drop__description {
+  margin: 12px 0 0;
+  max-width: 48ch;
+  min-height: 3.2em;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}

@@ -11,16 +11,7 @@ import {
 } from '../../../shared/motion/motionSpring'
 import type { SpringProgressMotionFrameScheduler } from '../../../shared/motion/springProgressMotion'
 
-export type ApplicationSettingsPane =
-  | 'about'
-  | 'agents'
-  | 'mcp'
-  | 'canvas'
-  | 'diagnostics'
-  | 'shortcuts'
-  | 'terminal'
-  | 'todo'
-  | 'workspace'
+export type ApplicationSettingsPane = (typeof applicationSettingsPaneOrder)[number]
 export type ApplicationSettingsPaneDirection = 'backward' | 'forward' | 'none'
 
 export interface ApplicationSettingsPaneMotionRoot {
@@ -65,7 +56,7 @@ interface LiveLayerMotion {
 
 export const applicationSettingsPaneEntryOffset = 30
 
-const paneOrder: readonly ApplicationSettingsPane[] = [
+export const applicationSettingsPaneOrder = [
   'shortcuts',
   'canvas',
   'workspace',
@@ -75,7 +66,7 @@ const paneOrder: readonly ApplicationSettingsPane[] = [
   'mcp',
   'diagnostics',
   'about'
-]
+] as const
 const dynamics = { dampingRatio: 1, response: 0.3 }
 const opacityProperty = '--application-settings-pane-motion-opacity'
 const translationProperty = '--application-settings-pane-motion-x'
@@ -86,7 +77,8 @@ export function resolveApplicationSettingsPaneDirection(
   from: ApplicationSettingsPane,
   to: ApplicationSettingsPane
 ): ApplicationSettingsPaneDirection {
-  const difference = paneOrder.indexOf(to) - paneOrder.indexOf(from)
+  const difference =
+    applicationSettingsPaneOrder.indexOf(to) - applicationSettingsPaneOrder.indexOf(from)
   if (difference === 0) return 'none'
   return difference > 0 ? 'forward' : 'backward'
 }

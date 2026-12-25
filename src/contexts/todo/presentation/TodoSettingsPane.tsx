@@ -2,16 +2,17 @@ import { useState } from 'react'
 import { useI18n } from '../../../presentation/i18n/useI18n'
 import { ElasticSegmentedControl } from '../../../presentation/shared/components/ElasticSegmentedControl'
 import { readTodoDropMode, writeTodoDropMode } from './todoDropPreference'
+import './todo-settings.css'
 
 export function TodoSettingsPane() {
   const { t } = useI18n()
   const [mode, setMode] = useState(readTodoDropMode)
   return (
-    <div className="canvas-settings-pane">
-      <header className="canvas-settings-pane__header">
+    <div className="todo-settings-pane">
+      <header className="todo-settings-pane__header">
         <h2>{t('todo.settings')}</h2>
       </header>
-      <section className="canvas-settings-positioning" aria-labelledby="todo-drop-action">
+      <section className="todo-settings-drop" aria-labelledby="todo-drop-action">
         <h3 id="todo-drop-action">{t('todo.dropAction')}</h3>
         <ElasticSegmentedControl
           labelledBy="todo-drop-action"
@@ -26,7 +27,7 @@ export function TodoSettingsPane() {
             setMode(value)
           }}
         />
-        <p id="todo-drop-description" className="canvas-settings-positioning__description">
+        <p id="todo-drop-description" className="todo-settings-drop__description">
           {t(
             mode === 'send' ? 'todo.dropAction.sendDescription' : 'todo.dropAction.fillDescription'
           )}
