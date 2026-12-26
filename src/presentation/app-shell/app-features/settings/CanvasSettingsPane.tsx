@@ -1,3 +1,4 @@
+import { ContrastRow } from './InterfacePreferences'
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
 import { useI18n } from '../../../i18n/useI18n'
 import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
@@ -33,6 +34,7 @@ export function CanvasSettingsPane({
       <header className="canvas-settings-pane__header">
         <h2>{t('settings.canvas.title')}</h2>
       </header>
+      <ContrastRow />
       <section aria-labelledby="canvas-navigation-title">
         <h3 id="canvas-navigation-title" className="settings-group-title">
           {t('settings.canvas.navigation')}

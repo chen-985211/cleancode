@@ -57,11 +57,13 @@ interface LiveLayerMotion {
 export const applicationSettingsPaneEntryOffset = 30
 
 export const applicationSettingsPaneOrder = [
+  'general',
+  'appearance',
   'shortcuts',
   'canvas',
   'workspace',
-  'todo',
   'terminal',
+  'todo',
   'agents',
   'mcp',
   'diagnostics',

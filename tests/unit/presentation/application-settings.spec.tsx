@@ -130,11 +130,13 @@ describe('application settings', () => {
         .getAllByRole('button')
         .map((button) => button.textContent)
     ).toEqual([
+      '通用',
+      '外观',
       '快捷键',
       '画布',
       '工作区',
-      'TODO',
       '终端',
+      'TODO',
       'Agent',
       'CleanCode MCP',
       '问题反馈',
@@ -369,7 +371,7 @@ describe('application settings', () => {
       render(<SettingsHarness initiallyOpen />)
       const picker = screen.getByRole('button', { name: /设置导航/ })
       fireEvent.click(picker)
-      expect(screen.getAllByRole('menuitemradio')).toHaveLength(9)
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(11)
       fireEvent.click(screen.getByRole('menuitemradio', { name: '画布' }))
       expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
       expect(picker).toHaveTextContent('画布')
@@ -568,6 +570,7 @@ function SettingsHarness({
 
   return (
     <ApplicationSettingsRoot
+      initialPane="shortcuts"
       nodeFocusMode={nodeFocusMode}
       onNodeFocusModeChange={setNodeFocusMode}
       workspaceDefaultsSettings={workspaceDefaultsSettings}
@@ -591,3 +594,17 @@ function SettingsHarness({
     />
   )
 }
+
+it('filters shortcuts by keystroke and changes without editing them', () => {
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '按快捷键查找对应操作' }), {
+    key: 't',
+    metaKey: true
+  })
+  expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '清除查找' }))
+  fireEvent.click(screen.getByRole('button', { name: '清除“新建终端”的快捷键' }))
+  fireEvent.click(screen.getByRole('switch', { name: '只看改过的快捷键' }))
+  expect(screen.getByRole('button', { name: '修改“新建终端”快捷键' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
+})

@@ -198,6 +198,7 @@ describe('app shell', () => {
 
     fireEvent.keyDown(document, { key: ',', metaKey: true })
     fireEvent.keyDown(document, { ctrlKey: true, key: ',' })
+    expect(screen.getByRole('heading', { name: '通用' })).toBeInTheDocument()
 
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
     expect(workspace).toBeInTheDocument()
@@ -264,6 +265,7 @@ describe('app shell', () => {
     await screen.findByRole('group', { name: '项目 alpha-project' })
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
     const recorder = screen.getByRole('button', { name: '修改“新建终端”快捷键' })
     fireEvent.click(recorder)
     fireEvent.keyDown(recorder, { altKey: true, key: 'k', metaKey: true })

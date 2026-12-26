@@ -1,6 +1,23 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.general.title': 'General',
+  'settings.appearance.title': 'Appearance',
+  'settings.language': 'Language',
+  'settings.density': 'Spacing',
+  'settings.size': 'Interface font size',
+  'settings.motion': 'Animation',
+  'settings.standard': 'Standard',
+  'settings.roomy': 'Spacious',
+  'settings.compact': 'Compact',
+  'settings.reduced': 'Reduced',
+  'settings.off': 'Off',
+  'settings.contrast': 'Background contrast',
+  'settings.changed': 'Only modified shortcuts',
+  'settings.findKey': 'Find an action by shortcut',
+  'settings.clearFind': 'Clear search',
+  'settings.noKeys': 'No matching shortcuts',
+
   'update.check': 'Check for updates',
   'update.checking': 'Checking for updates…',
   'update.availableVersion': 'Version {version} is available',

@@ -1,0 +1,108 @@
+.prefs-pane {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.pref-row,
+.prefs-tools,
+.prefs-tools label,
+.pref-range {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.pref-row {
+  justify-content: space-between;
+  margin-inline: 18px;
+  padding: var(--ui-gap, 13px) 0;
+  font-size: calc(14px + var(--ui-step, 0px));
+  min-height: 52px;
+  overflow-wrap: anywhere;
+}
+.pref-row > div:first-child {
+  flex: 1 1 160px;
+}
+.pref-row strong {
+  font-weight: 590;
+}
+.pref-row p,
+.prefs-pane small {
+  margin: 5px 0 0;
+  color: var(--cc-muted-strong);
+  font-size: calc(12px + var(--ui-step, 0px));
+  line-height: 1.5;
+}
+.pref-row + .pref-row {
+  border-top: 1px solid var(--cc-border);
+}
+.pref-row .choice-select-trigger {
+  min-width: 134px;
+  max-width: 100%;
+}
+.pref-row input,
+.prefs-tools input,
+.prefs-tools button,
+.pref-action {
+  padding: 7px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 7px;
+  background: var(--cc-surface);
+  color: var(--cc-foreground);
+  max-width: 100%;
+  font: inherit;
+}
+.pref-action:hover,
+.prefs-tools button:hover {
+  background: var(--cc-surface-hover);
+}
+.prefs-tools {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.prefs-tools label {
+  margin-left: auto;
+}
+.pref-range input {
+  accent-color: var(--cc-primary);
+  width: 144px;
+  padding: 0;
+}
+.pref-range output {
+  min-width: 4ch;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-motion='off'] :where(*, *::before, *::after) {
+  transition-duration: var(--cc-motion-duration-instant) !important;
+  animation-duration: var(--cc-motion-duration-instant) !important;
+  animation-iteration-count: 1 !important;
+}
+:root[data-motion='reduced'] :where(*, *::before, *::after) {
+  transition-duration: calc(var(--cc-motion-duration-press) / 2) !important;
+}
+:root[data-canvas-tone] .canvas-surface,
+:root[data-canvas-tone] .canvas-surface .react-flow {
+  background: color-mix(
+    in srgb,
+    var(--cc-canvas),
+    var(--canvas-tone, var(--cc-surface-raised)) var(--canvas-contrast)
+  );
+}
+:root[data-canvas-tone='strong'] .canvas-surface {
+  --canvas-tone: var(--cc-foreground);
+}
+.application-settings-navigation button,
+.shortcut-settings-row,
+.project-sidebar button,
+.app-shell__toolbar button,
+.application-settings-pane-transition__layer
+  :is(.settings-group-title, .shortcut-settings-group__title, .choice-select-trigger) {
+  font-size: calc(13px + var(--ui-step, 0px));
+}
+.application-settings-surface .application-settings-navigation button {
+  min-height: calc(25px + var(--ui-gap, 13px));
+}
+.application-settings-surface .shortcut-settings-row {
+  padding-block: var(--ui-gap, 13px);
+}
