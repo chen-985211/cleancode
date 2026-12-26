@@ -58,7 +58,7 @@ export function InterfacePreferences() {
   const value = useSyncExternalStore(subscribe, read)
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.style.setProperty('--ui-step', Number(value.size) - 14 + 'px')
+    root.style.setProperty('--ui-step', Number(value.size) - Number(defaults.size) + 'px')
     root.style.setProperty('--canvas-contrast-offset', String(value.contrast - defaults.contrast))
   }, [value])
   return null
@@ -147,6 +147,7 @@ export function InterfaceSettingsPane({ children }: { children: ReactNode }) {
           title={t('settings.size')}
           min={12}
           max={17}
+          defaultValue={Number(defaults.size)}
           value={Number(value.size)}
           change={(size) => change({ size: String(size) })}
         />

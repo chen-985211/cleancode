@@ -470,6 +470,27 @@ describe('application preferences in the desktop runtime', () => {
         accept: (name) => name === 'none'
       })
       await current.evaluate((el) => el.scrollTo(0, 0))
+      const size = current.getByRole('spinbutton', { name: '终端字号' })
+      const firstLine = preview.locator('.xterm-rows > div').first()
+      await size.fill('22')
+      await pollUntilState({
+        description: 'terminal preview uses the largest font size',
+        timeoutMs: 3000,
+        observe: () => firstLine.evaluate((el) => getComputedStyle(el).fontSize),
+        accept: (font) => font === '22px'
+      })
+      await button('将终端字号恢复为默认值 13 px').click()
+      await pollUntilState({
+        description: 'the default font size restores the complete terminal sample',
+        timeoutMs: 3000,
+        observe: () =>
+          firstLine.evaluate((el) => ({
+            font: getComputedStyle(el).fontSize,
+            text: el.textContent
+          })),
+        accept: ({ font, text }) => font === '13px' && text.includes('~/cleancode')
+      })
+      await cursor.waitFor()
       await capture('terminal')
       const terminalFont = button('终端字体')
       const selectFont = async (name: string) => {

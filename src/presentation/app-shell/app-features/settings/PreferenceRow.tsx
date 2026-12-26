@@ -1,9 +1,11 @@
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { ElasticSegmentedControl } from '../../../shared/components/ElasticSegmentedControl'
 import { useI18n } from '../../../i18n/useI18n'
 import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { TooltipLabel } from '../../../shared/components/Tooltip'
 import { ChoiceSelect } from '../../../shared/components/ChoiceSelect'
 
 import './preferences.css'
@@ -141,62 +143,119 @@ export function PreferenceSegments<V extends string>({
   )
 }
 
+export function ResettableNumberRow({
+  title,
+  value,
+  defaultValue,
+  unit,
+  change,
+  children
+}: {
+  title: string
+  value: number
+  defaultValue: number
+  unit?: string
+  change: (value: number) => void
+  children: (inputRef: Ref<HTMLInputElement>) => ReactNode
+}) {
+  const { t } = useI18n()
+  const input = useRef<HTMLInputElement>(null)
+  const resetLabel = t('settings.resetValue', {
+    name: title,
+    value: unit ? `${defaultValue} ${unit}` : String(defaultValue)
+  })
+  return (
+    <PreferenceRow title={title}>
+      <div className="pref-number">
+        {value !== defaultValue && (
+          <TooltipLabel content={resetLabel}>
+            <button
+              type="button"
+              className="icon-button pref-reset"
+              aria-label={resetLabel}
+              onClick={() => {
+                change(defaultValue)
+                input.current?.focus({ preventScroll: true })
+              }}
+            >
+              <ArrowCounterClockwiseIcon size={15} aria-hidden="true" />
+            </button>
+          </TooltipLabel>
+        )}
+        {children(input)}
+      </div>
+    </PreferenceRow>
+  )
+}
+
 export function FontSizeControl({
   title,
   min,
   max,
   value,
+  defaultValue,
   change
 }: {
   title: string
   min: number
   max: number
   value: number
+  defaultValue: number
   change: (size: number) => void
 }) {
   const { t } = useI18n()
   const [draft, setDraft] = useState<string>()
-  const step = (delta: number) => {
+  const unit = t('settings.unit.pixels')
+  const commit = (size: number) => {
     setDraft(undefined)
-    change(Math.min(max, Math.max(min, value + delta)))
+    change(Math.min(max, Math.max(min, size)))
   }
   return (
-    <PreferenceRow title={title}>
-      <div className="pref-size">
-        <button
-          type="button"
-          aria-label={t('settings.decrease', { name: title })}
-          disabled={value <= min}
-          onClick={() => step(-1)}
-        >
-          <MinusIcon aria-hidden size={14} />
-        </button>
-        <input
-          aria-label={title}
-          type="number"
-          min={min}
-          max={max}
-          value={draft ?? value}
-          onChange={(event) => {
-            const next = event.currentTarget.valueAsNumber
-            setDraft(event.currentTarget.value)
-            if (Number.isInteger(next) && next >= min && next <= max) change(next)
-          }}
-          onBlur={() => setDraft(undefined)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur()
-          }}
-        />
-        <span aria-hidden="true">{t('settings.unit.pixels')}</span>
-        <button
-          type="button"
-          aria-label={t('settings.increase', { name: title })}
-          disabled={value >= max}
-          onClick={() => step(1)}
-        >
-          <PlusIcon aria-hidden size={14} />
-        </button>
-      </div>
-    </PreferenceRow>
+    <ResettableNumberRow
+      title={title}
+      value={value}
+      defaultValue={defaultValue}
+      unit={unit}
+      change={commit}
+    >
+      {(inputRef) => (
+        <div className="pref-size">
+          <button
+            type="button"
+            aria-label={t('settings.decrease', { name: title })}
+            disabled={value <= min}
+            onClick={() => commit(value - 1)}
+          >
+            <MinusIcon aria-hidden size={14} />
+          </button>
+          <input
+            aria-label={title}
+            ref={inputRef}
+            type="number"
+            min={min}
+            max={max}
+            value={draft ?? value}
+            onChange={(event) => {
+              const next = event.currentTarget.valueAsNumber
+              setDraft(event.currentTarget.value)
+              if (Number.isInteger(next) && next >= min && next <= max) change(next)
+            }}
+            onBlur={() => setDraft(undefined)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur()
+            }}
+          />
+          <span aria-hidden="true">{unit}</span>
+          <button
+            type="button"
+            aria-label={t('settings.increase', { name: title })}
+            disabled={value >= max}
+            onClick={() => commit(value + 1)}
+          >
+            <PlusIcon aria-hidden size={14} />
+          </button>
+        </div>
+      )}
+    </ResettableNumberRow>
   )
 }

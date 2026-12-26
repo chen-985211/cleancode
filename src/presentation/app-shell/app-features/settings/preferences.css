@@ -29,6 +29,7 @@
 }
 
 .application-settings-content .settings-action:focus-visible,
+.pref-reset:focus-visible,
 .pref-size button:focus-visible,
 .pref-size:has(input:focus-visible) {
   outline: 2px solid var(--cc-ring);
@@ -217,9 +218,6 @@
   padding: 12px 16px;
   background: var(--cc-terminal-shell);
 }
-.pref-xterm .xterm {
-  height: 100%;
-}
 
 .settings-group-surface > fieldset.prefs-fields {
   border: 0;
@@ -236,6 +234,33 @@
   50% {
     opacity: 0;
   }
+}
+
+.pref-number {
+  display: inline-grid;
+  grid-template-columns: var(--settings-control-height) minmax(0, auto);
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.pref-number > :is(.pref-size, .pref-range) {
+  grid-column: 2;
+  flex-wrap: nowrap;
+}
+.pref-number .pref-range input {
+  min-width: 0;
+}
+.pref-number .pref-reset {
+  width: var(--settings-control-height);
+  height: var(--settings-control-height);
+  border: 0;
+}
+.pref-number .pref-reset:hover {
+  background: var(--settings-control-hover);
+  color: var(--cc-foreground);
+}
+.pref-number .pref-reset:active {
+  background: var(--settings-control-pressed);
 }
 
 .pref-size {
