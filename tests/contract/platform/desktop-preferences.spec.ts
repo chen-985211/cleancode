@@ -40,6 +40,11 @@ it('rejects unsafe values and restores validated patches across restarts', async
     const ipc = new FakeIpcMain()
     registerDesktopPreferences(ipc, silentLogger, dir)
     const set = (input: unknown) => ipc.invoke('cleancode:preferences-update', {}, input)
+    expect(await set({ background: true, awake: true })).toMatchObject({
+      ok: true,
+      value: { background: true, awake: true }
+    })
+    expect(await set({ awake: 'true' })).toMatchObject({ ok: false })
     expect(await set({ editor: 'cursor' })).toMatchObject({ ok: false })
     expect(await set({ browser: 'chrome' })).toMatchObject({ ok: true })
     for (const change of [

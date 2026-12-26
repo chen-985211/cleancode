@@ -9,6 +9,13 @@ import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
 import type { Logger } from '../logging/Logger'
 let preferences: DesktopPreferences = desktopDefaults
+const observers = new Set<() => void>()
+export function observeDesktopPreferences(fn: () => void) {
+  observers.add(fn)
+  return () => {
+    observers.delete(fn)
+  }
+}
 
 export const getDesktopPreferences = () => preferences
 
@@ -53,6 +60,7 @@ export function registerDesktopPreferences(
       writeFileSync(path + '.tmp', JSON.stringify(next), { mode: 0o600 })
       renameSync(path + '.tmp', path)
       preferences = next
+      observers.forEach((fn) => fn())
 
       return next
     }

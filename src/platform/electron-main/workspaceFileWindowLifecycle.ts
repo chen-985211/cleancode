@@ -98,8 +98,8 @@ export function trackWorkspaceFileWindow(window: BrowserWindow) {
     reset()
     windows.delete(page)
   })
-  window.on('close', () => {
-    state.closing = true
+  window.on('close', (event) => {
+    state.closing = !event?.defaultPrevented
   })
 }
 

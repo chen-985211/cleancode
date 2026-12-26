@@ -1,6 +1,11 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.background': 'Keep running when the window closes',
+  'settings.trayHint': 'Tasks keep running. Reopen the window from the menu bar or system tray.',
+  'settings.awake': 'Keep the computer awake while agents work',
+  'settings.awakeHint': 'Normal sleep settings resume when the last agent stops working.',
+
   'settings.browser': 'Open links with',
   'settings.browserHint': 'If unavailable, links open in your default browser.',
   'settings.defaultBrowser': 'System default',

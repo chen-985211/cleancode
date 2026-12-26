@@ -1,3 +1,4 @@
+import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
 import type { ReactNode } from 'react'
 import { ChoiceSelect } from '../../../shared/components/ChoiceSelect'
 
@@ -45,6 +46,24 @@ export function PreferenceSelect<V extends string>({
           if (option) change(option[0])
         }}
       />
+    </PreferenceRow>
+  )
+}
+
+export function PreferenceToggle({
+  title,
+  checked,
+  change,
+  description
+}: {
+  title: string
+  checked: boolean
+  change: (value: boolean) => void
+  description?: string
+}) {
+  return (
+    <PreferenceRow title={title} description={description}>
+      <ApplicationSettingsSwitch label={title} checked={checked} onClick={() => change(!checked)} />
     </PreferenceRow>
   )
 }

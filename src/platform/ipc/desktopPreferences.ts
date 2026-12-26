@@ -1,11 +1,17 @@
 const desktopChoices = {
+  background: [false, true],
+  awake: [false, true],
   browser: ['system', 'chrome', 'firefox', 'safari']
 } as const
 export type DesktopPreferences = {
   [K in keyof typeof desktopChoices]: (typeof desktopChoices)[K][number]
 }
 export type DesktopPreferencePatch = Partial<DesktopPreferences>
-export const desktopDefaults: DesktopPreferences = { browser: 'system' }
+export const desktopDefaults: DesktopPreferences = {
+  background: false,
+  awake: false,
+  browser: 'system'
+}
 export function isPreferencePatch(value: unknown): value is DesktopPreferencePatch {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const entries = Object.entries(value)

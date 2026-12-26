@@ -1,3 +1,4 @@
+import { bindBackgroundClose } from './backgroundMode'
 import { openPreferredBrowser } from './openPreferredBrowser'
 import { app, BrowserWindow, screen } from 'electron'
 import { dirname, join } from 'node:path'
@@ -94,6 +95,7 @@ export function createMainWindow(input: {
     target: mainWindow
   })
   bindElectronPageZoomStartup(mainWindow.webContents)
+  bindBackgroundClose(mainWindow, input.appIconPath)
   trackWorkspaceFileWindow(mainWindow)
   bindElectronExternalNavigationPolicy({
     rendererUrl,
