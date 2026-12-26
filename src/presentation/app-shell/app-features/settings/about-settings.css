@@ -1,11 +1,14 @@
 .about-settings-pane {
   width: min(100%, 760px);
+  justify-self: center;
 }
 
 .about-settings-product {
   display: grid;
+  min-height: 64vh;
+  align-content: center;
   justify-items: center;
-  padding: clamp(48px, 10vh, 100px) 16px 48px;
+  padding-inline: 16px;
   text-align: center;
 }
 

@@ -1,16 +1,8 @@
-import { PlugsConnectedIcon } from '@phosphor-icons/react/dist/csr/PlugsConnected'
 import { AgentMcpSettingsPane } from '../../../../contexts/agent/presentation/components/AgentMcpSettingsPane'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { BugIcon } from '@phosphor-icons/react/dist/csr/Bug'
 import { EraserIcon } from '@phosphor-icons/react/dist/csr/Eraser'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
-import { KeyboardIcon } from '@phosphor-icons/react/dist/csr/Keyboard'
-import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
-import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
-import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
 import {
   useCallback,
   useEffect,
@@ -47,17 +39,14 @@ import type { AgentProviderPreferencesSnapshot } from '../../../../contexts/agen
 import type { TerminalWorkflowBuildMode } from './terminalWorkflowBuildPreference'
 import type { CanvasNodeFocusMode } from './canvasNodeFocusPreference'
 import { CanvasSettingsPane } from './CanvasSettingsPane'
-import { NotepadIcon } from '@phosphor-icons/react/dist/csr/Notepad'
 import { TodoSettingsPane } from '../../../../contexts/todo/presentation/TodoSettingsPane'
 import { ApplicationSettingsPaneTransition } from './ApplicationSettingsPaneTransition'
 import { ApplicationDiagnosticsPane } from './ApplicationDiagnosticsPane'
 import { AboutSettingsPane } from './AboutSettingsPane'
+import { ApplicationSettingsNavigation } from './ApplicationSettingsNavigation'
 import type { ApplicationSettingsPane } from './applicationSettingsPaneMotion'
 import { useInterruptibleSurfaceFocusRestore } from '../../../shared/hooks/useInterruptibleSurfaceFocusRestore'
-import {
-  useSelectionFeedbackMotion,
-  useSelectionIndicatorMotion
-} from '../../../shared/hooks/useSelectionMotion'
+import { useSelectionFeedbackMotion } from '../../../shared/hooks/useSelectionMotion'
 import { useToolbarUtilityButtonMotion } from '../../../shared/hooks/useToolbarUtilityButtonMotion'
 
 export type { ApplicationSettingsPane } from './applicationSettingsPaneMotion'
@@ -110,8 +99,6 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   const [recordingCommand, setRecordingCommand] = useState<ApplicationShortcutCommand | null>(null)
   const [selectedPane, setSelectedPane] = useState<ApplicationSettingsPane | null>(null)
   const activePane = selectedPane ?? props.initialPane ?? 'shortcuts'
-  const [paneSelectionContainerRef, paneSelectionIndicatorRef] =
-    useSelectionIndicatorMotion(activePane)
   const [captureError, setCaptureError] = useState<
     { readonly command: ApplicationShortcutCommand; readonly message: string } | undefined
   >()
@@ -193,170 +180,78 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
           </TooltipLabel>
           <h1 id="application-settings-title">{t('settings.title')}</h1>
         </header>
-        <div className="application-settings-layout">
-          <nav
-            ref={paneSelectionContainerRef}
-            className="application-settings-navigation"
-            aria-label={t('settings.navigation')}
-          >
-            <span
-              ref={paneSelectionIndicatorRef}
-              className="selection-motion-indicator application-settings-navigation__selection"
-              data-selection-motion-target={activePane}
-              aria-hidden="true"
-            />
-            <button
-              type="button"
-              data-selection-motion-option="shortcuts"
-              aria-current={activePane === 'shortcuts' ? 'page' : undefined}
-              onClick={() => setSelectedPane('shortcuts')}
-            >
-              <KeyboardIcon size={17} aria-hidden="true" />
-              <span>{t('settings.shortcuts.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="canvas"
-              aria-current={activePane === 'canvas' ? 'page' : undefined}
-              onClick={() => setSelectedPane('canvas')}
-            >
-              <SquaresFourIcon size={17} aria-hidden="true" />
-              <span>{t('settings.canvas.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="workspace"
-              aria-current={activePane === 'workspace' ? 'page' : undefined}
-              onClick={() => setSelectedPane('workspace')}
-            >
-              <GitBranchIcon size={17} aria-hidden="true" />
-              <span>{t('settings.workspace.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="todo"
-              aria-current={activePane === 'todo' ? 'page' : undefined}
-              onClick={() => setSelectedPane('todo')}
-            >
-              <NotepadIcon size={17} aria-hidden="true" />
-              <span>{t('todo.settings')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="terminal"
-              aria-current={activePane === 'terminal' ? 'page' : undefined}
-              onClick={() => setSelectedPane('terminal')}
-            >
-              <TerminalCommandIcon size={17} aria-hidden="true" />
-              <span>{t('settings.terminal.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="agents"
-              aria-current={activePane === 'agents' ? 'page' : undefined}
-              onClick={() => setSelectedPane('agents')}
-            >
-              <RobotIcon size={17} aria-hidden="true" />
-              <span>{t('settings.agents.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="mcp"
-              aria-current={activePane === 'mcp' ? 'page' : undefined}
-              onClick={() => setSelectedPane('mcp')}
-            >
-              <PlugsConnectedIcon size={17} aria-hidden="true" />
-              <span>{t('settings.mcp.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="diagnostics"
-              aria-current={activePane === 'diagnostics' ? 'page' : undefined}
-              onClick={() => setSelectedPane('diagnostics')}
-            >
-              <BugIcon size={17} aria-hidden="true" />
-              <span>{t('settings.diagnostics.title')}</span>
-            </button>
-            <button
-              type="button"
-              data-selection-motion-option="about"
-              aria-current={activePane === 'about' ? 'page' : undefined}
-              onClick={() => setSelectedPane('about')}
-            >
-              <InfoIcon size={17} aria-hidden="true" />
-              <span>{t('settings.about.title')}</span>
-            </button>
-          </nav>
-          <main className="application-settings-content">
-            <ApplicationSettingsPaneTransition activePane={activePane}>
-              {activePane === 'canvas' ? (
-                <CanvasSettingsPane
-                  zoomOnBlankClick={props.zoomOnBlankClick}
-                  onZoomOnBlankClickChange={props.onZoomOnBlankClickChange}
-                  nodeFocusMode={props.nodeFocusMode}
-                  onNodeFocusModeChange={props.onNodeFocusModeChange}
-                  followQuickExecutionTarget={props.followQuickExecutionTarget}
-                  onFollowQuickExecutionTargetChange={props.onFollowQuickExecutionTargetChange}
-                  reduceVisualNoise={props.reduceVisualNoise}
-                  onReduceVisualNoiseChange={props.onReduceVisualNoiseChange}
-                />
-              ) : activePane === 'todo' ? (
-                <TodoSettingsPane />
-              ) : activePane === 'workspace' ? (
-                props.workspaceDefaultsSettings
-              ) : activePane === 'agents' ? (
-                <AgentSettingsPane
-                  defaultProviderId={props.defaultAgentProviderId ?? null}
-                  preferences={props.agentProviderPreferences}
-                  preferencesStatus={props.agentProviderPreferencesStatus}
-                  onRefresh={props.onAgentProvidersRefresh ?? noop}
-                  onPreferencesChange={props.onAgentProviderPreferencesChange ?? noop}
-                />
-              ) : activePane === 'mcp' ? (
-                <AgentMcpSettingsPane
-                  preferences={props.agentProviderPreferences}
-                  preferencesStatus={props.agentProviderPreferencesStatus}
-                  onPreferencesChange={props.onAgentProviderPreferencesChange ?? noop}
-                />
-              ) : activePane === 'terminal' ? (
-                <TerminalSettingsPane
-                  scrollbackRows={props.terminalScrollbackRows}
-                  onScrollbackChange={props.onTerminalScrollbackChange}
-                  terminalWorkflowBuildMode={props.terminalWorkflowBuildMode}
-                  onTerminalWorkflowBuildModeChange={props.onTerminalWorkflowBuildModeChange}
-                />
-              ) : activePane === 'diagnostics' ? (
-                <ApplicationDiagnosticsPane />
-              ) : activePane === 'about' ? (
-                <AboutSettingsPane />
-              ) : (
-                <div className="shortcut-settings-pane">
-                  <header className="shortcut-settings-pane__header">
-                    <h2>{t('settings.shortcuts.title')}</h2>
-                    <button
-                      className="shortcut-settings-reset-all"
-                      type="button"
-                      onClick={() => {
-                        setRecordingCommand(null)
-                        setCaptureError(undefined)
-                        props.onResetAll()
-                      }}
-                    >
-                      <ArrowCounterClockwiseIcon size={14} weight="bold" aria-hidden="true" />
-                      {t('settings.shortcuts.resetAll')}
-                    </button>
-                  </header>
-                  <div className="shortcut-settings-list">
-                    {applicationShortcutGroups.map((group) => {
-                      const groupLabel = t(applicationShortcutGroupMessageKeys[group.id])
-                      return (
-                        <section
-                          className="shortcut-settings-group"
-                          role="group"
-                          aria-label={groupLabel}
-                          key={group.id}
-                        >
-                          <h3 className="shortcut-settings-group__title">{groupLabel}</h3>
+        <ApplicationSettingsNavigation activePane={activePane} onSelect={setSelectedPane} />
+        <main className="application-settings-content">
+          <ApplicationSettingsPaneTransition activePane={activePane}>
+            {activePane === 'canvas' ? (
+              <CanvasSettingsPane
+                zoomOnBlankClick={props.zoomOnBlankClick}
+                onZoomOnBlankClickChange={props.onZoomOnBlankClickChange}
+                nodeFocusMode={props.nodeFocusMode}
+                onNodeFocusModeChange={props.onNodeFocusModeChange}
+                followQuickExecutionTarget={props.followQuickExecutionTarget}
+                onFollowQuickExecutionTargetChange={props.onFollowQuickExecutionTargetChange}
+                reduceVisualNoise={props.reduceVisualNoise}
+                onReduceVisualNoiseChange={props.onReduceVisualNoiseChange}
+              />
+            ) : activePane === 'todo' ? (
+              <TodoSettingsPane />
+            ) : activePane === 'workspace' ? (
+              props.workspaceDefaultsSettings
+            ) : activePane === 'agents' ? (
+              <AgentSettingsPane
+                defaultProviderId={props.defaultAgentProviderId ?? null}
+                preferences={props.agentProviderPreferences}
+                preferencesStatus={props.agentProviderPreferencesStatus}
+                onRefresh={props.onAgentProvidersRefresh ?? noop}
+                onPreferencesChange={props.onAgentProviderPreferencesChange ?? noop}
+              />
+            ) : activePane === 'mcp' ? (
+              <AgentMcpSettingsPane
+                preferences={props.agentProviderPreferences}
+                preferencesStatus={props.agentProviderPreferencesStatus}
+                onPreferencesChange={props.onAgentProviderPreferencesChange ?? noop}
+              />
+            ) : activePane === 'terminal' ? (
+              <TerminalSettingsPane
+                scrollbackRows={props.terminalScrollbackRows}
+                onScrollbackChange={props.onTerminalScrollbackChange}
+                terminalWorkflowBuildMode={props.terminalWorkflowBuildMode}
+                onTerminalWorkflowBuildModeChange={props.onTerminalWorkflowBuildModeChange}
+              />
+            ) : activePane === 'diagnostics' ? (
+              <ApplicationDiagnosticsPane />
+            ) : activePane === 'about' ? (
+              <AboutSettingsPane />
+            ) : (
+              <div className="shortcut-settings-pane">
+                <header className="shortcut-settings-pane__header">
+                  <h2>{t('settings.shortcuts.title')}</h2>
+                  <button
+                    className="shortcut-settings-reset-all"
+                    type="button"
+                    onClick={() => {
+                      setRecordingCommand(null)
+                      setCaptureError(undefined)
+                      props.onResetAll()
+                    }}
+                  >
+                    <ArrowCounterClockwiseIcon size={14} weight="bold" aria-hidden="true" />
+                    {t('settings.shortcuts.resetAll')}
+                  </button>
+                </header>
+                <div className="shortcut-settings-list">
+                  {applicationShortcutGroups.map((group) => {
+                    const groupLabel = t(applicationShortcutGroupMessageKeys[group.id])
+                    return (
+                      <section
+                        className="shortcut-settings-group"
+                        role="group"
+                        aria-label={groupLabel}
+                        key={group.id}
+                      >
+                        <h3 className="shortcut-settings-group__title">{groupLabel}</h3>
+                        <div className="settings-group-surface">
                           {group.commands.map((command) => {
                             const action = t(applicationShortcutCommandMessageKeys[command])
                             const binding = props.bindings[command]
@@ -446,15 +341,15 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
                               </div>
                             )
                           })}
-                        </section>
-                      )
-                    })}
-                  </div>
+                        </div>
+                      </section>
+                    )
+                  })}
                 </div>
-              )}
-            </ApplicationSettingsPaneTransition>
-          </main>
-        </div>
+              </div>
+            )}
+          </ApplicationSettingsPaneTransition>
+        </main>
       </OverlaySurfaceMotion>
     </>
   )

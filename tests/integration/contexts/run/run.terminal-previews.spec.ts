@@ -405,41 +405,39 @@ it('reveals a match above image overflow and returns to the prompt when closing 
 })
 
 it('tracks soft-wrapped image paths through live output, scrollback and full screen redraws', async () => {
-  const page = fixture.page
-  await page.evaluate(async () => {
-    const app = window.terminalPresentationFixture
-    app.mount({ previews: true, width: 416 })
-    await app.restoreContent(
-      'history\r\n'.repeat(30) +
-        './' +
-        'folder/'.repeat(8) +
-        'image.png\r\n' +
-        'below\r\n'.repeat(3)
-    )
-  })
-  const image = page.locator('.terminal-inline-image img')
-  await image.waitFor({ timeout: 3000 })
-  const first = (await image.boundingBox())!
-  await page.evaluate(() => window.terminalPresentationFixture.appendOutput('another line\r\n'))
-  await page.waitForFunction(
-    (y) => {
-      const thumbnail = document.querySelector('.terminal-inline-image img')
-      return thumbnail !== null && thumbnail.getBoundingClientRect().y < y - 5
-    },
-    first.y,
-    { timeout: 2000 }
+  const page = await mountLinks(
+    'history\r\n'.repeat(30) + './' + 'folder/'.repeat(8) + 'image.png\r\n' + 'below\r\n'.repeat(3),
+    { width: 416, height: 360 }
   )
-  const second = (await image.boundingBox())!
+  const image = page.locator('.terminal-inline-image img')
+
+  // A redraw can replace the thumbnail between a visibility check and a separate boundingBox().
+  async function waitForThumbnailY(range: { above?: number; below?: number }, timeout = 2000) {
+    const sample = await page.waitForFunction(
+      ({ above, below }) => {
+        const images = document.querySelectorAll('.terminal-inline-image img')
+        if (images.length !== 1 || !images[0].checkVisibility({ visibilityProperty: true })) return
+        const { y, width, height } = images[0].getBoundingClientRect()
+        if (width <= 0 || height <= 0) return
+        if (above !== undefined && y >= above) return
+        if (below !== undefined && y <= below) return
+        return { y }
+      },
+      range,
+      { timeout }
+    )
+    const position = await sample.jsonValue()
+    await sample.dispose()
+    assert(position)
+    return position.y
+  }
+
+  const firstY = await waitForThumbnailY({}, 3000)
+  await page.evaluate(() => window.terminalPresentationFixture.appendOutput('another line\r\n'))
+  const secondY = await waitForThumbnailY({ above: firstY - 5 })
   await page.mouse.move(300, 240)
   await page.mouse.wheel(0, -42)
-  await page.waitForFunction(
-    (y) => {
-      const thumbnail = document.querySelector('.terminal-inline-image img')
-      return thumbnail !== null && thumbnail.getBoundingClientRect().y > y + 5
-    },
-    second.y,
-    { timeout: 2000 }
-  )
+  await waitForThumbnailY({ below: secondY + 5 })
   await page.evaluate(() =>
     window.terminalPresentationFixture.appendOutput('\x1b[?1049h\x1b[H\x1b[2Jalternate screen')
   )

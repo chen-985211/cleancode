@@ -42,17 +42,22 @@ export function AgentMcpSettingsPane({
       <header className="mcp-settings-pane__header">
         <h2>{t('settings.mcp.title')}</h2>
       </header>
-      <div className="mcp-settings-default">
-        <strong>{t('settings.agents.defaultMcp')}</strong>
-        <ApplicationSettingsSwitch
-          checked={preferences.defaultCleancodeMcpEnabled}
-          disabled={preferencesStatus !== 'ready'}
-          aria-disabled={pending || undefined}
-          label={t('settings.agents.defaultMcp')}
-          onClick={() =>
-            void update({ defaultCleancodeMcpEnabled: !preferences.defaultCleancodeMcpEnabled })
-          }
-        />
+      <div role="group" aria-labelledby="mcp-defaults-heading">
+        <h3 className="settings-group-title" id="mcp-defaults-heading">
+          {t('settings.mcp.defaults')}
+        </h3>
+        <div className="mcp-settings-default settings-group-surface">
+          <strong>{t('settings.agents.defaultMcp')}</strong>
+          <ApplicationSettingsSwitch
+            checked={preferences.defaultCleancodeMcpEnabled}
+            disabled={preferencesStatus !== 'ready'}
+            aria-disabled={pending || undefined}
+            label={t('settings.agents.defaultMcp')}
+            onClick={() =>
+              void update({ defaultCleancodeMcpEnabled: !preferences.defaultCleancodeMcpEnabled })
+            }
+          />
+        </div>
       </div>
       {preferencesStatus !== 'ready' ? (
         <p className="mcp-settings-hint" role="status">
@@ -64,23 +69,30 @@ export function AgentMcpSettingsPane({
           {t('settings.mcp.saveFailed')}
         </p>
       ) : null}
-      {agentMcpToolCatalog.map((category) => (
-        <AgentMcpToolCategory
-          key={category.id}
-          category={category}
-          checked={preferences.mcpToolCategories[category.id]}
-          disabled={preferencesStatus !== 'ready'}
-          pending={pending}
-          onToggle={() =>
-            void update({
-              mcpToolCategories: {
-                ...preferences.mcpToolCategories,
-                [category.id]: !preferences.mcpToolCategories[category.id]
+      <div role="group" aria-labelledby="mcp-categories-heading">
+        <h3 className="settings-group-title" id="mcp-categories-heading">
+          {t('settings.mcp.categories')}
+        </h3>
+        <div className="settings-group-surface">
+          {agentMcpToolCatalog.map((category) => (
+            <AgentMcpToolCategory
+              key={category.id}
+              category={category}
+              checked={preferences.mcpToolCategories[category.id]}
+              disabled={preferencesStatus !== 'ready'}
+              pending={pending}
+              onToggle={() =>
+                void update({
+                  mcpToolCategories: {
+                    ...preferences.mcpToolCategories,
+                    [category.id]: !preferences.mcpToolCategories[category.id]
+                  }
+                })
               }
-            })
-          }
-        />
-      ))}
+            />
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

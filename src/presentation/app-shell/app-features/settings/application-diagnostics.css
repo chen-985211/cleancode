@@ -1,20 +1,12 @@
 .application-diagnostics-pane {
   display: grid;
-  width: min(100%, 760px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 
 .application-diagnostics-pane__header {
   display: grid;
   gap: 8px;
-}
-
-.application-diagnostics-pane__header h2 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
 }
 
 .application-diagnostics-pane__header p,

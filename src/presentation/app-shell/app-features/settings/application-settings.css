@@ -35,12 +35,17 @@
 }
 
 .application-settings-surface {
+  --settings-page: color-mix(in srgb, var(--cc-surface-raised) 66%, var(--cc-canvas));
+  --settings-safe-top: 0px;
+  --settings-header-height: max(clamp(72px, 10vh, 100px), calc(var(--settings-safe-top) + 50px));
+  --settings-nav-inset: clamp(6px, 5vh - 24px, 22px);
   position: fixed;
   z-index: 120;
   inset: 0;
   display: grid;
   min-width: 0;
   min-height: 0;
+  grid-template-columns: clamp(196px, 18vw, 220px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   background: var(--cc-canvas);
@@ -48,15 +53,19 @@
   -webkit-app-region: no-drag;
 }
 
+body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
+  .application-settings-surface,
+.application-settings-surface--mac {
+  --settings-safe-top: max(30px, var(--cc-window-controls-height));
+}
+
 .application-settings-header {
-  position: relative;
-  z-index: 1;
   display: flex;
-  min-height: max(64px, calc(var(--cc-window-controls-height) + 34px));
+  min-height: var(--settings-header-height);
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   background: var(--cc-canvas);
-  padding: max(12px, calc(var(--cc-window-controls-height) - 18px)) 24px 12px;
+  padding: 18px 18px 12px;
   user-select: none;
   -webkit-app-region: drag;
 }
@@ -64,19 +73,17 @@
 body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   .application-settings-header,
 .application-settings-surface--mac .application-settings-header {
-  min-height: max(84px, calc(var(--cc-window-controls-height) + 54px));
-  padding: max(34px, calc(var(--cc-window-controls-height) + 6px)) 24px 12px;
+  padding-top: max(34px, calc(var(--cc-window-controls-height) + 6px));
 }
 
 .application-settings-back {
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   border-color: transparent;
   border-radius: calc(10px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface-translucent);
-  box-shadow: var(--cc-shadow-xs);
+  background: transparent;
 }
 
 .application-settings-back:hover {
@@ -105,26 +112,33 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   letter-spacing: -0.01em;
 }
 
-.application-settings-layout {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-  grid-template-columns: clamp(200px, 16vw, 220px) minmax(0, 1fr);
-}
-
-.application-settings-navigation {
-  min-width: 0;
-  overflow: auto;
-  background: var(--cc-canvas);
-  padding: 16px 12px;
-}
-
 .application-settings-navigation {
   position: relative;
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+  overflow: auto;
+  background: var(--cc-canvas);
+  padding: var(--settings-nav-inset) 12px 18px;
   isolation: isolate;
+}
+
+.application-settings-navigation
+  :is([data-selection-motion-option='terminal'], [data-selection-motion-option='diagnostics']) {
+  margin-top: 24px;
+}
+
+.application-settings-navigation
+  :is(
+    [data-selection-motion-option='terminal'],
+    [data-selection-motion-option='diagnostics']
+  )::after {
+  position: absolute;
+  inset: -15px 10px auto;
+  height: 1px;
+  background: var(--cc-border-strong);
+  content: '';
 }
 
 .application-settings-navigation button {
@@ -133,7 +147,8 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   display: flex;
   width: 100%;
   min-width: 0;
-  height: 40px;
+  min-height: 38px;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   border: 1px solid transparent;
@@ -144,7 +159,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   color: var(--cc-muted-strong);
   font: inherit;
   font-size: 13px;
-  font-weight: 580;
+  font-weight: 500;
   text-align: left;
   transition:
     border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
@@ -162,6 +177,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   border-color: transparent;
   background: transparent;
   color: var(--cc-settings-navigation-foreground);
+  font-weight: 620;
 }
 
 .application-settings-navigation button:focus-visible {
@@ -170,29 +186,86 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-content {
+  /* Align the heading with the first nav item, accounting for the fixed drag strip. */
+  --settings-pane-padding: calc(
+      var(--settings-header-height) + var(--settings-nav-inset) + 4px - var(--settings-safe-top)
+    )
+    clamp(24px, 5vw, 64px) clamp(16px, 10vh - 48px, 52px);
   display: grid;
   min-width: 0;
   min-height: 0;
-  align-content: start;
-  justify-items: center;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  background: var(--cc-canvas);
-  padding: clamp(32px, 4vh, 44px) clamp(32px, 4vw, 52px) 56px;
+  grid-area: 1 / 2 / 3 / 3;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: clip;
+  padding-top: var(--settings-safe-top);
+  background: var(--settings-page);
+  border-left: 1px solid var(--cc-border);
 }
 
-:is(.application-settings-content, .application-settings-navigation)::-webkit-scrollbar {
+:root[data-theme='dark'] .application-settings-surface {
+  --settings-page: color-mix(in srgb, var(--cc-canvas) 60%, var(--cc-surface-raised));
+  --cc-surface: color-mix(in srgb, var(--cc-surface-raised) 96%, var(--cc-canvas));
+}
+
+.application-settings-surface::before {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  height: var(--settings-safe-top);
+  content: '';
+  -webkit-app-region: drag;
+}
+
+.application-settings-surface:has(.application-settings-picker) {
+  --settings-header-height: 72px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.application-settings-picker {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  padding: max(18px, calc(var(--settings-safe-top) + 4px)) 16px 12px 0;
+}
+
+.application-settings-picker button {
+  max-width: 100%;
+  line-height: 18px;
+  -webkit-app-region: no-drag;
+}
+
+.application-settings-picker + .application-settings-content {
+  --settings-pane-padding: clamp(22px, 4vh, 40px) 16px 40px;
+  grid-area: 2 / 1 / 3 / 3;
+  border-top: 1px solid var(--cc-border);
+  border-left: 0;
+  padding-top: 0;
+}
+
+:is(
+  .application-settings-pane-transition__layer,
+  .application-settings-navigation
+)::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 
-:is(.application-settings-content, .application-settings-navigation)::-webkit-scrollbar-track,
-:is(.application-settings-content, .application-settings-navigation)::-webkit-scrollbar-corner {
+:is(
+  .application-settings-pane-transition__layer,
+  .application-settings-navigation
+)::-webkit-scrollbar-track,
+:is(
+  .application-settings-pane-transition__layer,
+  .application-settings-navigation
+)::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-:is(.application-settings-content, .application-settings-navigation)::-webkit-scrollbar-thumb {
+:is(
+  .application-settings-pane-transition__layer,
+  .application-settings-navigation
+)::-webkit-scrollbar-thumb {
   min-height: 32px;
   border: 2px solid transparent;
   border-radius: 999px;
@@ -201,9 +274,12 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   background-clip: padding-box;
 }
 
-:is(.application-settings-content, .application-settings-navigation)::-webkit-scrollbar-thumb:hover,
 :is(
-    .application-settings-content,
+    .application-settings-pane-transition__layer,
+    .application-settings-navigation
+  )::-webkit-scrollbar-thumb:hover,
+:is(
+    .application-settings-pane-transition__layer,
     .application-settings-navigation
   )::-webkit-scrollbar-thumb:active {
   background-color: var(--cc-muted-strong);
@@ -212,19 +288,24 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 .application-settings-pane-transition {
   position: relative;
   display: grid;
-  width: 100%;
   min-width: 0;
-  grid-template-areas: 'pane';
-  justify-items: center;
+  min-height: 0;
+  grid-template: 'pane' minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: clip;
 }
 
 .application-settings-pane-transition__layer {
   display: grid;
-  width: 100%;
   min-width: 0;
+  min-height: 0;
   align-content: start;
   grid-area: pane;
-  justify-items: center;
+  grid-template-columns: minmax(0, 820px);
+  justify-content: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: var(--settings-pane-padding);
   opacity: var(--application-settings-pane-motion-opacity, 1);
   transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
 }
@@ -232,7 +313,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 .application-settings-pane-transition__layer--overlay {
   position: absolute;
   inset: 0;
-  overflow: hidden;
 }
 
 .application-settings-pane-transition[data-application-settings-pane-direction]:not(
@@ -246,29 +326,45 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   pointer-events: none;
 }
 
-.shortcut-settings-pane {
-  width: min(100%, 1120px);
+.application-settings-pane-transition__layer > * {
+  min-width: 0;
+}
+
+.application-settings-pane-transition__layer > * > header h2 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+
+.settings-group-title,
+.shortcut-settings-group__title {
+  margin: 0 0 9px;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+
+.settings-group-surface,
+.terminal-settings-group {
+  border: 1px solid var(--cc-border);
+  border-radius: calc(13px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  background: var(--cc-surface);
+  box-shadow: var(--cc-shadow-xs);
 }
 
 .terminal-settings-pane {
-  width: min(100%, 760px);
   display: grid;
-  justify-items: start;
-  gap: 36px;
-}
-
-.terminal-settings-pane__header h2 {
-  margin: 0;
-  color: var(--cc-foreground);
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
 }
 
 .terminal-settings-group {
   min-width: 0;
-  max-width: 100%;
+  padding: 18px;
 }
 
 .terminal-settings-group h3 {
@@ -282,7 +378,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 .terminal-settings-description {
   margin: 12px 0 0;
   max-width: 48ch;
-  min-height: 3.2em;
   color: var(--cc-muted-strong);
   font-size: 12px;
   line-height: 1.6;
@@ -292,21 +387,14 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 .shortcut-settings-pane__header {
   display: flex;
   align-items: flex-start;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 22px;
+  gap: 12px;
+  padding-bottom: 20px;
 }
 
-.shortcut-settings-pane__header h2,
 .shortcut-settings-row p {
   margin: 0;
-}
-
-.shortcut-settings-pane__header h2 {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
 }
 
 .shortcut-settings-reset-all {
@@ -350,47 +438,26 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   transform: translateY(0);
 }
 
-.shortcut-settings-list {
-  isolation: isolate;
-  overflow: hidden;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(12px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  box-shadow:
-    inset 0 1px 0 var(--cc-highlight-inset),
-    var(--cc-shadow-sm);
-}
-
 .shortcut-settings-group + .shortcut-settings-group {
-  border-top: 1px solid var(--cc-border);
+  margin-top: 24px;
 }
 
-.shortcut-settings-group__title {
-  margin: 0;
-  border-bottom: 1px solid var(--cc-divider);
-  background: var(--cc-surface-subtle);
-  padding: 8px 18px;
-  color: var(--cc-muted);
-  font-size: 10px;
-  font-weight: 680;
-  letter-spacing: 0.08em;
-  line-height: 1.4;
-  text-transform: uppercase;
+.shortcut-settings-group .settings-group-surface {
+  overflow: hidden;
 }
 
 .shortcut-settings-row {
   position: relative;
   display: grid;
-  min-height: 70px;
-  grid-template-columns: minmax(180px, 1fr) auto;
+  min-height: 48px;
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'label controls'
     'message message';
   align-items: center;
   column-gap: 24px;
   border-bottom: 1px solid var(--cc-divider);
-  padding: 14px 18px;
+  padding: 6px 16px;
   transition: background var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 
@@ -407,7 +474,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   grid-area: label;
   color: var(--cc-foreground);
   font-size: 13px;
-  font-weight: 580;
+  font-weight: 500;
 }
 
 .shortcut-settings-row__controls {
@@ -421,7 +488,8 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 .shortcut-recorder {
   position: relative;
   display: inline-flex;
-  min-width: 118px;
+  min-width: 0;
+  flex-wrap: wrap;
   min-height: 36px;
   align-items: center;
   justify-content: center;
@@ -542,53 +610,29 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   color: var(--cc-muted-strong);
 }
 
-@media (max-width: 680px) {
-  .application-settings-surface--mac .application-settings-header {
-    gap: 18px;
-    padding-left: 24px;
+@media (max-width: 850px) {
+  :is(.canvas-settings-pane, .terminal-settings-pane)
+    .elastic-segment
+    :is(button, .elastic-segment__material span) {
+    padding-inline: 9px;
+    font-size: 12px;
   }
+}
 
-  .application-settings-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .application-settings-navigation {
-    overflow: auto hidden;
-    border-right: 0;
-    padding: 8px 12px;
-  }
-
-  .application-settings-navigation button {
-    width: auto;
-  }
-
-  .application-settings-content {
-    padding: 28px 20px 48px;
-  }
-
-  .shortcut-settings-pane__header {
-    align-items: flex-end;
+@media (max-width: 480px) {
+  .application-settings-header {
+    gap: 6px;
+    padding-inline: 10px;
   }
 
   .shortcut-settings-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'label'
       'controls'
       'message';
-    gap: 9px;
-    padding: 16px;
-  }
-
-  .shortcut-settings-row__controls {
-    width: 100%;
-  }
-
-  .shortcut-recorder {
-    flex: 0 1 auto;
-    width: auto;
-    justify-content: flex-start;
+    row-gap: 5px;
+    padding: 10px 12px;
   }
 
   .shortcut-recorder + .shortcut-row-action {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 
 import packageJson from '../../../package.json'
@@ -323,6 +323,128 @@ describe('application settings', () => {
     expect(within(buildModeOptions).getByRole('radio', { name: /整体搭建/ })).toBeChecked()
   })
 
+  it.each(['画布', '终端'])('opens %s at the top without moving either exiting pane', (page) => {
+    render(<SettingsHarness initiallyOpen />)
+    const current = () =>
+      screen
+        .getByRole('main')
+        .querySelector<HTMLElement>('[data-application-settings-pane-role="current"]')!
+    const shortcuts = current()
+    shortcuts.scrollTop = 140
+    fireEvent.click(screen.getByRole('button', { name: page }))
+    const next = current()
+    expect(shortcuts).toHaveAttribute('inert')
+    expect(shortcuts.scrollTop).toBe(140)
+    expect(next.scrollTop).toBe(0)
+    next.scrollTop = 85
+    fireEvent.click(screen.getAllByRole('radio').at(-1)!)
+    expect(current().scrollTop).toBe(85)
+    fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
+    expect(next).toHaveAttribute('inert')
+    expect(next.scrollTop).toBe(85)
+    expect(shortcuts.scrollTop).toBe(140)
+    expect(current().scrollTop).toBe(0)
+  })
+
+  it('groups positioning and camera switches separately from canvas detail', () => {
+    render(<SettingsHarness initiallyOpen />)
+    fireEvent.click(screen.getByRole('button', { name: '画布' }))
+    const view = within(screen.getByRole('region', { name: '视图与导航' }))
+    const details = within(screen.getByRole('region', { name: '显示细节' }))
+    expect(view.getByRole('switch', { name: '快捷执行后跟随目标' })).toBeChecked()
+    expect(view.getByRole('switch', { name: '点击空白处缩小画布' })).toBeChecked()
+    expect(details.getByRole('switch', { name: '减少视觉噪声' })).toBeChecked()
+    const modes = view.getByRole('radiogroup', { name: '节点定位方式' })
+    for (const mode of ['移入视野', '居中显示']) {
+      const option = within(modes).getByRole('radio', { name: mode })
+      fireEvent.click(option)
+      expect(option).toBeChecked()
+      expect(view.getByRole('img', { name: mode })).toBeInTheDocument()
+    }
+  })
+
+  it('keeps the current pane and focus in the compact settings picker', () => {
+    stubSettingsBreakpoint(true)
+    try {
+      render(<SettingsHarness initiallyOpen />)
+      const picker = screen.getByRole('button', { name: /设置导航/ })
+      fireEvent.click(picker)
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(9)
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '画布' }))
+      expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
+      expect(picker).toHaveTextContent('画布')
+      expect(picker).toHaveFocus()
+      fireEvent.click(picker)
+      expect(screen.getByRole('menuitemradio', { name: '画布' })).toBeChecked()
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(picker).toHaveFocus()
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['trigger', 'menu', 'option'])(
+    'transfers focus to the picker and back from its %s without changing the page',
+    (focus) => {
+      const resize = stubSettingsBreakpoint()
+      try {
+        render(<SettingsHarness initiallyOpen />)
+        fireEvent.click(screen.getByRole('button', { name: '画布' }))
+        screen.getByRole('button', { name: '终端' }).focus()
+        resize(true)
+        const picker = screen.getByRole('button', { name: '设置导航' })
+        expect(picker).toHaveFocus()
+        expect(picker).toHaveTextContent('画布')
+        if (focus !== 'trigger') {
+          fireEvent.click(picker)
+          const menu = screen.getByRole('menu')
+          expect(menu).toHaveFocus()
+          if (focus === 'option') {
+            fireEvent.keyDown(menu, { key: 'End' })
+            expect(screen.getByRole('menuitemradio', { name: '关于' })).toHaveFocus()
+          }
+        }
+        resize(false)
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: '画布' })).toHaveFocus()
+        expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    }
+  )
+
+  it('leaves focus outside the navigation alone when resizing', () => {
+    const resize = stubSettingsBreakpoint()
+    try {
+      render(<SettingsHarness initiallyOpen />)
+      const back = screen.getByRole('button', { name: '返回工作区' })
+      back.focus()
+      resize(true)
+      expect(back).toHaveFocus()
+      const recorder = screen.getByRole('button', { name: '修改“选择左侧节点”快捷键' })
+      recorder.focus()
+      resize(false)
+      expect(recorder).toHaveFocus()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('separates defaults from tool categories without expanding MCP lists', () => {
+    render(<SettingsHarness initiallyOpen />)
+    fireEvent.click(screen.getByRole('button', { name: 'CleanCode MCP' }))
+    const defaults = within(screen.getByRole('group', { name: '默认设置' }))
+    const tools = within(screen.getByRole('group', { name: '工具分类' }))
+    expect(
+      defaults.getByRole('switch', { name: '新 Agent 默认启用 CleanCode MCP' })
+    ).toBeInTheDocument()
+    expect(tools.getAllByRole('switch')).toHaveLength(3)
+    expect(tools.getAllByRole('button', { expanded: false })).toHaveLength(3)
+  })
+
   it('lets the user control canvas visual noise with an accessible switch', () => {
     render(<SettingsHarness initiallyOpen />)
 
@@ -393,12 +515,27 @@ describe('application settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '关于' }))
 
-    expect(screen.getByRole('region', { name: '关于' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: packageJson.productName })).toBeInTheDocument()
+    const about = screen.getByRole('region', { name: '关于' })
+    expect(within(about).getByRole('heading')).toHaveAccessibleName(packageJson.productName)
     expect(screen.getByText('版本')).toBeInTheDocument()
     expect(screen.getByText(packageJson.version)).toBeInTheDocument()
   })
 })
+
+function stubSettingsBreakpoint(initiallyCompact = false) {
+  const breakpoint = Object.assign(new EventTarget(), { matches: initiallyCompact })
+  vi.stubGlobal('matchMedia', (media: string) =>
+    media === '(max-width: 680px)'
+      ? breakpoint
+      : Object.assign(new EventTarget(), { matches: false })
+  )
+  return (compact: boolean) => {
+    act(() => {
+      breakpoint.matches = compact
+      breakpoint.dispatchEvent(new Event('change'))
+    })
+  }
+}
 
 function SettingsHarness({
   initiallyOpen = false,
@@ -419,6 +556,7 @@ function SettingsHarness({
   >('progressive')
   const [reduceVisualNoise, setReduceVisualNoise] = useState(true)
   const [followQuickExecutionTarget, setFollowQuickExecutionTarget] = useState(true)
+  const [nodeFocusMode, setNodeFocusMode] = useState<'center' | 'preserve-view'>('center')
   const [zoomOnBlankClick, setZoomOnBlankClick] = useState(true)
 
   const changeBinding = (
@@ -430,8 +568,8 @@ function SettingsHarness({
 
   return (
     <ApplicationSettingsRoot
-      nodeFocusMode="center"
-      onNodeFocusModeChange={vi.fn()}
+      nodeFocusMode={nodeFocusMode}
+      onNodeFocusModeChange={setNodeFocusMode}
       workspaceDefaultsSettings={workspaceDefaultsSettings}
       bindings={bindings}
       isOpen={isOpen}

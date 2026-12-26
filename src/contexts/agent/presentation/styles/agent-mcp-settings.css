@@ -1,13 +1,7 @@
 .mcp-settings-pane {
-  width: min(100%, 860px);
-}
-
-.mcp-settings-pane__header h2 {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  display: grid;
+  gap: 24px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .mcp-settings-hint {
@@ -22,22 +16,26 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 12px;
   padding: 16px 0;
 }
 
 .mcp-settings-default {
-  margin-top: 16px;
-  border-bottom: 1px solid var(--cc-border);
+  padding-inline: 18px;
 }
 
 .mcp-settings-default > strong {
   min-width: 0;
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .mcp-settings-category {
-  border-bottom: 1px solid var(--cc-border);
+  margin: 0 18px;
+}
+
+.mcp-settings-category + .mcp-settings-category {
+  border-top: 1px solid var(--cc-divider);
 }
 
 .mcp-settings-category h3 {
@@ -143,5 +141,17 @@
 @media (max-width: 900px) {
   .mcp-settings-category li {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .mcp-settings-category__disclosure {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 2px;
+  }
+
+  .mcp-settings-category__count {
+    grid-column: 2;
   }
 }
