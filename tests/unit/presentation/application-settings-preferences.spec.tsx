@@ -10,17 +10,24 @@ it('shows the language and current choice without a second line of instructions'
   expect(within(general).queryByRole('switch')).toBeNull()
 })
 
-it('shows general hints only for background mode and a custom browser', async ({
+it('shows independent tray switches without repeated hints and explains a custom browser', async ({
   onTestFinished
 }) => {
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
-  const defaults = { shell: 'auto', background: false, awake: false, browser: 'system' }
+  let defaults = {
+    shell: 'auto',
+    background: false,
+    minimizeToTray: false,
+    loginItem: 'disabled',
+    awake: false,
+    browser: 'system'
+  }
   vi.stubGlobal('cleancode', {
     preferences: {
       read: async () => defaults,
-      update: async (patch: Partial<typeof defaults>) => ({ ...defaults, ...patch })
+      update: async (patch: Partial<typeof defaults>) => (defaults = { ...defaults, ...patch })
     }
   })
   render(<SettingsHarness initiallyOpen />)
@@ -29,7 +36,8 @@ it('shows general hints only for background mode and a custom browser', async ({
   const general = within(pane)
   expect(general.queryByRole('heading')).toBeNull()
   expect(general.getByRole('button', { name: '语言' })).toBeEnabled()
-  const background = general.getByRole('switch', { name: '关闭窗口时转入后台' })
+  const minimize = general.getByRole('switch', { name: '最小化到系统托盘' })
+  const background = general.getByRole('switch', { name: '关闭到系统托盘' })
   const browser = general.getByRole('button', { name: '默认浏览器' })
   expect(background).toBeDisabled()
   expect(general.getByRole('switch', { name: 'Agent 工作时防止休眠' })).toBeDisabled()
@@ -37,19 +45,73 @@ it('shows general hints only for background mode and a custom browser', async ({
   await waitFor(() => expect(browser).toBeEnabled())
   expect(browser).toHaveTextContent('系统默认')
   expect(pane.querySelector('.pref-row p')).toBeNull()
-  expect(background).not.toHaveAttribute('aria-describedby')
+  fireEvent.click(minimize)
+  await waitFor(() => expect(minimize).toBeChecked())
+  expect(background).not.toBeChecked()
   fireEvent.click(background)
-  await waitFor(() =>
-    expect(background).toHaveAccessibleDescription('可从菜单栏或系统托盘重新打开窗口。')
-  )
-  fireEvent.click(background)
-  await waitFor(() => expect(background).not.toHaveAttribute('aria-describedby'))
+  await waitFor(() => expect(background).toBeChecked())
+  expect(minimize).toBeChecked()
+  expect(pane.querySelector('.pref-row p')).toBeNull()
   fireEvent.click(browser)
   fireEvent.click(screen.getByRole('menuitemradio', { name: 'Firefox' }))
   expect(await screen.findByText('不可用时改用系统默认浏览器。')).toBeVisible()
   fireEvent.click(browser)
   fireEvent.click(screen.getByRole('menuitemradio', { name: '系统默认' }))
   await waitFor(() => expect(pane.querySelector('.pref-row p')).toBeNull())
+})
+
+it('shows the confirmed login state, handles rejection and refreshes on focus', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const preferences = {
+    loginItem: 'disabled',
+    background: true,
+    minimizeToTray: false,
+    awake: false,
+    browser: 'system'
+  }
+  const update = vi.fn(async () => ({ ...preferences }))
+  vi.stubGlobal('cleancode', { preferences: { read: async () => ({ ...preferences }), update } })
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '通用' }))
+  const launch = screen.getByRole('switch', { name: '开机启动' })
+  await waitFor(() => expect(launch).toBeEnabled())
+  expect(launch).not.toBeChecked()
+  expect(update).not.toHaveBeenCalled()
+  fireEvent.click(launch)
+  expect(await screen.findByRole('alert')).toBeVisible()
+  expect(update).toHaveBeenCalledWith({ openAtLogin: true })
+  expect(launch).not.toBeChecked()
+  preferences.loginItem = 'enabled'
+  fireEvent.click(launch)
+  await waitFor(() => expect(launch).toBeChecked())
+  expect(screen.queryByRole('alert')).toBeNull()
+  preferences.loginItem = 'disabled'
+  fireEvent.click(launch)
+  await waitFor(() => expect(launch).not.toBeChecked())
+  expect(update).toHaveBeenLastCalledWith({ openAtLogin: false })
+  for (const [state, hint] of [
+    ['development', '仅打包版可用'],
+    ['requires-approval', '请在系统设置中允许登录时打开'],
+    ['blocked', '已在系统启动应用中禁用'],
+    ['unavailable', '系统暂不支持或无法访问']
+  ]) {
+    preferences.loginItem = state
+    fireEvent.focus(window)
+    await waitFor(() => expect(launch).toHaveAccessibleDescription(hint))
+    expect(launch).toBeDisabled()
+    expect(launch).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: '关闭到系统托盘' })).toBeEnabled()
+  }
+  preferences.loginItem = 'enabled'
+  fireEvent.focus(window)
+  await waitFor(() => expect(launch).toBeChecked())
+  expect(launch).toBeEnabled()
+  expect(launch).not.toHaveAttribute('aria-describedby')
+  expect(update).toHaveBeenCalledTimes(3)
 })
 
 it('filters shortcuts by keystroke and changes without editing them', () => {

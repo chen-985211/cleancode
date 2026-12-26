@@ -90,8 +90,13 @@ export const zhCNSettingsMessages = {
   'settings.other': '屏蔽当前工作区的通知',
   'settings.event.title': '事件',
 
-  'settings.background': '关闭窗口时转入后台',
-  'settings.trayHint': '可从菜单栏或系统托盘重新打开窗口。',
+  'settings.launchAtLogin': '开机启动',
+  'settings.loginDevelopment': '仅打包版可用',
+  'settings.loginApproval': '请在系统设置中允许登录时打开',
+  'settings.loginBlocked': '已在系统启动应用中禁用',
+  'settings.loginUnavailable': '系统暂不支持或无法访问',
+  'settings.minimizeToTray': '最小化到系统托盘',
+  'settings.background': '关闭到系统托盘',
   'settings.awake': 'Agent 工作时防止休眠',
 
   'settings.browser': '默认浏览器',

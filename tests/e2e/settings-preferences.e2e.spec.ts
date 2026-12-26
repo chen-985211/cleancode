@@ -162,10 +162,21 @@ describe('application preferences in the desktop runtime', () => {
       )
       expect(rowLayout).toEqual([
         { name: '语言', height: 48, inset: 14, divider: '0px' },
-        { name: '关闭窗口时转入后台', height: 48, inset: 14, divider: '1px' },
+        { name: '开机启动', height: 48, inset: 14, divider: '1px' },
+        { name: '最小化到系统托盘', height: 48, inset: 14, divider: '1px' },
+        { name: '关闭到系统托盘', height: 48, inset: 14, divider: '1px' },
         { name: 'Agent 工作时防止休眠', height: 48, inset: 14, divider: '1px' },
         { name: '默认浏览器', height: 48, inset: 14, divider: '1px' }
       ])
+      const login = current.getByRole('switch', { name: '开机启动' })
+      expect(await login.isDisabled()).toBe(true)
+      const minimize = current.getByRole('switch', { name: '最小化到系统托盘' })
+      const close = current.getByRole('switch', { name: '关闭到系统托盘' })
+      await minimize.click()
+      await current.getByRole('switch', { name: '最小化到系统托盘', checked: true }).waitFor()
+      expect(await close.isChecked()).toBe(false)
+      await minimize.click()
+      await current.getByRole('switch', { name: '最小化到系统托盘', checked: false }).waitFor()
       const lightFill = await settingsControlFill(button('语言'))
       const dividers = await nav
         .getByRole('button')
@@ -194,6 +205,12 @@ describe('application preferences in the desktop runtime', () => {
           document.querySelector('.application-settings-breadcrumb')!.getBoundingClientRect().bottom
       )
       expect(compactGap).toBe(20)
+      await page.setViewportSize({ width: 360, height: 730 })
+      expect(
+        await generalCard
+          .locator('.pref-row')
+          .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height))
+      ).toEqual(rowLayout.map((row) => row.height))
       await page.setViewportSize(wide)
       await page
         .locator('.application-settings-navigation')

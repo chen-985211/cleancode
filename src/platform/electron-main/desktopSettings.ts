@@ -1,4 +1,5 @@
-import { ipcMain, session } from 'electron'
+import { createLoginItem } from './loginItem'
+import { app, ipcMain, session } from 'electron'
 import {
   registerDesktopPreferences,
   getDesktopPreferences,
@@ -18,7 +19,15 @@ export function registerDesktopSettings(
   registry: ProjectRegistryRepository,
   projects: FindProjectByDirectoryUseCase
 ) {
-  registerDesktopPreferences(ipcMain, consoleLogger, directory)
+  const login = createLoginItem({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    native: app,
+    configDirectory: app.getPath('appData'),
+    executable:
+      process.platform === 'linux' ? process.env.APPIMAGE || process.execPath : process.execPath
+  })
+  registerDesktopPreferences(ipcMain, consoleLogger, directory, login)
   registerDesktopAlerts(ipcMain, consoleLogger)
   let last: string | undefined
   function scheduleCleanup() {

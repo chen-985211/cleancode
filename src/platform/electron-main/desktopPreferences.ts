@@ -2,8 +2,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 import {
   desktopDefaults,
+  isLoginItemPatch,
   isPreferencePatch,
-  type DesktopPreferences
+  type DesktopPreferenceSnapshot,
+  type DesktopPreferences,
+  type LoginItemState
 } from '../ipc/desktopPreferences'
 import { createIpcError } from '../ipc/IpcError'
 import { registerIpcHandler, type IpcMainLike } from '../ipc/registerIpcHandler'
@@ -22,7 +25,8 @@ export const getDesktopPreferences = () => preferences
 export function registerDesktopPreferences(
   ipcMain: IpcMainLike,
   logger: Logger,
-  directory: string
+  directory: string,
+  login?: { read(): LoginItemState; set(enabled: boolean): void }
 ) {
   const path = join(directory, 'desktop-preferences-v1.json')
   preferences = desktopDefaults
@@ -38,6 +42,16 @@ export function registerDesktopPreferences(
     }
   }
   const io = { ipcMain, logger, scope: 'platform.preferences' }
+  // The OS owns login items. Never restore or persist them in the local preference file.
+  function snapshot(): DesktopPreferenceSnapshot {
+    let loginItem: LoginItemState = 'unavailable'
+    try {
+      if (login) loginItem = login.read()
+    } catch {
+      logger.warn({ scope: io.scope, operation: 'readLoginItem', outcome: 'failure' })
+    }
+    return { ...preferences, loginItem }
+  }
   registerIpcHandler({
     ...io,
     channel: 'cleancode:preferences-read',
@@ -45,7 +59,7 @@ export function registerDesktopPreferences(
     handler: (input) => {
       if (input !== undefined)
         throw createIpcError('INVALID_IPC_COMMAND', 'Unexpected preference query')
-      return preferences
+      return snapshot()
     }
   })
   registerIpcHandler({
@@ -53,6 +67,10 @@ export function registerDesktopPreferences(
     channel: 'cleancode:preferences-update',
     operation: 'updateDesktopPreferences',
     handler: (input) => {
+      if (login && isLoginItemPatch(input)) {
+        login.set(input.openAtLogin)
+        return snapshot()
+      }
       if (!isPreferencePatch(input))
         throw createIpcError('INVALID_IPC_COMMAND', 'Invalid preferences')
       const next = { ...preferences, ...input }
@@ -62,7 +80,7 @@ export function registerDesktopPreferences(
       preferences = next
       observers.forEach((fn) => fn())
 
-      return next
+      return snapshot()
     }
   })
 }

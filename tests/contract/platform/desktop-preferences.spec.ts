@@ -1,5 +1,5 @@
 import { registerStorageHandlers } from '../../../src/platform/electron-main/storageHandlers'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IpcInvokeResult } from '../../../src/platform/ipc/registerIpcHandler'
@@ -35,6 +35,79 @@ const silentLogger: Logger = {
   info: vi.fn(),
   warn: vi.fn()
 }
+it('keeps login state in the OS and upgrades legacy close-to-tray settings independently', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'desktop-login-'))
+  const path = join(dir, 'desktop-preferences-v1.json')
+  const legacy = JSON.stringify({ background: true, openAtLogin: true, loginItem: 'enabled' })
+  writeFileSync(path, legacy)
+  const login = {
+    read: vi.fn((): 'enabled' | 'disabled' | 'requires-approval' => 'disabled'),
+    set: vi.fn()
+  }
+  const ipc = new FakeIpcMain()
+  const read = () => ipc.invoke('cleancode:preferences-read', {})
+  const update = (patch: unknown) => ipc.invoke('cleancode:preferences-update', {}, patch)
+  try {
+    registerDesktopPreferences(ipc, silentLogger, dir, login)
+    expect(await read()).toMatchObject({
+      ok: true,
+      value: { background: true, minimizeToTray: false, loginItem: 'disabled' }
+    })
+    expect(login.set).not.toHaveBeenCalled()
+    for (const patch of [
+      { openAtLogin: 1 },
+      { openAtLogin: true, background: true },
+      { openAtLogin: true, path: 'other' },
+      { loginItem: 'enabled' },
+      { minimizeToTray: 1 }
+    ]) {
+      expect(await update(patch)).toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_IPC_COMMAND' }
+      })
+    }
+    expect(login.set).not.toHaveBeenCalled()
+    login.read.mockReturnValue('requires-approval')
+    expect(await update({ openAtLogin: true })).toMatchObject({
+      ok: true,
+      value: { loginItem: 'requires-approval' }
+    })
+    expect(login.set).toHaveBeenCalledExactlyOnceWith(true)
+    expect(readFileSync(path, 'utf8')).toBe(legacy)
+    login.read.mockReturnValue('enabled')
+    expect(await read()).toMatchObject({ ok: true, value: { loginItem: 'enabled' } })
+    await update({ minimizeToTray: true })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(
+      expect.objectContaining({ minimizeToTray: true, background: true })
+    )
+    expect(readFileSync(path, 'utf8')).not.toMatch(/openAtLogin|loginItem/)
+    login.read.mockReturnValue('disabled')
+    registerDesktopPreferences(ipc, silentLogger, dir, login)
+    expect(await read()).toMatchObject({
+      ok: true,
+      value: { background: true, minimizeToTray: true, loginItem: 'disabled' }
+    })
+    expect(login.set).toHaveBeenCalledTimes(1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+it('isolates login item failures from local preferences', async ({ onTestFinished }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'desktop-login-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const ipc = new FakeIpcMain()
+  const denied = () => {
+    throw new Error('denied')
+  }
+  registerDesktopPreferences(ipc, silentLogger, dir, { read: denied, set: denied })
+  const set = (patch: unknown) => ipc.invoke('cleancode:preferences-update', {}, patch)
+  expect(await set({ openAtLogin: true })).toMatchObject({ ok: false })
+  expect(await set({ minimizeToTray: true })).toMatchObject({
+    ok: true,
+    value: { loginItem: 'unavailable', minimizeToTray: true }
+  })
+})
+
 it('rejects unsafe values and restores validated patches across restarts', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'preferences-'))
   try {
