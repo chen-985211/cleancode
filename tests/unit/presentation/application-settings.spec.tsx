@@ -1,16 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { useState, type ReactNode } from 'react'
-
 import packageJson from '../../../package.json'
-import { ApplicationSettingsRoot } from '../../../src/presentation/app-shell/app-features/settings/ApplicationSettingsRoot'
 import { WorkspaceDefaultsPicker } from '../../../src/contexts/project/presentation/components/WorkspaceDefaultsPicker'
-import {
-  defaultApplicationShortcutBindings,
-  type ApplicationShortcutBinding,
-  type ApplicationShortcutBindings,
-  type ApplicationShortcutCommand
-} from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
-
+import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
 describe('application settings', () => {
   it('opens dedicated TODO settings and restores the drop action on the next visit', () => {
     const view = render(<SettingsHarness initiallyOpen />)
@@ -23,6 +14,38 @@ describe('application settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
     expect(screen.getByRole('radio', { name: '直接发送' })).toBeChecked()
     fireEvent.click(screen.getByRole('radio', { name: '填入输入框' }))
+  })
+
+  it('includes the final file list field when wrapping keyboard focus', () => {
+    render(
+      <SettingsHarness
+        initiallyOpen
+        workspaceDefaultsSettings={
+          <>
+            <input aria-label="前缀" />
+            <textarea aria-label="文件列表" />
+          </>
+        }
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: '工作区' }))
+    const back = screen.getByRole('button', { name: '返回工作区' })
+    const files = screen.getByRole('textbox', { name: '文件列表' })
+    back.focus()
+    fireEvent.keyDown(back, { key: 'Tab', shiftKey: true })
+    expect(files).toHaveFocus()
+    fireEvent.keyDown(files, { key: 'Tab' })
+    expect(back).toHaveFocus()
+  })
+
+  it('wraps focus at the active segment, skipping controls outside the Tab order', () => {
+    render(<SettingsHarness initiallyOpen />)
+    fireEvent.click(screen.getByRole('button', { name: '外观' }))
+    const back = screen.getByRole('button', { name: '返回工作区' })
+    back.focus()
+    fireEvent.keyDown(back, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toHaveAttribute('aria-checked', 'true')
+    expect(document.activeElement).toHaveAttribute('tabindex', '0')
   })
 
   it.each(['container', 'option', 'empty'] as const)(
@@ -540,87 +563,3 @@ function stubSettingsBreakpoint(initiallyCompact = false) {
     })
   }
 }
-
-function SettingsHarness({
-  initiallyOpen = false,
-  platform = 'mac',
-  workspaceDefaultsSettings
-}: {
-  readonly initiallyOpen?: boolean
-  readonly platform?: 'mac' | 'other'
-  readonly workspaceDefaultsSettings?: ReactNode
-}) {
-  const [isOpen, setIsOpen] = useState(initiallyOpen)
-  const [bindings, setBindings] = useState<ApplicationShortcutBindings>(
-    defaultApplicationShortcutBindings
-  )
-  const [terminalScrollbackRows, setTerminalScrollbackRows] = useState<1000 | 5000 | 10000>(1000)
-  const [terminalWorkflowBuildMode, setTerminalWorkflowBuildMode] = useState<
-    'progressive' | 'simultaneous'
-  >('progressive')
-  const [reduceVisualNoise, setReduceVisualNoise] = useState(true)
-  const [followQuickExecutionTarget, setFollowQuickExecutionTarget] = useState(true)
-  const [nodeFocusMode, setNodeFocusMode] = useState<'center' | 'preserve-view'>('center')
-  const [zoomOnBlankClick, setZoomOnBlankClick] = useState(true)
-
-  const changeBinding = (
-    command: ApplicationShortcutCommand,
-    binding: ApplicationShortcutBinding | null
-  ): void => {
-    setBindings((current) => ({ ...current, [command]: binding }))
-  }
-
-  return (
-    <ApplicationSettingsRoot
-      initialPane="shortcuts"
-      nodeFocusMode={nodeFocusMode}
-      onNodeFocusModeChange={setNodeFocusMode}
-      workspaceDefaultsSettings={workspaceDefaultsSettings}
-      bindings={bindings}
-      isOpen={isOpen}
-      platform={platform}
-      onBindingChange={changeBinding}
-      onClose={() => setIsOpen(false)}
-      onOpen={() => setIsOpen(true)}
-      onResetAll={() => setBindings(defaultApplicationShortcutBindings)}
-      reduceVisualNoise={reduceVisualNoise}
-      onReduceVisualNoiseChange={setReduceVisualNoise}
-      followQuickExecutionTarget={followQuickExecutionTarget}
-      onFollowQuickExecutionTargetChange={setFollowQuickExecutionTarget}
-      zoomOnBlankClick={zoomOnBlankClick}
-      onZoomOnBlankClickChange={setZoomOnBlankClick}
-      terminalScrollbackRows={terminalScrollbackRows}
-      onTerminalScrollbackChange={setTerminalScrollbackRows}
-      terminalWorkflowBuildMode={terminalWorkflowBuildMode}
-      onTerminalWorkflowBuildModeChange={setTerminalWorkflowBuildMode}
-    />
-  )
-}
-
-it('filters shortcuts by keystroke and changes without editing them', () => {
-  render(<SettingsHarness initiallyOpen />)
-  fireEvent.keyDown(screen.getByRole('textbox', { name: '按快捷键查找对应操作' }), {
-    key: 't',
-    metaKey: true
-  })
-  expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '清除查找' }))
-  fireEvent.click(screen.getByRole('button', { name: '清除“新建终端”的快捷键' }))
-  fireEvent.click(screen.getByRole('switch', { name: '只看改过的快捷键' }))
-  expect(screen.getByRole('button', { name: '修改“新建终端”快捷键' })).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
-})
-
-it('preserves independent event channels and do not disturb across navigation', () => {
-  render(<SettingsHarness initiallyOpen />)
-  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-  click('通知')
-  const toggle = () => screen.getByRole('switch', { name: 'Agent 等待输入 · 声音' })
-  expect(toggle()).not.toBeChecked()
-  fireEvent.click(toggle())
-  fireEvent.click(screen.getByRole('switch', { name: '勿扰模式' }))
-  click('通用')
-  click('通知')
-  expect(toggle()).toBeChecked()
-  expect(screen.getByRole('switch', { name: '勿扰模式' })).toBeChecked()
-})

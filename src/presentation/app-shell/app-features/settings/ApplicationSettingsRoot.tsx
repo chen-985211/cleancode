@@ -1,6 +1,6 @@
 import { StorageSettingsPane } from './StorageSettingsPane'
 import { NotificationSettingsPane } from './NotificationSettingsPane'
-import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
+import { ShortcutFilters } from './ShortcutFilters'
 import { InterfacePreferences } from './InterfacePreferences'
 import { GeneralSettingsPane, AppearanceSettingsPane } from './InterfacePreferences'
 import { AgentMcpSettingsPane } from '../../../../contexts/agent/presentation/components/AgentMcpSettingsPane'
@@ -103,7 +103,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
     useInterruptibleSurfaceFocusRestore(dialogRef, triggerRef)
   const [recordingCommand, setRecordingCommand] = useState<ApplicationShortcutCommand | null>(null)
   const [selectedPane, setSelectedPane] = useState<ApplicationSettingsPane | null>(null)
-  const activePane = selectedPane ?? props.initialPane ?? 'shortcuts'
+  const activePane = selectedPane ?? props.initialPane ?? 'general'
 
   const [changedOnly, setChangedOnly] = useState(false)
   const [query, setQuery] = useState<ApplicationShortcutBinding | null>(null)
@@ -196,7 +196,17 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
           </TooltipLabel>
           <h1 id="application-settings-title">{t('settings.title')}</h1>
         </header>
-        <ApplicationSettingsNavigation activePane={activePane} onSelect={setSelectedPane} />
+        <ApplicationSettingsNavigation
+          activePane={activePane}
+          onSelect={(next) => {
+            if (next === activePane) return
+            setSelectedPane(next)
+            setRecordingCommand(null)
+            setQuery(null)
+            setChangedOnly(false)
+            setCaptureError(undefined)
+          }}
+        />
         <main className="application-settings-content">
           <ApplicationSettingsPaneTransition activePane={activePane}>
             {activePane === 'general' ? (
@@ -265,38 +275,17 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
                   </button>
                 </header>
 
-                <div className="prefs-tools">
-                  <input
-                    aria-label={t('settings.findKey')}
-                    placeholder={t('settings.findKey')}
-                    readOnly
-                    value={query ? formatShortcutBinding(query, props.platform).join(' ') : ''}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Tab' || e.nativeEvent.isComposing) return
-                      if (e.key === 'Escape' && !query) return
-                      e.preventDefault()
-                      e.stopPropagation()
-                      if (['Escape', 'Delete', 'Backspace'].includes(e.key)) setQuery(null)
-                      else {
-                        const next = normalizeShortcutBinding(e.nativeEvent, props.platform)
-                        if (next) setQuery(next)
-                      }
-                    }}
-                  />
-                  {query && (
-                    <button type="button" onClick={() => setQuery(null)}>
-                      {t('settings.clearFind')}
-                    </button>
-                  )}
-                  <label>
-                    {t('settings.changed')}{' '}
-                    <ApplicationSettingsSwitch
-                      label={t('settings.changed')}
-                      checked={changedOnly}
-                      onClick={() => setChangedOnly(!changedOnly)}
-                    />
-                  </label>
-                </div>
+                <ShortcutFilters
+                  query={query}
+                  setQuery={setQuery}
+                  changedOnly={changedOnly}
+                  setChangedOnly={setChangedOnly}
+                  platform={props.platform}
+                  stopRecording={() => {
+                    setRecordingCommand(null)
+                    setCaptureError(undefined)
+                  }}
+                />
                 {!applicationShortcutGroups.some((g) => g.commands.some(matches)) && (
                   <p role="status">{t('settings.noKeys')}</p>
                 )}
@@ -515,9 +504,14 @@ function trapSettingsFocus(
   }
 
   const focusable = Array.from(
-    dialog.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled)')
+    dialog.querySelectorAll<HTMLElement>(
+      'button, [href], input, textarea, select, summary, [tabindex]'
+    )
   ).filter(
-    (element) => !element.closest('[inert], [data-application-settings-pane-role="outgoing"]')
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(':disabled, input[type="hidden"], input[type="radio"]:not(:checked)') &&
+      !element.closest('[hidden], [inert], [data-application-settings-pane-role="outgoing"]')
   )
   const first = focusable[0]
   const last = focusable.at(-1)

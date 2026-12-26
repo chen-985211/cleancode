@@ -5,7 +5,7 @@ import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockw
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type {
   AgentProviderAvailability,
@@ -50,6 +50,8 @@ export function AgentSettingsPane({
   const catalog = useAgentProviderCatalog()
   const [inspections, setInspections] = useState<Record<string, InspectionState>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const request = useRef(0)
+  const [checking, setChecking] = useState(false)
   const [diagnosing, setDiagnosing] = useState(false)
   const [pendingPreference, setPendingPreference] = useState<string | null>(null)
   const [permissionSelectionContainerRef, permissionSelectionIndicatorRef] =
@@ -57,8 +59,10 @@ export function AgentSettingsPane({
 
   const inspectProviders = useCallback(
     async (providers: readonly AgentProviderDescriptor[]): Promise<void> => {
+      const revision = ++request.current
       const inspect = window.cleancode?.inspectAgentProvider
       if (!inspect) {
+        setChecking(false)
         setInspections(
           Object.fromEntries(
             providers.map((provider) => [provider.id, { status: 'unavailable' } as const])
@@ -66,10 +70,10 @@ export function AgentSettingsPane({
         )
         return
       }
-      setInspections(
-        Object.fromEntries(
-          providers.map((provider) => [provider.id, { status: 'checking' } as const])
-        )
+      // Keep the last result while refreshing so editors do not lose focus or drafts.
+      setChecking(true)
+      setInspections((previous) =>
+        Object.fromEntries(providers.map(({ id }) => [id, previous[id] ?? { status: 'checking' }]))
       )
       const results = await Promise.all(
         providers.map(async (provider): Promise<readonly [string, InspectionState]> => {
@@ -86,7 +90,9 @@ export function AgentSettingsPane({
           }
         })
       )
+      if (revision !== request.current) return
       setInspections(Object.fromEntries(results))
+      setChecking(false)
     },
     []
   )
@@ -145,11 +151,14 @@ export function AgentSettingsPane({
       >
         <div className="agent-settings-preference-row">
           <span>
-            <strong>{t('settings.agents.permission')}</strong>
+            <strong id="agent-operation-approval">{t('settings.agents.permission')}</strong>
+            <small id="agent-operation-note">{t('settings.agents.permission.note')}</small>
           </span>
           <div
             ref={permissionSelectionContainerRef}
             className="agent-settings-segmented"
+            aria-labelledby="agent-operation-approval"
+            aria-describedby="agent-operation-note"
             role="group"
           >
             <span
@@ -191,33 +200,17 @@ export function AgentSettingsPane({
       ) : (
         <div className="agent-settings-catalog">
           <details
-            className="settings-group-surface"
-            style={{ padding: 16 }}
+            className="settings-group-surface agent-diagnostic"
             onToggle={(event) => {
               setDiagnosing(event.currentTarget.open)
               if (event.currentTarget.open) void inspectProviders(catalog.providers)
             }}
           >
             <summary>{t('settings.diagnose')}</summary>
-            {diagnosing &&
-              catalog.providers.map((provider) => {
-                const result = inspections[provider.id]
-                const diagnostic = result?.status === 'ready' ? result.availability : null
-                return (
-                  <p key={provider.id}>
-                    <strong>{provider.displayName}</strong>{' '}
-                    {diagnostic
-                      ? t(
-                          `settings.inspect.${diagnostic.status === 'temporarily_unavailable' ? diagnostic.reason : diagnostic.status}`
-                        )
-                      : t(
-                          result?.status === 'unavailable'
-                            ? 'settings.agents.runtimeUnavailable'
-                            : 'settings.agents.checking'
-                        )}
-                  </p>
-                )
-              })}
+            {diagnosing && checking && <p role="status">{t('settings.agents.checking')}</p>}
+            {diagnosing && !checking && (
+              <InspectionResults providers={catalog.providers} inspections={inspections} />
+            )}
           </details>
           <AgentSettingsSectionHeader
             count={groups.installed.length}
@@ -608,4 +601,42 @@ function parseEnvironment(value: string): Record<string, string> | null {
     environment[name] = line.slice(separator + 1)
   }
   return environment
+}
+
+function InspectionResults({
+  providers,
+  inspections
+}: {
+  providers: readonly AgentProviderDescriptor[]
+  inspections: Readonly<Record<string, InspectionState>>
+}) {
+  const { locale, t } = useI18n()
+  const byResult = new Map<string, string[]>()
+  for (const provider of providers) {
+    const result = inspections[provider.id]
+    const diagnostic = result?.status === 'ready' ? result.availability : null
+    const message = diagnostic
+      ? t(
+          `settings.inspect.${diagnostic.status === 'temporarily_unavailable' ? diagnostic.reason : diagnostic.status}`
+        )
+      : t(
+          result?.status === 'unavailable'
+            ? 'settings.agents.runtimeUnavailable'
+            : 'settings.agents.checking'
+        )
+    const names = byResult.get(message) ?? []
+    names.push(provider.displayName)
+    byResult.set(message, names)
+  }
+  const list = new Intl.ListFormat(locale, { type: 'conjunction', style: 'short' })
+  return (
+    <>
+      {Array.from(byResult, ([message, names]) => (
+        <p key={message}>
+          <strong>{list.format(names)}</strong>
+          <span>{message}</span>
+        </p>
+      ))}
+    </>
+  )
 }

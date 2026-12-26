@@ -6,8 +6,7 @@ import {
   readAlerts,
   saveAlerts
 } from '../../../shared/notifications/alertPreferences'
-import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
-import { PreferenceToggle } from './PreferenceRow'
+import { PreferenceToggle, PreferenceGroup } from './PreferenceRow'
 export function NotificationSettingsPane() {
   const { t } = useI18n()
   const [data, setData] = useState(readAlerts)
@@ -21,8 +20,9 @@ export function NotificationSettingsPane() {
     <div className="prefs-pane">
       <header>
         <h2>{t('settings.notify.title')}</h2>
+        <p className="pref-page-hint">{t('settings.notify.hint')}</p>
       </header>
-      <div className="settings-group-surface alerts-grid">
+      <PreferenceGroup title={t('settings.notify.channels')} className="alerts-grid">
         <div>
           {t('settings.event.title')}
           {channels.map((channel) => (
@@ -33,20 +33,22 @@ export function NotificationSettingsPane() {
           <div key={event}>
             <span>{t(`settings.event.${event}`)}</span>
             {channels.map((channel, index) => (
-              <ApplicationSettingsSwitch
-                key={channel}
-                label={t('settings.channel.label', {
-                  event: t(`settings.event.${event}`),
-                  channel: t(`settings.channel.${channel}`)
-                })}
-                checked={Boolean(data[event] & (1 << index))}
-                onClick={() => update({ [event]: data[event] ^ (1 << index) })}
-              />
+              <label key={channel}>
+                <input
+                  type="checkbox"
+                  aria-label={t('settings.channel.label', {
+                    event: t(`settings.event.${event}`),
+                    channel: t(`settings.channel.${channel}`)
+                  })}
+                  checked={Boolean(data[event] & (1 << index))}
+                  onChange={() => update({ [event]: data[event] ^ (1 << index) })}
+                />
+              </label>
             ))}
           </div>
         ))}
-      </div>
-      <div className="settings-group-surface">
+      </PreferenceGroup>
+      <PreferenceGroup title={t('settings.notify.filter')}>
         <PreferenceToggle
           title={t('settings.quiet')}
           description={t('settings.quietHint')}
@@ -63,7 +65,7 @@ export function NotificationSettingsPane() {
           checked={data.other}
           change={(other) => update({ other })}
         />
-      </div>
+      </PreferenceGroup>
       {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>
   )

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { WorkspaceUsage, StorageApi } from '../../../../platform/ipc/desktopPreferences'
 import { useI18n } from '../../../i18n/useI18n'
-import { PreferenceRow, PreferenceSelect } from './PreferenceRow'
+import { PreferenceRow, PreferenceSelect, PreferenceGroup } from './PreferenceRow'
 import { useDesktopPreferences } from './useDesktopPreferences'
 function format(bytes: number) {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
@@ -62,7 +62,7 @@ export function StorageSettingsPane() {
         <small>{t('settings.desktopOnly')}</small>
       ) : (
         <>
-          <section className="settings-group-surface">
+          <PreferenceGroup title={t('settings.storage.workspaces')}>
             <PreferenceRow
               title={t('settings.storage.size')}
               description={t('settings.storage.files')}
@@ -85,9 +85,9 @@ export function StorageSettingsPane() {
                 {t('settings.storage.empty')}
               </div>
             )}
-          </section>
+          </PreferenceGroup>
           {info && (
-            <section className="settings-group-surface">
+            <PreferenceGroup title={t('settings.storage.local')}>
               <PreferenceRow title={t('settings.storage.directory')}>
                 <code className="pref-data-path">{info.directory}</code>
               </PreferenceRow>
@@ -123,7 +123,7 @@ export function StorageSettingsPane() {
                   </button>
                 )}
               </PreferenceRow>
-            </section>
+            </PreferenceGroup>
           )}
           {error && (
             <div role="alert">
@@ -135,7 +135,7 @@ export function StorageSettingsPane() {
               )}
             </div>
           )}
-          <fieldset className="prefs-fields settings-group-surface" disabled={pending}>
+          <PreferenceGroup title={t('settings.storage.logs')} disabled={pending}>
             <PreferenceSelect
               title={t('settings.storage.retention')}
               description={t('settings.storage.retentionNote')}
@@ -148,7 +148,7 @@ export function StorageSettingsPane() {
               ]}
               change={(retention) => void update({ retention })}
             />
-          </fieldset>
+          </PreferenceGroup>
           {failed && <p role="alert">{t('settings.saveError')}</p>}
         </>
       )}

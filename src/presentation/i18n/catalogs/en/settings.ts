@@ -1,6 +1,53 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.creation.invalidPrefix':
+    'Branch prefix was not saved. Use a valid branch prefix such as feat/.',
+  'settings.agents.permission.note':
+    'Applies on the next launch. With Skip prompts, supported agents can act without asking first.',
+
+  'settings.shortcuts.manage': 'Manage shortcuts',
+  'settings.shortcuts.changedHint': 'Show only shortcuts that differ from the defaults.',
+  'settings.shortcuts.findHint': 'Turn this on and press a shortcut to find its action.',
+  'settings.shortcuts.pressHint': 'Press a shortcut to search',
+  'settings.notify.hint': 'Choose how to be notified about each event.',
+
+  'settings.unit.pixels': 'px',
+
+  'settings.look.themeLabel': 'Choose a theme',
+  'settings.look.themeHint': 'Choose light or dark, or match your system automatically.',
+  'settings.look.densityHint': 'Adjust the space between list items and settings.',
+  'settings.canvas.api': 'API',
+  'settings.canvas.web': 'Web',
+  'settings.canvas.tests': 'Tests',
+
+  'settings.creation.quick': 'Quick run bar',
+  'settings.creation.previewHelp': 'See which agents and templates will be added.',
+
+  'settings.general.usage': 'Preferences',
+  'settings.general.window': 'Window and startup',
+  'settings.general.links': 'Links',
+  'settings.general.languageHint': 'Choose the language used throughout cleancode.',
+  'settings.look.theme': 'Theme',
+  'settings.look.system': 'Use system theme',
+  'settings.look.display': 'Size and motion',
+  'settings.increase': 'Increase {name}',
+  'settings.decrease': 'Decrease {name}',
+  'settings.canvas.background': 'Canvas background',
+  'settings.canvas.preview': 'Canvas preview',
+  'settings.canvas.example': 'Canvas preview · Example',
+  'settings.term.previewTitle': 'Terminal preview',
+  'settings.term.type': 'Font and display',
+  'settings.term.pointer': 'Cursor',
+  'settings.term.input': 'Input and shell',
+  'settings.notify.channels': 'Notification channels',
+  'settings.notify.filter': 'Limit interruptions',
+  'settings.storage.workspaces': 'Workspaces',
+  'settings.storage.local': 'Local storage',
+  'settings.storage.logs': 'Diagnostic logs',
+  'settings.creation.previewTitle': 'New workspace preview',
+  'settings.creation.options': 'Branches and files',
+
   'settings.browser.chrome': 'Google Chrome',
   'settings.browser.firefox': 'Firefox',
   'settings.browser.safari': 'Safari',
@@ -9,7 +56,7 @@ export const enSettingsMessages = {
   'settings.storage.directory': 'Application data folder',
   'settings.storage.size': 'Workspace disk usage',
   'settings.storage.files':
-    'Adds up file sizes per workspace and skips symbolic links. Results may be partial for large folders.',
+    'Counts files in each workspace and skips links to files and folders. Large folders may have partial results.',
   'settings.storage.scan': 'Calculate sizes',
   'settings.storage.wait': 'Calculating…',
   'settings.storage.partial': 'Some files could not be counted',
@@ -23,8 +70,8 @@ export const enSettingsMessages = {
   'settings.storage.retry': 'Retry',
   'settings.storage.retention': 'Log retention',
   'settings.storage.retentionNote':
-    'Checks now and each time the app starts. Only expired diagnostic log archives are deleted. Active logs and Agent activity records are kept.',
-  'settings.storage.keep': 'Rotate by size only',
+    'Choosing a number of days removes older archived logs now and at startup. Active logs and Agent activity records are kept.',
+  'settings.storage.keep': 'No age limit',
   'settings.storage.days': '{count} days',
 
   'settings.creation.preview': 'New workspace preview',
@@ -39,7 +86,7 @@ export const enSettingsMessages = {
   'settings.creation.hint':
     'Enter one path relative to the project folder per line. Only include files safe to copy. Up to 64 files, 16 MiB each. Existing files are never overwritten.',
   'settings.creation.invalid':
-    'Changes were not saved. Check the branch prefix and file paths. Avoid absolute paths, parent folders and duplicates.',
+    'File list was not saved. Use paths within this project and remove duplicates, absolute paths and parent folders.',
   'settings.creation.example': 'example',
   'settings.creation.project': 'project',
   'settings.creation.blank': 'Empty canvas',
@@ -228,9 +275,9 @@ export const enSettingsMessages = {
     'Show every terminal and dependency together to complete construction faster.',
   'settings.agents.title': 'Agents',
   'settings.agents.preferences': 'Agent defaults',
-  'settings.agents.permission': 'Agent permissions',
-  'settings.agents.permission.yolo': 'Yolo',
-  'settings.agents.permission.manual': 'Manual',
+  'settings.agents.permission': 'Agent approvals',
+  'settings.agents.permission.yolo': 'Skip prompts',
+  'settings.agents.permission.manual': 'Use tool defaults',
   'settings.agents.defaultMcp': 'Enable CleanCode MCP for new Agents',
   'settings.agents.refresh': 'Detect again',
   'settings.agents.loading': 'Loading Agents…',
