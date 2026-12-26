@@ -387,12 +387,12 @@ describe('application preferences in the desktop runtime', () => {
         '模板'
       ])
       const cards = current.locator('.settings-group-surface')
-      expect(await cards.count()).toBe(3)
+      expect(await cards.count()).toBe(2)
       const gaps = await cards.evaluateAll((elements) => {
         const bounds = elements.map((element) => element.getBoundingClientRect())
         return bounds.slice(1).map((rect, i) => rect.top - bounds[i].bottom)
       })
-      expect(gaps).toEqual([16, 16])
+      expect(gaps).toEqual([16])
       await capture('workspace-light')
       expect(await settingsControlFill(button('分支名前缀'))).toBe(lightFill)
       expect(await settingsControlFill(button('选择文件'))).toBe(lightFill)

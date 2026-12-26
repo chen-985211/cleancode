@@ -179,7 +179,7 @@ describe('workspace default contents e2e', () => {
       await page.locator('.workspace-defaults-project-menu').waitFor({ state: 'detached' })
       expect(
         await editor
-          .getByRole('button', { name: '添加 Agent', exact: true })
+          .getByRole('button', { name: '工作区保存位置', exact: true })
           .evaluate((button) => button === document.activeElement)
       ).toBe(true)
       for (const colorScheme of ['dark', 'light'] as const) {
@@ -277,6 +277,13 @@ describe('workspace default contents e2e', () => {
       )
 
       await openWorkspaceSettings()
+      const agentSummary = editor.getByRole('button', { name: 'Agent', exact: true })
+      const templateSummary = editor.getByRole('button', { name: '模板', exact: true })
+      await agentSummary.waitFor()
+      expect(await editor.getByRole('spinbutton').count()).toBe(0)
+      expect(await editor.getByRole('switch').count()).toBe(0)
+      await agentSummary.press('Enter')
+      await templateSummary.press('Space')
       for (const name of ['Codex', 'Claude Code', 'Startup', 'Notes']) {
         await editor.getByRole('button', { name: `移除 ${name}`, exact: true }).click()
       }
@@ -444,6 +451,7 @@ describe('workspace default contents e2e', () => {
       )
       expect(resolution.defaults.templates.map((item) => item.templateId)).toEqual(['startup'])
       await openWorkspaceSettings()
+      await editor.getByRole('button', { name: '模板', exact: true }).click()
       await editor.getByRole('switch', { name: '自动运行 Startup', exact: true }).waitFor()
       expect(await editor.getByText(/不可用/).count()).toBe(0)
       await editor.getByRole('switch', { name: '将 Startup 加入快捷执行栏', exact: true }).waitFor()

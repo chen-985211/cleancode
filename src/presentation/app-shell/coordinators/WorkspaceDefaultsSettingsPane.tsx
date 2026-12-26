@@ -1,6 +1,5 @@
 import type { WorkspaceDefaultsAutosave } from './WorkspaceDefaultsAutosave'
 import { useId, useState } from 'react'
-import { PreferenceRow } from '../app-features/settings/PreferenceRow'
 import { WorkspaceDefaultsProjectPicker } from '../../../contexts/project/presentation/components/WorkspaceDefaultsProjectPicker'
 import type { WorkspaceInitializationSnapshot } from '../../../contexts/project/application/dto/WorkspaceInitializationDetails'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
@@ -31,19 +30,14 @@ export function WorkspaceDefaultsSettingsPane({
     <div className="workspace-defaults-settings-pane">
       {selected && window.cleancode?.getWorkspaceDefaults ? (
         <>
-          <header className="settings-group-surface">
-            <PreferenceRow
-              title={t('workspaceDefaults.project')}
-              description={t('workspaceDefaults.description')}
+          <header className="workspace-defaults-project">
+            <WorkspaceDefaultsProjectPicker
+              projects={workbenches.map((workbench) => workbench.project)}
+              selected={selected.project}
               descriptionId={scopeId}
-            >
-              <WorkspaceDefaultsProjectPicker
-                projects={workbenches.map((workbench) => workbench.project)}
-                selected={selected.project}
-                descriptionId={scopeId}
-                onSelect={setSelectedId}
-              />
-            </PreferenceRow>
+              onSelect={setSelectedId}
+            />
+            <span id={scopeId}>{t('workspaceDefaults.description')}</span>
           </header>
           <WorkspaceDefaultsDialogLoader
             key={selected.project.id}

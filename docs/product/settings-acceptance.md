@@ -38,7 +38,7 @@ Agent 页的文案与布局以改版前的 `a24a66f4` 为准。页头、分组�
 | 通知     | 六类事件各有三个独立复选框。勾选等待输入的声音，切走再返回，仍保留选择。                                                   | `notifications.png`                                                                                                |
 | 画布分组 | 浅色和深色下，主画布和画布预览均为同一纯色，无点阵。拖动对比度只改变底色明暗。切换节点定位方式时，预览中的目标随之移动。   | `canvas-light.png`、`canvas.png`、`workbench-dark.png`                                                             |
 | 终端     | 顶部始终显示只读预览，无预览开关。调整字号、光标形状和闪烁后重新进入，预览反映已保存的设置。                               | `terminal.png`、`terminal-settings-interaction.spec.tsx`                                                           |
-| 工作区   | 项目、默认内容和创建选项各用一张卡片。切换项目后显示对应配置。选择前缀后按 Tab 可选文件，路径和前缀独立校验。              | `workspace-full.png`、`workspace-files.png`、`workspace-english-large.png`、`workspace-defaults-settings.spec.tsx` |
+| 工作区   | 顶部切换项目，下方先显示创建选项，再按需展开 Agent 与模板。选择前缀后按 Tab 可选文件，路径和前缀独立校验。                 | `workspace-full.png`、`workspace-files.png`、`workspace-english-large.png`、`workspace-defaults-settings.spec.tsx` |
 | Agent    | 智能体权限显示 Yolo 和手动（Manual）。宽窗单行，窄窗可换行。下方直接列出工具。重新检测保留草稿，旧结果不覆盖新结果。       | `agents-light.png`、`agents.png`、`agents-english-compact.png`、`agent.settings-pane.presentation.spec.tsx`        |
 | 分类导航 | 宽窗侧栏与窄窗菜单顺序一致，CleanCode MCP 后依次为问题反馈、关于。                                                         | `general.png`、`application-settings.spec.tsx`、`settings-preferences.e2e.spec.ts`                                 |
 
@@ -90,7 +90,8 @@ Agent 页的文案与布局以改版前的 `a24a66f4` 为准。页头、分组�
 
 ## 7 · 工作区
 
-- 项目名称、路径与适用范围放在首张卡片。第二张卡片只显示 Agent 与模板两个同级标题，选满五个快捷执行模板时才提示上限。第三张卡片依次显示保存位置、基准分支、分支名前缀和文件复制。卡片之间留 16 px，不再重复显示分组标题。
+- 顶部项目选择器旁说明适用范围，同名项目显示路径。展开菜单可查看所有项目的路径，按 Tab 进入工作区保存位置。首张卡片依次显示保存位置、基准分支、分支名前缀和文件复制。两张卡片之间留 16 px。
+- 第二张卡片显示 Agent 和模板。未配置时可以直接添加。已有配置默认显示名称和 Agent 数量，有不可用项时自动展开对应行。点击行或用 Enter、空格键展开，再次收起时保留编辑。选满五个快捷执行模板时才提示上限。
 - 在 600 像素宽的英文界面中将字号调到最大，文件操作按钮文字仍在边框内，下拉框与文件操作对齐。
 - 在两个项目中分别设置目录、基准分支和前缀。切换项目后配置互不影响。创建时可更改分支与名称，已有目录不移动，Agent 数量和模板选项仍按项目生效。
 - 打开工作区设置时没有预览图、预览开关或空白文本框。选择不加前缀、`feat/`、`fix/` 或自定义，重新进入后仍能查看并编辑。非法前缀不妨碍文件保存，非法文件路径也不妨碍前缀保存。

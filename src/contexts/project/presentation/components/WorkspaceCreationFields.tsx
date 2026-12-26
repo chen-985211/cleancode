@@ -62,13 +62,6 @@ export function WorkspaceCreationFields({
       <div className="pref-row">
         <div>
           <strong>{locationLabel}</strong>
-          <p>
-            {t(
-              creation.location === 'home'
-                ? 'settings.creation.homeHelp'
-                : 'settings.creation.nearHelp'
-            )}
-          </p>
         </div>
         <ChoiceSelect
           label={locationLabel}

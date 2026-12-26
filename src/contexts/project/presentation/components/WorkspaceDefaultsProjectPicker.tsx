@@ -32,6 +32,7 @@ export function WorkspaceDefaultsProjectPicker({
 }) {
   const { t } = useI18n()
   const id = useId()
+  const sameName = projects.some((item) => item.name === selected.name && item.id !== selected.id)
   const anchor = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const initialFocus = useRef<ProjectMenuInitialFocus>('container')
@@ -107,10 +108,10 @@ export function WorkspaceDefaultsProjectPicker({
           }
         }}
       >
-        <FolderIcon size={18} aria-hidden="true" />
+        <FolderIcon size={16} aria-hidden="true" />
         <span className="workspace-defaults-project-trigger-copy">
           <strong>{selected.name}</strong>
-          <small>{selected.directory}</small>
+          {sameName && <small>{selected.directory}</small>}
         </span>
         <CaretDownIcon
           className="workspace-defaults-project-trigger-caret"

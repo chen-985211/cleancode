@@ -24,6 +24,9 @@
   margin: 0;
   min-width: 0;
 }
+.workspace-defaults-sections {
+  margin-top: var(--settings-group-gap);
+}
 .workspace-defaults-sections section {
   padding-inline: var(--settings-card-inset);
 }
@@ -33,16 +36,55 @@
 }
 .workspace-defaults-sections header {
   min-height: var(--settings-row-height);
-  padding-block: var(--settings-row-padding);
   gap: var(--settings-row-gap);
 }
 .workspace-defaults-sections h3 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: calc(14px + var(--ui-step, 0px));
   font-weight: 590;
 }
-.workspace-defaults-sections header p {
-  margin: var(--settings-description-gap) 0 0;
+.workspace-defaults-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--settings-row-height);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.workspace-defaults-disclosure:focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: -2px;
+  border-radius: calc(6px * var(--cc-corner-radius-scale));
+}
+.workspace-defaults-disclosure svg {
+  flex: none;
+  color: var(--cc-muted);
+}
+.workspace-defaults-disclosure[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.workspace-defaults-disclosure span {
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(13px + var(--ui-step, 0px));
+  font-weight: 500;
+  color: var(--cc-muted-strong);
+}
+.workspace-defaults-disclosure:hover :is(span, svg) {
+  color: var(--cc-foreground);
+}
+.workspace-defaults-limit {
+  margin: 0 0 var(--settings-row-padding);
   font-size: calc(12px + var(--ui-step, 0px));
   line-height: 1.5;
   color: var(--cc-muted-strong);
@@ -285,30 +327,34 @@ div.workspace-defaults-name {
   gap: var(--settings-group-gap);
   container-type: inline-size;
 }
+.workspace-defaults-project {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  color: var(--cc-muted-strong);
+  font-size: calc(12px + var(--ui-step, 0px));
+  line-height: 1.4;
+}
 .workspace-defaults-project-trigger {
   display: flex;
-  width: clamp(240px, 42%, 330px);
-  max-width: 100%;
+  max-width: min(100%, var(--settings-control-max-width));
   min-width: 0;
-  min-height: 48px;
+  height: var(--settings-control-height);
   align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  border-radius: calc(10px * var(--cc-corner-radius-scale));
+  gap: 8px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  padding: 7px 10px;
+  padding: 0 10px;
   color: var(--cc-foreground);
   font: inherit;
   font-size: calc(13px + var(--ui-step, 0px));
-  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
 .workspace-defaults-project-trigger-copy {
   display: grid;
-  flex: 1;
   min-width: 0;
-  gap: 1px;
 }
 .workspace-defaults-project-trigger-copy strong,
 .workspace-defaults-project-trigger-copy small {
@@ -317,15 +363,16 @@ div.workspace-defaults-name {
   white-space: nowrap;
 }
 .workspace-defaults-project-trigger-copy strong {
-  font-size: calc(13px + var(--ui-step, 0px));
   font-weight: 600;
-  line-height: 1.35;
+}
+.workspace-defaults-project-trigger:has(small) {
+  max-width: min(100%, 330px);
+  height: auto;
+  padding-block: 6px;
 }
 .workspace-defaults-project-trigger-copy small {
   color: var(--cc-muted-strong);
   font-size: max(11px, calc(11px + var(--ui-step, 0px)));
-  font-weight: 400;
-  line-height: 1.4;
 }
 .workspace-defaults-project-trigger svg {
   flex-shrink: 0;
@@ -414,25 +461,17 @@ div.workspace-defaults-name {
   .workspace-defaults-sections header {
     gap: 10px;
   }
-  .workspace-defaults-project-trigger {
-    width: 100%;
-  }
 }
 @container (max-width: 400px) {
   .workspace-defaults-sections header {
     flex-wrap: wrap;
   }
 
-  .workspace-defaults-settings-pane .workspace-defaults-row {
+  .workspace-defaults-row:has(.workspace-defaults-template-options) {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     row-gap: 12px;
     padding-block: 14px;
-  }
-
-  .workspace-defaults-settings-pane .workspace-defaults-quantity {
-    grid-area: 2 / 2;
-    justify-self: start;
   }
 
   .workspace-defaults-settings-pane .workspace-defaults-template-options {
