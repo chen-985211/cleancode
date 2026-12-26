@@ -1,7 +1,6 @@
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Terminal } from '@xterm/xterm'
-import { FitAddon } from '@xterm/addon-fit'
 import { useI18n } from '../../../i18n/useI18n'
 import {
   display,
@@ -121,15 +120,13 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
   )
 }
 
-const previewRows = 5
-
 function Preview() {
   const ref = useRef<HTMLDivElement>(null)
   const { t } = useI18n()
   const message = t('settings.term.sample')
   useEffect(() => {
     const el = ref.current
-    if (!el || !document.fonts || !window.ResizeObserver) return
+    if (!el || !document.fonts) return
     const term = new Terminal({
       ...displayOptions(),
       theme: readCanonicalTerminalTheme(readTerminalSourceTheme()),
@@ -137,22 +134,19 @@ function Preview() {
       disableStdin: true,
       allowProposedApi: true,
       scrollback: 0,
-      rows: previewRows,
+      // The five-line sample spans 19 cells. Keep its grid intact even in a narrow viewport.
+      cols: 20,
+      rows: 5,
       cursorInactiveStyle: 'none'
     })
-    const fit = new FitAddon()
-    term.loadAddon(fit)
+    // Leave wheel events to the preview scroller instead of sending alternate-screen arrow keys.
+    term.attachCustomWheelEventHandler(() => false)
     term.open(el)
-    const adjust = () => {
-      // A new font can be measured before the preview grows. Fitting rows then drops the first lines.
-      const cols = fit.proposeDimensions()?.cols
-      if (cols && cols !== term.cols) term.resize(cols, previewRows)
+    const syncCursor = () => {
       term.options.cursorInactiveStyle = display().cursor
     }
-    const stop = watchTerminalDisplay(term, adjust)
-    adjust()
-    const observer = new ResizeObserver(adjust)
-    observer.observe(el)
+    const stop = watchTerminalDisplay(term, syncCursor)
+    syncCursor()
     const theme = new MutationObserver(() => {
       term.options.theme = readCanonicalTerminalTheme(readTerminalSourceTheme())
     })
@@ -164,21 +158,10 @@ function Preview() {
         '\x1b[0m\r\na => b  ->  c !== d\r\n$ '
     )
     return () => {
-      observer.disconnect()
       theme.disconnect()
       stop()
       term.dispose()
     }
   }, [message])
-  return (
-    <div
-      className="pref-xterm"
-      style={{
-        height: Math.max(136, Math.ceil(display().size * display().height * 1.3) * previewRows + 28)
-      }}
-      data-blink={display().blink}
-      ref={ref}
-      aria-label={message}
-    />
-  )
+  return <div className="pref-xterm" data-blink={display().blink} ref={ref} aria-label={message} />
 }

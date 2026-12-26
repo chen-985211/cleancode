@@ -214,9 +214,15 @@
   margin-left: auto;
 }
 .pref-xterm {
-  overflow: hidden;
+  height: 192px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-scrollbar) transparent;
   padding: 12px 16px;
   background: var(--cc-terminal-shell);
+}
+.pref-xterm .xterm {
+  min-width: max-content;
 }
 
 .settings-group-surface > fieldset.prefs-fields {
