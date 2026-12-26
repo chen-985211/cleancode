@@ -1,6 +1,6 @@
 import { registerDesktopAlerts } from './desktopAlerts'
 import { startBackgroundMode } from './backgroundMode'
-import { registerDesktopPreferences } from './desktopPreferences'
+import { getDesktopPreferences, registerDesktopPreferences } from './desktopPreferences'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
@@ -460,7 +460,13 @@ const terminalViewLifecycle = registerTerminalIpcHandlers({
   resizeTerminal: (sessionId, columns, rows) =>
     terminalSessionService.resize(sessionId, columns, rows),
   retryTerminalRuntime,
-  startTerminal: (command) => terminalSessionService.start(command),
+  startTerminal: (command) => {
+    const { shell } = getDesktopPreferences()
+    return terminalSessionService.start({
+      ...command,
+      shell: command.shell ?? (shell === 'auto' ? undefined : shell)
+    })
+  },
   setTerminalRetention: (sessionId, retentionPolicy) =>
     terminalSessionService.setRetentionPolicy(sessionId, retentionPolicy),
   terminateTerminal: (sessionId) => terminalSessionService.terminate(sessionId),
@@ -540,7 +546,6 @@ async function selectProjectDirectory(): Promise<string | null> {
     showOpenDialog: (options) => dialog.showOpenDialog(options)
   })
 }
-
 async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapshot> {
   const currentWorkspace = project.workspaces.find((workspace) => workspace.isCurrent)
   if (!currentWorkspace) {
@@ -581,7 +586,6 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
     initialization: await workspaceInitialization.load(project)
   }
 }
-
 async function getDefaultGraphForAgent(command: {
   readonly projectDirectory: string
   readonly workspaceId: string
@@ -589,20 +593,17 @@ async function getDefaultGraphForAgent(command: {
   const project = await findProjectByDirectoryUseCase.execute({
     directory: command.projectDirectory
   })
-
   return getDefaultGraphUseCase.execute({
     ...command,
     projectId: project?.id ?? command.projectDirectory
   })
 }
-
 async function rememberProject(directory: string): Promise<void> {
   await rememberProjectUseCase.execute({
     directory,
     projectPickerDirectory: resolveProjectPickerDirectory(directory)
   })
 }
-
 async function selectCurrentProject(directory: string | null): Promise<void> {
   await selectCurrentProjectUseCase.execute({ directory })
 }

@@ -69,7 +69,7 @@ export function operatorRanges(text: string): [number, number][] {
 export function watchTerminalDisplay(term: Terminal, fit: () => void) {
   let joiner: number | undefined
   function render() {
-    term.options = displayOptions()
+    Object.assign(term.options, displayOptions())
     if (state.ligature && joiner === undefined)
       joiner = term.registerCharacterJoiner(operatorRanges)
     if (!state.ligature && joiner !== undefined) {

@@ -1,3 +1,4 @@
+import { inputPreferences } from '../terminal-surface/inputPreferences'
 import { useTerminalFilePreviewSource } from '../terminal-surface/terminalFilePreviewSource'
 import { useTerminalSearch } from './useTerminalSearch'
 import {
@@ -54,7 +55,7 @@ export interface TerminalRuntimeViewportProps {
 }
 
 type PendingPasteConfirmation =
-  | { readonly kind: 'controls'; readonly text: string }
+  | { readonly kind: 'controls' | 'lines'; readonly text: string }
   | { readonly kind: 'files'; readonly text: string; readonly fileCount: number }
 
 type PasteNotice = 'cancelled' | 'failed' | 'imageUnsupported' | 'pathUnavailable' | 'tooLarge'
@@ -127,6 +128,12 @@ export function TerminalRuntimeViewport({
     session
   ])
 
+  const pasteIdentity = surfaceIdentityKey ?? attachedSessionId
+  const [pasteOwner, setPasteOwner] = useState(pasteIdentity)
+  if (pasteOwner !== pasteIdentity) {
+    setPasteOwner(pasteIdentity)
+    setPendingPaste(null)
+  }
   const pasteControllerRef = useRef<TerminalPasteController | null>(null)
   useEffect(() => {
     const controller = new TerminalPasteController({
@@ -143,7 +150,7 @@ export function TerminalRuntimeViewport({
       controller.cancel()
       pasteControllerRef.current = null
     }
-  }, [])
+  }, [surfaceIdentityKey, attachedSessionId])
 
   useEffect(() => {
     outputTailRef.current = appendTerminalOutputTail('', session.output)
@@ -175,6 +182,29 @@ export function TerminalRuntimeViewport({
       .catch(() => setPasteNotice('failed'))
   }, [])
 
+  const pasteText = useCallback(
+    (text: string) => {
+      if (isInputDisabledRef.current) return
+      if (!text) return
+      const analysis = analyzeTerminalPaste(text)
+      if (!analysis.accepted) {
+        setPasteNotice('tooLarge')
+        return
+      }
+      if (analysis.highRisk) {
+        setPasteNotice(null)
+        setPendingPaste({ kind: 'controls', text })
+        return
+      }
+      if (inputPreferences().confirm && /[\n\r]/u.test(text)) {
+        setPasteNotice(null)
+        setPendingPaste({ kind: 'lines', text })
+        return
+      }
+      startPaste(text)
+    },
+    [startPaste]
+  )
   const handlePaste = useCallback(
     (event: ClipboardEvent<HTMLDivElement>) => {
       if ((event.target as Element).closest('.terminal-search')) return
@@ -208,21 +238,9 @@ export function TerminalRuntimeViewport({
         return
       }
 
-      const text = event.clipboardData.getData('text/plain')
-      if (!text) return
-      const analysis = analyzeTerminalPaste(text)
-      if (!analysis.accepted) {
-        setPasteNotice('tooLarge')
-        return
-      }
-      if (analysis.highRisk) {
-        setPasteNotice(null)
-        setPendingPaste({ kind: 'controls', text })
-        return
-      }
-      startPaste(text)
+      pasteText(event.clipboardData.getData('text/plain'))
     },
-    [isInputDisabled, startPaste]
+    [isInputDisabled, pasteText]
   )
 
   const focusTerminalFromViewportFocus = useCallback(
@@ -424,6 +442,28 @@ export function TerminalRuntimeViewport({
         if (!(event.target as Element).closest('.terminal-search')) focusTerminal()
       }}
       onPasteCapture={handlePaste}
+      onContextMenuCapture={(event) => {
+        if (
+          !inputPreferences().paste ||
+          isInputDisabled ||
+          pendingPaste ||
+          (event.target as Element).closest('.terminal-search')
+        )
+          return
+        event.stopPropagation()
+        event.preventDefault()
+        const owner = pasteControllerRef.current
+        if (!navigator.clipboard?.readText) {
+          setPasteNotice('failed')
+          return
+        }
+        void navigator.clipboard
+          .readText()
+          .then((text) => {
+            if (owner && owner === pasteControllerRef.current) pasteText(text)
+          })
+          .catch(() => setPasteNotice('failed'))
+      }}
     >
       {search}
       {hasLinkError ? (
@@ -467,7 +507,9 @@ export function TerminalRuntimeViewport({
           <p>
             {pendingPaste.kind === 'files'
               ? t('terminal.paste.confirmFiles', { count: pendingPaste.fileCount })
-              : t('terminal.paste.confirmControls')}
+              : pendingPaste.kind === 'lines'
+                ? t('settings.term.lines')
+                : t('terminal.paste.confirmControls')}
           </p>
           <div>
             <button type="button" onClick={() => setPendingPaste(null)}>

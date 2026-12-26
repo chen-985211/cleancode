@@ -279,6 +279,12 @@ describe('terminal viewport daily interactions', () => {
     const shell = workspace.container.querySelector<HTMLElement>('.terminal-output-shell')!
 
     fireEvent.paste(shell, { clipboardData: { files: [], getData: () => 'first\nsecond' } })
+    expect(await workspace.findByRole('alertdialog')).toHaveTextContent('多行')
+    expect(onPaste).not.toHaveBeenCalled()
+    fireEvent.click(workspace.getByRole('button', { name: '取消' }))
+    expect(onPaste).not.toHaveBeenCalled()
+    fireEvent.paste(shell, { clipboardData: { files: [], getData: () => 'first\nsecond' } })
+    fireEvent.click(workspace.getByRole('button', { name: '继续粘贴' }))
     await waitFor(() => expect(onPaste).toHaveBeenCalledWith('first\rsecond'))
     onPaste.mockClear()
     fireEvent.paste(shell, { clipboardData: { files: [], getData: () => 'unsafe\u001b[2J' } })

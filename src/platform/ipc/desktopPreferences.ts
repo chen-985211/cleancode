@@ -1,4 +1,5 @@
 const desktopChoices = {
+  shell: ['auto', 'bash', 'zsh', 'fish', 'sh', 'pwsh.exe', 'powershell.exe', 'cmd.exe'],
   background: [false, true],
   awake: [false, true],
   browser: ['system', 'chrome', 'firefox', 'safari']
@@ -8,6 +9,7 @@ export type DesktopPreferences = {
 }
 export type DesktopPreferencePatch = Partial<DesktopPreferences>
 export const desktopDefaults: DesktopPreferences = {
+  shell: 'auto',
   background: false,
   awake: false,
   browser: 'system'

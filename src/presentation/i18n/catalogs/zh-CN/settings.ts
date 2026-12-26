@@ -1,4 +1,12 @@
 export const zhCNSettingsMessages = {
+  'settings.term.shell': '新终端默认使用的 Shell',
+  'settings.term.shellHint': '只影响新建的普通终端，请选择已安装的命令行程序。',
+  'settings.term.auto': '跟随系统',
+  'settings.term.copy': '选中即复制',
+  'settings.term.paste': '右键粘贴',
+  'settings.term.confirm': '粘贴多行文本前先确认',
+  'settings.term.lines': '文本包含多行或换行符，粘贴后可能立即执行命令。',
+
   'settings.term.font': '终端字体',
   'settings.term.system': '系统等宽字体',
   'settings.term.size': '终端字号',
