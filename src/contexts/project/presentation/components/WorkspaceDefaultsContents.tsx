@@ -139,6 +139,12 @@ export function WorkspaceDefaultsContents({
       />
       <DefaultsSection
         title={t('workspaceDefaults.templates')}
+        columns={
+          <div className="workspace-defaults-template-options">
+            <span>{t('workspaceDefaults.runHint')}</span>
+            <span>{t('quickExecution.label')}</span>
+          </div>
+        }
         hint={
           quickExecutionLimitReached
             ? t('workspaceDefaults.templateHint', {
@@ -185,7 +191,7 @@ export function WorkspaceDefaultsContents({
                   />
                 </span>
                 <div className="workspace-defaults-name">
-                  <span>{name}</span>
+                  <span title={name}>{name}</span>
                   {source ? (
                     <small>
                       {source === 'project' ? (
@@ -202,25 +208,17 @@ export function WorkspaceDefaultsContents({
                   ) : null}
                 </div>
                 <div className="workspace-defaults-template-options">
-                  <label>
-                    <span>{t('workspaceDefaults.runHint')}</span>
-                    <ApplicationSettingsSwitch
-                      checked={selected.runAfterPlacement}
-                      label={t('workspaceDefaults.run', { name })}
-                      onClick={() => toggleTemplateOption(selected.templateId, 'runAfterPlacement')}
-                    />
-                  </label>
-                  <label>
-                    <span>{t('quickExecution.label')}</span>
-                    <ApplicationSettingsSwitch
-                      checked={selected.addToQuickExecution === true}
-                      disabled={quickExecutionLimitReached && !selected.addToQuickExecution}
-                      label={t('workspaceDefaults.addToQuickExecution', { name })}
-                      onClick={() =>
-                        toggleTemplateOption(selected.templateId, 'addToQuickExecution')
-                      }
-                    />
-                  </label>
+                  <ApplicationSettingsSwitch
+                    checked={selected.runAfterPlacement}
+                    label={t('workspaceDefaults.run', { name })}
+                    onClick={() => toggleTemplateOption(selected.templateId, 'runAfterPlacement')}
+                  />
+                  <ApplicationSettingsSwitch
+                    checked={selected.addToQuickExecution === true}
+                    disabled={quickExecutionLimitReached && !selected.addToQuickExecution}
+                    label={t('workspaceDefaults.addToQuickExecution', { name })}
+                    onClick={() => toggleTemplateOption(selected.templateId, 'addToQuickExecution')}
+                  />
                 </div>
                 <WorkspaceDefaultsButton
                   className="workspace-defaults-remove"
@@ -250,17 +248,20 @@ function DefaultsSection({
   title,
   rows,
   picker,
+  columns,
   hint
 }: {
   readonly title: string
   readonly rows: ComponentProps<typeof WorkspaceDefaultsRows>['rows']
   readonly picker: ComponentProps<typeof WorkspaceDefaultsPicker>
+  readonly columns?: ReactNode
   readonly hint?: string
 }) {
   return (
     <section aria-label={title}>
       <header>
         <h3>{title}</h3>
+        {rows.length > 0 && columns}
         <WorkspaceDefaultsPicker {...picker} />
       </header>
       {hint && <p className="workspace-defaults-limit">{hint}</p>}
