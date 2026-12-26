@@ -94,6 +94,6 @@
   font-size: calc(12px + var(--ui-step, 0px));
   color: var(--cc-danger);
 }
-.workspace-creation .settings-group-surface > [role='alert'] {
+.workspace-creation > [role='alert'] {
   margin: 0 var(--settings-card-inset) 12px;
 }

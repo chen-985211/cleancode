@@ -1,5 +1,6 @@
 import type { WorkspaceDefaultsAutosave } from './WorkspaceDefaultsAutosave'
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { PreferenceRow } from '../app-features/settings/PreferenceRow'
 import { WorkspaceDefaultsProjectPicker } from '../../../contexts/project/presentation/components/WorkspaceDefaultsProjectPicker'
 import type { WorkspaceInitializationSnapshot } from '../../../contexts/project/application/dto/WorkspaceInitializationDetails'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
@@ -23,31 +24,27 @@ export function WorkspaceDefaultsSettingsPane({
   readonly onCancel: (operation: WorkspaceInitializationSnapshot) => Promise<void>
 }) {
   const { t } = useI18n()
+  const scopeId = useId()
   const [selectedId, setSelectedId] = useState(currentProjectId)
   const selected = workbenches.find((item) => item.project.id === selectedId) ?? workbenches[0]
   return (
     <div className="workspace-defaults-settings-pane">
-      {selected && (
-        <header className="workspace-defaults-settings-header">
-          <div className="workspace-defaults-settings-heading">
-            <p className="workspace-defaults-description">{t('workspaceDefaults.description')}</p>
-          </div>
-          {window.cleancode?.getWorkspaceDefaults && (
-            <div className="workspace-defaults-project-context">
-              <span className="workspace-defaults-project-context-label">
-                {t('workspaceDefaults.project')}
-              </span>
+      {selected && window.cleancode?.getWorkspaceDefaults ? (
+        <>
+          <header className="settings-group-surface">
+            <PreferenceRow
+              title={t('workspaceDefaults.project')}
+              description={t('workspaceDefaults.description')}
+              descriptionId={scopeId}
+            >
               <WorkspaceDefaultsProjectPicker
                 projects={workbenches.map((workbench) => workbench.project)}
                 selected={selected.project}
+                descriptionId={scopeId}
                 onSelect={setSelectedId}
               />
-            </div>
-          )}
-        </header>
-      )}
-      {selected && window.cleancode?.getWorkspaceDefaults ? (
-        <>
+            </PreferenceRow>
+          </header>
           <WorkspaceDefaultsDialogLoader
             key={selected.project.id}
             autosaveStore={autosaveStore}

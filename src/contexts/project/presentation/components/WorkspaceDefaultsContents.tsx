@@ -65,10 +65,14 @@ export function WorkspaceDefaultsContents({
   }
   const total = value.agents.reduce((sum, agent) => sum + agent.count, 0)
   return (
-    <div className="workspace-defaults-sections settings-group-surface">
+    <div
+      role="group"
+      aria-label={t('settings.creation.defaults')}
+      className="workspace-defaults-sections settings-group-surface"
+    >
       <section aria-label={t('workspaceDefaults.agent')}>
         <header>
-          <h4>{t('workspaceDefaults.agent')}</h4>
+          <h3>{t('workspaceDefaults.agent')}</h3>
           <WorkspaceDefaultsPicker
             label={t('workspaceDefaults.addAgent')}
             groups={[
@@ -141,12 +145,14 @@ export function WorkspaceDefaultsContents({
       <section aria-label={t('workspaceDefaults.templates')}>
         <header>
           <div>
-            <h4>{t('workspaceDefaults.templates')}</h4>
-            <p>
-              {t('workspaceDefaults.templateHint', {
-                count: MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
-              })}
-            </p>
+            <h3>{t('workspaceDefaults.templates')}</h3>
+            {quickExecutionLimitReached && (
+              <p>
+                {t('workspaceDefaults.templateHint', {
+                  count: MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
+                })}
+              </p>
+            )}
           </div>
           <WorkspaceDefaultsPicker
             label={t('workspaceDefaults.addTemplate')}

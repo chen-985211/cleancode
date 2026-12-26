@@ -38,7 +38,6 @@ export function WorkspaceDefaultsEditor({
     >
       {recovery}
       <fieldset className="workspace-defaults-fields">
-        <h3 className="settings-group-title">{t('settings.creation.defaults')}</h3>
         <WorkspaceDefaultsContents
           value={defaults}
           templates={templates}

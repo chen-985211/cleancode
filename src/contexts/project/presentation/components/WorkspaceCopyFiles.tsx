@@ -55,109 +55,106 @@ export function WorkspaceCopyFiles({
   }
 
   return (
-    <section className="workspace-creation">
-      <h3 className="settings-group-title">{t('settings.creation.fileGroup')}</h3>
-      <div className="settings-group-surface">
-        <div className="pref-row">
-          <div>
-            <strong>{t('settings.creation.files')}</strong>
-            {draft === null && <p>{t('settings.creation.fileHelp')}</p>}
-          </div>
-          <div className="workspace-file-actions">
-            {draft === null && projectDirectory && pathForFile && (
-              <>
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  ref={chooser}
-                  onChange={(event) => {
-                    const selected = Array.from(event.currentTarget.files ?? [])
-                    event.currentTarget.value = ''
-                    selectFiles(selected)
-                  }}
-                />
-                <WorkspaceDefaultsButton
-                  className="workspace-defaults-add settings-action"
-                  onClick={() => chooser.current?.click()}
-                >
-                  <FolderOpenIcon size={16} aria-hidden="true" />
-                  {t('settings.creation.pick')}
-                </WorkspaceDefaultsButton>
-              </>
-            )}
-            <WorkspaceDefaultsButton
-              buttonRef={editButton}
-              className="workspace-edit-paths settings-action"
-              aria-expanded={draft !== null}
-              onClick={() => {
-                setError(null)
-                setDraft(draft === null ? files.join('\n') : null)
-              }}
-            >
-              {t(
-                draft === null
-                  ? 'settings.creation.manual'
-                  : error
-                    ? 'settings.creation.discard'
-                    : 'settings.creation.done'
-              )}
-            </WorkspaceDefaultsButton>
-          </div>
+    <>
+      <div className="pref-row">
+        <div>
+          <strong>{t('settings.creation.files')}</strong>
+          {draft === null && <p>{t('settings.creation.fileHelp')}</p>}
         </div>
-        {error && (
-          <p className="workspace-defaults-error" role="alert" id={errorId}>
-            {t(error)}
-          </p>
-        )}
-        {draft !== null ? (
-          <div className="workspace-paths">
-            <textarea
-              rows={3}
-              spellCheck={false}
-              autoFocus
-              aria-label={t('settings.creation.paths')}
-              aria-describedby={error ? errorId : hintId}
-              aria-invalid={!!error}
-              placeholder={t('settings.creation.pathExample')}
-              value={draft}
-              onChange={(event) => {
-                const text = event.currentTarget.value
-                setDraft(text)
-                save(
-                  text
-                    .split(/\r?\n/)
-                    .map((line) => line.trim())
-                    .filter(Boolean)
-                )
-              }}
-            />
-            <p id={hintId}>{t('settings.creation.hint')}</p>
-          </div>
-        ) : files.length > 0 ? (
-          <ul className="workspace-copy-list" aria-label={t('settings.creation.paths')}>
-            {files.map((name) => (
-              <li key={name}>
-                <FileIcon size={16} aria-hidden="true" />
-                <span>{name}</span>
-                <WorkspaceDefaultsButton
-                  className="workspace-defaults-remove"
-                  aria-label={t('workspaceDefaults.remove', { name })}
-                  onClick={(event) => {
-                    const item = event.currentTarget.closest('li')
-                    const next = item?.nextElementSibling ?? item?.previousElementSibling
-                    const target = next?.querySelector('button') ?? editButton.current
-                    target?.focus({ preventScroll: true })
-                    save(files.filter((path) => path !== name))
-                  }}
-                >
-                  <XIcon size={15} aria-hidden="true" />
-                </WorkspaceDefaultsButton>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <div className="workspace-file-actions">
+          {draft === null && projectDirectory && pathForFile && (
+            <>
+              <input
+                type="file"
+                multiple
+                hidden
+                ref={chooser}
+                onChange={(event) => {
+                  const selected = Array.from(event.currentTarget.files ?? [])
+                  event.currentTarget.value = ''
+                  selectFiles(selected)
+                }}
+              />
+              <WorkspaceDefaultsButton
+                className="workspace-defaults-add settings-action"
+                onClick={() => chooser.current?.click()}
+              >
+                <FolderOpenIcon size={16} aria-hidden="true" />
+                {t('settings.creation.pick')}
+              </WorkspaceDefaultsButton>
+            </>
+          )}
+          <WorkspaceDefaultsButton
+            buttonRef={editButton}
+            className="workspace-edit-paths settings-action"
+            aria-expanded={draft !== null}
+            onClick={() => {
+              setError(null)
+              setDraft(draft === null ? files.join('\n') : null)
+            }}
+          >
+            {t(
+              draft === null
+                ? 'settings.creation.manual'
+                : error
+                  ? 'settings.creation.discard'
+                  : 'settings.creation.done'
+            )}
+          </WorkspaceDefaultsButton>
+        </div>
       </div>
-    </section>
+      {error && (
+        <p className="workspace-defaults-error" role="alert" id={errorId}>
+          {t(error)}
+        </p>
+      )}
+      {draft !== null ? (
+        <div className="workspace-paths">
+          <textarea
+            rows={3}
+            spellCheck={false}
+            autoFocus
+            aria-label={t('settings.creation.paths')}
+            aria-describedby={error ? errorId : hintId}
+            aria-invalid={!!error}
+            placeholder={t('settings.creation.pathExample')}
+            value={draft}
+            onChange={(event) => {
+              const text = event.currentTarget.value
+              setDraft(text)
+              save(
+                text
+                  .split(/\r?\n/)
+                  .map((line) => line.trim())
+                  .filter(Boolean)
+              )
+            }}
+          />
+          <p id={hintId}>{t('settings.creation.hint')}</p>
+        </div>
+      ) : files.length > 0 ? (
+        <ul className="workspace-copy-list" aria-label={t('settings.creation.paths')}>
+          {files.map((name) => (
+            <li key={name}>
+              <FileIcon size={16} aria-hidden="true" />
+              <span>{name}</span>
+              <WorkspaceDefaultsButton
+                className="workspace-defaults-remove"
+                aria-label={t('workspaceDefaults.remove', { name })}
+                onClick={(event) => {
+                  const item = event.currentTarget.closest('li')
+                  const next = item?.nextElementSibling ?? item?.previousElementSibling
+                  const target = next?.querySelector('button') ?? editButton.current
+                  target?.focus({ preventScroll: true })
+                  save(files.filter((path) => path !== name))
+                }}
+              >
+                <XIcon size={15} aria-hidden="true" />
+              </WorkspaceDefaultsButton>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   )
 }
