@@ -22,17 +22,18 @@ export function FontPreference({
   change: (font: string) => void
 }) {
   const { t } = useI18n()
-  const { families, refresh } = useSettingsFonts(terminal)
+  const { families, terminalMenu, loading, loadFonts } = useSettingsFonts(terminal)
   const title = t(terminal ? 'settings.term.font' : 'settings.interfaceFont')
   const probe = useMemo(() => (document.fonts ? fontProbe() : undefined), [])
   const menu = useMemo(
     () =>
-      terminal ? terminalFontMenu((name) => probe?.installed(name) ?? false, families) : undefined,
-    [terminal, probe, families]
+      terminal
+        ? (terminalMenu ?? terminalFontMenu((name) => probe?.installed(name) ?? false))
+        : undefined,
+    [terminal, probe, terminalMenu]
   )
   const options = useMemo(() => {
-    const names =
-      menu?.choices ?? (families ?? []).filter((name) => name !== 'Geist' && name !== 'system')
+    const names = menu?.choices ?? families ?? []
     const entries: FontOption[] = menu
       ? [
           {
@@ -72,9 +73,8 @@ export function FontPreference({
         search={{
           label: t('settings.searchFonts'),
           empty: t('settings.noFonts'),
-          loading:
-            !families && 'queryLocalFonts' in window ? t('settings.loadingFonts') : undefined,
-          onOpen: refresh
+          loading: loading ? t('settings.loadingFonts') : undefined,
+          onOpen: loadFonts
         }}
       />
     </PreferenceRow>
