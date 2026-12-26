@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import type { Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import { BlockGraph } from '../../src/contexts/block-graph/domain/aggregates/BlockGraph'
 import { createBlockTemplate } from '../../src/contexts/block-graph/domain/services/BlockTemplateProjection'
 import { FileSystemBlockTemplateRepository } from '../../src/contexts/block-graph/infrastructure/filesystem/FileSystemBlockTemplateRepository'
@@ -159,11 +159,7 @@ describe('workspace default contents e2e', () => {
       await mkdir('test-results/workspace-defaults', { recursive: true })
       expect(await editor.getByRole('region', { name: '新工作区预览' }).count()).toBe(0)
       expect(await editor.getByRole('switch', { name: '预览新工作区' }).count()).toBe(0)
-      expect(await editor.getByRole('spinbutton', { name: 'Codex 数量' }).inputValue()).toBe('2')
-      expect(await editor.getByRole('switch', { name: '自动运行 Startup' }).isChecked()).toBe(true)
-      expect(
-        await editor.getByRole('switch', { name: '将 Notes 加入快捷执行栏' }).isChecked()
-      ).toBe(true)
+      await expectConfiguredDefaults(editor)
       await page
         .locator('[data-application-settings-pane-role="current"]')
         .evaluate((el) => el.scrollTo(0, 0))
@@ -277,13 +273,7 @@ describe('workspace default contents e2e', () => {
       )
 
       await openWorkspaceSettings()
-      const agentSummary = editor.getByRole('button', { name: 'Agent', exact: true })
-      const templateSummary = editor.getByRole('button', { name: '模板', exact: true })
-      await agentSummary.waitFor()
-      expect(await editor.getByRole('spinbutton').count()).toBe(0)
-      expect(await editor.getByRole('switch').count()).toBe(0)
-      await agentSummary.press('Enter')
-      await templateSummary.press('Space')
+      await expectConfiguredDefaults(editor)
       for (const name of ['Codex', 'Claude Code', 'Startup', 'Notes']) {
         await editor.getByRole('button', { name: `移除 ${name}`, exact: true }).click()
       }
@@ -451,7 +441,6 @@ describe('workspace default contents e2e', () => {
       )
       expect(resolution.defaults.templates.map((item) => item.templateId)).toEqual(['startup'])
       await openWorkspaceSettings()
-      await editor.getByRole('button', { name: '模板', exact: true }).click()
       await editor.getByRole('switch', { name: '自动运行 Startup', exact: true }).waitFor()
       expect(await editor.getByText(/不可用/).count()).toBe(0)
       await editor.getByRole('switch', { name: '将 Startup 加入快捷执行栏', exact: true }).waitFor()
@@ -477,6 +466,13 @@ describe('workspace default contents e2e', () => {
       .getByRole('navigation', { name: '设置导航' })
       .getByRole('button', { name: '工作区', exact: true })
       .click()
+  }
+  async function expectConfiguredDefaults(editor: Locator) {
+    expect(await editor.getByRole('spinbutton', { name: 'Codex 数量' }).inputValue()).toBe('2')
+    expect(await editor.getByRole('switch', { name: '自动运行 Startup' }).isChecked()).toBe(true)
+    expect(await editor.getByRole('switch', { name: '将 Notes 加入快捷执行栏' }).isChecked()).toBe(
+      true
+    )
   }
   async function configureDefaults() {
     const editor = page.getByRole('form', { name: '工作区默认内容', exact: true })

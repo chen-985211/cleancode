@@ -127,7 +127,6 @@ export const enProjectMessages = {
   'workspaceDefaults.projectSource': 'Current project',
   'workspaceDefaults.globalSource': 'Global',
   'workspaceDefaults.remove': 'Remove {name}',
-  'workspaceDefaults.agentSummary': '{name} × {count}',
   'workspaceDefaults.quantity': '{name} quantity',
   'workspaceDefaults.increase': 'Increase {name} quantity',
   'workspaceDefaults.decrease': 'Decrease {name} quantity',

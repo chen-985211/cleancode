@@ -45,44 +45,6 @@
   font-size: calc(14px + var(--ui-step, 0px));
   font-weight: 590;
 }
-.workspace-defaults-disclosure {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-height: var(--settings-row-height);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.workspace-defaults-disclosure:focus-visible {
-  outline: 2px solid var(--cc-ring);
-  outline-offset: -2px;
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-}
-.workspace-defaults-disclosure svg {
-  flex: none;
-  color: var(--cc-muted);
-}
-.workspace-defaults-disclosure[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-.workspace-defaults-disclosure span {
-  margin-left: auto;
-  padding-left: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: calc(13px + var(--ui-step, 0px));
-  font-weight: 500;
-  color: var(--cc-muted-strong);
-}
-.workspace-defaults-disclosure:hover :is(span, svg) {
-  color: var(--cc-foreground);
-}
 .workspace-defaults-limit {
   margin: 0 0 var(--settings-row-padding);
   font-size: calc(12px + var(--ui-step, 0px));

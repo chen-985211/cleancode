@@ -43,7 +43,6 @@ describe('workspace defaults in application settings', () => {
         onCancel={vi.fn()}
       />
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'Agent' }))
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(2)
     expect(screen.queryByRole('region', { name: '新工作区预览' })).toBeNull()
     expect(screen.queryByRole('switch', { name: '预览新工作区' })).toBeNull()
@@ -269,7 +268,6 @@ describe('workspace defaults in application settings', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'End' })
     expect(screen.getByRole('menuitemradio', { name: 'Second' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
-    fireEvent.click(await screen.findByRole('button', { name: 'Agent' }))
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(1)
     expect(screen.getByRole('button', { name: '分支名前缀' })).toHaveTextContent('fix/')
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
