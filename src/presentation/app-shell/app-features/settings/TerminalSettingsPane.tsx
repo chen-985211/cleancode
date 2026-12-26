@@ -1,3 +1,4 @@
+import { TerminalDisplayPreferences } from './TerminalDisplayPreferences'
 import type { TerminalScrollbackRows } from '../../../../contexts/run/application/dto/TerminalRuntimeSettings'
 import { TerminalScrollbackSettingsSection } from '../../../../contexts/run/presentation/components/TerminalScrollbackSettingsSection'
 import type { TerminalWorkflowBuildMode } from './terminalWorkflowBuildPreference'
@@ -24,6 +25,7 @@ export function TerminalSettingsPane({
       <header className="terminal-settings-pane__header">
         <h2>{t('settings.terminal.title')}</h2>
       </header>
+      <TerminalDisplayPreferences />
       <div>
         <div className="settings-group-title">{t('settings.terminal.output')}</div>
         <TerminalScrollbackSettingsSection

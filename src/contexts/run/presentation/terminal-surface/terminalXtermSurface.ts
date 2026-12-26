@@ -1,3 +1,4 @@
+import { displayOptions, watchTerminalDisplay } from './terminalDisplay'
 import { TerminalFilePreviews } from './terminalFilePreviews'
 import { TerminalSurfacePresentation } from './terminalSurfacePresentation'
 import { FitAddon } from '@xterm/addon-fit'
@@ -5,7 +6,6 @@ import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal as XTerm, type IDisposable } from '@xterm/xterm'
-
 import type { TerminalSnapshot } from '../../application/dto/TerminalModelSnapshot'
 import type { TerminalScrollbackRows } from '../../application/dto/TerminalRuntimeSettings'
 import type { SequencedTerminalOutput } from '../../application/ports/TerminalModelPort'
@@ -36,16 +36,13 @@ import {
   takeTerminalOutputBatch,
   type MeasuredTerminalOutput
 } from './terminalWorkloadScheduler'
-
 const terminalSurfaceScrollbackRows = 1000
 const terminalPendingOutputLimitBytes = 1024 * 1024
-
 export function createTerminalXtermSurface(
   terminalSourceTheme: TerminalSourceTheme = readTerminalSourceTheme()
 ): TerminalSurface {
   return new XtermTerminalSurface(terminalSourceTheme)
 }
-
 class XtermTerminalSurface implements TerminalSurface {
   private readonly projectionFrames: TerminalProjectionFrames
   private readonly terminal: XTerm
@@ -90,6 +87,7 @@ class XtermTerminalSurface implements TerminalSurface {
   private element: HTMLDivElement | null = null
   private retainedHost: HTMLDivElement | null = null
   private resizeObserver: ResizeObserver | null = null
+  private stopDisplay?: () => void
   private dataSubscription: IDisposable | null = null
   private searchSubscription: IDisposable | null = null
   private fileLinkProviderSubscription: IDisposable | null = null
@@ -119,16 +117,12 @@ class XtermTerminalSurface implements TerminalSurface {
   private onRestoreRequired: () => void = () => undefined
   private onSearchResultsChange: (results: TerminalSearchResults) => void = () => undefined
   private searchQuery = ''
-
   constructor(private readonly terminalSourceTheme: TerminalSourceTheme) {
     this.terminal = new XTerm({
       allowProposedApi: true,
       convertEol: true,
-      cursorBlink: true,
-      fontFamily: 'SFMono-Regular, Cascadia Mono, Consolas, Liberation Mono, Menlo, monospace',
-      fontSize: 13,
+      ...displayOptions(),
       fontWeight: 600,
-      lineHeight: 1.32,
       linkHandler: {
         activate: (_event, target) => this.onOpenLink(target)
       },
@@ -159,17 +153,14 @@ class XtermTerminalSurface implements TerminalSurface {
       )
     )
   }
-
   private activateDetectedLink(event: MouseEvent, target: string): void {
     if (hasOpenModifier(event)) this.onOpenLink(target)
   }
-
   attach(attachment: TerminalSurfaceAttachment): void {
     if (this.isDisposed) return
     if (this.element && this.element !== attachment.element) this.detach(this.element)
-
     this.restoreRevision += 1
-    this.terminal.options.cursorBlink = true
+    this.terminal.options = displayOptions()
     const resume = Boolean(
       attachment.resume && this.retainedHost && this.hasSnapshot && !this.isRestoring
     )
@@ -189,7 +180,6 @@ class XtermTerminalSurface implements TerminalSurface {
     this.onSearchResultsChange = attachment.onSearchResultsChange
     this.isResizeSuspended = attachment.isResizeSuspended
     attachment.element.addEventListener('pointerdown', this.focus, true)
-
     if (!this.isOpened) {
       this.terminal.open(attachment.element)
       installTerminalSelectionCopy(this.terminal, { onOpenSearch: () => this.onOpenSearch() })
@@ -218,6 +208,8 @@ class XtermTerminalSurface implements TerminalSurface {
     if (!resume || !this.isOutputSettled()) this.presentation.conceal()
     this.fitAndReportDimensions()
     if (resume) this.terminal.refresh(0, this.terminal.rows - 1)
+    this.stopDisplay?.()
+    this.stopDisplay = watchTerminalDisplay(this.terminal, this.requestFitAndReportDimensions)
     this.resizeObserver = new ResizeObserver(this.requestFitAndReportDimensions)
     this.resizeObserver.observe(attachment.element)
   }
@@ -233,6 +225,8 @@ class XtermTerminalSurface implements TerminalSurface {
       this.pendingFitAnimationFrame = null
     }
     element.removeEventListener('pointerdown', this.focus, true)
+    this.stopDisplay?.()
+    this.stopDisplay = undefined
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
     if (!preserve) this.projectionFrames.detach()
