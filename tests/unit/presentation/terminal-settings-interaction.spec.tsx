@@ -99,6 +99,7 @@ it('keeps the live preview visible while editing and reopening terminal settings
   const view = render(<Harness />)
   const preview = screen.getByRole('region', { name: '终端预览' })
   expect(preview).toBeVisible()
+  expect(within(preview).queryByText('跟随系统')).not.toBeInTheDocument()
   expect(screen.queryByRole('switch', { name: '终端实时预览' })).not.toBeInTheDocument()
   const size = screen.getByRole('spinbutton', { name: '终端字号' })
   fireEvent.click(screen.getByRole('button', { name: '增大终端字号' }))

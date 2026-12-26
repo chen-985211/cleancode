@@ -24,7 +24,7 @@ import {
   PreferenceToggle
 } from './PreferenceRow'
 
-export function TerminalDisplayPreferences({ shell }: { shell: string }) {
+export function TerminalDisplayPreferences() {
   const { t } = useI18n()
   const data = useSyncExternalStore(subscribeDisplay, display)
   return (
@@ -36,7 +36,6 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
         <div>
           <TerminalCommandIcon size={16} aria-hidden="true" />
           <strong>{t('settings.term.previewTitle')}</strong>
-          <span>{shell}</span>
         </div>
         <Preview />
       </section>
@@ -134,8 +133,8 @@ function Preview() {
       disableStdin: true,
       allowProposedApi: true,
       scrollback: 0,
-      // The five-line sample spans 19 cells. Keep its grid intact even in a narrow viewport.
-      cols: 20,
+      // Fit the path and leave room for extra tracking on joined operators in xterm's DOM renderer.
+      cols: 17,
       rows: 5,
       cursorInactiveStyle: 'none'
     })
@@ -143,6 +142,8 @@ function Preview() {
     term.attachCustomWheelEventHandler(() => false)
     term.open(el)
     const syncCursor = () => {
+      // The preview owns the blink cycle so focusing it doesn't change the caret.
+      term.options.cursorBlink = false
       term.options.cursorInactiveStyle = display().cursor
     }
     const stop = watchTerminalDisplay(term, syncCursor)
@@ -155,7 +156,7 @@ function Preview() {
     term.write(
       '\x1b[?1049h\x1b[36m~/cleancode\x1b[0m  \x1b[32mmain\x1b[0m\r\n$ pnpm test\r\n\x1b[32m✓ ' +
         message +
-        '\x1b[0m\r\na => b  ->  c !== d\r\n$ '
+        '\x1b[0m\r\na=>b -> c!==d\r\n$ '
     )
     return () => {
       theme.disconnect()
