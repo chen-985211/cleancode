@@ -24,6 +24,8 @@ export interface WorkspaceInitializationResult {
 }
 
 export {
+  isBranchPrefix,
+  presetBranchPrefixes,
   normalizeWorkspaceCreation,
   MAX_WORKSPACE_DEFAULT_AGENTS,
   MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES

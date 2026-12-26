@@ -8,7 +8,10 @@ import {
   subscribeDisplay,
   updateDisplay
 } from '../../../src/contexts/run/presentation/terminal-surface/terminalDisplay'
-import { terminalFontMenu } from '../../../src/contexts/run/presentation/terminal-surface/terminalFonts'
+import {
+  terminalFontMenu,
+  restoreTerminalFont
+} from '../../../src/contexts/run/presentation/terminal-surface/terminalFonts'
 
 const initialDisplay = display()
 beforeEach(() => updateDisplay(initialDisplay))
@@ -196,4 +199,69 @@ it('joins code operators without absorbing surrounding Unicode text', async () =
     [7, 10],
     [13, 15]
   ])
+})
+
+it('keeps bundled fonts searchable offline and never commits an empty result or Escape', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  vi.stubGlobal('queryLocalFonts', vi.fn().mockRejectedValue(new Error('NotAllowed')))
+  render(<Harness />)
+  const trigger = screen.getByRole('button', { name: '终端字体' })
+  fireEvent.click(trigger)
+  const search = screen.getByRole('searchbox', { name: '搜索字体' })
+  expect(search).toHaveFocus()
+  fireEvent.change(search, { target: { value: 'no-such-font' } })
+  expect(await screen.findByText('未找到字体')).toBeVisible()
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(search).toHaveFocus()
+  fireEvent.change(search, { target: { value: 'jetbrains' } })
+  fireEvent.keyDown(search, { key: 'ArrowDown' })
+  const choice = screen.getByRole('menuitemradio', { name: 'JetBrains Mono' })
+  expect(choice).toHaveFocus()
+  fireEvent.keyDown(choice, { key: 'Escape' })
+  expect(trigger).toHaveFocus()
+  expect(display().font).toBe('system')
+  fireEvent.click(trigger)
+  expect(screen.getByRole('searchbox')).toHaveValue('')
+})
+
+it('offers newly installed monospace families once and omits variable-width families', async ({
+  onTestFinished
+}) => {
+  const mock = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    font: '',
+    measureText(this: { font: string }, text: string) {
+      if (this.font.includes('Mono Local')) return { width: text.length * 20 }
+      return { width: text === 'W' ? 28 : this.font.includes('sans-serif') ? 13 : 12 }
+    }
+  } as unknown as CanvasRenderingContext2D)
+  vi.stubGlobal(
+    'queryLocalFonts',
+    vi.fn(async () => [{ family: 'Mono Local' }, { family: 'Mono Local' }, { family: 'New Sans' }])
+  )
+  onTestFinished(() => {
+    mock.mockRestore()
+    vi.unstubAllGlobals()
+  })
+  render(<Harness />)
+  fireEvent.click(screen.getByRole('button', { name: '终端字体' }))
+  const item = await screen.findByRole('menuitemradio', { name: 'Mono Local' })
+  expect(screen.queryByRole('menuitemradio', { name: 'New Sans' })).toBeNull()
+  fireEvent.click(item)
+  expect(displayOptions().fontFamily).toContain('"Mono Local",')
+})
+
+it('restores custom monospace families without admitting a proportional font from storage', () => {
+  const probe = {
+    installed: (name: string) => name !== 'Missing Mono',
+    monospace: (name: string) => name === 'Custom Mono'
+  }
+  expect(restoreTerminalFont('Custom Mono', probe)).toBe('Custom Mono')
+  expect(restoreTerminalFont('Missing Mono', probe)).toBe('Missing Mono')
+  expect(restoreTerminalFont('Proportional', probe)).toBe('system')
+  expect(restoreTerminalFont('Fira Code', probe)).toBe('Fira Code')
+  expect(restoreTerminalFont(1, probe)).toBe('system')
 })

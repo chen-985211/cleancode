@@ -59,3 +59,56 @@
   flex-shrink: 0;
   color: var(--cc-primary);
 }
+
+.choice-select-menu:has(.choice-select-action) {
+  scroll-padding-bottom: 44px;
+}
+.choice-select-action,
+.choice-select-search {
+  position: sticky;
+  z-index: 2;
+  background: var(--cc-surface);
+}
+.choice-select-action {
+  bottom: -5px;
+  border-top: 1px solid var(--cc-border);
+  padding: 4px 0 5px;
+  margin-bottom: -5px;
+}
+.choice-select-menu .choice-select-action button:hover {
+  background: var(--cc-surface-hover);
+}
+.choice-select-menu:has(.choice-select-search) {
+  scroll-padding-top: 40px;
+}
+.choice-select-search {
+  display: flex;
+  align-items: center;
+  top: -5px;
+  height: 38px;
+  gap: 7px;
+  margin: -5px -5px 4px;
+  padding: 0 11px;
+  color: var(--cc-muted);
+  border-bottom: 1px solid var(--cc-border);
+}
+.choice-select-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  color: var(--cc-foreground);
+  font: inherit;
+  outline: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  user-select: text;
+}
+.choice-select-search:has(input:focus-visible) {
+  border-color: var(--cc-ring);
+}
+.choice-select-empty {
+  padding: 14px 8px;
+  text-align: center;
+  color: var(--cc-muted-strong);
+}

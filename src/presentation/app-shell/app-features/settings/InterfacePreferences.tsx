@@ -1,3 +1,5 @@
+import { FontPreference } from './FontPreference'
+import { isFontFamily } from '../../../shared/fonts/localFonts'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
@@ -18,12 +20,13 @@ import {
 } from './PreferenceRow'
 // The v1 storage format uses 50–150. Keep that offset at the storage boundary.
 const contrastOffset = 50
-const defaults = { size: '14', contrast: 35 }
+const defaults = { font: '', size: '14', contrast: 35 }
 let state = load()
 function load() {
   try {
     const data = JSON.parse(localStorage.getItem('cleancode.interface.v1') ?? '{}')
     return {
+      font: isFontFamily(data.font) ? data.font : defaults.font,
       size: ['12', '13', '14', '15', '16', '17'].includes(data.size)
         ? String(data.size)
         : defaults.size,
@@ -60,6 +63,12 @@ export function InterfacePreferences() {
   const value = useSyncExternalStore(subscribe, read)
   useLayoutEffect(() => {
     const root = document.documentElement
+    if (value.font)
+      root.style.setProperty(
+        '--cc-interface-font',
+        value.font === 'system' ? 'system-ui' : JSON.stringify(value.font) + ', Geist'
+      )
+    else root.style.removeProperty('--cc-interface-font')
     root.style.setProperty('--ui-step', Number(value.size) - Number(defaults.size) + 'px')
     root.style.setProperty('--canvas-contrast-offset', String(value.contrast - defaults.contrast))
   }, [value])
@@ -194,6 +203,7 @@ export function InterfaceSettingsPane({ children }: { children: ReactNode }) {
             ]}
           />
         </PreferenceRow>
+        <FontPreference value={value.font} change={(font) => change({ font })} />
         <FontSizeControl
           title={t('settings.size')}
           min={12}

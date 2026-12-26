@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { BranchPrefixPicker } from './BranchPrefixPicker'
 import {
   normalizeWorkspaceCreation,
   type WorkspaceDefaults
@@ -9,7 +9,6 @@ import { WorkspaceCopyFiles } from './WorkspaceCopyFiles'
 import './WorkspaceCreationFields.css'
 
 type Creation = NonNullable<WorkspaceDefaults['creation']>
-const prefixes = ['', 'feat/', 'fix/']
 
 export function WorkspaceCreationFields({
   projectDirectory,
@@ -27,11 +26,7 @@ export function WorkspaceCreationFields({
     base: 'remote',
     files: []
   }
-  const [editingPrefix, setEditingPrefix] = useState(false)
-  const custom = editingPrefix || !prefixes.includes(creation.prefix)
-  const [prefix, setPrefix] = useState(creation.prefix)
-  const [invalid, setInvalid] = useState(false)
-  const prefixError = useId()
+  const custom = normalizeWorkspaceCreation(creation).customPrefixes ?? []
 
   // Only validate one draft at a time. An unfinished field must not block the others.
   function save(change: Partial<Creation>) {
@@ -43,11 +38,6 @@ export function WorkspaceCreationFields({
     }
     onChange({ ...defaults, creation: parsed })
     return true
-  }
-
-  function editPrefix(value: string) {
-    setPrefix(value)
-    setInvalid(!save({ prefix: value }))
   }
 
   const locationLabel = t('settings.creation.location')
@@ -92,44 +82,13 @@ export function WorkspaceCreationFields({
       <div className="pref-row">
         <div>
           <strong>{prefixLabel}</strong>
-          {invalid && (
-            <p className="workspace-defaults-error" id={prefixError} role="alert">
-              {t('settings.creation.invalidPrefix')}
-            </p>
-          )}
         </div>
-        <div className="workspace-prefix">
-          <ChoiceSelect
-            label={prefixLabel}
-            value={custom ? 'custom' : creation.prefix}
-            pointerPolicy="passthrough"
-            options={[
-              ...prefixes.map((value) => ({
-                value,
-                label: value || t('settings.creation.noPrefix')
-              })),
-              { value: 'custom', label: t('settings.creation.custom') }
-            ]}
-            onChange={(value) => {
-              setEditingPrefix(value === 'custom')
-              if (value !== 'custom') editPrefix(value)
-            }}
-          />
-          {custom && (
-            <input
-              autoFocus={editingPrefix}
-              onFocus={(event) => event.currentTarget.select()}
-              aria-label={t('settings.creation.customPrefix')}
-              aria-invalid={invalid}
-              aria-describedby={invalid ? prefixError : undefined}
-              value={prefix}
-              maxLength={128}
-              placeholder={t('settings.creation.prefixExample')}
-              spellCheck={false}
-              onChange={(event) => editPrefix(event.currentTarget.value)}
-            />
-          )}
-        </div>
+        <BranchPrefixPicker
+          label={prefixLabel}
+          selected={creation.prefix}
+          custom={custom}
+          onSave={(prefix, customPrefixes) => save({ prefix, customPrefixes })}
+        />
       </div>
       <WorkspaceCopyFiles
         projectDirectory={projectDirectory}

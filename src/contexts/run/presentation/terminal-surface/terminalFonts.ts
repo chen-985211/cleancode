@@ -1,3 +1,4 @@
+import { isFontFamily, fontProbe } from '../../../../presentation/shared/fonts/localFonts'
 // Keep the default stack independent of the fonts shipped with the app.
 const defaults = ['SFMono-Regular', 'Cascadia Mono', 'Consolas', 'Liberation Mono', 'Menlo']
 export const defaultFontFamily = [...defaults, 'monospace'].join(', ')
@@ -45,22 +46,32 @@ const local = [
   'Ubuntu Mono'
 ] as const
 
-export const fonts = ['system', ...bundled, ...local] as const
-export type TerminalFont = (typeof fonts)[number]
+export function restoreTerminalFont(value: unknown, probe?: ReturnType<typeof fontProbe>) {
+  if (!isFontFamily(value) || value === 'system') return 'system'
+  if (bundled.some((name) => name === value)) return value
+  // Retain missing fonts so the menu can identify them, but never use a proportional replacement.
+  const check = probe ?? (globalThis.document?.fonts ? fontProbe() : undefined)
+  return check?.installed(value) && !check.monospace(value) ? 'system' : value
+}
 
-export function terminalFontMenu(installed: (name: string) => boolean) {
+export function terminalFontMenu(
+  installed: (name: string) => boolean,
+  discovered: readonly string[] = []
+) {
   const first = defaults.find(installed)
   return {
     defaultName: first === 'SFMono-Regular' ? 'SF Mono' : first,
-    choices: [...bundled, ...local.filter(installed)].sort()
+    choices: [...new Set([...bundled, ...local.filter(installed), ...discovered])]
+      .filter((name) => name !== 'system')
+      .sort((a, b) => a.localeCompare(b))
   }
 }
 
-export function fontDescriptor(font: TerminalFont) {
-  return `600 13px "${font}"`
+export function fontDescriptor(font: string) {
+  return '600 13px ' + JSON.stringify(font)
 }
 
-export function fontReady(font: TerminalFont) {
+export function fontReady(font: string) {
   return (
     !globalThis.document?.fonts ||
     !bundled.some((name) => name === font) ||

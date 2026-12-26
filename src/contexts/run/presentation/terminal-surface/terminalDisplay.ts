@@ -1,11 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
-import {
-  defaultFontFamily,
-  fontDescriptor,
-  fontReady,
-  fonts,
-  type TerminalFont
-} from './terminalFonts'
+import { defaultFontFamily, restoreTerminalFont, fontDescriptor, fontReady } from './terminalFonts'
 
 export const terminalTypographyDefaults = { size: 13, height: 1.32, spacing: 0 } as const
 const cursors = ['bar', 'underline', 'block'] as const
@@ -20,7 +14,7 @@ function load() {
     /* Defaults */
   }
   return {
-    font: fonts.find((f) => f === d.font) ?? fonts[0],
+    font: restoreTerminalFont(d.font),
     size: Math.round(limit(d.size, 11, 22, terminalTypographyDefaults.size)),
     height: limit(d.height, 1, 2, terminalTypographyDefaults.height),
     spacing: limit(d.spacing, -1, 3, terminalTypographyDefaults.spacing),
@@ -33,7 +27,7 @@ function load() {
 let state = load()
 const subscribers = new Set<() => void>()
 // xterm caches cell metrics. Apply a web font by name only once it can be measured.
-function prepareFont(font: TerminalFont) {
+function prepareFont(font: string) {
   if (fontReady(font)) return
   void document.fonts.load(fontDescriptor(font)).then(
     () => {
@@ -68,7 +62,7 @@ export function displayOptions() {
     fontFamily:
       state.font === 'system' || !fontReady(state.font)
         ? defaultFontFamily
-        : '"' + state.font + '", ' + defaultFontFamily,
+        : JSON.stringify(state.font) + ', ' + defaultFontFamily,
     fontSize: state.size,
     lineHeight: state.height,
     letterSpacing: state.spacing,

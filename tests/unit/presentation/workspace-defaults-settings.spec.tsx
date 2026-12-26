@@ -61,7 +61,9 @@ describe('workspace defaults in application settings', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(store.get('/project')?.value.creation?.files).toEqual(['local.ini'])
     fireEvent.click(choosePrefix)
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '自定义' }))
+    const manage = () => fireEvent.click(screen.getByRole('menuitem', { name: '管理自定义前缀…' }))
+    expect(screen.getByRole('menuitemradio', { name: 'refactor/' })).toBeEnabled()
+    manage()
     const prefix = screen.getByRole('textbox', { name: '自定义前缀' })
     expect(prefix).toHaveFocus()
     fireEvent.change(prefix, { target: { value: 'invalid..' } })
@@ -71,7 +73,44 @@ describe('workspace defaults in application settings', () => {
     expect(store.get('/project')?.value.creation?.files).toEqual(['readme.md'])
     expect(prefix).toHaveAttribute('aria-invalid', 'true')
     fireEvent.change(prefix, { target: { value: 'team/' } })
-    expect(store.get('/project')?.value.creation?.prefix).toBe('team/')
+    const saved = () => store.get('/project')?.value.creation
+    expect(saved()?.prefix).toBe('feat/')
+    const confirm = () => fireEvent.click(screen.getByRole('button', { name: '确定' }))
+    confirm()
+    expect(saved()).toMatchObject({ prefix: 'team/', customPrefixes: ['team/'] })
+    expect(choosePrefix).toHaveTextContent('team/')
+    expect(choosePrefix).toHaveFocus()
+    const openManager = () => {
+      fireEvent.click(choosePrefix)
+      manage()
+      return screen.getByRole('textbox', { name: '自定义前缀' })
+    }
+    const second = openManager()
+    for (const duplicate of ['team/', 'refactor/']) {
+      fireEvent.change(second, { target: { value: duplicate } })
+      expect(second).toHaveAttribute('aria-invalid', 'true')
+    }
+    fireEvent.change(second, { target: { value: 'infra/' } })
+    confirm()
+    expect(saved()).toMatchObject({ prefix: 'infra/', customPrefixes: ['team/', 'infra/'] })
+    const draft = openManager()
+    fireEvent.click(screen.getByRole('button', { name: '删除 infra/' }))
+    expect(screen.getByText(/将改为.*不添加前缀/)).toBeVisible()
+    fireEvent.keyDown(draft, { key: 'Escape' })
+    expect(saved()?.prefix).toBe('infra/')
+    const editing = openManager()
+    fireEvent.click(screen.getByRole('button', { name: '编辑 team/' }))
+    expect(editing).toHaveValue('team/')
+    fireEvent.change(editing, { target: { value: 'client/' } })
+    confirm()
+    expect(saved()?.customPrefixes).toEqual(['client/', 'infra/'])
+    fireEvent.click(choosePrefix)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'client/' }))
+    expect(saved()?.prefix).toBe('client/')
+    openManager()
+    fireEvent.click(screen.getByRole('button', { name: '删除 client/' }))
+    confirm()
+    expect(saved()).toMatchObject({ prefix: '', customPrefixes: ['infra/'] })
     fireEvent.click(choosePrefix)
     fireEvent.click(screen.getByRole('menuitemradio', { name: '不添加前缀' }))
     expect(store.get('/project')?.value.creation?.prefix).toBe('')
@@ -116,12 +155,12 @@ describe('workspace defaults in application settings', () => {
         />
       )
       const pick = await screen.findByRole('button', { name: '选择文件' })
-      expect(screen.getByRole('textbox', { name: '自定义前缀' })).not.toHaveFocus()
+      expect(screen.queryByRole('textbox', { name: '自定义前缀' })).toBeNull()
       expect(screen.getByRole('button', { name: '工作区目录' })).toHaveTextContent(
         '~/.cleancode/worktrees'
       )
       expect(screen.getByRole('button', { name: '基准分支' })).toHaveTextContent('优先当前本地分支')
-      expect(screen.getByRole('textbox', { name: '自定义前缀' })).toHaveValue('team/')
+      expect(screen.getByRole('button', { name: '分支名前缀' })).toHaveTextContent('team/')
       const chooser = document.querySelector<HTMLInputElement>('input[type="file"]')!
       expect(chooser.multiple).toBe(true)
       const open = vi.spyOn(chooser, 'click')
@@ -139,6 +178,7 @@ describe('workspace defaults in application settings', () => {
       const saved = () => store.get(directory)?.value.creation
       expect(saved()).toEqual({
         ...initial.creation,
+        customPrefixes: ['team/'],
         files: ['.env', 'config/app.ini', 'notes.txt']
       })
       select(root + 'other.txt', outside)

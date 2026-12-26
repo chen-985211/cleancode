@@ -15,6 +15,32 @@ describe('workspace initialization persistence', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
+  it('preserves legacy and saved branch prefixes separately for each project', async () => {
+    const path = join(directory, 'prefs.json')
+    const open = () => new FileSystemWorkspaceInitializationRepository(path)
+    const original = {
+      agents: [],
+      templates: [],
+      creation: { location: 'home', base: 'local', prefix: 'team/', files: [] }
+    } as const
+    await open().saveDefaults('a', original)
+    expect((await open().getDefaults('a')).creation).toMatchObject({
+      prefix: 'team/',
+      customPrefixes: ['team/']
+    })
+    const changed = {
+      ...original,
+      creation: { ...original.creation, prefix: 'refactor/', customPrefixes: ['team/', 'dev/'] }
+    }
+    await open().saveDefaults('a', changed)
+    await open().saveDefaults('b', {
+      ...original,
+      creation: { ...original.creation, prefix: 'ops/' }
+    })
+    expect(await open().getDefaults('a')).toEqual(changed)
+    expect((await open().getDefaults('b')).creation?.customPrefixes).toEqual(['ops/'])
+  })
+
   it('persists per-project creation settings and copies only regular files without replacing conflicts', async () => {
     const source = join(directory, 'project'),
       dest = join(directory, 'new')
