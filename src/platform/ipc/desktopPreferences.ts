@@ -2,21 +2,33 @@ const desktopChoices = {
   retention: ['keep', '7', '14', '30'],
   shell: ['auto', 'bash', 'zsh', 'fish', 'sh', 'pwsh.exe', 'powershell.exe', 'cmd.exe'],
   background: [false, true],
+  minimizeToTray: [false, true],
   awake: [false, true],
   browser: ['system', 'chrome', 'firefox', 'safari']
 } as const
 export type DesktopPreferences = {
   [K in keyof typeof desktopChoices]: (typeof desktopChoices)[K][number]
 }
-export type DesktopPreferencePatch = Partial<DesktopPreferences>
+export type LoginItemState =
+  'enabled' | 'disabled' | 'requires-approval' | 'blocked' | 'development' | 'unavailable'
+export type DesktopPreferenceSnapshot = DesktopPreferences & { loginItem: LoginItemState }
+export type DesktopPreferencePatch = Partial<DesktopPreferences> | { openAtLogin: boolean }
 export const desktopDefaults: DesktopPreferences = {
   retention: 'keep',
   shell: 'auto',
   background: false,
+  minimizeToTray: false,
   awake: false,
   browser: 'system'
 }
-export function isPreferencePatch(value: unknown): value is DesktopPreferencePatch {
+export function isLoginItemPatch(value: unknown): value is { openAtLogin: boolean } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const entries = Object.entries(value)
+  return (
+    entries.length === 1 && entries[0][0] === 'openAtLogin' && typeof entries[0][1] === 'boolean'
+  )
+}
+export function isPreferencePatch(value: unknown): value is Partial<DesktopPreferences> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const entries = Object.entries(value)
   return (
@@ -30,8 +42,8 @@ export function isPreferencePatch(value: unknown): value is DesktopPreferencePat
 }
 export interface DesktopPreferencesApi {
   alert(input: { title: string; system: boolean; sound: boolean; front: boolean }): Promise<void>
-  read(): Promise<DesktopPreferences>
-  update(change: DesktopPreferencePatch): Promise<DesktopPreferences>
+  read(): Promise<DesktopPreferenceSnapshot>
+  update(change: DesktopPreferencePatch): Promise<DesktopPreferenceSnapshot>
 }
 
 export interface WorkspaceUsage {

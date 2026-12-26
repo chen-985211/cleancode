@@ -100,6 +100,18 @@
   font-size: calc(12px + var(--ui-step, 0px));
   line-height: 1.4;
 }
+.prefs-general .pref-row {
+  flex-wrap: nowrap;
+}
+.pref-row:has(> .pref-login-note) > div:first-child {
+  flex: none;
+}
+.prefs-pane .pref-login-note {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: end;
+  margin: 0;
+}
 .pref-row + .pref-row,
 .pref-row + .prefs-fields > .pref-row:first-child {
   border-top: 1px solid var(--cc-border);

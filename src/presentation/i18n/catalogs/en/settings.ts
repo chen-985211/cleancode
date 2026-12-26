@@ -94,8 +94,13 @@ export const enSettingsMessages = {
   'settings.other': 'Mute notifications for the current workspace',
   'settings.event.title': 'Event',
 
-  'settings.background': 'Run in the background on close',
-  'settings.trayHint': 'Reopen the window from the menu bar or system tray.',
+  'settings.launchAtLogin': 'Launch at login',
+  'settings.loginDevelopment': 'Packaged app only',
+  'settings.loginApproval': 'Allow opening at login in System Settings',
+  'settings.loginBlocked': 'Disabled in Startup Apps',
+  'settings.loginUnavailable': 'Unavailable on this system',
+  'settings.minimizeToTray': 'Minimize to system tray',
+  'settings.background': 'Close to system tray',
   'settings.awake': 'Prevent sleep while agents work',
 
   'settings.browser': 'Default browser',

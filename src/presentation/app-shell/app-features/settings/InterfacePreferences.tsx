@@ -2,6 +2,8 @@ import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
 import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
 import { ElasticSegmentedControl } from '../../../shared/components/ElasticSegmentedControl'
+import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
+import type { LoginItemState } from '../../../../platform/ipc/desktopPreferences'
 import { useDesktopPreferences } from './useDesktopPreferences'
 import { useId, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
@@ -63,12 +65,53 @@ export function InterfacePreferences() {
   }, [value])
   return null
 }
+function LoginItemToggle({
+  state,
+  change
+}: {
+  state?: LoginItemState
+  change: (enabled: boolean) => void
+}) {
+  const { t } = useI18n()
+  const id = useId()
+  const title = t('settings.launchAtLogin')
+  const reason = {
+    development: t('settings.loginDevelopment'),
+    'requires-approval': t('settings.loginApproval'),
+    blocked: t('settings.loginBlocked'),
+    unavailable: t('settings.loginUnavailable'),
+    enabled: undefined,
+    disabled: undefined
+  } satisfies Record<LoginItemState, string | undefined>
+  const note = state && reason[state]
+  return (
+    <PreferenceRow title={title}>
+      {note && (
+        <small className="pref-login-note" id={id}>
+          {note}
+        </small>
+      )}
+      <ApplicationSettingsSwitch
+        label={title}
+        checked={state === 'enabled'}
+        disabled={state !== 'enabled' && state !== 'disabled'}
+        aria-describedby={note ? id : undefined}
+        onClick={() => change(state === 'disabled')}
+      />
+    </PreferenceRow>
+  )
+}
 export function GeneralSettingsPane() {
-  const { data, update, failed, pending, available } = useDesktopPreferences()
+  const { data, update, failed, pending, available } = useDesktopPreferences({
+    refreshOnFocus: true
+  })
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
-      <section className="settings-group-surface" aria-label={t('settings.general.title')}>
+      <section
+        className="settings-group-surface prefs-general"
+        aria-label={t('settings.general.title')}
+      >
         <PreferenceSelect
           title={t('settings.language')}
           value={locale}
@@ -77,9 +120,17 @@ export function GeneralSettingsPane() {
         />
         {available && (
           <fieldset className="prefs-fields" disabled={pending}>
+            <LoginItemToggle
+              state={data.loginItem}
+              change={(openAtLogin) => void update({ openAtLogin })}
+            />
+            <PreferenceToggle
+              title={t('settings.minimizeToTray')}
+              checked={data.minimizeToTray}
+              change={(minimizeToTray) => void update({ minimizeToTray })}
+            />
             <PreferenceToggle
               title={t('settings.background')}
-              description={data.background ? t('settings.trayHint') : undefined}
               checked={data.background}
               change={(background) => void update({ background })}
             />
