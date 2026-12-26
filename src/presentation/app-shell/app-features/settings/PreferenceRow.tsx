@@ -10,11 +10,13 @@ import './preferences.css'
 export function PreferenceRow({
   title,
   titleId,
+  descriptionId,
   description,
   children
 }: {
   title: string
   titleId?: string
+  descriptionId?: string
   description?: string
   children: ReactNode
 }) {
@@ -22,7 +24,7 @@ export function PreferenceRow({
     <div className="pref-row">
       <div>
         <strong id={titleId}>{title}</strong>
-        {description && <p>{description}</p>}
+        {description && <p id={descriptionId}>{description}</p>}
       </div>
       {children}
     </div>
@@ -67,9 +69,16 @@ export function PreferenceToggle({
   change: (value: boolean) => void
   description?: string
 }) {
+  const id = useId()
+  const descriptionId = description ? id : undefined
   return (
-    <PreferenceRow title={title} description={description}>
-      <ApplicationSettingsSwitch label={title} checked={checked} onClick={() => change(!checked)} />
+    <PreferenceRow title={title} description={description} descriptionId={descriptionId}>
+      <ApplicationSettingsSwitch
+        label={title}
+        aria-describedby={descriptionId}
+        checked={checked}
+        onClick={() => change(!checked)}
+      />
     </PreferenceRow>
   )
 }

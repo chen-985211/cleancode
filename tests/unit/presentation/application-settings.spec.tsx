@@ -3,15 +3,15 @@ import packageJson from '../../../package.json'
 import { WorkspaceDefaultsPicker } from '../../../src/contexts/project/presentation/components/WorkspaceDefaultsPicker'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
 describe('application settings', () => {
-  it('opens dedicated TODO settings and restores the drop action on the next visit', () => {
+  it('opens TODO settings under User interface and restores the drop action on the next visit', () => {
     const view = render(<SettingsHarness initiallyOpen />)
-    fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
     const group = screen.getByRole('radiogroup', { name: '将待办拖到 Agent 后' })
     expect(within(group).getByRole('radio', { name: '填入输入框' })).toBeChecked()
     fireEvent.click(within(group).getByRole('radio', { name: '直接发送' }))
     view.unmount()
     render(<SettingsHarness initiallyOpen />)
-    fireEvent.click(screen.getByRole('button', { name: 'TODO' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
     expect(screen.getByRole('radio', { name: '直接发送' })).toBeChecked()
     fireEvent.click(screen.getByRole('radio', { name: '填入输入框' }))
   })
@@ -40,7 +40,7 @@ describe('application settings', () => {
 
   it('wraps focus at the active segment, skipping controls outside the Tab order', () => {
     render(<SettingsHarness initiallyOpen />)
-    fireEvent.click(screen.getByRole('button', { name: '外观' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
     const back = screen.getByRole('button', { name: '返回工作区' })
     back.focus()
     fireEvent.keyDown(back, { key: 'Tab', shiftKey: true })
@@ -154,13 +154,11 @@ describe('application settings', () => {
         .map((button) => button.textContent)
     ).toEqual([
       '通用',
-      '外观',
+      '用户界面',
       '快捷键',
       '通知',
-      '画布',
       '工作区',
       '终端',
-      'TODO',
       'Agent',
       'CleanCode MCP',
       '数据与存储',
@@ -331,12 +329,12 @@ describe('application settings', () => {
     expect(outgoingPane).toHaveAttribute('inert')
     expect(selectionIndicator).toHaveAttribute('data-selection-motion-target', 'terminal')
 
-    fireEvent.click(screen.getByRole('button', { name: '画布' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
     expect(transition).toHaveAttribute('data-application-settings-pane-direction', 'backward')
     expect(
       document.querySelector('[data-application-settings-pane-role="current"]')
-    ).toHaveAttribute('data-application-settings-pane', 'canvas')
+    ).toHaveAttribute('data-application-settings-pane', 'appearance')
   })
 
   it('switches terminal construction between progressive and simultaneous presentation', () => {
@@ -350,43 +348,45 @@ describe('application settings', () => {
     expect(within(buildModeOptions).getByRole('radio', { name: /整体搭建/ })).toBeChecked()
   })
 
-  it.each(['画布', '终端'])('opens %s at the top without moving either exiting pane', (page) => {
-    render(<SettingsHarness initiallyOpen />)
-    const current = () =>
-      screen
-        .getByRole('main')
-        .querySelector<HTMLElement>('[data-application-settings-pane-role="current"]')!
-    const shortcuts = current()
-    shortcuts.scrollTop = 140
-    fireEvent.click(screen.getByRole('button', { name: page }))
-    const next = current()
-    expect(shortcuts).toHaveAttribute('inert')
-    expect(shortcuts.scrollTop).toBe(140)
-    expect(next.scrollTop).toBe(0)
-    next.scrollTop = 85
-    fireEvent.click(screen.getAllByRole('radio').at(-1)!)
-    expect(current().scrollTop).toBe(85)
-    fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
-    expect(next).toHaveAttribute('inert')
-    expect(next.scrollTop).toBe(85)
-    expect(shortcuts.scrollTop).toBe(140)
-    expect(current().scrollTop).toBe(0)
-  })
+  it.each(['用户界面', '终端'])(
+    'opens %s at the top without moving either exiting pane',
+    (page) => {
+      render(<SettingsHarness initiallyOpen />)
+      const current = () =>
+        screen
+          .getByRole('main')
+          .querySelector<HTMLElement>('[data-application-settings-pane-role="current"]')!
+      const shortcuts = current()
+      shortcuts.scrollTop = 140
+      fireEvent.click(screen.getByRole('button', { name: page }))
+      const next = current()
+      expect(shortcuts).toHaveAttribute('inert')
+      expect(shortcuts.scrollTop).toBe(140)
+      expect(next.scrollTop).toBe(0)
+      next.scrollTop = 85
+      fireEvent.click(screen.getAllByRole('radio').at(-1)!)
+      expect(current().scrollTop).toBe(85)
+      fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
+      expect(next).toHaveAttribute('inert')
+      expect(next.scrollTop).toBe(85)
+      expect(shortcuts.scrollTop).toBe(140)
+      expect(current().scrollTop).toBe(0)
+    }
+  )
 
-  it('groups positioning and camera switches separately from canvas detail', () => {
+  it('keeps the canvas controls together and updates the positioning preview', () => {
     render(<SettingsHarness initiallyOpen />)
-    fireEvent.click(screen.getByRole('button', { name: '画布' }))
-    const view = within(screen.getByRole('region', { name: '视图与导航' }))
-    const details = within(screen.getByRole('region', { name: '显示细节' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
+    const view = within(screen.getByRole('region', { name: '画布' }))
     expect(view.getByRole('switch', { name: '快捷执行后跟随目标' })).toBeChecked()
     expect(view.getByRole('switch', { name: '点击空白处缩小画布' })).toBeChecked()
-    expect(details.getByRole('switch', { name: '减少视觉噪声' })).toBeChecked()
+    expect(view.getByRole('switch', { name: '减少视觉噪声' })).toBeChecked()
     const modes = view.getByRole('radiogroup', { name: '节点定位方式' })
     for (const mode of ['移入视野', '居中显示']) {
       const option = within(modes).getByRole('radio', { name: mode })
       fireEvent.click(option)
       expect(option).toBeChecked()
-      expect(view.getByRole('img', { name: mode })).toBeInTheDocument()
+      expect(view.getByRole('img', { name: '画布预览' })).toHaveAccessibleDescription(mode)
     }
   })
 
@@ -396,13 +396,13 @@ describe('application settings', () => {
       render(<SettingsHarness initiallyOpen />)
       const picker = screen.getByRole('button', { name: /设置导航/ })
       fireEvent.click(picker)
-      expect(screen.getAllByRole('menuitemradio')).toHaveLength(13)
-      fireEvent.click(screen.getByRole('menuitemradio', { name: '画布' }))
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(11)
+      fireEvent.click(screen.getByRole('menuitemradio', { name: '用户界面' }))
       expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
-      expect(picker).toHaveTextContent('画布')
+      expect(picker).toHaveTextContent('用户界面')
       expect(picker).toHaveFocus()
       fireEvent.click(picker)
-      expect(screen.getByRole('menuitemradio', { name: '画布' })).toBeChecked()
+      expect(screen.getByRole('menuitemradio', { name: '用户界面' })).toBeChecked()
       fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
       expect(picker).toHaveFocus()
@@ -418,12 +418,12 @@ describe('application settings', () => {
       const resize = stubSettingsBreakpoint()
       try {
         render(<SettingsHarness initiallyOpen />)
-        fireEvent.click(screen.getByRole('button', { name: '画布' }))
+        fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
         screen.getByRole('button', { name: '终端' }).focus()
         resize(true)
         const picker = screen.getByRole('button', { name: '设置导航' })
         expect(picker).toHaveFocus()
-        expect(picker).toHaveTextContent('画布')
+        expect(picker).toHaveTextContent('用户界面')
         if (focus !== 'trigger') {
           fireEvent.click(picker)
           const menu = screen.getByRole('menu')
@@ -435,7 +435,7 @@ describe('application settings', () => {
         }
         resize(false)
         expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-        expect(screen.getByRole('button', { name: '画布' })).toHaveFocus()
+        expect(screen.getByRole('button', { name: '用户界面' })).toHaveFocus()
         expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
       } finally {
         vi.unstubAllGlobals()
@@ -475,7 +475,7 @@ describe('application settings', () => {
   it('lets the user control canvas visual noise with an accessible switch', () => {
     render(<SettingsHarness initiallyOpen />)
 
-    fireEvent.click(screen.getByRole('button', { name: '画布' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
     expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
     expect(
@@ -495,7 +495,7 @@ describe('application settings', () => {
   it('lets the user disable quick execution target following from canvas settings', () => {
     render(<SettingsHarness initiallyOpen />)
 
-    fireEvent.click(screen.getByRole('button', { name: '画布' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
     expect(
       screen.getByText('使用快捷键执行后，将对应终端、流程或组合定位到画布视野中。')
@@ -510,7 +510,7 @@ describe('application settings', () => {
 
   it('lets the user disable and re-enable zooming to 50% on a blank canvas click', () => {
     render(<SettingsHarness initiallyOpen />)
-    fireEvent.click(screen.getByRole('button', { name: '画布' }))
+    fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
     const toggle = screen.getByRole('switch', { name: '点击空白处缩小画布' })
     expect(toggle).toHaveAccessibleDescription('点击画布空白处时，将画布缩放至 50%。')

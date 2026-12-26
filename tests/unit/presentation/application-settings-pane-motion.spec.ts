@@ -10,8 +10,8 @@ import type { SpringProgressMotionFrameScheduler } from '../../../src/presentati
 describe('application settings pane motion', () => {
   it('derives spatial direction from the stable navigation order', () => {
     expect(resolveApplicationSettingsPaneDirection('shortcuts', 'terminal')).toBe('forward')
-    expect(resolveApplicationSettingsPaneDirection('agents', 'canvas')).toBe('backward')
-    expect(resolveApplicationSettingsPaneDirection('canvas', 'canvas')).toBe('none')
+    expect(resolveApplicationSettingsPaneDirection('agents', 'workspace')).toBe('backward')
+    expect(resolveApplicationSettingsPaneDirection('workspace', 'workspace')).toBe('none')
   })
 
   it('moves the next pane in from the right while the previous pane exits left', () => {
@@ -59,7 +59,7 @@ describe('application settings pane motion', () => {
     controller.layersChanged(
       [
         outgoingLayer('shortcuts', first, -applicationSettingsPaneEntryOffset),
-        incomingLayer('canvas', second, applicationSettingsPaneEntryOffset)
+        incomingLayer('workspace', second, applicationSettingsPaneEntryOffset)
       ],
       { onSettled: vi.fn(), reducedMotion: false }
     )
@@ -67,7 +67,7 @@ describe('application settings pane motion', () => {
     const xBeforeRedirect = readX(second)
 
     controller.layersChanged(
-      [outgoingLayer('canvas', second, -applicationSettingsPaneEntryOffset)],
+      [outgoingLayer('workspace', second, -applicationSettingsPaneEntryOffset)],
       { onSettled: vi.fn(), reducedMotion: false }
     )
 

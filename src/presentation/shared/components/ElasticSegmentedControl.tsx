@@ -3,6 +3,7 @@ import {
   useRef,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
   type PointerEvent
 } from 'react'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
@@ -12,6 +13,7 @@ import '../styles/elastic-segmented-control.css'
 interface SegmentOption<Value extends string> {
   readonly value: Value
   readonly label: string
+  readonly icon?: ReactNode
   readonly description?: string
 }
 interface ElasticSegmentedControlProps<Value extends string> {
@@ -213,12 +215,16 @@ export function ElasticSegmentedControl<Value extends string>({
           }}
           onKeyDown={(event) => keyDown(event, index)}
         >
+          {option.icon}
           {option.label}
         </button>
       ))}
       <div className="elastic-segment__material" aria-hidden="true">
         {options.map((option) => (
-          <span key={option.value}>{option.label}</span>
+          <span key={option.value}>
+            {option.icon}
+            {option.label}
+          </span>
         ))}
       </div>
     </div>

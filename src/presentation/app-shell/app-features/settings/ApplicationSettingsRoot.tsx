@@ -1,8 +1,12 @@
 import { StorageSettingsPane } from './StorageSettingsPane'
 import { NotificationSettingsPane } from './NotificationSettingsPane'
 import { ShortcutFilters } from './ShortcutFilters'
-import { InterfacePreferences } from './InterfacePreferences'
-import { GeneralSettingsPane, AppearanceSettingsPane } from './InterfacePreferences'
+import { PreferenceGroup } from './PreferenceRow'
+import {
+  InterfacePreferences,
+  GeneralSettingsPane,
+  InterfaceSettingsPane
+} from './InterfacePreferences'
 import { AgentMcpSettingsPane } from '../../../../contexts/agent/presentation/components/AgentMcpSettingsPane'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
@@ -212,24 +216,25 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             {activePane === 'general' ? (
               <GeneralSettingsPane />
             ) : activePane === 'appearance' ? (
-              <AppearanceSettingsPane />
+              <InterfaceSettingsPane>
+                <CanvasSettingsPane
+                  zoomOnBlankClick={props.zoomOnBlankClick}
+                  onZoomOnBlankClickChange={props.onZoomOnBlankClickChange}
+                  nodeFocusMode={props.nodeFocusMode}
+                  onNodeFocusModeChange={props.onNodeFocusModeChange}
+                  followQuickExecutionTarget={props.followQuickExecutionTarget}
+                  onFollowQuickExecutionTargetChange={props.onFollowQuickExecutionTargetChange}
+                  reduceVisualNoise={props.reduceVisualNoise}
+                  onReduceVisualNoiseChange={props.onReduceVisualNoiseChange}
+                />
+                <PreferenceGroup title={t('todo.settings')}>
+                  <TodoSettingsPane />
+                </PreferenceGroup>
+              </InterfaceSettingsPane>
             ) : activePane === 'notify' ? (
               <NotificationSettingsPane />
             ) : activePane === 'storage' ? (
               <StorageSettingsPane />
-            ) : activePane === 'canvas' ? (
-              <CanvasSettingsPane
-                zoomOnBlankClick={props.zoomOnBlankClick}
-                onZoomOnBlankClickChange={props.onZoomOnBlankClickChange}
-                nodeFocusMode={props.nodeFocusMode}
-                onNodeFocusModeChange={props.onNodeFocusModeChange}
-                followQuickExecutionTarget={props.followQuickExecutionTarget}
-                onFollowQuickExecutionTargetChange={props.onFollowQuickExecutionTargetChange}
-                reduceVisualNoise={props.reduceVisualNoise}
-                onReduceVisualNoiseChange={props.onReduceVisualNoiseChange}
-              />
-            ) : activePane === 'todo' ? (
-              <TodoSettingsPane />
             ) : activePane === 'workspace' ? (
               props.workspaceDefaultsSettings
             ) : activePane === 'agents' ? (

@@ -1,36 +1,30 @@
-import { ThemeOption } from './ThemeSettingsRoot'
-import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
+import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
+import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
+import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
+import { ElasticSegmentedControl } from '../../../shared/components/ElasticSegmentedControl'
 import { useDesktopPreferences } from './useDesktopPreferences'
-import { useId, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useId, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
 import { localeDefinitions, supportedLocales } from '../../../i18n/locale'
-import { setMotionLevel } from '../../../shared/motion/motionPreference'
 import { useThemePreference } from './useThemePreference'
 import {
   PreferenceToggle,
   PreferenceGroup,
-  PreferenceSegments,
   FontSizeControl,
   PreferenceRow,
   PreferenceSelect
 } from './PreferenceRow'
 // The v1 storage format uses 50–150. Keep that offset at the storage boundary.
 const contrastOffset = 50
-const defaults = { density: 'standard', size: '14', motion: 'standard', contrast: 35 }
+const defaults = { size: '14', contrast: 35 }
 let state = load()
 function load() {
   try {
     const data = JSON.parse(localStorage.getItem('cleancode.interface.v1') ?? '{}')
     return {
-      density: ['standard', 'compact', 'roomy'].includes(data.density)
-        ? String(data.density)
-        : defaults.density,
       size: ['12', '13', '14', '15', '16', '17'].includes(data.size)
         ? String(data.size)
         : defaults.size,
-      motion: ['standard', 'reduced', 'off'].includes(data.motion)
-        ? String(data.motion)
-        : defaults.motion,
       contrast:
         Number.isInteger(data.contrast) && data.contrast >= 50 && data.contrast <= 150
           ? Number(data.contrast) - contrastOffset
@@ -65,13 +59,7 @@ export function InterfacePreferences() {
   useLayoutEffect(() => {
     const root = document.documentElement
     root.style.setProperty('--ui-step', Number(value.size) - 14 + 'px')
-    root.style.setProperty(
-      '--ui-gap',
-      (value.density === 'roomy' ? 18 : value.density === 'compact' ? 8 : 13) + 'px'
-    )
     root.style.setProperty('--canvas-contrast-offset', String(value.contrast - defaults.contrast))
-    root.dataset.motion = value.motion
-    setMotionLevel(value.motion)
   }, [value])
   return null
 }
@@ -132,48 +120,42 @@ export function GeneralSettingsPane() {
     </div>
   )
 }
-export function AppearanceSettingsPane() {
+
+export function InterfaceSettingsPane({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const { preference, selectPreference } = useThemePreference()
   const themeTitleId = useId()
   const value = useSyncExternalStore(subscribe, read)
   return (
-    <div className="prefs-pane">
+    <div className="prefs-pane interface-settings">
       <header>
-        <h2>{t('settings.appearance.title')}</h2>
+        <h2>{t('settings.interface.title')}</h2>
       </header>
-      <div className="settings-group-surface pref-themes">
+      <PreferenceGroup title={t('settings.appearance.title')} className="interface-appearance">
         <PreferenceRow title={t('theme.section')} titleId={themeTitleId}>
-          <div
-            className="theme-settings-options__grid"
-            role="radiogroup"
-            aria-labelledby={themeTitleId}
-          >
-            {(['light', 'dark', 'system'] as const).map((option) => (
-              <ThemeOption
-                key={option}
-                name="appearance-theme"
-                option={option}
-                selected={option === preference}
-                label={option === 'system' ? t('settings.look.system') : t(`theme.${option}`)}
-                onSelect={selectPreference}
-              />
-            ))}
-          </div>
+          <ElasticSegmentedControl
+            labelledBy={themeTitleId}
+            value={preference}
+            onChange={selectPreference}
+            options={[
+              {
+                value: 'light',
+                label: t('theme.light'),
+                icon: <SunIcon size={15} aria-hidden="true" />
+              },
+              {
+                value: 'dark',
+                label: t('theme.dark'),
+                icon: <MoonIcon size={15} aria-hidden="true" />
+              },
+              {
+                value: 'system',
+                label: t('settings.look.system'),
+                icon: <MonitorIcon size={15} aria-hidden="true" />
+              }
+            ]}
+          />
         </PreferenceRow>
-      </div>
-      <PreferenceGroup title={t('settings.look.display')}>
-        <PreferenceSegments
-          title={t('settings.density')}
-          description={t('settings.look.densityHint')}
-          value={value.density}
-          change={(density) => change({ density })}
-          choices={[
-            ['standard', t('settings.standard')],
-            ['compact', t('settings.compact')],
-            ['roomy', t('settings.roomy')]
-          ]}
-        />
         <FontSizeControl
           title={t('settings.size')}
           min={12}
@@ -181,55 +163,29 @@ export function AppearanceSettingsPane() {
           value={Number(value.size)}
           change={(size) => change({ size: String(size) })}
         />
-        <PreferenceSegments
-          title={t('settings.motion')}
-          value={value.motion}
-          change={(motion) => change({ motion })}
-          choices={[
-            ['standard', t('settings.standard')],
-            ['reduced', t('settings.reduced')],
-            ['off', t('settings.off')]
-          ]}
-        />
       </PreferenceGroup>
+      {children}
     </div>
   )
 }
+
 export function ContrastRow() {
   const { t } = useI18n()
   const { contrast } = useSyncExternalStore(subscribe, read)
   return (
-    <>
-      <div className="pref-canvas-preview" role="img" aria-label={t('settings.canvas.preview')}>
-        <div className="pref-canvas-nodes" aria-hidden="true">
-          {(['api', 'web', 'tests'] as const).map((node, index) => (
-            <div key={node}>
-              <strong>
-                <TerminalCommandIcon size={15} aria-hidden="true" />
-                {t(`settings.canvas.${node}`)}
-              </strong>
-              <code>{['pnpm api', 'pnpm dev', 'pnpm test'][index]}</code>
-            </div>
-          ))}
-        </div>
-        <span>{t('settings.canvas.example')}</span>
-      </div>
-      <PreferenceGroup title={t('settings.canvas.background')}>
-        <PreferenceRow title={t('settings.contrast')}>
-          <label className="pref-range">
-            <input
-              aria-label={t('settings.contrast')}
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={contrast}
-              onChange={(e) => change({ contrast: e.target.valueAsNumber })}
-            />
-            <output>{contrast}%</output>
-          </label>
-        </PreferenceRow>
-      </PreferenceGroup>
-    </>
+    <PreferenceRow title={t('settings.contrast')}>
+      <label className="pref-range">
+        <input
+          aria-label={t('settings.contrast')}
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={contrast}
+          onChange={(e) => change({ contrast: e.target.valueAsNumber })}
+        />
+        <output>{contrast}%</output>
+      </label>
+    </PreferenceRow>
   )
 }

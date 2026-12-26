@@ -391,7 +391,7 @@ async function setQuickExecutionTargetFollowing(
 ): Promise<boolean> {
   await page.mouse.move(0, 0)
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByRole('button', { name: '画布', exact: true }).click()
+  await page.getByRole('button', { name: '用户界面', exact: true }).click()
   const toggle = page.getByRole('switch', { name: '快捷执行后跟随目标' })
   const wasEnabled = (await toggle.getAttribute('aria-checked')) === 'true'
 
