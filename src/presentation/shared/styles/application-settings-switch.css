@@ -6,7 +6,7 @@
   border: 0;
   border-radius: 999px;
   corner-shape: round;
-  background: var(--cc-border-strong);
+  background: var(--cc-settings-switch-off);
   overflow: hidden;
   padding: 2px;
   isolation: isolate;
@@ -33,7 +33,13 @@
   height: 15px;
   border-radius: 50%;
   corner-shape: round;
-  background: var(--cc-settings-switch-thumb);
+  /* Flip the thumb at halfway so it stays visible while the track fades. */
+  --thumb-step: round(var(--cc-selection-motion-progress, 0), 1);
+  background: color-mix(
+    in srgb,
+    var(--cc-settings-switch-thumb-off),
+    var(--cc-settings-switch-thumb-on) calc(var(--thumb-step) * 100%)
+  );
   box-shadow: var(--cc-shadow-sm);
   transform: translate3d(calc(var(--cc-selection-motion-progress, 0) * 15px), 0, 0);
 }

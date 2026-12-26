@@ -13,6 +13,10 @@ const applicationSwitchStyles = readFileSync(
   resolve(process.cwd(), 'src/presentation/shared/styles/application-settings-switch.css'),
   'utf8'
 )
+const mcpSwitchStyles = readFileSync(
+  resolve(process.cwd(), 'src/contexts/agent/presentation/styles/agent-mcp-capability.css'),
+  'utf8'
+)
 const selectionStyles = readStyles('workbench/nodes/selection-motion.css')
 const settingsStyles = readStyles('app-features/settings/application-settings.css')
 const agentSettingsStyles = readFileSync(
@@ -74,6 +78,17 @@ describe('selection motion styles', () => {
     expect(switchThumbRule).not.toContain('transition: transform')
     expect(agentSettingsStyles).toContain('.agent-settings-segmented__selection')
     expect(agentSettingsStyles).toContain('var(--cc-selection-motion-progress, 0)')
+  })
+
+  it('shares both track and thumb colors between settings and the compact MCP switch', () => {
+    const dark = readRule(readStyles('styles/theme.css'), ":root[data-theme='dark']")
+    const palette = { off: '#37373b', on: '#ededf1', 'thumb-off': '#ffffff', 'thumb-on': '#191a1e' }
+    for (const [part, color] of Object.entries(palette)) {
+      const token = `--cc-settings-switch-${part}`
+      expect(dark).toContain(`${token}: ${color};`)
+      expect(applicationSwitchStyles).toContain(`var(${token})`)
+      expect(mcpSwitchStyles).toContain(`var(${token})`)
+    }
   })
 
   it('derives theme card emphasis and check presentation from shared selection progress', () => {
