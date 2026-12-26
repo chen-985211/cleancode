@@ -69,7 +69,7 @@ export function InterfacePreferences() {
       '--ui-gap',
       (value.density === 'roomy' ? 18 : value.density === 'compact' ? 8 : 13) + 'px'
     )
-    root.style.setProperty('--canvas-contrast', value.contrast * 0.65 + '%')
+    root.style.setProperty('--canvas-contrast-offset', String(value.contrast - defaults.contrast))
     root.dataset.motion = value.motion
     setMotionLevel(value.motion)
   }, [value])

@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, dirname, basename, posix } from 'node:path'
+import type { Locator } from 'playwright'
 import {
   createE2eWorkbench,
   electronScenarioTimeoutMs,
@@ -12,6 +13,16 @@ import {
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
 import { pollUntilState } from '../support/e2ePolling'
+
+async function solidCanvasColor(surface: Locator) {
+  const { image, color } = await surface.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return { image: style.backgroundImage, color: style.backgroundColor }
+  })
+  expect(image).toBe('none')
+  expect(color).not.toBe('rgba(0, 0, 0, 0)')
+  return color
+}
 
 describe('application preferences in the desktop runtime', () => {
   let resources: E2eScenarioResources
@@ -142,6 +153,25 @@ describe('application preferences in the desktop runtime', () => {
         .getByRole('radiogroup', { name: '界面间距' })
         .getByRole('radio', { name: '标准', exact: true })
         .click()
+      const canvas = page.locator('.canvas-surface .react-flow').first()
+      const contrast = page.getByRole('slider', { name: '背景对比度' })
+      const previewColor = async () => {
+        const color = await solidCanvasColor(canvas)
+        expect(await solidCanvasColor(page.getByRole('img', { name: '画布预览' }))).toBe(color)
+        expect(await solidCanvasColor(current.locator('.canvas-focus-preview'))).toBe(color)
+        return color
+      }
+      await page.getByText('浅色', { exact: true }).click()
+      await page.locator('html[data-theme="light"]').waitFor()
+      await pane('画布')
+      await capture('canvas-light')
+      const initialLight = await previewColor()
+      await contrast.press('Home')
+      const lowLight = await previewColor()
+      await contrast.press('End')
+      expect(new Set([initialLight, lowLight, await previewColor()]).size).toBe(3)
+      await contrast.press('Home')
+      await pane('外观')
       await page.getByText('深色', { exact: true }).click()
       await page.locator('html[data-theme="dark"]').waitFor()
       await page.setViewportSize({ width: 620, height: 740 })
@@ -155,18 +185,14 @@ describe('application preferences in the desktop runtime', () => {
       await noOverflow()
       await page.setViewportSize(wide)
       await capture('canvas')
-      const contrast = page.getByRole('slider', { name: '背景对比度' })
-      const background = page.getByRole('img', { name: '画布预览' })
-      const pattern = () => background.evaluate((el) => getComputedStyle(el).backgroundImage)
-      const original = await pattern()
+      const lowDark = await previewColor()
+      expect(lowDark).not.toBe(lowLight)
+      const viewport = canvas.locator('.react-flow__viewport')
+      const transform = await viewport.evaluate((el) => el.style.transform)
       await contrast.press('End')
-      expect(await pattern()).not.toBe(original)
-      expect(
-        await page
-          .locator('.canvas-surface .react-flow')
-          .first()
-          .evaluate((el) => getComputedStyle(el).backgroundImage)
-      ).toBe(await pattern())
+      const highDark = await previewColor()
+      expect(highDark).not.toBe(lowDark)
+      expect(await viewport.evaluate((el) => el.style.transform)).toBe(transform)
       await pane('快捷键')
       await capture('shortcuts')
       const lookup = page.getByRole('switch', { name: '按快捷键查找对应操作' })
@@ -241,6 +267,7 @@ describe('application preferences in the desktop runtime', () => {
       await capture('workspace-files')
       await current.evaluate((el) => el.scrollTo(0, 0))
       await capture('workspace')
+      expect(await solidCanvasColor(preview)).toBe(highDark)
       await page.getByRole('switch', { name: '预览新工作区' }).click()
       await preview.waitFor({ state: 'detached' })
       await pane('通用')
@@ -251,6 +278,9 @@ describe('application preferences in the desktop runtime', () => {
       await preview.waitFor()
       expect(await preview.textContent()).toContain('复制 1 个文件')
       await button('返回工作区').click()
+      await page.locator('#application-settings-dialog').waitFor({ state: 'hidden' })
+      expect(await solidCanvasColor(canvas)).toBe(highDark)
+      await page.screenshot({ path: 'test-results/settings/workbench-dark.png', scale: 'css' })
       await button('新建分支工作区').click()
       const input = page.getByLabel('分支名称', { exact: true })
       await pollUntilState({

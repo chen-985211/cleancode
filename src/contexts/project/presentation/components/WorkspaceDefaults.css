@@ -531,9 +531,7 @@
   padding: 16px 18px;
   border-bottom: 1px solid var(--cc-border);
   overflow-wrap: anywhere;
-  background-color: var(--cc-surface-subtle);
-  background-image: radial-gradient(var(--cc-border) 1px, transparent 1px);
-  background-size: 16px 16px;
+  background: var(--cc-workbench-canvas);
 }
 .workspace-preview-board code {
   font-size: 12px;

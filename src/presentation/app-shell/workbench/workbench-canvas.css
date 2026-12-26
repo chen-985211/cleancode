@@ -4,7 +4,7 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  background: var(--cc-canvas);
+  background: var(--cc-workbench-canvas);
 }
 
 .app-shell__toolbar {
@@ -133,7 +133,7 @@
   min-height: 0;
   flex: 1;
   overflow: clip;
-  background: var(--cc-canvas);
+  background: var(--cc-workbench-canvas);
 }
 
 .workbench-canvas__spatial-motion-surface {
@@ -167,10 +167,10 @@
 }
 
 .react-flow {
-  --xy-background-color: var(--cc-canvas);
+  --xy-background-color: var(--cc-workbench-canvas);
   --xy-node-boxshadow-default: none;
   --xy-node-border-default: none;
-  background: var(--cc-canvas);
+  background: var(--cc-workbench-canvas);
 }
 
 .react-flow__pane {
