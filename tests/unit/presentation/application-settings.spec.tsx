@@ -2,6 +2,20 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import packageJson from '../../../package.json'
 import { WorkspaceDefaultsPicker } from '../../../src/contexts/project/presentation/components/WorkspaceDefaultsPicker'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
+
+const settingsCategories = [
+  '通用',
+  '用户界面',
+  '快捷键',
+  '通知',
+  '工作区',
+  '终端',
+  'Agent',
+  'CleanCode MCP',
+  '问题反馈',
+  '关于'
+]
+
 describe('application settings', () => {
   it('opens TODO settings under User interface and restores the drop action on the next visit', () => {
     const view = render(<SettingsHarness initiallyOpen />)
@@ -152,19 +166,7 @@ describe('application settings', () => {
       within(settingsNavigation)
         .getAllByRole('button')
         .map((button) => button.textContent)
-    ).toEqual([
-      '通用',
-      '用户界面',
-      '快捷键',
-      '通知',
-      '工作区',
-      '终端',
-      'Agent',
-      'CleanCode MCP',
-      '数据与存储',
-      '问题反馈',
-      '关于'
-    ])
+    ).toEqual(settingsCategories)
     expect(screen.getByRole('button', { name: '快捷键' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { name: '快捷键' })).toBeInTheDocument()
     expect(
@@ -396,7 +398,9 @@ describe('application settings', () => {
       render(<SettingsHarness initiallyOpen />)
       const picker = screen.getByRole('button', { name: /设置导航/ })
       fireEvent.click(picker)
-      expect(screen.getAllByRole('menuitemradio')).toHaveLength(11)
+      expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual(
+        settingsCategories
+      )
       fireEvent.click(screen.getByRole('menuitemradio', { name: '用户界面' }))
       expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
       expect(picker).toHaveTextContent('用户界面')

@@ -1,4 +1,3 @@
-import { StorageSettingsPane } from './StorageSettingsPane'
 import { NotificationSettingsPane } from './NotificationSettingsPane'
 import { ShortcutFilters } from './ShortcutFilters'
 import { PreferenceGroup } from './PreferenceRow'
@@ -233,8 +232,6 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               </InterfaceSettingsPane>
             ) : activePane === 'notify' ? (
               <NotificationSettingsPane />
-            ) : activePane === 'storage' ? (
-              <StorageSettingsPane />
             ) : activePane === 'workspace' ? (
               props.workspaceDefaultsSettings
             ) : activePane === 'agents' ? (

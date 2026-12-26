@@ -166,7 +166,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-navigation
-  :is([data-selection-motion-option='workspace'], [data-selection-motion-option='storage']) {
+  :is([data-selection-motion-option='workspace'], [data-selection-motion-option='diagnostics']) {
   margin-top: 10px;
 }
 

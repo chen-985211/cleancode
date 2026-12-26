@@ -65,7 +65,6 @@ export const applicationSettingsPaneOrder = [
   'terminal',
   'agents',
   'mcp',
-  'storage',
   'diagnostics',
   'about'
 ] as const
