@@ -119,7 +119,6 @@ export const enProjectMessages = {
   'issues.refineSearch': 'Refine your search',
   'issues.choose': 'Select an issue to see details',
 
-  'workspaceDefaults.agentHint': 'Choose which agents to add and how many.',
   'workspaceDefaults.noProviders': 'No Agents are available.',
   'workspaceDefaults.addAgent': 'Add Agent',
   'workspaceDefaults.addTemplate': 'Add template',

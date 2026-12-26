@@ -15,6 +15,16 @@ function Harness() {
   )
 }
 
+it('only shows the font requirement when ligatures are enabled', () => {
+  render(<Harness />)
+  const ligatures = screen.getByRole('switch', { name: '字体连字' })
+  expect(ligatures).not.toHaveAttribute('aria-describedby')
+  fireEvent.click(ligatures)
+  expect(ligatures).toHaveAccessibleDescription('需要字体支持连字。')
+  fireEvent.click(ligatures)
+  expect(ligatures).not.toHaveAttribute('aria-describedby')
+})
+
 describe('terminal segmented settings', () => {
   it('uses section headings and text-only radio controls', () => {
     render(<Harness />)

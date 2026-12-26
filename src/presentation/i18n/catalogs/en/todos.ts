@@ -5,7 +5,6 @@ export const enTodosMessages = {
   'todo.dropAction': 'When dropping a to-do on an Agent',
   'todo.dropAction.fill': 'Fill input',
   'todo.dropAction.send': 'Send immediately',
-  'todo.dropAction.fillDescription': 'Edit the draft, then press Enter to send.',
   'todo.dropAction.sendDescription':
     'Dropping sends the to-do along with any text already in the input.',
   'todo.imageReferences': 'Reference images',

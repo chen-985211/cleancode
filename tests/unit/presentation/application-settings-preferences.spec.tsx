@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
 
 it('shows the language and current choice without a second line of instructions', () => {
@@ -7,6 +7,41 @@ it('shows the language and current choice without a second line of instructions'
   const usage = screen.getByRole('region', { name: '使用偏好' })
   expect(within(usage).getByRole('button', { name: '语言' })).toHaveTextContent('简体中文')
   expect(usage.querySelector('p')).toBeNull()
+})
+
+it('shows general hints only for background mode and a custom browser', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const defaults = { shell: 'auto', background: false, awake: false, browser: 'system' }
+  vi.stubGlobal('cleancode', {
+    preferences: {
+      read: async () => defaults,
+      update: async (patch: Partial<typeof defaults>) => ({ ...defaults, ...patch })
+    }
+  })
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '通用' }))
+  const background = screen.getByRole('switch', { name: '关闭窗口后继续在后台运行' })
+  const browser = screen.getByRole('button', { name: '打开链接时使用的浏览器' })
+  const pane = screen.getByRole('dialog')
+  await waitFor(() => expect(browser).toBeEnabled())
+  expect(pane.querySelector('.pref-row p')).toBeNull()
+  expect(background).not.toHaveAttribute('aria-describedby')
+  fireEvent.click(background)
+  await waitFor(() =>
+    expect(background).toHaveAccessibleDescription('可从菜单栏或系统托盘重新打开窗口。')
+  )
+  fireEvent.click(background)
+  await waitFor(() => expect(background).not.toHaveAttribute('aria-describedby'))
+  fireEvent.click(browser)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Firefox' }))
+  expect(await screen.findByText('不可用时改用系统默认浏览器。')).toBeVisible()
+  fireEvent.click(browser)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: '系统默认浏览器' }))
+  await waitFor(() => expect(pane.querySelector('.pref-row p')).toBeNull())
 })
 
 it('filters shortcuts by keystroke and changes without editing them', () => {

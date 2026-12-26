@@ -75,6 +75,14 @@ describe('workspace defaults editor', () => {
       )
     }
     render(<SettingsEditor />)
+    expect(screen.getByRole('region', { name: 'Agent' }).querySelector('header p')).toBeNull()
+    expect(
+      screen
+        .getByRole('button', { name: '新分支默认基于哪个分支' })
+        .closest('.pref-row')
+        ?.querySelector('p')
+    ).toBeNull()
+    expect(screen.getByText('复制 .env 前请检查其中的密钥。')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '添加 Agent' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Test Agent' }))
     expect(

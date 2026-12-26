@@ -68,10 +68,7 @@ export function WorkspaceDefaultsContents({
     <div className="workspace-defaults-sections settings-group-surface">
       <section aria-label={t('workspaceDefaults.agent')}>
         <header>
-          <div>
-            <h4>{t('workspaceDefaults.agent')}</h4>
-            <p>{t('workspaceDefaults.agentHint')}</p>
-          </div>
+          <h4>{t('workspaceDefaults.agent')}</h4>
           <WorkspaceDefaultsPicker
             label={t('workspaceDefaults.addAgent')}
             groups={[

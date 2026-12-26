@@ -3,7 +3,6 @@ export const zhCNTodosMessages = {
   'todo.dropAction': '将待办拖到 Agent 后',
   'todo.dropAction.fill': '填入输入框',
   'todo.dropAction.send': '直接发送',
-  'todo.dropAction.fillDescription': '填入后可以继续编辑，按回车发送。',
   'todo.dropAction.sendDescription': '松手后，待办内容和输入框中已有的文字会一起发送。',
   'todo.imageReferences': '参考图片',
   'todo.dropFailed': '无法将待办交给 {agent}，请确认附件和会话可用后重试。',

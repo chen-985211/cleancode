@@ -116,7 +116,6 @@ export const zhCNProjectMessages = {
   'issues.refineSearch': '请缩小搜索范围',
   'issues.choose': '选择一个 Issue 查看详情',
 
-  'workspaceDefaults.agentHint': '选择要添加的 Agent 和数量。',
   'workspaceDefaults.noProviders': '暂无可用的 Agent。',
   'workspaceDefaults.addAgent': '添加 Agent',
   'workspaceDefaults.addTemplate': '添加模板',

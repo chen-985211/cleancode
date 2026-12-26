@@ -86,7 +86,7 @@ function TerminalInputSettings({
         <fieldset className="prefs-fields" disabled={pending}>
           <PreferenceSelect
             title={t('settings.term.shell')}
-            description={t('settings.term.shellHint')}
+            description={data.shell !== 'auto' ? t('settings.term.shellHint') : undefined}
             value={data.shell}
             change={(shell) => void update({ shell })}
             choices={[['auto', t('settings.term.auto')], ...shells.map((id) => [id, id] as const)]}

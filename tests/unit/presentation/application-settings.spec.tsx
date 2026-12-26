@@ -22,7 +22,9 @@ describe('application settings', () => {
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
     const group = screen.getByRole('radiogroup', { name: '将待办拖到 Agent 后' })
     expect(within(group).getByRole('radio', { name: '填入输入框' })).toBeChecked()
+    expect(group).not.toHaveAttribute('aria-describedby')
     fireEvent.click(within(group).getByRole('radio', { name: '直接发送' }))
+    expect(group).toHaveAccessibleDescription('松手后，待办内容和输入框中已有的文字会一起发送。')
     view.unmount()
     render(<SettingsHarness initiallyOpen />)
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
@@ -380,8 +382,8 @@ describe('application settings', () => {
     render(<SettingsHarness initiallyOpen />)
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
     const view = within(screen.getByRole('region', { name: '画布' }))
-    expect(view.getByRole('switch', { name: '快捷执行后跟随目标' })).toBeChecked()
-    expect(view.getByRole('switch', { name: '点击空白处缩小画布' })).toBeChecked()
+    expect(view.getByRole('switch', { name: '按快捷键执行后跟随目标' })).toBeChecked()
+    expect(view.getByRole('switch', { name: '点击空白处缩放至 50%' })).toBeChecked()
     expect(view.getByRole('switch', { name: '减少视觉噪声' })).toBeChecked()
     const modes = view.getByRole('radiogroup', { name: '节点定位方式' })
     for (const mode of ['移入视野', '居中显示']) {
@@ -501,10 +503,8 @@ describe('application settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
-    expect(
-      screen.getByText('使用快捷键执行后，将对应终端、流程或组合定位到画布视野中。')
-    ).toBeInTheDocument()
-    const toggle = screen.getByRole('switch', { name: '快捷执行后跟随目标' })
+    const toggle = screen.getByRole('switch', { name: '按快捷键执行后跟随目标' })
+    expect(toggle).not.toHaveAttribute('aria-describedby')
     expect(toggle).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.click(toggle)
@@ -516,8 +516,8 @@ describe('application settings', () => {
     render(<SettingsHarness initiallyOpen />)
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
-    const toggle = screen.getByRole('switch', { name: '点击空白处缩小画布' })
-    expect(toggle).toHaveAccessibleDescription('点击画布空白处时，将画布缩放至 50%。')
+    const toggle = screen.getByRole('switch', { name: '点击空白处缩放至 50%' })
+    expect(toggle).not.toHaveAttribute('aria-describedby')
     expect(toggle).toHaveAttribute('aria-checked', 'true')
 
     fireEvent.click(toggle)

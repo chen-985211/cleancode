@@ -34,7 +34,6 @@ export const enSettingsMessages = {
   'settings.creation.base': 'Start new branches from',
   'settings.creation.remote': 'Remote default branch',
   'settings.creation.local': 'Current local branch',
-  'settings.creation.baseHelp': 'You can change this when creating a workspace.',
   'settings.creation.prefix': 'Branch name prefix',
   'settings.creation.noPrefix': 'No prefix',
   'settings.creation.custom': 'Custom',
@@ -44,8 +43,7 @@ export const enSettingsMessages = {
     'Prefix not saved. Check for spaces or special characters, or try feat/.',
   'settings.creation.fileGroup': 'Files',
   'settings.creation.files': 'Copy files to new workspaces',
-  'settings.creation.fileHelp':
-    'Only selected files are copied. Check .env for secrets before adding it.',
+  'settings.creation.fileHelp': 'Check .env for secrets before copying it.',
   'settings.creation.pick': 'Choose files',
   'settings.creation.manual': 'Enter paths',
   'settings.creation.paths': 'File paths',
@@ -60,8 +58,7 @@ export const enSettingsMessages = {
   'settings.creation.tooLarge': 'No files added. Choose files no larger than 16 MiB each.',
 
   'settings.term.shell': 'Default shell for new terminals',
-  'settings.term.shellHint':
-    'Choose an installed command interpreter. Only new regular terminals use it.',
+  'settings.term.shellHint': 'Choose an installed shell for new regular terminals.',
   'settings.term.auto': 'System default',
   'settings.term.copy': 'Copy on selection',
   'settings.term.paste': 'Paste on right-click',
@@ -74,7 +71,7 @@ export const enSettingsMessages = {
   'settings.term.height': 'Line height',
   'settings.term.spacing': 'Letter spacing',
   'settings.term.ligature': 'Font ligatures',
-  'settings.term.join': 'Combine common operators when supported by the font.',
+  'settings.term.join': 'Requires a font that supports ligatures.',
   'settings.term.preview': 'Live terminal preview',
   'settings.term.cursor': 'Cursor shape',
   'settings.term.block': 'Block',
@@ -101,9 +98,8 @@ export const enSettingsMessages = {
   'settings.event.title': 'Event',
 
   'settings.background': 'Keep running when the window closes',
-  'settings.trayHint': 'Tasks keep running. Reopen the window from the menu bar or system tray.',
-  'settings.awake': 'Keep the computer awake while agents work',
-  'settings.awakeHint': 'Normal sleep settings resume when the last agent stops working.',
+  'settings.trayHint': 'Reopen the window from the menu bar or system tray.',
+  'settings.awake': 'Prevent sleep while agents work',
 
   'settings.browser': 'Open links with',
   'settings.browserHint': 'If unavailable, links open in your default browser.',
@@ -192,9 +188,7 @@ export const enSettingsMessages = {
   'settings.shortcuts.command.quickExecution4': 'Run quick slot 4',
   'settings.shortcuts.command.quickExecution5': 'Run quick slot 5',
   'settings.canvas.title': 'Canvas',
-  'settings.canvas.zoomOnBlankClick': 'Zoom out on blank canvas click',
-  'settings.canvas.zoomOnBlankClickDescription':
-    'Zoom the canvas to 50% when clicking an empty area.',
+  'settings.canvas.zoomOnBlankClick': 'Zoom to 50% when clicking empty canvas space',
   'settings.canvas.nodeFocus': 'Node positioning',
   'settings.canvas.nodeFocus.center': 'Center node',
   'settings.canvas.nodeFocus.preserve-view': 'Bring into view',
@@ -205,9 +199,8 @@ export const enSettingsMessages = {
   'settings.canvas.reduceVisualNoise': 'Reduce visual noise',
   'settings.canvas.reduceVisualNoiseDescription':
     'When zoomed out, hide secondary actions until hover, focus, or selection.',
-  'settings.canvas.followQuickExecutionTarget': 'Follow quick execution targets',
-  'settings.canvas.followQuickExecutionTargetDescription':
-    'After running a keyboard shortcut, bring its terminal, workflow, or combination into view.',
+  'settings.canvas.followQuickExecutionTarget':
+    'Bring the target into view after running a keyboard shortcut',
   'settings.terminal.output': 'Output',
   'settings.terminal.workflow': 'Workflow',
   'settings.terminal.title': 'Terminal',
