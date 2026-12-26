@@ -1,6 +1,32 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.browser.chrome': 'Google Chrome',
+  'settings.browser.firefox': 'Firefox',
+  'settings.browser.safari': 'Safari',
+
+  'settings.storage.title': 'Data & storage',
+  'settings.storage.directory': 'Application data folder',
+  'settings.storage.size': 'Workspace disk usage',
+  'settings.storage.files':
+    'Adds up file sizes per workspace and skips symbolic links. Results may be partial for large folders.',
+  'settings.storage.scan': 'Calculate sizes',
+  'settings.storage.wait': 'Calculating…',
+  'settings.storage.partial': 'Some files could not be counted',
+  'settings.storage.empty': 'No workspaces yet',
+  'settings.storage.cache': 'Web cache',
+  'settings.storage.clear': 'Clear cache',
+  'settings.storage.question':
+    'Web resources will be downloaded again as needed. Projects, settings and sessions will be kept.',
+  'settings.storage.confirm': 'Confirm and clear',
+  'settings.storage.failed': 'The operation could not be completed. Please try again.',
+  'settings.storage.retry': 'Retry',
+  'settings.storage.retention': 'Log retention',
+  'settings.storage.retentionNote':
+    'Checks now and each time the app starts. Only expired diagnostic log archives are deleted. Active logs and Agent activity records are kept.',
+  'settings.storage.keep': 'Rotate by size only',
+  'settings.storage.days': '{count} days',
+
   'settings.creation.preview': 'New workspace preview',
   'settings.creation.location': 'Save new workspaces in',
   'settings.creation.near': 'worktrees next to the project',

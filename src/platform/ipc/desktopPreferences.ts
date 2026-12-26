@@ -1,4 +1,5 @@
 const desktopChoices = {
+  retention: ['keep', '7', '14', '30'],
   shell: ['auto', 'bash', 'zsh', 'fish', 'sh', 'pwsh.exe', 'powershell.exe', 'cmd.exe'],
   background: [false, true],
   awake: [false, true],
@@ -9,6 +10,7 @@ export type DesktopPreferences = {
 }
 export type DesktopPreferencePatch = Partial<DesktopPreferences>
 export const desktopDefaults: DesktopPreferences = {
+  retention: 'keep',
   shell: 'auto',
   background: false,
   awake: false,
@@ -30,4 +32,15 @@ export interface DesktopPreferencesApi {
   alert(input: { title: string; system: boolean; sound: boolean; front: boolean }): Promise<void>
   read(): Promise<DesktopPreferences>
   update(change: DesktopPreferencePatch): Promise<DesktopPreferences>
+}
+
+export interface WorkspaceUsage {
+  readonly name: string
+  readonly bytes: number
+  readonly partial: boolean
+}
+export interface StorageApi {
+  info(): Promise<{ directory: string; cache: number }>
+  usage(): Promise<readonly WorkspaceUsage[]>
+  clear(): Promise<number>
 }

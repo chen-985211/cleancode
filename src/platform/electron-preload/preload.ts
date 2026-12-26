@@ -73,6 +73,12 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
     : undefined
 
 const cleancodeApi = {
+  storage: {
+    info: () => invokeCleancode('cleancode:storage-info'),
+    usage: () => invokeCleancode('cleancode:storage-usage'),
+    clear: () => invokeCleancode('cleancode:storage-clear', true)
+  },
+
   preferences: {
     alert: (input: unknown) => invokeCleancode('cleancode:alert', input),
     read: () => invokeCleancode('cleancode:preferences-read'),

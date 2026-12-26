@@ -101,9 +101,11 @@ export function GeneralSettingsPane() {
             change={(browser) => void update({ browser })}
             choices={[
               ['system', t('settings.defaultBrowser')],
-              ['chrome', 'Google Chrome'],
-              ['firefox', 'Firefox'],
-              ...(/Mac/.test(navigator.platform) ? [['safari', 'Safari'] as const] : [])
+              ['chrome', t('settings.browser.chrome')],
+              ['firefox', t('settings.browser.firefox')],
+              ...(/Mac/.test(navigator.platform)
+                ? [['safari', t('settings.browser.safari')] as const]
+                : [])
             ]}
           />
         </fieldset>

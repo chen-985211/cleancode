@@ -1,3 +1,4 @@
+import { StorageSettingsPane } from './StorageSettingsPane'
 import { NotificationSettingsPane } from './NotificationSettingsPane'
 import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
 import { InterfacePreferences } from './InterfacePreferences'
@@ -204,6 +205,8 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               <AppearanceSettingsPane />
             ) : activePane === 'notify' ? (
               <NotificationSettingsPane />
+            ) : activePane === 'storage' ? (
+              <StorageSettingsPane />
             ) : activePane === 'canvas' ? (
               <CanvasSettingsPane
                 zoomOnBlankClick={props.zoomOnBlankClick}

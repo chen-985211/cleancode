@@ -66,7 +66,7 @@ export function operatorRanges(text: string): [number, number][] {
     m.index + m[0].length
   ])
 }
-export function watchTerminalDisplay(term: Terminal, fit: () => void) {
+export function watchTerminalDisplay(term: Terminal, onChange: () => void) {
   let joiner: number | undefined
   function render() {
     Object.assign(term.options, displayOptions())
@@ -77,10 +77,13 @@ export function watchTerminalDisplay(term: Terminal, fit: () => void) {
       joiner = undefined
     }
     term.refresh(0, term.rows - 1)
-    fit()
   }
+  // Both hosts already fit on attachment. Only later preference edits need a new fit.
   render()
-  const off = subscribeDisplay(render)
+  const off = subscribeDisplay(() => {
+    render()
+    onChange()
+  })
   return () => {
     off()
     if (joiner !== undefined) term.deregisterCharacterJoiner(joiner)

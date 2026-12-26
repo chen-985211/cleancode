@@ -566,6 +566,8 @@
   --cc-motion-duration-brand-sweep: 2300ms;
   --cc-motion-duration-loading-shimmer-wave: 1600ms;
   --cc-motion-duration-spinner: 900ms;
+  --cc-motion-duration-terminal-blink: 1000ms;
+  --cc-easing-terminal-blink: step-end;
   --cc-motion-duration-terminal-complete: 200ms;
   --cc-motion-duration-terminal-tint: 120ms;
   --cc-motion-duration-terminal-wash: 400ms;

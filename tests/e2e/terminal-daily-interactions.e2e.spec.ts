@@ -156,6 +156,11 @@ describe('terminal daily interactions e2e', () => {
             new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData })
           )
       }, clipboardText)
+      // The shell command includes a trailing carriage return.
+      await page
+        .getByRole('alertdialog', { name: '确认终端粘贴' })
+        .getByRole('button', { name: '继续粘贴' })
+        .click()
       // Wait for the closing bracketed-paste write before confirming the command.
       await page.locator('.terminal-paste-progress').waitFor({ state: 'hidden' })
       // zsh keeps a bracketed paste editable until the user confirms it.

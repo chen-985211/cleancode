@@ -133,6 +133,7 @@ function LoadedEditor({
   return (
     <WorkspaceDefaultsEditor
       {...props}
+      projectDirectory={directory}
       defaults={state?.value ?? props.defaults}
       autosave={{
         status: state?.status ?? 'idle',

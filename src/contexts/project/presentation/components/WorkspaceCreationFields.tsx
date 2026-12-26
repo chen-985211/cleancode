@@ -9,11 +9,13 @@ import type { WorkspaceDefaultsCatalog } from './WorkspaceDefaultsContents'
 
 type Creation = NonNullable<WorkspaceDefaults['creation']>
 export function WorkspaceCreationFields({
+  projectDirectory,
   defaults,
   providers,
   templates,
   onChange
 }: WorkspaceDefaultsCatalog & {
+  projectDirectory?: string
   defaults: WorkspaceDefaults
   onChange: (defaults: WorkspaceDefaults) => void
 }) {
@@ -69,7 +71,9 @@ export function WorkspaceCreationFields({
         <strong>{label}</strong>
         <code>
           {creation.location === 'home' ? '~/.cleancode/worktrees/' : '../worktrees/'}
-          {t('settings.creation.project')}/{creation.prefix}
+          {projectDirectory?.split(/[\\/]/).filter(Boolean).at(-1) ??
+            t('settings.creation.project')}
+          /{creation.prefix}
           {t('settings.creation.example')}
         </code>
         <span>

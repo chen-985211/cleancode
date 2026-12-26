@@ -106,13 +106,15 @@ function Preview() {
       term.options.cursorInactiveStyle = display().cursor
     }
     const stop = watchTerminalDisplay(term, adjust)
+    adjust()
     const observer = new ResizeObserver(adjust)
     observer.observe(el)
     const theme = new MutationObserver(() => {
       term.options.theme = readCanonicalTerminalTheme(readTerminalSourceTheme())
     })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    term.write('$ git status\r\n✓ ' + message + '  a => b  ->  c !== d\r\n$ ')
+    // An alternate screen initializes the sample cursor without stealing keyboard focus.
+    term.write('\x1b[?1049h$ git status\r\n✓ ' + message + '  a => b  ->  c !== d\r\n$ ')
     return () => {
       observer.disconnect()
       theme.disconnect()

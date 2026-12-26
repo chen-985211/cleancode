@@ -1,4 +1,28 @@
 export const zhCNSettingsMessages = {
+  'settings.browser.chrome': 'Google Chrome',
+  'settings.browser.firefox': 'Firefox',
+  'settings.browser.safari': 'Safari',
+
+  'settings.storage.title': '数据与存储',
+  'settings.storage.directory': '应用数据目录',
+  'settings.storage.size': '工作区占用的磁盘空间',
+  'settings.storage.files': '按工作区统计文件大小，不跟随符号链接。大目录可能只显示部分结果。',
+  'settings.storage.scan': '计算占用空间',
+  'settings.storage.wait': '正在计算…',
+  'settings.storage.partial': '部分文件未计入',
+  'settings.storage.empty': '还没有工作区',
+  'settings.storage.cache': '网页缓存',
+  'settings.storage.clear': '清理缓存',
+  'settings.storage.question': '清理后会重新下载所需的网页资源。项目、设置和会话记录都会保留。',
+  'settings.storage.confirm': '确认清理',
+  'settings.storage.failed': '操作未完成，请重试。',
+  'settings.storage.retry': '重试',
+  'settings.storage.retention': '日志保留期限',
+  'settings.storage.retentionNote':
+    '选择天数后立即检查，以后每次启动时再检查。只删除超期的旧诊断日志，保留正在写入的日志和 Agent 操作记录。',
+  'settings.storage.keep': '仅按大小轮换',
+  'settings.storage.days': '{count} 天',
+
   'settings.creation.preview': '预览新工作区',
   'settings.creation.location': '新工作区的保存位置',
   'settings.creation.near': '项目旁的 worktrees 文件夹',
