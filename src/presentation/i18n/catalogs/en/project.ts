@@ -119,12 +119,10 @@ export const enProjectMessages = {
   'issues.refineSearch': 'Refine your search',
   'issues.choose': 'Select an issue to see details',
 
-  'workspaceDefaults.agentHint': 'Choose Agent types and set a quantity for each.',
+  'workspaceDefaults.agentHint': 'Choose which agents to add and how many.',
   'workspaceDefaults.noProviders': 'No Agents are available.',
   'workspaceDefaults.addAgent': 'Add Agent',
   'workspaceDefaults.addTemplate': 'Add template',
-  'workspaceDefaults.emptyAgents': 'No Agents added',
-  'workspaceDefaults.emptyTemplates': 'No templates added',
   'workspaceDefaults.emptySource': 'No templates available',
   'workspaceDefaults.projectSource': 'Current project',
   'workspaceDefaults.globalSource': 'Global',
@@ -134,8 +132,7 @@ export const enProjectMessages = {
   'workspaceDefaults.decrease': 'Decrease {name} quantity',
   'workspaceDefaults.agentLimit': 'Automatically create up to {count} Agents per worktree.',
   'workspaceDefaults.saveFailed': 'Could not save. Your changes have been kept.',
-  'workspaceDefaults.templateHint':
-    'Add project or global templates. Choose up to {count} for the quick execution bar.',
+  'workspaceDefaults.templateHint': 'Add up to {count} templates to the quick run bar.',
   'workspaceDefaults.addToQuickExecution': 'Add {name} to the quick execution bar',
   'workspaceInitialization.recovery': 'Unfinished worktree creation',
   'workspaceDefaults.project': 'Project',
@@ -143,8 +140,7 @@ export const enProjectMessages = {
   'workspaceDefaults.noProjects': 'Add a project to configure its workspace defaults here.',
   'workspaceDefaults.retry': 'Try again',
   'workspaceDefaults.title': 'Workspace defaults',
-  'workspaceDefaults.description':
-    'Choose what is added automatically to new worktrees in this project.',
+  'workspaceDefaults.description': 'Applies only to new workspaces in the selected project.',
   'workspaceDefaults.templates': 'Templates',
   'workspaceDefaults.noTemplates':
     'No templates yet. Select terminals on the canvas and save them as a template.',

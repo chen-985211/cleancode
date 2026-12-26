@@ -1,9 +1,6 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
-  'settings.creation.invalidPrefix':
-    'Branch prefix was not saved. Use a valid branch prefix such as feat/.',
-
   'settings.shortcuts.manage': 'Manage shortcuts',
   'settings.shortcuts.changedHint': 'Show only shortcuts that differ from the defaults.',
   'settings.shortcuts.findHint': 'Turn this on and press a shortcut to find its action.',
@@ -18,9 +15,6 @@ export const enSettingsMessages = {
   'settings.canvas.api': 'API',
   'settings.canvas.web': 'Web',
   'settings.canvas.tests': 'Tests',
-
-  'settings.creation.quick': 'Quick run bar',
-  'settings.creation.previewHelp': 'See which agents and templates will be added.',
 
   'settings.general.usage': 'Preferences',
   'settings.general.window': 'Window and startup',
@@ -43,8 +37,6 @@ export const enSettingsMessages = {
   'settings.storage.workspaces': 'Workspaces',
   'settings.storage.local': 'Local storage',
   'settings.storage.logs': 'Diagnostic logs',
-  'settings.creation.previewTitle': 'New workspace preview',
-  'settings.creation.options': 'Branches and files',
 
   'settings.browser.chrome': 'Google Chrome',
   'settings.browser.firefox': 'Firefox',
@@ -72,23 +64,40 @@ export const enSettingsMessages = {
   'settings.storage.keep': 'No age limit',
   'settings.storage.days': '{count} days',
 
-  'settings.creation.preview': 'New workspace preview',
+  'settings.creation.defaults': 'Default content',
+  'settings.creation.options': 'Git and folders',
   'settings.creation.location': 'Save new workspaces in',
-  'settings.creation.near': 'worktrees next to the project',
-  'settings.creation.home': '.cleancode/worktrees in your home folder',
+  'settings.creation.near': 'Next to the project',
+  'settings.creation.home': 'Home folder',
+  'settings.creation.nearHelp': 'Uses the worktrees folder next to this project.',
+  'settings.creation.homeHelp': 'Creates workspaces in ~/.cleancode/worktrees.',
   'settings.creation.base': 'Start new branches from',
-  'settings.creation.remote': 'Prefer the remote default branch',
-  'settings.creation.local': 'Prefer the current local branch',
+  'settings.creation.remote': 'Remote default branch',
+  'settings.creation.local': 'Current local branch',
+  'settings.creation.baseHelp': 'You can change this when creating a workspace.',
   'settings.creation.prefix': 'Branch name prefix',
-  'settings.creation.files': 'Copy these files into new workspaces',
+  'settings.creation.noPrefix': 'No prefix',
+  'settings.creation.custom': 'Custom',
+  'settings.creation.customPrefix': 'Custom prefix',
+  'settings.creation.prefixExample': 'For example, team/',
+  'settings.creation.invalidPrefix':
+    'Prefix not saved. Check for spaces or special characters, or try feat/.',
+  'settings.creation.fileGroup': 'Files',
+  'settings.creation.files': 'Copy files to new workspaces',
+  'settings.creation.fileHelp':
+    'Only selected files are copied. Check .env for secrets before adding it.',
+  'settings.creation.pick': 'Choose files',
+  'settings.creation.manual': 'Enter paths',
+  'settings.creation.paths': 'File paths',
+  'settings.creation.pathExample': 'For example, config/local.ini',
+  'settings.creation.done': 'Done',
+  'settings.creation.discard': 'Discard invalid changes',
   'settings.creation.hint':
-    'Enter one path relative to the project folder per line. Only include files safe to copy. Up to 64 files, 16 MiB each. Existing files are never overwritten.',
+    'Enter one path per line, relative to the project folder. Up to 64 files, 16 MiB each. Existing files are kept.',
   'settings.creation.invalid':
-    'File list was not saved. Use paths within this project and remove duplicates, absolute paths and parent folders.',
-  'settings.creation.example': 'example',
-  'settings.creation.project': 'project',
-  'settings.creation.blank': 'Empty canvas',
-  'settings.creation.count': 'Files to copy · {count}',
+    'List not saved. Use up to 64 distinct, valid paths within this project.',
+  'settings.creation.outside': 'No files added. Choose files inside the current project folder.',
+  'settings.creation.tooLarge': 'No files added. Choose files no larger than 16 MiB each.',
 
   'settings.term.shell': 'Default shell for new terminals',
   'settings.term.shellHint':
