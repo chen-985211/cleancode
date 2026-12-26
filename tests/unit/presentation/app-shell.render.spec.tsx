@@ -23,27 +23,17 @@ describe('app shell', () => {
   it('does not pretend browser preview data is a real workbench', async () => {
     render(<AppShell />)
     const toolbar = within(screen.getByLabelText('工作台工具栏'))
-    const appSettings = screen.getByRole('group', { name: '应用设置' })
 
     expect(screen.getByRole('main', { name: 'cleancode 工作区' })).toBeInTheDocument()
     expect(screen.queryByText('cleancode')).not.toBeInTheDocument()
     const templateLibraryTrigger = screen.getByRole('button', { name: '收藏模板' })
-    const languageSettingsTrigger = screen.getByRole('button', { name: '语言' })
-    const themeSettingsTrigger = screen.getByRole('button', { name: '主题设置' })
     const applicationSettingsTrigger = screen.getByRole('button', { name: '设置' })
-    expect(appSettings).toContainElement(templateLibraryTrigger)
-    expect(appSettings).toContainElement(languageSettingsTrigger)
-    expect(appSettings).toContainElement(themeSettingsTrigger)
-    expect(appSettings).toContainElement(applicationSettingsTrigger)
-    expect(templateLibraryTrigger.nextElementSibling).toBe(languageSettingsTrigger.parentElement)
-    expect(languageSettingsTrigger.parentElement?.nextElementSibling).toBe(themeSettingsTrigger)
-    expect(themeSettingsTrigger.nextElementSibling).toBe(applicationSettingsTrigger)
-    expect(languageSettingsTrigger).toHaveAttribute('aria-haspopup', 'menu')
-    expect(themeSettingsTrigger).toHaveAttribute('aria-haspopup', 'dialog')
-    expect(themeSettingsTrigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByLabelText('项目与分支工作区')).toContainElement(applicationSettingsTrigger)
+    expect(templateLibraryTrigger.closest('.app-shell__statusbar')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: '语言' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '主题设置' })).not.toBeInTheDocument()
     expect(applicationSettingsTrigger).toHaveAttribute('aria-haspopup', 'dialog')
     expect(applicationSettingsTrigger).toHaveAttribute('aria-expanded', 'false')
-    expect(toolbar.queryByRole('button', { name: '主题设置' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '打开项目' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加项目' })).toBeDisabled()
     expect(toolbar.getAllByRole('button')).toHaveLength(2)
@@ -147,6 +137,8 @@ describe('app shell', () => {
     const statusbar = document.querySelector<HTMLElement>('.app-shell__statusbar')!
 
     expect(statusbar).toContainElement(add)
+    const favorites = within(statusbar).getByRole('button', { name: '收藏模板' })
+    expect(add.compareDocumentPosition(favorites) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(statusbar).getByText('/tmp/dock-project')).toBeInTheDocument()
     fireEvent.click(add)
     expect(screen.getByRole('dialog', { name: '选择要绑定的画布对象' })).toBeInTheDocument()
@@ -203,6 +195,20 @@ describe('app shell', () => {
     expect(screen.getByRole('dialog', { name: '设置' })).toBeInTheDocument()
     expect(workspace).toBeInTheDocument()
     expect(workspace.inert).toBe(true)
+  })
+
+  it('keeps the settings shortcut and restores focus when the sidebar is collapsed', async () => {
+    render(<AppShell />)
+    const toggle = screen.getByRole('button', { name: '收起侧边栏' })
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(document, { key: ',', metaKey: true })
+    const dialog = screen.getByRole('dialog', { name: '设置' })
+    fireEvent.click(within(dialog).getByRole('button', { name: '返回工作区' }))
+    fireEvent.transitionEnd(dialog, { propertyName: 'opacity' })
+    await waitFor(() => expect(toggle).toHaveFocus())
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('collapses the project sidebar without remounting the canvas workspace', () => {

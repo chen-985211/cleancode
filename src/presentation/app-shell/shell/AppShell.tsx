@@ -573,25 +573,27 @@ export function AppShell({
         )}
         aria-label={t('app.workspace')}
       >
-        <AppShellSettings
-          {...{ zoomOnBlankClick, changeZoomOnBlankClick }}
-          workspaceDefaultsSettings={workspaceInitialization.renderSettings(
-            workbenches,
-            applicationSettings.close
-          )}
-          {...{ agentCreation, applicationSettings, bindings, blockTemplates }}
-          changeBinding={changeBinding}
-          changeFollowQuickExecutionTarget={quickExecution.changeFollowQuickExecutionTarget}
-          changeReduceVisualNoise={changeReduceVisualNoise}
-          {...{ nodeFocusMode, changeNodeFocusMode }}
-          changeTerminalScrollback={changeTerminalScrollback}
-          changeTerminalWorkflowBuildMode={changeTerminalWorkflowBuildMode}
-          {...{ currentWorkbench, isDesktopRuntime }}
-          followQuickExecutionTarget={quickExecution.followQuickExecutionTarget}
-          {...{ resetAllBindings, reduceVisualNoise, shortcutPlatform }}
-          {...{ terminalScrollbackRows, terminalWorkflowBuildMode }}
-        />
         <AppShellProjectArea
+          settings={
+            <AppShellSettings
+              {...{ zoomOnBlankClick, changeZoomOnBlankClick }}
+              workspaceDefaultsSettings={workspaceInitialization.renderSettings(
+                workbenches,
+                applicationSettings.close
+              )}
+              {...{ agentCreation, applicationSettings, bindings }}
+              restoreFocusRef={isProjectSidebarCollapsed ? projectSidebarToggleRef : undefined}
+              changeBinding={changeBinding}
+              changeFollowQuickExecutionTarget={quickExecution.changeFollowQuickExecutionTarget}
+              changeReduceVisualNoise={changeReduceVisualNoise}
+              {...{ nodeFocusMode, changeNodeFocusMode }}
+              changeTerminalScrollback={changeTerminalScrollback}
+              changeTerminalWorkflowBuildMode={changeTerminalWorkflowBuildMode}
+              followQuickExecutionTarget={quickExecution.followQuickExecutionTarget}
+              {...{ resetAllBindings, reduceVisualNoise, shortcutPlatform }}
+              {...{ terminalScrollbackRows, terminalWorkflowBuildMode }}
+            />
+          }
           {...{ workbenches, currentWorkbench, isDesktopRuntime, shortcutTooltips }}
           isCollapsed={isProjectSidebarCollapsed}
           toggleRef={projectSidebarToggleRef}
@@ -611,6 +613,7 @@ export function AppShell({
           onSelectWorkspace={branchWorkspaceActions.selectWorkspace}
         />
         <WorkbenchCanvas
+          blockTemplates={blockTemplates}
           approvalIntents={agentToolApprovals.approvals}
           agentProviders={enabledCreatableAgentProviders}
           defaultAgentProviderId={effectiveAgentProviderId}

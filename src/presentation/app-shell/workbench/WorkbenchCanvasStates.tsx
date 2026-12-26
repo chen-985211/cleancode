@@ -13,6 +13,8 @@ import { useI18n } from '../../i18n/useI18n'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
 import type { InitialWorkbenchLoadPhase } from '../shell/lifecycle/useInitialWorkbenchLoad'
 import { WorkbenchIcon } from '../../shared/components/WorkbenchIcons'
+import type { WorkbenchCanvasProps } from './workbenchCanvasProps'
+import { BlockTemplateSurfaces } from './creation/BlockTemplateSurfaces'
 import { CanvasStatusbarGlass } from './CanvasStatusbarGlass'
 
 type CurrentWorkspace = WorkbenchSnapshot['project']['workspaces'][number]
@@ -123,6 +125,7 @@ function CanvasEmptyState({
 }
 
 interface CanvasStatusbarProps {
+  readonly blockTemplates?: WorkbenchCanvasProps['blockTemplates']
   readonly minimumCanvasWidth?: number
   readonly onFilesPanelLayoutChange?: (layout: WorkspaceFilesPanelLayout | null) => void
   readonly isDesktopRuntime: boolean
@@ -137,6 +140,7 @@ interface CanvasStatusbarProps {
 }
 
 export function CanvasStatusbar({
+  blockTemplates,
   fileTarget,
   isDesktopRuntime,
   terminalRuntimeAvailability,
@@ -202,7 +206,16 @@ export function CanvasStatusbar({
           />
         )}
       {currentWorkspace ? <span className="status-path">{currentWorkspace.directory}</span> : null}
-      <div ref={quickExecutionRef} className="app-shell__statusbar-quick-execution" />
+      <div className="app-shell__statusbar-actions">
+        <div ref={quickExecutionRef} className="app-shell__statusbar-quick-execution" />
+        {blockTemplates && (
+          <BlockTemplateSurfaces
+            actions={blockTemplates}
+            currentWorkbench={currentWorkbench}
+            isDesktopRuntime={isDesktopRuntime}
+          />
+        )}
+      </div>
       <CanvasStatusbarGlass />
     </footer>
   )

@@ -103,8 +103,8 @@ describe('task navigation', () => {
     render(
       <main className="app-shell">
         <section className="app-shell__workspace">Canvas</section>
-        <div className="app-shell__settings">Settings</div>
         <AppShellProjectArea
+          settings={<button className="application-settings-trigger">Settings</button>}
           workbenches={[one, two]}
           currentWorkbench={one}
           isDesktopRuntime
@@ -130,7 +130,7 @@ describe('task navigation', () => {
     expect(entry.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Issues' })).not.toBeInTheDocument()
     const canvas = document.querySelector<HTMLElement>('.app-shell__workspace')!
-    const settings = document.querySelector<HTMLElement>('.app-shell__settings')!
+    const settings = screen.getByRole('button', { name: 'Settings' })
     fireEvent.click(entry)
     expect(canvas.inert).toBe(true)
     expect(settings).toHaveAttribute('aria-hidden', 'true')

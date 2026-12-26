@@ -1,7 +1,6 @@
 import type { zhCNCommonMessages } from '../zh-CN/common'
 
 export const enCommonMessages = {
-  'app.settings': 'Application settings',
   'app.windowNavigation': 'Window navigation',
   'app.windowControls': 'Window controls',
   'app.closeWindow': 'Close window',
@@ -14,7 +13,6 @@ export const enCommonMessages = {
   'common.remove': 'Remove',
   'applicationQuit.title': 'Quit cleancode?',
   'applicationQuit.confirm': 'Quit',
-  'language.settings': 'Language',
   'language.simplifiedChinese': '简体中文',
   'language.english': 'English',
   'notifications.label': 'Notifications',

@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { selectTheme } from '../support/e2eSettings'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -23,7 +24,6 @@ import {
 } from '../support/e2eWorkbench'
 import {
   readQuickExecutionFocusGeometry,
-  selectTheme,
   waitForQuickExecutionTargetFocus,
   waitForQuickExecutionVisualToSettle
 } from '../support/quickExecutionVisualE2e'

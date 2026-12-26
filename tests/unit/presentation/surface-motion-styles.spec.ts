@@ -5,8 +5,8 @@ const surfaceMotionStyles = readFileSync(
   resolve(process.cwd(), 'src/presentation/shared/styles/surface-motion.css'),
   'utf8'
 )
-const languageSettingsStyles = readFileSync(
-  resolve(process.cwd(), 'src/presentation/app-shell/app-features/settings/language-settings.css'),
+const choiceStyles = readFileSync(
+  resolve(process.cwd(), 'src/presentation/shared/styles/choice-select.css'),
   'utf8'
 )
 const quickExecutionStyles = readFileSync(
@@ -65,17 +65,17 @@ describe('surface motion styles', () => {
     )
   })
 
-  it('keeps generic anchored translation and uses a normal material for directional language menus', () => {
+  it('keeps generic anchored translation and uses a normal material for directional choice menus', () => {
     const anchoredTopRightRule = readRule(
       surfaceMotionStyles,
       ".anchored-surface-motion[data-surface-spring-preset='anchored-top-right']"
     )
-    const languageMaterialRule = readRule(languageSettingsStyles, '.language-settings-menu')
+    const choiceMaterialRule = readRule(choiceStyles, '.choice-select-menu')
 
     expect(anchoredTopRightRule).toContain('var(--cc-surface-motion-translate-x, 0)')
     expect(anchoredTopRightRule).not.toContain('scale(')
-    expect(languageMaterialRule).toContain('background: var(--cc-surface-overlay)')
-    expect(languageMaterialRule).not.toContain('transform:')
+    expect(choiceMaterialRule).toContain('background: var(--cc-surface-overlay)')
+    expect(choiceMaterialRule).not.toContain('transform:')
   })
 
   it.each([

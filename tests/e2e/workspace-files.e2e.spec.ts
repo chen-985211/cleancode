@@ -1,4 +1,6 @@
 // @vitest-environment node
+
+import { selectEnglish } from '../support/e2eSettings'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
@@ -321,9 +323,12 @@ it(
     expect((await dragToWidth(maximum + 36, maximum)).tree).toBe(initial.tree)
     const wide = (await files.boundingBox())!
     const navigation = (await page.locator('.project-sidebar-column').boundingBox())!
-    const settings = (await page.locator('.app-shell__settings').boundingBox())!
+    const favorites = (await page.getByRole('button', { name: '收藏模板' }).boundingBox())!
+    const quick = (await page.locator('[data-quick-execution-bar]').boundingBox())!
     expect(wide.x - navigation.x - navigation.width).toBeGreaterThanOrEqual(336)
-    expect(settings.x + settings.width).toBeLessThan(wide.x)
+    expect(quick.x + quick.width).toBeLessThanOrEqual(favorites.x)
+    expect(favorites.x + favorites.width).toBeLessThan(wide.x)
+    expect(wide.x - favorites.x - favorites.width).toBeLessThan(20)
     await files.getByRole('searchbox').waitFor()
     await page.emulateMedia({ colorScheme: 'light' })
     await page.locator('html[data-theme="light"]').waitFor()
@@ -374,9 +379,7 @@ it(
     await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'tabpanel')
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.locator('html[data-theme="dark"]').waitFor()
-    await page.getByRole('button', { name: '语言', exact: true }).click()
-    await page.getByRole('menuitemradio', { name: 'English' }).click()
-    await page.locator('#language-settings-menu').waitFor({ state: 'hidden' })
+    await selectEnglish(page)
     await page.getByRole('separator', { name: 'Resize file sidebar' }).press('ArrowRight')
     await page.getByRole('tabpanel').locator('code').waitFor()
     await page.screenshot({ path: 'test-results/workspace-files-resize/narrow.png' })

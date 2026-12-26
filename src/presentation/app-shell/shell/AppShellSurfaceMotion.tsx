@@ -1,12 +1,9 @@
 import { forwardRef } from 'react'
 
 import {
-  AnchoredSurfaceMotion,
   OverlaySurfaceMotion as SharedOverlaySurfaceMotion,
   type OverlaySurfaceMotionProps
 } from '../../shared/components/SurfaceMotion'
-
-export { AnchoredSurfaceMotion }
 
 export const OverlaySurfaceMotion = forwardRef<HTMLDivElement, OverlaySurfaceMotionProps>(
   function AppShellOverlaySurfaceMotion({ isolationTargets, ...surfaceProps }, ref) {

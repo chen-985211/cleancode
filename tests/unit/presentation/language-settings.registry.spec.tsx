@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import { LanguageSettingsRoot } from '../../../src/presentation/app-shell/app-features/settings/LanguageSettingsRoot'
+import { GeneralSettingsPane } from '../../../src/presentation/app-shell/app-features/settings/InterfacePreferences'
 import type * as LocaleModule from '../../../src/presentation/i18n/locale'
 import { resolveInitialLocale } from '../../../src/presentation/i18n/localePreference'
 
@@ -25,7 +25,7 @@ vi.mock('../../../src/presentation/i18n/useI18n', () => ({
     selectLocale,
     t: (key: string) => {
       const labels: Record<string, string> = {
-        'language.settings': 'Language',
+        'settings.language': 'Language',
         'language.simplifiedChinese': '简体中文',
         'language.english': 'English',
         'language.japanese': '日本語'
@@ -43,7 +43,7 @@ describe('registered language settings', () => {
   })
 
   it('labels and selects an additional registered language through the same menu', () => {
-    render(<LanguageSettingsRoot />)
+    render(<GeneralSettingsPane />)
 
     const trigger = screen.getByRole('button', { name: 'Language' })
     fireEvent.click(trigger)

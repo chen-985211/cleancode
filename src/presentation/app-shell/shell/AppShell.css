@@ -6,13 +6,11 @@
 @import '../styles/base.css';
 @import '../../../contexts/project/presentation/styles/project-issues.css';
 @import './project-sidebar/task-surface.css';
-@import '../app-features/settings/theme-settings.css';
 @import '../../../contexts/block-graph/presentation/styles/block-template-library.css';
 @import '../app-features/settings/application-settings.css';
 @import '../app-features/settings/about-settings.css';
 @import '../app-features/settings/application-diagnostics.css';
 @import '../app-features/settings/canvas-settings.css';
-@import '../app-features/settings/language-settings.css';
 @import '../../shared/styles/toolbar-utility-button-motion.css';
 @import '../app-features/notifications/notifications.css';
 @import '../../../contexts/project/presentation/styles/project-sidebar.css';

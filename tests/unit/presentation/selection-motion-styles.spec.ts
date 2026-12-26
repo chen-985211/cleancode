@@ -31,7 +31,6 @@ const projectSidebarStyles = readFileSync(
   resolve(process.cwd(), 'src/contexts/project/presentation/styles/project-sidebar.css'),
   'utf8'
 )
-const themeStyles = readStyles('app-features/settings/theme-settings.css')
 
 describe('selection motion styles', () => {
   it('projects the shared moving material with compositor-only translation', () => {
@@ -89,15 +88,6 @@ describe('selection motion styles', () => {
       expect(applicationSwitchStyles).toContain(`var(${token})`)
       expect(mcpSwitchStyles).toContain(`var(${token})`)
     }
-  })
-
-  it('derives theme card emphasis and check presentation from shared selection progress', () => {
-    const previewRule = readRule(themeStyles, '.theme-option__preview')
-    const checkRule = readRule(themeStyles, '.theme-option__check')
-
-    expect(previewRule).toContain('var(--cc-selection-motion-progress, 0)')
-    expect(checkRule).toContain('var(--cc-selection-motion-progress, 0)')
-    expect(previewRule).not.toContain('transform var(')
   })
 })
 

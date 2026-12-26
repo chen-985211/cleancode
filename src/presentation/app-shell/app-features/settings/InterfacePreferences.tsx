@@ -10,7 +10,7 @@ import { useDesktopPreferences } from './useDesktopPreferences'
 import { useId, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
 import { localeDefinitions, supportedLocales } from '../../../i18n/locale'
-import { useThemePreference } from './useThemePreference'
+import type { useThemePreference } from './useThemePreference'
 import {
   PreferenceToggle,
   PreferenceGroup,
@@ -168,9 +168,15 @@ export function GeneralSettingsPane() {
   )
 }
 
-export function InterfaceSettingsPane({ children }: { children: ReactNode }) {
+export function InterfaceSettingsPane({
+  children,
+  theme
+}: {
+  children: ReactNode
+  theme: ReturnType<typeof useThemePreference>
+}) {
   const { t } = useI18n()
-  const { preference, selectPreference } = useThemePreference()
+  const { preference, selectPreference } = theme
   const themeTitleId = useId()
   const value = useSyncExternalStore(subscribe, read)
   return (

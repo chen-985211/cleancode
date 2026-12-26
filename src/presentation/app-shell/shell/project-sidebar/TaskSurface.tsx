@@ -24,7 +24,7 @@ export function TaskSurface({
     const targets = shell
       ? Array.from(
           shell.querySelectorAll<HTMLElement>(
-            ':scope > .app-shell__workspace, :scope > .app-shell__settings'
+            ':scope > .app-shell__workspace, :scope .application-settings-trigger'
           )
         )
       : []
