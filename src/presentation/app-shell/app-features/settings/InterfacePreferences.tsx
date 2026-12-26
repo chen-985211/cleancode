@@ -117,10 +117,7 @@ export function GeneralSettingsPane() {
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
-      <section
-        className="settings-group-surface prefs-general"
-        aria-label={t('settings.general.title')}
-      >
+      <PreferenceGroup title={t('settings.general.system')} className="prefs-general">
         <PreferenceSelect
           title={t('settings.language')}
           value={locale}
@@ -164,7 +161,7 @@ export function GeneralSettingsPane() {
             />
           </fieldset>
         )}
-      </section>
+      </PreferenceGroup>
       {!available && <small>{t('settings.desktopOnly')}</small>}
       {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>

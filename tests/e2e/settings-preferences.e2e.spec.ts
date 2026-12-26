@@ -139,7 +139,9 @@ describe('application preferences in the desktop runtime', () => {
       expect(await generalCard.count()).toBe(1)
       const generalNav = nav.getByRole('button', { name: '通用', exact: true })
       const navTop = await generalNav.evaluate((el) => el.getBoundingClientRect().top)
-      expect(await generalCard.evaluate((el) => el.getBoundingClientRect().top)).toBe(navTop)
+      const systemTitle = current.getByRole('heading', { level: 3 })
+      expect(await systemTitle.innerText()).toBe('系统')
+      expect(await systemTitle.evaluate((el) => el.getBoundingClientRect().top)).toBe(navTop)
       const pane = async (name: string) => {
         await nav.getByRole('button', { name, exact: true }).click()
         await page.getByRole('heading', { name, exact: true }).waitFor()
@@ -148,7 +150,6 @@ describe('application preferences in the desktop runtime', () => {
         )
         expect(top, name).toBe(navTop)
       }
-      expect(await current.getByRole('heading', { level: 3 }).count()).toBe(0)
       const rowLayout = await generalCard.evaluate((card) =>
         Array.from(card.querySelectorAll('.pref-row'), (row) => ({
           name: row.querySelector('strong')!.textContent,
@@ -199,7 +200,8 @@ describe('application preferences in the desktop runtime', () => {
       await capture('english')
       await page.setViewportSize({ width: 600, height: 730 })
       await page.locator('.application-settings-picker').waitFor()
-      const compactGap = await generalCard.evaluate(
+      expect(await systemTitle.innerText()).toBe('System')
+      const compactGap = await systemTitle.evaluate(
         (el) =>
           el.getBoundingClientRect().top -
           document.querySelector('.application-settings-breadcrumb')!.getBoundingClientRect().bottom
