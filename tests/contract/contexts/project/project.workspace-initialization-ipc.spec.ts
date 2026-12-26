@@ -25,6 +25,31 @@ describe('workspace initialization IPC', () => {
     expect(saveDefaults).not.toHaveBeenCalled()
   })
 
+  it('validates the full prefix list before saving the selected prefix', async () => {
+    const { invoke, saveDefaults } = setup()
+    for (const customPrefixes of [
+      'one/',
+      ['bad..'],
+      ['dup/', 'dup/'],
+      [1],
+      [''],
+      ['--bad'],
+      ['x'.repeat(129)]
+    ]) {
+      const defaults = {
+        agents: [],
+        templates: [],
+        creation: { location: 'home', base: 'local', prefix: '', files: [], customPrefixes }
+      }
+      expect(
+        await invoke('cleancode:save-workspace-defaults', {
+          projectDirectory: '/project',
+          defaults
+        })
+      ).toMatchObject({ ok: false })
+    }
+    expect(saveDefaults).not.toHaveBeenCalled()
+  })
   it('queries branches for the supplied project directory through IPC', async () => {
     const { invoke, listBaseBranches } = setup()
     await invoke('cleancode:list-workspace-base-branches', { projectDirectory: '/project' })

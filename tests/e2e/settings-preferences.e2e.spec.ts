@@ -291,6 +291,17 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('menuitemradio', { name: '简体中文' }).click()
       await pane('用户界面')
       await capture('appearance')
+      const fontSearch = page.getByRole('searchbox', { name: '搜索字体' })
+      await button('界面字体').click()
+      await fontSearch.fill('系统默认')
+      await fontSearch.press('Enter')
+      await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
+      expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toContain(
+        'system-ui'
+      )
+      await button('界面字体').click()
+      await page.getByRole('menuitemradio', { name: '默认（Geist）', exact: true }).click()
+      await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
       const groupGap = await current.evaluate((layer) => {
         const [first, second] = layer.querySelectorAll('.prefs-pane > section')
         return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
@@ -523,6 +534,7 @@ describe('application preferences in the desktop runtime', () => {
       const terminalFont = button('终端字体')
       const selectFont = async (name: string) => {
         await terminalFont.click()
+        await fontSearch.fill(name.toLowerCase())
         await page.getByRole('menuitemradio', { name, exact: true }).click()
         await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
         return terminalFont.evaluate((el) => el.getBoundingClientRect().width)
@@ -559,11 +571,14 @@ describe('application preferences in the desktop runtime', () => {
       expect(await current.getByRole('textbox').count()).toBe(0)
       expect(await current.getByRole('switch', { name: '预览新工作区' }).count()).toBe(0)
       await button('分支名前缀').click()
-      await page.getByRole('menuitemradio', { name: '自定义' }).click()
-      await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
-      const custom = current.getByRole('textbox', { name: '自定义前缀' })
+      await page.getByRole('menuitem', { name: '管理自定义前缀…' }).click()
+      const custom = page.getByRole('textbox', { name: '自定义前缀' })
+      await custom.waitFor()
       expect(await custom.evaluate((el) => el === document.activeElement)).toBe(true)
       await custom.fill('team/')
+      await button('确定').click()
+      await page.locator('.prefix-overlay').waitFor({ state: 'detached' })
+      expect(await button('分支名前缀').innerText()).toBe('team/')
       await button('手动输入路径').click()
       const paths = current.getByRole('textbox', { name: '文件路径' })
       await paths.fill('../outside.ini')
@@ -593,7 +608,10 @@ describe('application preferences in the desktop runtime', () => {
                 .creation,
             cwd
           ),
-        accept: (value) => value?.files[0] === 'local.ini' && value.prefix === 'feat/'
+        accept: (value) =>
+          value?.files[0] === 'local.ini' &&
+          value.prefix === 'feat/' &&
+          value.customPrefixes?.includes('team/') === true
       })
       await button('移除 local.ini').scrollIntoViewIfNeeded()
       await noOverflow()

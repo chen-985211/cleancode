@@ -29,7 +29,7 @@ body {
   background: var(--cc-background);
   color: var(--cc-foreground);
   font-family:
-    Geist,
+    var(--cc-interface-font, Geist),
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',

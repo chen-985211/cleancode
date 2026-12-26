@@ -360,3 +360,12 @@
 .interface-appearance .elastic-segment {
   grid-template-columns: repeat(var(--elastic-count), max-content);
 }
+
+.pref-font-menu button {
+  min-height: 31px;
+  padding-block: 5px;
+}
+.pref-font-menu button > span {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}

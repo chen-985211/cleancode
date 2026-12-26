@@ -6,10 +6,33 @@ import { quickExecutionSlotNumbers } from '../../../../shared-kernel/domain/valu
 export const MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES = quickExecutionSlotNumbers.length
 export const MAX_WORKSPACE_DEFAULT_AGENTS = 100
 
+export const presetBranchPrefixes: readonly string[] = [
+  'feat/',
+  'fix/',
+  'refactor/',
+  'perf/',
+  'docs/',
+  'test/',
+  'style/',
+  'chore/',
+  'build/',
+  'ci/',
+  'revert/',
+  'feature/',
+  'bugfix/',
+  'hotfix/',
+  'release/'
+]
+
+export function isBranchPrefix(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 128 && isValidNewBranchName(value + 'example')
+}
+
 export interface WorkspaceCreation {
   readonly location: 'nearby' | 'home'
   readonly base: 'remote' | 'local'
   readonly prefix: string
+  readonly customPrefixes?: readonly string[]
   readonly files: readonly string[]
 }
 export function normalizeWorkspaceCreation(value: unknown): WorkspaceCreation {
@@ -21,14 +44,22 @@ export function normalizeWorkspaceCreation(value: unknown): WorkspaceCreation {
     !('base' in value) ||
     (value.base !== 'remote' && value.base !== 'local') ||
     !('prefix' in value) ||
-    typeof value.prefix !== 'string' ||
-    value.prefix.length > 128 ||
-    !isValidNewBranchName(value.prefix + 'example') ||
+    !isBranchPrefix(value.prefix) ||
     !('files' in value) ||
     !Array.isArray(value.files) ||
     value.files.length > 64
   )
     invalid()
+  const saved = 'customPrefixes' in value ? value.customPrefixes : undefined
+  if (saved !== undefined && !Array.isArray(saved)) invalid()
+  const unique = new Set<string>()
+  for (const item of saved ?? []) {
+    if (!item || !isBranchPrefix(item) || unique.has(item)) invalid()
+    unique.add(item)
+  }
+  // Older projects only stored the active prefix. Preserve it across the first switch.
+  if (value.prefix) unique.add(value.prefix)
+  const customPrefixes = [...unique].filter((prefix) => !presetBranchPrefixes.includes(prefix))
   const files = value.files.map((path: unknown) => {
     if (
       typeof path !== 'string' ||
@@ -49,7 +80,13 @@ export function normalizeWorkspaceCreation(value: unknown): WorkspaceCreation {
     return path
   })
   if (new Set(files).size !== files.length) invalid()
-  return { location: value.location, base: value.base, prefix: value.prefix, files }
+  return {
+    location: value.location,
+    base: value.base,
+    prefix: value.prefix,
+    ...(customPrefixes.length ? { customPrefixes } : {}),
+    files
+  }
 }
 export interface WorkspaceDefaults {
   readonly creation?: WorkspaceCreation

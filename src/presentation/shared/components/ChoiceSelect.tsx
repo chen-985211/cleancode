@@ -1,6 +1,7 @@
 import '../styles/choice-select.css'
 import { focusChoiceMenu, navigateChoiceMenu } from '../menus/choiceMenuNavigation'
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { AnchoredSurfaceMotion } from '../components/SurfaceMotion'
@@ -14,6 +15,8 @@ export function ChoiceSelect({
   value,
   options,
   onChange,
+  search,
+  action,
   className = '',
   menuClassName = '',
   pointerPolicy = 'consume'
@@ -25,10 +28,13 @@ export function ChoiceSelect({
   readonly pointerPolicy?: 'consume' | 'passthrough'
   readonly label: string
   readonly value: string
+  readonly search?: { readonly label: string; readonly empty: string; readonly onOpen: () => void }
+  readonly action?: { readonly label: string; readonly onSelect: () => void }
   readonly options: readonly {
     readonly value: string
     readonly label: string
     readonly disabled?: boolean
+    readonly fontFamily?: string
   }[]
   readonly onChange: (value: string) => void
 }) {
@@ -37,7 +43,21 @@ export function ChoiceSelect({
   const popup = useRef<HTMLDivElement>(null)
   const initialFocus = useRef<'container' | 'first' | 'last'>('container')
   const [expanded, setExpanded] = useState(false)
+  const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
+  const searchable = Boolean(search)
+  const filter = query.trim().toLowerCase()
+  const visible =
+    searchable && filter
+      ? options.filter((option) => option.label.toLowerCase().includes(filter))
+      : options
   const open = active && expanded
+  function show(focus: typeof initialFocus.current) {
+    initialFocus.current = focus
+    setQuery('')
+    search?.onOpen()
+    setExpanded(true)
+  }
   // A hidden owner cannot leave a portal interactive or reopen it on its next visit.
   if (!active && expanded) setExpanded(false)
   const [position, setPosition] = useState<CSSProperties>({ top: 0, left: 0 })
@@ -52,7 +72,11 @@ export function ChoiceSelect({
     const positionMenu = () => {
       if (!anchor.current) return
       const rect = anchor.current.getBoundingClientRect()
-      const width = Math.min(300, Math.max(200, rect.width), window.innerWidth - 32)
+      const width = Math.min(
+        300,
+        Math.max(searchable ? 272 : 200, rect.width),
+        window.innerWidth - 32
+      )
       const left = align === 'end' ? rect.right - width : rect.left
       const below = window.innerHeight - rect.bottom - 22
       const upward = below < 180 && rect.top > below
@@ -99,7 +123,8 @@ export function ChoiceSelect({
       if (!popup.current?.contains(event.target as Node)) positionMenu()
     }
     positionMenu()
-    focusChoiceMenu(popup.current, initialFocus.current)
+    if (searchInput.current) searchInput.current.focus({ preventScroll: true })
+    else focusChoiceMenu(popup.current, initialFocus.current)
     window.addEventListener('resize', positionMenu)
     document.addEventListener('scroll', scroll, true)
     return () => {
@@ -109,15 +134,18 @@ export function ChoiceSelect({
       window.removeEventListener('resize', positionMenu)
       document.removeEventListener('scroll', scroll, true)
     }
-  }, [open, align])
+  }, [open, align, searchable])
   useLayoutEffect(() => {
     const menu = popup.current
     if (!open || !menu || !position.maxHeight || initialFocus.current !== 'container') return
+    if (searchable) menu.scrollTop = 0
+    if (query) return
     const selected = menu.querySelector<HTMLElement>('[aria-checked="true"]')
-    if (selected && selected.offsetTop + selected.offsetHeight > menu.clientHeight) {
+    const footer = menu.querySelector<HTMLElement>('.choice-select-action')?.offsetHeight ?? 0
+    if (selected && selected.offsetTop + selected.offsetHeight > menu.clientHeight - footer) {
       menu.scrollTop = selected.offsetTop - (menu.clientHeight - selected.offsetHeight) / 2
     }
-  }, [open, position.maxHeight])
+  }, [open, position.maxHeight, searchable, query, visible.length])
   useOutsidePointerDismiss({
     active: open,
     pointerPolicy,
@@ -138,15 +166,14 @@ export function ChoiceSelect({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => {
-          initialFocus.current = 'container'
-          setExpanded(!open)
+          if (open) close(false)
+          else show('container')
         }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault()
             event.stopPropagation()
-            initialFocus.current = event.key === 'ArrowDown' ? 'first' : 'last'
-            setExpanded(true)
+            show(searchable ? 'container' : event.key === 'ArrowDown' ? 'first' : 'last')
           }
         }}
       >
@@ -167,10 +194,64 @@ export function ChoiceSelect({
         aria-label={label}
         tabIndex={-1}
         {...interactionProps}
-        onKeyDown={(event) => navigateChoiceMenu(event, () => close(true))}
+        onKeyDown={(event) => {
+          if (search && event.target === searchInput.current) {
+            if (event.nativeEvent.isComposing) {
+              event.stopPropagation()
+              return
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              event.stopPropagation()
+              const match = visible.find(
+                (option) => !option.disabled && (filter || option.value === value)
+              )
+              if (match) {
+                onChange(match.value)
+                close(true)
+              }
+              return
+            }
+            if (!['Escape', 'Tab', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+              event.stopPropagation()
+              return
+            }
+          }
+          if (
+            search &&
+            event.key === 'ArrowUp' &&
+            event.target === popup.current?.querySelector('button:enabled')
+          ) {
+            event.stopPropagation()
+            event.preventDefault()
+            searchInput.current?.focus({ preventScroll: true })
+            return
+          }
+          navigateChoiceMenu(event, () => close(true))
+        }}
       >
         <span ref={highlightRef} aria-hidden="true" className="menu-option-highlight-motion" />
-        {options.map((option) => (
+        {search && (
+          <div className="choice-select-search">
+            <MagnifyingGlassIcon size={15} aria-hidden="true" />
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label={search.label}
+              placeholder={search.label}
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </div>
+        )}
+        {search && !visible.length && (
+          <div role="status" className="choice-select-empty">
+            {search.empty}
+          </div>
+        )}
+        {visible.map((option) => (
           <button
             key={option.value}
             disabled={option.disabled}
@@ -185,10 +266,28 @@ export function ChoiceSelect({
               close(true)
             }}
           >
-            <span>{option.label}</span>
+            <span style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}>
+              {option.label}
+            </span>
             {option.value === value ? <CheckIcon size={15} aria-hidden="true" /> : null}
           </button>
         ))}
+        {action && (
+          <div className="choice-select-action">
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-option-highlight-target"
+              data-menu-option-highlight
+              onClick={() => {
+                close(true)
+                action.onSelect()
+              }}
+            >
+              {action.label}
+            </button>
+          </div>
+        )}
       </AnchoredSurfaceMotion>
     </>
   )

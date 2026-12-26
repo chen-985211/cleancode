@@ -237,3 +237,37 @@ it('groups appearance, canvas and TODO controls on one user interface page', () 
   expect(contrast).toHaveValue('75')
   expect(preview).toBeVisible()
 })
+
+it('searches local interface families, supports keyboard selection and restores the default', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const query = vi.fn(async () => [
+    { family: 'Sample Sans' },
+    { family: 'Sample Sans' },
+    { family: 'Webdings' },
+    { family: 'Wingdings 2' },
+    { family: 'Demo Serif' }
+  ])
+  vi.stubGlobal('queryLocalFonts', query)
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
+  const trigger = screen.getByRole('button', { name: '界面字体' })
+  expect(query).not.toHaveBeenCalled()
+  fireEvent.click(trigger)
+  const search = screen.getByRole('searchbox', { name: '搜索字体' })
+  expect(search).toHaveFocus()
+  expect(await screen.findAllByRole('menuitemradio', { name: 'Sample Sans' })).toHaveLength(1)
+  expect(screen.queryAllByRole('menuitemradio', { name: /Webdings|Wingdings/ })).toHaveLength(0)
+  fireEvent.change(search, { target: { value: 'saMPle s' } })
+  expect(screen.queryByRole('menuitemradio', { name: 'Demo Serif' })).toBeNull()
+  fireEvent.keyDown(search, { key: 'Enter' })
+  expect(trigger).toHaveFocus()
+  expect(trigger).toHaveTextContent('Sample Sans')
+  expect(JSON.parse(localStorage.getItem('cleancode.interface.v1')!).font).toBe('Sample Sans')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /^默认/ }))
+  expect(trigger).toHaveTextContent('Geist')
+})
