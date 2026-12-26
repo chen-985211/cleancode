@@ -58,6 +58,11 @@
   color: var(--cc-muted);
 }
 
+.pref-choice-menu {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-scrollbar) transparent;
+}
+
 .prefs-pane {
   display: grid;
   align-content: start;

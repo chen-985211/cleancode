@@ -9,6 +9,7 @@ import { useOutsidePointerDismiss } from '../hooks/useOutsidePointerDismiss'
 
 export function ChoiceSelect({
   active = true,
+  align = 'start',
   label,
   value,
   options,
@@ -18,6 +19,7 @@ export function ChoiceSelect({
   pointerPolicy = 'consume'
 }: {
   readonly active?: boolean
+  readonly align?: 'start' | 'end'
   readonly menuClassName?: string
   readonly className?: string
   readonly pointerPolicy?: 'consume' | 'passthrough'
@@ -51,11 +53,12 @@ export function ChoiceSelect({
       if (!anchor.current) return
       const rect = anchor.current.getBoundingClientRect()
       const width = Math.min(300, Math.max(200, rect.width), window.innerWidth - 32)
+      const left = align === 'end' ? rect.right - width : rect.left
       const below = window.innerHeight - rect.bottom - 22
       const upward = below < 180 && rect.top > below
       const nextPosition: CSSProperties = {
         ...(upward ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
-        left: Math.max(16, Math.min(rect.left, window.innerWidth - width - 16)),
+        left: Math.max(16, Math.min(left, window.innerWidth - width - 16)),
         width,
         maxHeight: Math.max(48, Math.min(320, upward ? rect.top - 22 : below))
       }
@@ -106,7 +109,15 @@ export function ChoiceSelect({
       window.removeEventListener('resize', positionMenu)
       document.removeEventListener('scroll', scroll, true)
     }
-  }, [open])
+  }, [open, align])
+  useLayoutEffect(() => {
+    const menu = popup.current
+    if (!open || !menu || !position.maxHeight || initialFocus.current !== 'container') return
+    const selected = menu.querySelector<HTMLElement>('[aria-checked="true"]')
+    if (selected && selected.offsetTop + selected.offsetHeight > menu.clientHeight) {
+      menu.scrollTop = selected.offsetTop - (menu.clientHeight - selected.offsetHeight) / 2
+    }
+  }, [open, position.maxHeight])
   useOutsidePointerDismiss({
     active: open,
     pointerPolicy,

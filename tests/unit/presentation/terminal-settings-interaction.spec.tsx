@@ -4,8 +4,11 @@ import { TerminalSettingsPane } from '../../../src/presentation/app-shell/app-fe
 import type { TerminalScrollbackRows } from '../../../src/contexts/run/application/dto/TerminalRuntimeSettings'
 import {
   display,
+  displayOptions,
+  subscribeDisplay,
   updateDisplay
 } from '../../../src/contexts/run/presentation/terminal-surface/terminalDisplay'
+import { terminalFontMenu } from '../../../src/contexts/run/presentation/terminal-surface/terminalFonts'
 
 const initialDisplay = display()
 beforeEach(() => updateDisplay(initialDisplay))
@@ -21,6 +24,61 @@ function Harness() {
     />
   )
 }
+
+it('names the first available default and only offers available local fonts', () => {
+  const available = new Set(['Consolas', 'Menlo', 'Maple Mono'])
+  const menu = terminalFontMenu((name) => available.has(name))
+  expect(menu.defaultName).toBe('Consolas')
+  expect(menu.choices).toContain('Maple Mono')
+  expect(menu.choices).not.toContain('Monaco')
+  expect(terminalFontMenu(() => false).defaultName).toBeUndefined()
+})
+
+it('keeps a late font load from changing a newer selection', async () => {
+  const original = Object.getOwnPropertyDescriptor(document, 'fonts')
+  const changed = vi.fn()
+  const stop = subscribeDisplay(changed)
+  const fonts = { check: vi.fn(() => false), load: vi.fn(async () => []) }
+  Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+  try {
+    const fallback = displayOptions().fontFamily
+    updateDisplay({ font: 'JetBrains Mono' })
+    expect(displayOptions().fontFamily).toBe(fallback)
+    updateDisplay({ font: 'system' })
+    fonts.check.mockReturnValue(true)
+    await fonts.load.mock.results[0].value
+    expect(changed).toHaveBeenCalledTimes(2)
+    expect(displayOptions().fontFamily).toBe(fallback)
+  } finally {
+    stop()
+    if (original) Object.defineProperty(document, 'fonts', original)
+    else Reflect.deleteProperty(document, 'fonts')
+  }
+})
+
+it('offers bundled terminal fonts and restores the original fallback stack', () => {
+  const original = displayOptions().fontFamily
+  const view = render(<Harness />)
+  const picker = screen.getByRole('button', { name: '终端字体' })
+  expect(picker).toHaveTextContent('默认')
+  expect(picker).not.toHaveTextContent('系统等宽字体')
+  fireEvent.click(picker)
+  const menu = within(screen.getByRole('menu', { name: '终端字体' }))
+  const choices = menu.getAllByRole('menuitemradio')
+  expect(choices[0]).toBeChecked()
+  expect(new Set(choices.map((option) => option.textContent)).size).toBe(choices.length)
+  expect(menu.getByRole('menuitemradio', { name: 'IBM Plex Mono' })).toBeEnabled()
+  fireEvent.click(menu.getByRole('menuitemradio', { name: 'Geist Mono' }))
+  expect(displayOptions().fontFamily).toBe('"Geist Mono", ' + original)
+  view.unmount()
+  render(<Harness />)
+  const reopened = screen.getByRole('button', { name: '终端字体' })
+  expect(reopened).toHaveTextContent('Geist Mono')
+  fireEvent.click(reopened)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /^默认/ }))
+  expect(display().font).toBe('system')
+  expect(displayOptions().fontFamily).toBe(original)
+})
 
 it('only shows the font requirement when ligatures are enabled', () => {
   render(<Harness />)

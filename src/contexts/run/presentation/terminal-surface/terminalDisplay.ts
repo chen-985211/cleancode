@@ -1,18 +1,15 @@
 import type { Terminal } from '@xterm/xterm'
-export const fonts = [
-  'system',
-  'Menlo',
-  'SF Mono',
-  'Monaco',
-  'Courier New',
-  'Fira Code',
-  'JetBrains Mono',
-  'Cascadia Code'
-] as const
+import {
+  defaultFontFamily,
+  fontDescriptor,
+  fontReady,
+  fonts,
+  type TerminalFont
+} from './terminalFonts'
+
 export const terminalTypographyDefaults = { size: 13, height: 1.32, spacing: 0 } as const
 const cursors = ['bar', 'underline', 'block'] as const
 const storageKey = 'cleancode.terminal-display.v1'
-const family = 'SFMono-Regular, Cascadia Mono, Consolas, Liberation Mono, Menlo, monospace'
 const limit = (n: unknown, min: number, max: number, initial: number) =>
   typeof n === 'number' && n >= min && n <= max ? n : initial
 function load() {
@@ -35,6 +32,19 @@ function load() {
 }
 let state = load()
 const subscribers = new Set<() => void>()
+// xterm caches cell metrics. Apply a web font by name only once it can be measured.
+function prepareFont(font: TerminalFont) {
+  if (fontReady(font)) return
+  void document.fonts.load(fontDescriptor(font)).then(
+    () => {
+      if (state.font === font) subscribers.forEach((fn) => fn())
+    },
+    () => {
+      // Keep the system fallback if a bundled font fails to load.
+    }
+  )
+}
+prepareFont(state.font)
 export const display = () => state
 export function subscribeDisplay(fn: () => void) {
   subscribers.add(fn)
@@ -43,7 +53,9 @@ export function subscribeDisplay(fn: () => void) {
   }
 }
 export function updateDisplay(patch: Partial<typeof state>) {
+  const previous = state.font
   state = { ...state, ...patch }
+  if (previous !== state.font) prepareFont(state.font)
   try {
     localStorage.setItem(storageKey, JSON.stringify(state))
   } catch {
@@ -53,7 +65,10 @@ export function updateDisplay(patch: Partial<typeof state>) {
 }
 export function displayOptions() {
   return {
-    fontFamily: state.font === 'system' ? family : '"' + state.font + '", ' + family,
+    fontFamily:
+      state.font === 'system' || !fontReady(state.font)
+        ? defaultFontFamily
+        : '"' + state.font + '", ' + defaultFontFamily,
     fontSize: state.size,
     lineHeight: state.height,
     letterSpacing: state.spacing,

@@ -55,6 +55,22 @@ it.each([{ options: [] }, { options: [{ value: 'a', label: 'A', disabled: true }
   }
 )
 
+it('can align a wider menu with the right edge of its trigger', () => {
+  render(
+    <ChoiceSelect
+      label="Choice"
+      value="a"
+      align="end"
+      options={[{ value: 'a', label: 'A' }]}
+      onChange={vi.fn()}
+    />
+  )
+  const trigger = screen.getByRole('button', { name: 'Choice' })
+  vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(500, 180, 120, 28))
+  fireEvent.click(trigger)
+  expect(screen.getByRole('menu')).toHaveStyle({ left: '420px', width: '200px' })
+})
+
 it('opens upward within available viewport space', () => {
   render(
     <ChoiceSelect
