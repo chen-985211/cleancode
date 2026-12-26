@@ -47,8 +47,10 @@
   --cc-segment-text: #55585d;
   --cc-segment-hover-text: #25272b;
   --cc-segment-active-text: #202124;
+  --cc-settings-switch-off: var(--cc-border-strong);
   --cc-settings-switch-on: #6b87aa;
-  --cc-settings-switch-thumb: var(--cc-primary-contrast);
+  --cc-settings-switch-thumb-off: var(--cc-primary-contrast);
+  --cc-settings-switch-thumb-on: var(--cc-settings-switch-thumb-off);
   --cc-settings-navigation-selection: var(--cc-settings-selection-surface);
   --cc-settings-navigation-foreground: var(--cc-settings-selection-foreground);
   --cc-settings-navigation-accent: var(--cc-settings-selection-accent);
@@ -195,8 +197,12 @@
   --cc-segment-text: #b4b4b9;
   --cc-segment-hover-text: #fafafa;
   --cc-segment-active-text: #18181b;
-  --cc-settings-switch-on: #566f8a;
-  --cc-settings-switch-thumb: #e2e8f0;
+  --cc-settings-switch-off: #37373b;
+  --cc-settings-switch-on: #ededf1;
+  --cc-settings-switch-thumb-off: #ffffff;
+  --cc-settings-switch-thumb-on: #191a1e;
+  --cc-easing-switch-track: linear;
+  --cc-easing-switch-thumb: steps(2, jump-none);
   --cc-settings-navigation-selection: var(--cc-settings-selection-surface);
   --cc-settings-navigation-foreground: var(--cc-settings-selection-foreground);
   --cc-settings-navigation-accent: var(--cc-settings-selection-accent);
@@ -362,8 +368,8 @@
   --cc-primary-wash: rgb(58 58 58 / 10%);
   --cc-selection-overlay: rgb(58 58 58 / 5%);
   --cc-border-strong: #c9c9c9;
+  --cc-settings-switch-off: var(--cc-border-strong);
   --cc-settings-switch-on: #606060;
-  --cc-settings-switch-thumb: #ffffff;
 }
 
 :root[data-theme='dark']
@@ -421,8 +427,6 @@
   --cc-settings-navigation-selection: var(--cc-settings-selection-surface);
   --cc-settings-navigation-foreground: var(--cc-settings-selection-foreground);
   --cc-settings-navigation-accent: var(--cc-settings-selection-accent);
-  --cc-settings-switch-on: #7b7b7b;
-  --cc-settings-switch-thumb: #eeeeee;
   --cc-scrollbar: rgb(180 180 180 / 48%);
   --cc-directional-menu-hover: #3a3a3a;
 
