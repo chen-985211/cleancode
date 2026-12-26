@@ -65,11 +65,11 @@ export function WorkspaceDefaultsContents({
   }
   const total = value.agents.reduce((sum, agent) => sum + agent.count, 0)
   return (
-    <div className="workspace-defaults-sections">
+    <div className="workspace-defaults-sections settings-group-surface">
       <section aria-label={t('workspaceDefaults.agent')}>
         <header>
           <div>
-            <h3>{t('workspaceDefaults.agent')}</h3>
+            <h4>{t('workspaceDefaults.agent')}</h4>
             <p>{t('workspaceDefaults.agentHint')}</p>
           </div>
           <WorkspaceDefaultsPicker
@@ -92,63 +92,48 @@ export function WorkspaceDefaultsContents({
           />
         </header>
         <WorkspaceDefaultsRows
-          rows={
-            value.agents.length
-              ? value.agents.map((agent) => {
-                  const provider = providers.find((item) => item.id === agent.providerId)
-                  const name =
-                    provider?.name ?? t('workspaceDefaults.unavailable', { name: agent.providerId })
-                  return {
-                    id: agent.providerId,
-                    content: (
-                      <div className="workspace-defaults-row">
-                        <span className="workspace-defaults-glyph">
-                          {provider?.icon ?? <RobotIcon size={20} aria-hidden="true" />}
-                        </span>
-                        <span className="workspace-defaults-name">{name}</span>
-                        <Quantity
-                          name={name}
-                          count={agent.count}
-                          maximum={MAX_WORKSPACE_DEFAULT_AGENTS - total + agent.count}
-                          onChange={(count) =>
-                            onChange({
-                              ...value,
-                              agents: value.agents.map((item) =>
-                                item.providerId === agent.providerId ? { ...item, count } : item
-                              )
-                            })
-                          }
-                        />
-                        <WorkspaceDefaultsButton
-                          className="workspace-defaults-remove"
-                          aria-label={t('workspaceDefaults.remove', { name })}
-                          onClick={(event) => {
-                            focusAdd(event)
-                            onChange({
-                              ...value,
-                              agents: value.agents.filter(
-                                (item) => item.providerId !== agent.providerId
-                              )
-                            })
-                          }}
-                        >
-                          <XIcon size={15} aria-hidden="true" />
-                        </WorkspaceDefaultsButton>
-                      </div>
-                    )
-                  }
-                })
-              : [
-                  {
-                    id: 'empty',
-                    content: (
-                      <p className="workspace-defaults-empty">
-                        {t('workspaceDefaults.emptyAgents')}
-                      </p>
-                    )
-                  }
-                ]
-          }
+          rows={value.agents.map((agent) => {
+            const provider = providers.find((item) => item.id === agent.providerId)
+            const name =
+              provider?.name ?? t('workspaceDefaults.unavailable', { name: agent.providerId })
+            return {
+              id: agent.providerId,
+              content: (
+                <div className="workspace-defaults-row">
+                  <span className="workspace-defaults-glyph">
+                    {provider?.icon ?? <RobotIcon size={20} aria-hidden="true" />}
+                  </span>
+                  <span className="workspace-defaults-name">{name}</span>
+                  <Quantity
+                    name={name}
+                    count={agent.count}
+                    maximum={MAX_WORKSPACE_DEFAULT_AGENTS - total + agent.count}
+                    onChange={(count) =>
+                      onChange({
+                        ...value,
+                        agents: value.agents.map((item) =>
+                          item.providerId === agent.providerId ? { ...item, count } : item
+                        )
+                      })
+                    }
+                  />
+                  <WorkspaceDefaultsButton
+                    className="workspace-defaults-remove"
+                    aria-label={t('workspaceDefaults.remove', { name })}
+                    onClick={(event) => {
+                      focusAdd(event)
+                      onChange({
+                        ...value,
+                        agents: value.agents.filter((item) => item.providerId !== agent.providerId)
+                      })
+                    }}
+                  >
+                    <XIcon size={15} aria-hidden="true" />
+                  </WorkspaceDefaultsButton>
+                </div>
+              )
+            }
+          })}
         />
         {total >= MAX_WORKSPACE_DEFAULT_AGENTS ? (
           <p className="workspace-defaults-description">
@@ -159,7 +144,7 @@ export function WorkspaceDefaultsContents({
       <section aria-label={t('workspaceDefaults.templates')}>
         <header>
           <div>
-            <h3>{t('workspaceDefaults.templates')}</h3>
+            <h4>{t('workspaceDefaults.templates')}</h4>
             <p>
               {t('workspaceDefaults.templateHint', {
                 count: MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
@@ -192,94 +177,80 @@ export function WorkspaceDefaultsContents({
           />
         </header>
         <WorkspaceDefaultsRows
-          rows={
-            value.templates.length
-              ? value.templates.map((selected) => {
-                  const template = templates.find((item) => item.id === selected.templateId)
-                  const name =
-                    template?.name ??
-                    t('workspaceDefaults.unavailable', { name: selected.templateId })
-                  const source = template?.source
-                  return {
-                    id: selected.templateId,
-                    content: (
-                      <div className="workspace-defaults-row">
-                        <span className="workspace-defaults-glyph">
-                          <WorkbenchIcon
-                            role={template ? templateIconRoles[template.type] : 'warning'}
-                            size={20}
-                          />
-                        </span>
-                        <div className="workspace-defaults-name">
-                          <span>{name}</span>
-                          {source ? (
-                            <small>
-                              {source === 'project' ? (
-                                <FolderIcon size={12} aria-hidden="true" />
-                              ) : (
-                                <GlobeIcon size={12} aria-hidden="true" />
-                              )}
-                              {t(
-                                source === 'project'
-                                  ? 'workspaceDefaults.projectSource'
-                                  : 'workspaceDefaults.globalSource'
-                              )}
-                            </small>
-                          ) : null}
-                        </div>
-                        <div className="workspace-defaults-template-options">
-                          <label>
-                            <span>{t('workspaceDefaults.runHint')}</span>
-                            <ApplicationSettingsSwitch
-                              checked={selected.runAfterPlacement}
-                              label={t('workspaceDefaults.run', { name })}
-                              onClick={() =>
-                                toggleTemplateOption(selected.templateId, 'runAfterPlacement')
-                              }
-                            />
-                          </label>
-                          <label>
-                            <span>{t('quickExecution.label')}</span>
-                            <ApplicationSettingsSwitch
-                              checked={selected.addToQuickExecution === true}
-                              disabled={quickExecutionLimitReached && !selected.addToQuickExecution}
-                              label={t('workspaceDefaults.addToQuickExecution', { name })}
-                              onClick={() =>
-                                toggleTemplateOption(selected.templateId, 'addToQuickExecution')
-                              }
-                            />
-                          </label>
-                        </div>
-                        <WorkspaceDefaultsButton
-                          className="workspace-defaults-remove"
-                          aria-label={t('workspaceDefaults.remove', { name })}
-                          onClick={(event) => {
-                            focusAdd(event)
-                            onChange({
-                              ...value,
-                              templates: value.templates.filter(
-                                (item) => item.templateId !== selected.templateId
-                              )
-                            })
-                          }}
-                        >
-                          <XIcon size={15} aria-hidden="true" />
-                        </WorkspaceDefaultsButton>
-                      </div>
-                    )
-                  }
-                })
-              : [
-                  {
-                    id: 'empty',
-                    content: (
-                      <p className="workspace-defaults-empty">
-                        {t('workspaceDefaults.emptyTemplates')}
-                      </p>
-                    )
-                  }
-                ]
-          }
+          rows={value.templates.map((selected) => {
+            const template = templates.find((item) => item.id === selected.templateId)
+            const name =
+              template?.name ?? t('workspaceDefaults.unavailable', { name: selected.templateId })
+            const source = template?.source
+            return {
+              id: selected.templateId,
+              content: (
+                <div className="workspace-defaults-row">
+                  <span className="workspace-defaults-glyph">
+                    <WorkbenchIcon
+                      role={template ? templateIconRoles[template.type] : 'warning'}
+                      size={20}
+                    />
+                  </span>
+                  <div className="workspace-defaults-name">
+                    <span>{name}</span>
+                    {source ? (
+                      <small>
+                        {source === 'project' ? (
+                          <FolderIcon size={12} aria-hidden="true" />
+                        ) : (
+                          <GlobeIcon size={12} aria-hidden="true" />
+                        )}
+                        {t(
+                          source === 'project'
+                            ? 'workspaceDefaults.projectSource'
+                            : 'workspaceDefaults.globalSource'
+                        )}
+                      </small>
+                    ) : null}
+                  </div>
+                  <div className="workspace-defaults-template-options">
+                    <label>
+                      <span>{t('workspaceDefaults.runHint')}</span>
+                      <ApplicationSettingsSwitch
+                        checked={selected.runAfterPlacement}
+                        label={t('workspaceDefaults.run', { name })}
+                        onClick={() =>
+                          toggleTemplateOption(selected.templateId, 'runAfterPlacement')
+                        }
+                      />
+                    </label>
+                    <label>
+                      <span>{t('quickExecution.label')}</span>
+                      <ApplicationSettingsSwitch
+                        checked={selected.addToQuickExecution === true}
+                        disabled={quickExecutionLimitReached && !selected.addToQuickExecution}
+                        label={t('workspaceDefaults.addToQuickExecution', { name })}
+                        onClick={() =>
+                          toggleTemplateOption(selected.templateId, 'addToQuickExecution')
+                        }
+                      />
+                    </label>
+                  </div>
+                  <WorkspaceDefaultsButton
+                    className="workspace-defaults-remove"
+                    aria-label={t('workspaceDefaults.remove', { name })}
+                    onClick={(event) => {
+                      focusAdd(event)
+                      onChange({
+                        ...value,
+                        templates: value.templates.filter(
+                          (item) => item.templateId !== selected.templateId
+                        )
+                      })
+                    }}
+                  >
+                    <XIcon size={15} aria-hidden="true" />
+                  </WorkspaceDefaultsButton>
+                </div>
+              )
+            }
+          })}
         />
       </section>
     </div>

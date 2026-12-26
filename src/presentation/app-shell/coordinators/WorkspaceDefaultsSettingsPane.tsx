@@ -30,10 +30,10 @@ export function WorkspaceDefaultsSettingsPane({
       <header className="workspace-defaults-settings-header">
         <div className="workspace-defaults-settings-heading">
           <h2>{t('settings.workspace.title')}</h2>
+          {selected ? (
+            <p className="workspace-defaults-description">{t('workspaceDefaults.description')}</p>
+          ) : null}
         </div>
-        {selected ? (
-          <p className="workspace-defaults-description">{t('workspaceDefaults.description')}</p>
-        ) : null}
         {selected && window.cleancode?.getWorkspaceDefaults ? (
           <div className="workspace-defaults-project-context">
             <span className="workspace-defaults-project-context-label">

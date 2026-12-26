@@ -44,33 +44,133 @@ describe('workspace defaults in application settings', () => {
       />
     )
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(2)
-    expect(screen.getByRole('region', { name: '新工作区预览' })).toHaveTextContent('Test Agent × 2')
-    const files = screen.getByLabelText('将这些文件复制到新工作区')
+    expect(screen.queryByRole('region', { name: '新工作区预览' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: '预览新工作区' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '手动输入路径' }))
+    const files = screen.getByRole('textbox', { name: '文件路径' })
     fireEvent.change(files, { target: { value: '../secrets' } })
     expect(files).toHaveAttribute('aria-invalid', 'true')
-    fireEvent.change(screen.getByLabelText('新分支名称前缀'), { target: { value: 'feat/' } })
-    expect(screen.getByRole('region', { name: '新工作区预览' })).toHaveTextContent(
-      'worktrees/project/feat/'
-    )
-    const preview = screen.getByRole('switch', { name: '预览新工作区' })
-    fireEvent.click(preview)
-    expect(screen.queryByRole('region', { name: '新工作区预览' })).toBeNull()
-    fireEvent.click(preview)
-    expect(screen.getByRole('region', { name: '新工作区预览' })).toHaveTextContent('Test Agent × 2')
+    const choosePrefix = screen.getByRole('button', { name: '新分支名称前缀' })
+    expect(choosePrefix).toHaveTextContent('不添加前缀')
+    fireEvent.click(choosePrefix)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'feat/' }))
     expect(store.get('/project')?.value.creation?.prefix).toBe('feat/')
     expect(store.get('/project')?.value.creation?.files).toEqual([])
     fireEvent.change(files, { target: { value: 'local.ini' } })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(store.get('/project')?.value.creation?.files).toEqual(['local.ini'])
-    const prefix = screen.getByLabelText('新分支名称前缀')
+    fireEvent.click(choosePrefix)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '自定义' }))
+    const prefix = screen.getByRole('textbox', { name: '自定义前缀' })
+    expect(prefix).toHaveFocus()
     fireEvent.change(prefix, { target: { value: 'invalid..' } })
     expect(prefix).toHaveAttribute('aria-invalid', 'true')
     expect(store.get('/project')?.value.creation?.prefix).toBe('feat/')
     fireEvent.change(files, { target: { value: 'readme.md' } })
     expect(store.get('/project')?.value.creation?.files).toEqual(['readme.md'])
     expect(prefix).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.change(prefix, { target: { value: 'team/' } })
+    expect(store.get('/project')?.value.creation?.prefix).toBe('team/')
+    fireEvent.click(choosePrefix)
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '不添加前缀' }))
+    expect(store.get('/project')?.value.creation?.prefix).toBe('')
+    expect(screen.queryByRole('textbox', { name: '自定义前缀' })).toBeNull()
     await act(async () => finishSave())
   })
+
+  it.each([
+    ['/repo', '/repo/', '/repo-other/config'],
+    ['C:\\Users\\Repo\\', 'C:\\Users\\Repo\\', 'C:\\Users\\Repo-old\\config']
+  ])(
+    'picks only files in %s and keeps existing settings on errors',
+    async (directory, root, outside) => {
+      const workbench = createWorkbenchSnapshot(directory, 'Project')
+      const paths = new Map<File, string>()
+      const initial: WorkspaceDefaults = {
+        templates: [],
+        agents: [],
+        creation: { base: 'local', location: 'home', prefix: 'team/', files: ['.env'] }
+      }
+      const store = new WorkspaceDefaultsAutosave(async (_, defaults) => ({
+        defaults,
+        removedTemplateIds: []
+      }))
+      Object.defineProperty(window, 'cleancode', {
+        configurable: true,
+        value: {
+          getWorkspaceDefaults: async () => ({ defaults: initial, removedTemplateIds: [] }),
+          listBlockTemplates: async () => [],
+          discoverCreatableAgentProviders: async () => [],
+          getAgentProviderPreferences: async () => ({ disabledProviderIds: [] }),
+          listWorkspaceInitializations: async () => [],
+          getPathForFile: (file: File) => paths.get(file)
+        }
+      })
+      render(
+        <WorkspaceDefaultsDialogLoader
+          workbench={workbench}
+          autosaveStore={store}
+          onResume={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      )
+      const pick = await screen.findByRole('button', { name: '选择文件' })
+      expect(screen.getByRole('textbox', { name: '自定义前缀' })).not.toHaveFocus()
+      expect(screen.getByRole('button', { name: '新工作区的保存位置' })).toHaveTextContent(
+        '个人目录'
+      )
+      expect(screen.getByRole('button', { name: '新分支默认基于哪个分支' })).toHaveTextContent(
+        '优先当前本地分支'
+      )
+      expect(screen.getByRole('textbox', { name: '自定义前缀' })).toHaveValue('team/')
+      const chooser = document.querySelector<HTMLInputElement>('input[type="file"]')!
+      expect(chooser.multiple).toBe(true)
+      const open = vi.spyOn(chooser, 'click')
+      fireEvent.click(pick)
+      expect(open).toHaveBeenCalled()
+      const select = (...names: string[]) => {
+        const files = names.map((name) => {
+          const file = new File([], name.split(/[\\/]/).at(-1)!)
+          paths.set(file, name)
+          return file
+        })
+        fireEvent.change(chooser, { target: { files } })
+      }
+      select(root + '.env', root + 'config' + root.slice(-1) + 'app.ini', root + 'notes.txt')
+      const saved = () => store.get(directory)?.value.creation
+      expect(saved()).toEqual({
+        ...initial.creation,
+        files: ['.env', 'config/app.ini', 'notes.txt']
+      })
+      select(root + 'other.txt', outside)
+      expect(screen.getByRole('alert')).toHaveTextContent('当前项目')
+      expect(saved()?.files).toEqual(['.env', 'config/app.ini', 'notes.txt'])
+      select(root + '../bad')
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      const large = new File([], 'large')
+      Object.defineProperty(large, 'size', { value: 16 * 1024 * 1024 + 1 })
+      paths.set(large, root + 'large')
+      fireEvent.change(chooser, { target: { files: [large] } })
+      expect(screen.getByRole('alert')).toHaveTextContent('16 MiB')
+      select(...Array.from({ length: 62 }, (_, index) => root + 'file' + index))
+      expect(screen.getByRole('alert')).toHaveTextContent('64')
+      expect(saved()?.files).toEqual(['.env', 'config/app.ini', 'notes.txt'])
+      fireEvent.click(screen.getByRole('button', { name: '移除 config/app.ini' }))
+      expect(screen.getByRole('button', { name: '移除 notes.txt' })).toHaveFocus()
+      expect(saved()?.files).toEqual(['.env', 'notes.txt'])
+      expect(screen.queryByRole('alert')).toBeNull()
+      select()
+      expect(saved()?.files).toEqual(['.env', 'notes.txt'])
+      fireEvent.click(screen.getByRole('button', { name: '手动输入路径' }))
+      const manual = screen.getByRole('textbox', { name: '文件路径' })
+      expect(manual).toHaveValue('.env\nnotes.txt')
+      fireEvent.change(manual, { target: { value: 'custom.ini' } })
+      fireEvent.click(screen.getByRole('button', { name: '完成' }))
+      expect(screen.getByRole('button', { name: '移除 custom.ini' })).toBeInTheDocument()
+      await waitFor(() => expect(saved()?.files).toEqual(['custom.ini']))
+    }
+  )
 
   it('loads and saves the selected project without applying content to its existing canvas', async () => {
     const first = createWorkbenchSnapshot('/first', 'First')
@@ -136,9 +236,28 @@ describe('workspace defaults in application settings', () => {
         defaults: { templates: [], agents: [{ providerId: 'test-agent', count: 1 }] }
       })
     )
+    for (const [label, choice] of [
+      ['新工作区的保存位置', '个人目录'],
+      ['新分支默认基于哪个分支', '优先当前本地分支'],
+      ['新分支名称前缀', 'fix/']
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: choice }))
+    }
+    await waitFor(() =>
+      expect(saved.get('/second')?.creation).toEqual({
+        location: 'home',
+        base: 'local',
+        prefix: 'fix/',
+        files: []
+      })
+    )
     fireEvent.click(switcher)
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'First' }))
     expect(screen.getByRole('button', { name: '切换项目：First' })).toHaveFocus()
+    expect(await screen.findByRole('button', { name: '新分支名称前缀' })).toHaveTextContent(
+      '不添加前缀'
+    )
     fireEvent.click(await screen.findByRole('button', { name: '添加 Agent' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Test Agent' }))
     await waitFor(() =>
@@ -152,6 +271,7 @@ describe('workspace defaults in application settings', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Second' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(1)
+    expect(screen.getByRole('button', { name: '新分支名称前缀' })).toHaveTextContent('fix/')
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
     expect(apply).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

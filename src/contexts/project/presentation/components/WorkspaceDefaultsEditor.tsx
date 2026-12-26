@@ -1,4 +1,3 @@
-import { WorkspacePreview } from './WorkspacePreview'
 import { WorkspaceCreationFields } from './WorkspaceCreationFields'
 import type { ReactNode } from 'react'
 import type { WorkspaceDefaults } from '../../application/dto/WorkspaceInitializationDetails'
@@ -39,19 +38,18 @@ export function WorkspaceDefaultsEditor({
     >
       {recovery}
       <fieldset className="workspace-defaults-fields">
-        <WorkspacePreview
-          projectDirectory={projectDirectory}
-          defaults={defaults}
-          templates={templates}
-          providers={providers}
-        />
+        <h3 className="settings-group-title">{t('settings.creation.defaults')}</h3>
         <WorkspaceDefaultsContents
           value={defaults}
           templates={templates}
           providers={providers}
           onChange={autosave.onChange}
         />
-        <WorkspaceCreationFields defaults={defaults} onChange={autosave.onChange} />
+        <WorkspaceCreationFields
+          projectDirectory={projectDirectory}
+          defaults={defaults}
+          onChange={autosave.onChange}
+        />
       </fieldset>
       {autosave.error ? (
         <div className="workspace-defaults-save-status" role="alert">

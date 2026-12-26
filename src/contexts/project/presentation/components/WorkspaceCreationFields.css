@@ -1,0 +1,108 @@
+.workspace-creation {
+  --workspace-field-width: min(100%, calc(200px + max(0px, var(--ui-step, 0px)) * 14));
+  margin-top: 24px;
+}
+.workspace-creation .choice-select-trigger {
+  width: var(--workspace-field-width);
+  font-weight: 500;
+  box-shadow: var(--cc-shadow-xs);
+}
+.workspace-prefix {
+  display: grid;
+  gap: 8px;
+  width: var(--workspace-field-width);
+}
+.workspace-prefix input,
+.workspace-paths textarea {
+  width: 100%;
+  min-width: 0;
+  font-size: calc(13px + var(--ui-step, 0px));
+  user-select: text;
+}
+.workspace-file-actions {
+  display: inline-flex;
+  max-width: 100%;
+}
+.workspace-file-actions .workspace-defaults-button {
+  font-size: calc(12px + var(--ui-step, 0px));
+  min-height: 32px;
+  padding-inline: 10px;
+}
+.workspace-file-actions:has(.workspace-defaults-add) {
+  width: var(--workspace-field-width);
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  border: 1px solid var(--cc-border);
+  box-shadow: var(--cc-shadow-xs);
+}
+.workspace-file-actions .workspace-defaults-add {
+  flex: 1;
+  border-end-end-radius: 0;
+  border-start-end-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+.workspace-file-actions .workspace-edit-paths {
+  color: var(--cc-muted-strong);
+}
+.workspace-file-actions .workspace-defaults-add + .workspace-edit-paths {
+  border-left: 1px solid var(--cc-border);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.workspace-copy-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 18px;
+}
+.workspace-copy-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 7px;
+  border-top: 1px solid var(--cc-border);
+  font-size: calc(13px + var(--ui-step, 0px));
+}
+.workspace-copy-list span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.workspace-copy-list svg {
+  color: var(--cc-muted-strong);
+}
+.workspace-paths {
+  margin-inline: 18px;
+  padding-bottom: 14px;
+  font-size: calc(12px + var(--ui-step, 0px));
+  line-height: 1.5;
+  color: var(--cc-muted-strong);
+}
+.workspace-paths p {
+  margin: 6px 0 0;
+}
+.workspace-paths textarea {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  color: var(--cc-foreground);
+  line-height: 1.5;
+  resize: vertical;
+}
+.workspace-creation :is(input, textarea):focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: 1px;
+}
+.workspace-creation [aria-invalid='true'] {
+  border-color: var(--cc-danger);
+}
+.workspace-creation .workspace-defaults-error {
+  font-size: calc(12px + var(--ui-step, 0px));
+  color: var(--cc-danger);
+}
+.workspace-creation .settings-group-surface > [role='alert'] {
+  margin: 0 18px 14px;
+}

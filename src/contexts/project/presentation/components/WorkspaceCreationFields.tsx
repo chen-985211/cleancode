@@ -5,14 +5,20 @@ import {
 } from '../../application/dto/WorkspaceInitializationDetails'
 import { ChoiceSelect } from '../../../../presentation/shared/components/ChoiceSelect'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
+import { WorkspaceCopyFiles } from './WorkspaceCopyFiles'
+import './WorkspaceCreationFields.css'
 
 type Creation = NonNullable<WorkspaceDefaults['creation']>
+const prefixes = ['', 'feat/', 'fix/']
+
 export function WorkspaceCreationFields({
+  projectDirectory,
   defaults,
   onChange
 }: {
-  defaults: WorkspaceDefaults
-  onChange: (defaults: WorkspaceDefaults) => void
+  readonly projectDirectory?: string
+  readonly defaults: WorkspaceDefaults
+  readonly onChange: (defaults: WorkspaceDefaults) => void
 }) {
   const { t } = useI18n()
   const creation: Creation = defaults.creation ?? {
@@ -21,107 +27,124 @@ export function WorkspaceCreationFields({
     base: 'remote',
     files: []
   }
-  const [draft, setDraft] = useState<{ prefix: string; files: string }>({
-    prefix: creation.prefix,
-    files: creation.files.join('\n')
-  })
-  const id = useId()
-  const [invalid, setInvalid] = useState({ prefix: false, files: false })
-  function edit(field: keyof typeof draft, value: string) {
-    setDraft((prev) => ({ ...prev, [field]: value }))
-    // Validate against the last accepted sibling, not an unrelated unfinished input.
+  const [editingPrefix, setEditingPrefix] = useState(false)
+  const custom = editingPrefix || !prefixes.includes(creation.prefix)
+  const [prefix, setPrefix] = useState(creation.prefix)
+  const [invalid, setInvalid] = useState(false)
+  const prefixError = useId()
+
+  // Only validate one draft at a time. An unfinished field must not block the others.
+  function save(change: Partial<Creation>) {
     let parsed: Creation
     try {
-      parsed = normalizeWorkspaceCreation({
-        ...creation,
-        [field]:
-          field === 'prefix'
-            ? value
-            : value
-                .split(/\r?\n/)
-                .map((line) => line.trim())
-                .filter(Boolean)
-      })
+      parsed = normalizeWorkspaceCreation({ ...creation, ...change })
     } catch {
-      setInvalid((prev) => ({ ...prev, [field]: true }))
-      return
+      return false
     }
-    setInvalid((prev) => ({ ...prev, [field]: false }))
     onChange({ ...defaults, creation: parsed })
+    return true
   }
-  const baseLabel = t('settings.creation.base')
+
+  function editPrefix(value: string) {
+    setPrefix(value)
+    setInvalid(!save({ prefix: value }))
+  }
+
   const locationLabel = t('settings.creation.location')
-  const baseOptions = [
-    { value: 'remote', label: t('settings.creation.remote') },
-    { value: 'local', label: t('settings.creation.local') }
-  ]
+  const baseLabel = t('settings.creation.base')
+  const prefixLabel = t('settings.creation.prefix')
   return (
-    <section className="workspace-creation">
-      <h3 className="settings-group-title">{t('settings.creation.options')}</h3>
-      <div className="settings-group-surface">
-        <div className="workspace-creation-row">
-          <span>{locationLabel}</span>
-          <ChoiceSelect
-            label={locationLabel}
-            value={creation.location}
-            options={[
-              { value: 'nearby', label: t('settings.creation.near') },
-              { value: 'home', label: t('settings.creation.home') }
-            ]}
-            onChange={(v) =>
-              onChange({
-                ...defaults,
-                creation: { ...creation, location: v === 'home' ? 'home' : 'nearby' }
-              })
-            }
-          />
+    <>
+      <section className="workspace-creation">
+        <h3 className="settings-group-title">{t('settings.creation.options')}</h3>
+        <div className="settings-group-surface">
+          <div className="pref-row">
+            <div>
+              <strong>{locationLabel}</strong>
+              <p>
+                {t(
+                  creation.location === 'home'
+                    ? 'settings.creation.homeHelp'
+                    : 'settings.creation.nearHelp'
+                )}
+              </p>
+            </div>
+            <ChoiceSelect
+              label={locationLabel}
+              value={creation.location}
+              pointerPolicy="passthrough"
+              options={[
+                { value: 'nearby', label: t('settings.creation.near') },
+                { value: 'home', label: t('settings.creation.home') }
+              ]}
+              onChange={(value) => save({ location: value === 'home' ? 'home' : 'nearby' })}
+            />
+          </div>
+          <div className="pref-row">
+            <div>
+              <strong>{baseLabel}</strong>
+              <p>{t('settings.creation.baseHelp')}</p>
+            </div>
+            <ChoiceSelect
+              label={baseLabel}
+              value={creation.base}
+              pointerPolicy="passthrough"
+              options={[
+                { value: 'remote', label: t('settings.creation.remote') },
+                { value: 'local', label: t('settings.creation.local') }
+              ]}
+              onChange={(value) => save({ base: value === 'local' ? 'local' : 'remote' })}
+            />
+          </div>
+          <div className="pref-row">
+            <div>
+              <strong>{prefixLabel}</strong>
+              {invalid && (
+                <p className="workspace-defaults-error" id={prefixError} role="alert">
+                  {t('settings.creation.invalidPrefix')}
+                </p>
+              )}
+            </div>
+            <div className="workspace-prefix">
+              <ChoiceSelect
+                label={prefixLabel}
+                value={custom ? 'custom' : creation.prefix}
+                pointerPolicy="passthrough"
+                options={[
+                  ...prefixes.map((value) => ({
+                    value,
+                    label: value || t('settings.creation.noPrefix')
+                  })),
+                  { value: 'custom', label: t('settings.creation.custom') }
+                ]}
+                onChange={(value) => {
+                  setEditingPrefix(value === 'custom')
+                  if (value !== 'custom') editPrefix(value)
+                }}
+              />
+              {custom && (
+                <input
+                  autoFocus={editingPrefix}
+                  onFocus={(event) => event.currentTarget.select()}
+                  aria-label={t('settings.creation.customPrefix')}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? prefixError : undefined}
+                  value={prefix}
+                  maxLength={128}
+                  placeholder={t('settings.creation.prefixExample')}
+                  spellCheck={false}
+                  onChange={(event) => editPrefix(event.currentTarget.value)}
+                />
+              )}
+            </div>
+          </div>
         </div>
-        <div className="workspace-creation-row">
-          <span>{baseLabel}</span>
-          <ChoiceSelect
-            label={baseLabel}
-            value={creation.base}
-            options={baseOptions}
-            onChange={(v) =>
-              onChange({
-                ...defaults,
-                creation: { ...creation, base: v === 'local' ? 'local' : 'remote' }
-              })
-            }
-          />
-        </div>
-        <label className="workspace-creation-row">
-          {t('settings.creation.prefix')}
-          <input
-            value={draft.prefix}
-            maxLength={128}
-            aria-invalid={invalid.prefix}
-            aria-describedby={invalid.prefix ? id + '-prefix' : undefined}
-            onChange={(e) => edit('prefix', e.target.value)}
-          />
-        </label>
-        {invalid.prefix && (
-          <p id={id + '-prefix'} role="alert">
-            {t('settings.creation.invalidPrefix')}
-          </p>
-        )}
-        <label className="workspace-creation-row">
-          {t('settings.creation.files')}
-          <textarea
-            rows={2}
-            value={draft.files}
-            aria-invalid={invalid.files}
-            aria-describedby={invalid.files ? id + '-files' : id + '-hint'}
-            onChange={(e) => edit('files', e.target.value)}
-          />
-        </label>
-        <small id={id + '-hint'}>{t('settings.creation.hint')}</small>
-        {invalid.files && (
-          <p id={id + '-files'} role="alert">
-            {t('settings.creation.invalid')}
-          </p>
-        )}
-      </div>
-    </section>
+      </section>
+      <WorkspaceCopyFiles
+        projectDirectory={projectDirectory}
+        files={creation.files}
+        onSave={(files) => save({ files })}
+      />
+    </>
   )
 }

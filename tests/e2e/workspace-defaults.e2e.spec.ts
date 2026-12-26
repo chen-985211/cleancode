@@ -157,10 +157,13 @@ describe('workspace default contents e2e', () => {
         accept: (count) => count === 0
       })
       await mkdir('test-results/workspace-defaults', { recursive: true })
-      const preview = editor.getByRole('region', { name: '新工作区预览' })
-      expect(await preview.textContent()).toContain('Codex × 2')
-      expect(await preview.textContent()).toContain('Startup')
-      expect(await preview.textContent()).toContain('快捷执行栏')
+      expect(await editor.getByRole('region', { name: '新工作区预览' }).count()).toBe(0)
+      expect(await editor.getByRole('switch', { name: '预览新工作区' }).count()).toBe(0)
+      expect(await editor.getByRole('spinbutton', { name: 'Codex 数量' }).inputValue()).toBe('2')
+      expect(await editor.getByRole('switch', { name: '自动运行 Startup' }).isChecked()).toBe(true)
+      expect(
+        await editor.getByRole('switch', { name: '将 Notes 加入快捷执行栏' }).isChecked()
+      ).toBe(true)
       await page
         .locator('[data-application-settings-pane-role="current"]')
         .evaluate((el) => el.scrollTo(0, 0))
@@ -174,12 +177,6 @@ describe('workspace default contents e2e', () => {
       await page.screenshot({ path: 'test-results/workspace-defaults/project-picker.png' })
       await page.keyboard.press('Tab')
       await page.locator('.workspace-defaults-project-menu').waitFor({ state: 'detached' })
-      expect(
-        await editor
-          .getByRole('switch', { name: '预览新工作区' })
-          .evaluate((button) => button === document.activeElement)
-      ).toBe(true)
-      await page.keyboard.press('Tab')
       expect(
         await editor
           .getByRole('button', { name: '添加 Agent', exact: true })
@@ -200,6 +197,9 @@ describe('workspace default contents e2e', () => {
         width: window.innerWidth,
         height: window.innerHeight
       }))
+      await page.setViewportSize({ width: 1200, height: 1040 })
+      await editor.getByRole('button', { name: '选择文件' }).waitFor()
+      await page.screenshot({ path: 'test-results/settings/workspace-full.png', scale: 'css' })
       await page.setViewportSize({ width: 720, height: 560 })
       await editor.getByRole('button', { name: '添加模板', exact: true }).scrollIntoViewIfNeeded()
       await editor.getByRole('button', { name: '添加模板', exact: true }).click()
@@ -447,8 +447,8 @@ describe('workspace default contents e2e', () => {
       await editor.getByRole('switch', { name: '自动运行 Startup', exact: true }).waitFor()
       expect(await editor.getByText(/不可用/).count()).toBe(0)
       await editor.getByRole('switch', { name: '将 Startup 加入快捷执行栏', exact: true }).waitFor()
-      expect(await editor.getByRole('switch', { name: '预览新工作区' }).isChecked()).toBe(true)
-      expect(await editor.getByRole('switch').count()).toBe(3)
+      expect(await editor.getByRole('switch', { name: '预览新工作区' }).count()).toBe(0)
+      expect(await editor.getByRole('switch').count()).toBe(2)
       await page.getByRole('button', { name: '返回工作区', exact: true }).click()
       await page.reload()
       await pollUntilState({

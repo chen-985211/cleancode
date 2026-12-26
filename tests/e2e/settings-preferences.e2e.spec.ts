@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { join, dirname, basename, posix } from 'node:path'
+import { join, dirname, basename } from 'node:path'
 import type { Locator } from 'playwright'
 import {
   createE2eWorkbench,
@@ -129,9 +129,40 @@ describe('application preferences in the desktop runtime', () => {
       await page.setViewportSize(wide)
       await page
         .locator('.application-settings-navigation')
+        .getByRole('button', { name: 'Workspaces', exact: true })
+        .click()
+      await button('Choose files').waitFor()
+      await capture('workspace-english')
+      await page.setViewportSize({ width: 600, height: 810 })
+      await page.locator('.application-settings-picker').waitFor()
+      await button('Choose files').scrollIntoViewIfNeeded()
+      await noOverflow()
+      await capture('workspace-english-compact')
+      await page.setViewportSize(wide)
+      await page
+        .locator('.application-settings-navigation')
         .getByRole('button', { name: 'Appearance', exact: true })
         .click()
       await page.getByRole('heading', { name: 'Appearance', exact: true }).waitFor()
+      const font = current.getByRole('spinbutton', { name: 'Interface font size' })
+      await font.fill('17')
+      await page
+        .locator('.application-settings-navigation')
+        .getByRole('button', { name: 'Workspaces', exact: true })
+        .click()
+      await button('Choose files').waitFor()
+      await page.setViewportSize({ width: 600, height: 730 })
+      await button('Choose files').scrollIntoViewIfNeeded()
+      await noOverflow()
+      await capture('workspace-english-large')
+      const actions = current.locator('.workspace-file-actions')
+      expect(await actions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.setViewportSize(wide)
+      await page
+        .locator('.application-settings-navigation')
+        .getByRole('button', { name: 'Appearance', exact: true })
+        .click()
+      await font.fill('14')
       await page.setViewportSize({ width: 600, height: 730 })
       await page.locator('.application-settings-picker').waitFor()
       await noOverflow()
@@ -182,6 +213,14 @@ describe('application preferences in the desktop runtime', () => {
       expect(await current.getByRole('heading', { name: /^已安装/ }).count()).toBe(1)
       expect(await current.getByRole('heading', { name: /^可安装/ }).count()).toBe(1)
       await capture('agents-light')
+      await pane('工作区')
+      await button('选择文件').waitFor()
+      expect(await current.getByRole('heading', { level: 3 }).allTextContents()).toEqual([
+        '默认内容',
+        'Git 与目录',
+        '文件'
+      ])
+      await capture('workspace-light')
       await pane('画布')
       await capture('canvas-light')
       const initialLight = await previewColor()
@@ -262,14 +301,34 @@ describe('application preferences in the desktop runtime', () => {
       await button('清理缓存').waitFor()
       await capture('storage')
       await pane('工作区')
-      await page.getByLabel('新分支名称前缀').fill('feat/')
+      await button('新分支名称前缀').waitFor()
+      expect(await current.getByRole('textbox').count()).toBe(0)
+      expect(await current.getByRole('switch', { name: '预览新工作区' }).count()).toBe(0)
+      await button('新分支名称前缀').click()
+      await page.getByRole('menuitemradio', { name: '自定义' }).click()
+      await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
+      const custom = current.getByRole('textbox', { name: '自定义前缀' })
+      expect(await custom.evaluate((el) => el === document.activeElement)).toBe(true)
+      await custom.fill('team/')
+      await button('手动输入路径').click()
+      const paths = current.getByRole('textbox', { name: '文件路径' })
+      await paths.fill('../outside.ini')
+      expect(await paths.getAttribute('aria-invalid')).toBe('true')
+      await current.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      await noOverflow()
+      await capture('workspace-custom')
+      await button('放弃无效修改').click()
+      await button('新分支名称前缀').click()
+      await page.getByRole('menuitemradio', { name: 'feat/' }).click()
+      await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
       await page.keyboard.press('Tab')
-      expect(
-        await page
-          .getByLabel('将这些文件复制到新工作区')
-          .evaluate((el) => el === document.activeElement)
-      ).toBe(true)
-      await page.getByLabel('将这些文件复制到新工作区').fill('local.ini')
+      expect(await button('选择文件').evaluate((el) => el === document.activeElement)).toBe(true)
+      const [chooser] = await Promise.all([
+        page.waitForEvent('filechooser'),
+        button('选择文件').click()
+      ])
+      await chooser.setFiles(join(cwd, 'local.ini'))
+      await button('移除 local.ini').waitFor()
       await pollUntilState({
         description: 'saved project defaults for the branch form',
         timeoutMs: 10000,
@@ -282,21 +341,15 @@ describe('application preferences in the desktop runtime', () => {
           ),
         accept: (value) => value?.files[0] === 'local.ini' && value.prefix === 'feat/'
       })
-      const preview = page.getByRole('region', { name: '新工作区预览' })
-      expect(await preview.textContent()).toContain(posix.join(basename(cwd), 'feat/'))
+      await button('移除 local.ini').scrollIntoViewIfNeeded()
+      await noOverflow()
       await capture('workspace-files')
-      await current.evaluate((el) => el.scrollTo(0, 0))
-      await capture('workspace')
-      expect(await solidCanvasColor(preview)).toBe(highDark)
-      await page.getByRole('switch', { name: '预览新工作区' }).click()
-      await preview.waitFor({ state: 'detached' })
       await pane('通用')
       await pane('工作区')
-      const workspaceSwitch = page.getByRole('switch', { name: '预览新工作区' })
-      expect(await workspaceSwitch.isChecked()).toBe(false)
-      await workspaceSwitch.click()
-      await preview.waitFor()
-      expect(await preview.textContent()).toContain('复制 1 个文件')
+      await button('移除 local.ini').waitFor()
+      await capture('workspace')
+      expect(await button('新分支名称前缀').textContent()).toContain('feat/')
+      expect(await current.getByRole('region', { name: '新工作区预览' }).count()).toBe(0)
       await button('返回工作区').click()
       await page.locator('#application-settings-dialog').waitFor({ state: 'hidden' })
       expect(await solidCanvasColor(canvas)).toBe(highDark)
