@@ -61,7 +61,9 @@ export const enSettingsMessages = {
   'settings.term.lines': 'This text includes line breaks. Pasting may run commands immediately.',
 
   'settings.term.font': 'Terminal font',
-  'settings.term.system': 'System monospace',
+  'settings.term.system': 'Default',
+  'settings.term.defaultFont': 'Default ({name})',
+  'settings.term.missingFont': '{name} (not installed)',
   'settings.term.size': 'Font size',
   'settings.term.height': 'Line height',
   'settings.term.spacing': 'Letter spacing',

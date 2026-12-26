@@ -36,12 +36,14 @@ export function PreferenceSelect<V extends string>({
   title,
   value,
   choices,
+  menuAlign,
   change,
   description
 }: {
   title: string
   value: V
   choices: readonly (readonly [V, string])[]
+  menuAlign?: 'start' | 'end'
   change: (value: V) => void
   description?: string
 }) {
@@ -49,6 +51,8 @@ export function PreferenceSelect<V extends string>({
     <PreferenceRow title={title} description={description}>
       <ChoiceSelect
         label={title}
+        align={menuAlign}
+        menuClassName="pref-choice-menu"
         value={value}
         options={choices.map(([id, label]) => ({ value: id, label }))}
         onChange={(id) => {

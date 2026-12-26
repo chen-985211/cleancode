@@ -510,7 +510,7 @@ describe('application preferences in the desktop runtime', () => {
         await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
         return terminalFont.evaluate((el) => el.getBoundingClientRect().width)
       }
-      const shortWidth = await selectFont('Menlo')
+      const shortWidth = await selectFont('Fira Code')
       const longWidth = await selectFont('Cascadia Code')
       expect(longWidth).toBeGreaterThan(shortWidth)
       expect(longWidth).toBeLessThanOrEqual(240)

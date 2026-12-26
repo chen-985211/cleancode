@@ -58,7 +58,9 @@ export const zhCNSettingsMessages = {
   'settings.term.lines': '文本包含多行或换行符，粘贴后可能立即执行命令。',
 
   'settings.term.font': '终端字体',
-  'settings.term.system': '系统等宽字体',
+  'settings.term.system': '默认',
+  'settings.term.defaultFont': '默认（{name}）',
+  'settings.term.missingFont': '{name}（未安装）',
   'settings.term.size': '终端字号',
   'settings.term.height': '行高',
   'settings.term.spacing': '字间距',

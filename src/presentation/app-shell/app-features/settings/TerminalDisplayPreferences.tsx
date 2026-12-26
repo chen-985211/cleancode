@@ -1,16 +1,19 @@
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { useI18n } from '../../../i18n/useI18n'
 import {
   display,
   displayOptions,
-  fonts,
   subscribeDisplay,
   terminalTypographyDefaults,
   updateDisplay,
   watchTerminalDisplay
 } from '../../../../contexts/run/presentation/terminal-surface/terminalDisplay'
+import {
+  terminalFontMenu,
+  type TerminalFont
+} from '../../../../contexts/run/presentation/terminal-surface/terminalFonts'
 import {
   readCanonicalTerminalTheme,
   readTerminalSourceTheme
@@ -24,9 +27,35 @@ import {
   PreferenceToggle
 } from './PreferenceRow'
 
+function readFontMenu() {
+  const context = document.fonts && document.createElement('canvas').getContext('2d')
+  // A missing local face renders with the fallback, which differs for the two probes.
+  return terminalFontMenu((name) => {
+    if (!context) return false
+    const width = (fallback: string) => {
+      context.font = `600 32px "${name}", ${fallback}`
+      return context.measureText('MWil01@').width
+    }
+    return width('serif') === width('sans-serif')
+  })
+}
+
 export function TerminalDisplayPreferences() {
   const { t } = useI18n()
   const data = useSyncExternalStore(subscribeDisplay, display)
+  const { defaultName, choices } = useMemo(() => readFontMenu(), [])
+  const fontChoices: [TerminalFont, string][] = [
+    [
+      'system',
+      defaultName
+        ? t('settings.term.defaultFont', { name: defaultName })
+        : t('settings.term.system')
+    ]
+  ]
+  if (data.font !== 'system' && !choices.includes(data.font)) {
+    fontChoices.push([data.font, t('settings.term.missingFont', { name: data.font })])
+  }
+  for (const font of choices) fontChoices.push([font, font])
   return (
     <>
       <section
@@ -42,8 +71,9 @@ export function TerminalDisplayPreferences() {
       <PreferenceGroup title={t('settings.term.type')}>
         <PreferenceSelect
           title={t('settings.term.font')}
+          menuAlign="end"
           value={data.font}
-          choices={fonts.map((f) => [f, f === 'system' ? t('settings.term.system') : f] as const)}
+          choices={fontChoices}
           change={(font) => updateDisplay({ font })}
         />
         <FontSizeControl
