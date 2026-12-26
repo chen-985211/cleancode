@@ -74,6 +74,7 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
 
 const cleancodeApi = {
   preferences: {
+    alert: (input: unknown) => invokeCleancode('cleancode:alert', input),
     read: () => invokeCleancode('cleancode:preferences-read'),
     update: (change: unknown) => invokeCleancode('cleancode:preferences-update', change)
   },

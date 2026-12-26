@@ -60,6 +60,7 @@ export const applicationSettingsPaneOrder = [
   'general',
   'appearance',
   'shortcuts',
+  'notify',
   'canvas',
   'workspace',
   'terminal',

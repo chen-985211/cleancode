@@ -1,3 +1,5 @@
+import { alertChannels } from '../../../shared/notifications/alertPreferences'
+import { workflowAlert } from './workflowAlerts'
 import { useCallback, useEffect, useRef } from 'react'
 
 import type { WorkflowRunSnapshot } from '../../../../contexts/run/application/dto/WorkflowRunSnapshot'
@@ -69,6 +71,14 @@ export function useTerminalWorkflowNotifications({
       const existing = publishedByRun.current.get(publicationKey)
       if (existing?.terminalStatusPublished) continue
 
+      const channel = workflowAlert(run)
+      if (channel && !alertChannels(channel, run).app) {
+        if (existing) {
+          dismiss(existing.notificationId)
+          existing.terminalStatusPublished = true
+        }
+        continue
+      }
       const notification = createWorkflowRunNotification(
         run,
         {

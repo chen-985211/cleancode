@@ -1,3 +1,9 @@
+import {
+  readAlerts,
+  sendAlert,
+  setNotificationScope
+} from '../../shared/notifications/alertPreferences'
+import { workflowAlert } from '../context-adapters/run/workflowAlerts'
 import type { Connection, Edge } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -48,6 +54,14 @@ export function useTerminalWorkflow({
   const projectDirectory = currentWorkbench?.project.directory ?? null
   const workspaceId = currentWorkspace?.workspaceId ?? null
   const { notify } = notifications
+  const seen = useRef(new Set<string>())
+  const translate = useRef(t)
+  translate.current = t
+  useEffect(() => {
+    setNotificationScope(projectId && workspaceId ? { projectId, workspaceId } : null)
+    return () => setNotificationScope(null)
+  }, [projectId, workspaceId])
+
   const focusWorkflowNode = useWorkflowNotificationNavigation(currentWorkbench, focusWorkbenchNode)
 
   useEffect(() => {
@@ -71,6 +85,24 @@ export function useTerminalWorkflow({
     const liveRuns = new Map<string, WorkflowRunSnapshot>()
     setRuns([])
     const unsubscribe = api.onTerminalWorkflowEvent((event) => {
+      if (event.type === 'run-updated') {
+        const run = event.run,
+          kind = workflowAlert(run)
+        const id = JSON.stringify([run.projectId, run.workspaceId, run.id])
+        const outside = run.projectId !== projectId || run.workspaceId !== workspaceId
+        if (kind && !seen.current.has(id) && (!outside || readAlerts().other)) {
+          seen.current.add(id)
+          if (seen.current.size > 1024) seen.current.delete(seen.current.values().next().value!)
+          const show = sendAlert(kind, run, translate.current)
+          if (show && outside)
+            notify({
+              kind: kind === 'succeeded' ? 'success' : 'error',
+              title: translate.current(`settings.event.${kind}`),
+              message: run.workspaceDirectory
+            })
+        }
+      }
+
       if (
         event.type === 'run-updated' &&
         event.run.graphId === graphId &&

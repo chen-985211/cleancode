@@ -1,6 +1,23 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.notify.title': 'Notifications',
+  'settings.event.done': 'Agent finished a turn',
+  'settings.event.input': 'Agent waiting for input',
+  'settings.event.approval': 'Agent waiting for approval',
+  'settings.event.succeeded': 'Workflow succeeded',
+  'settings.event.failed': 'Workflow failed',
+  'settings.event.service': 'Service failed to start',
+  'settings.channel.app': 'In app',
+  'settings.channel.system': 'Desktop',
+  'settings.channel.sound': 'Sound',
+  'settings.channel.label': '{event} · {channel}',
+  'settings.quiet': 'Do not disturb',
+  'settings.quietHint': 'Silence desktop alerts and sounds. Keep in-app messages.',
+  'settings.front': 'Skip desktop alerts while the app is focused',
+  'settings.other': 'Only alert me about other workspaces',
+  'settings.event.title': 'Event',
+
   'settings.background': 'Keep running when the window closes',
   'settings.trayHint': 'Tasks keep running. Reopen the window from the menu bar or system tray.',
   'settings.awake': 'Keep the computer awake while agents work',
