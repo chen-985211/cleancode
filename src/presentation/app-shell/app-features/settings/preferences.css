@@ -139,3 +139,15 @@
   justify-self: center;
   text-align: center;
 }
+
+.pref-xterm {
+  height: 164px;
+  overflow: hidden;
+  padding: 12px;
+  margin: 0 14px;
+  border-radius: 8px;
+  background: var(--cc-canvas);
+}
+.pref-xterm .xterm {
+  height: 100%;
+}

@@ -50,3 +50,26 @@ it('lets Escape reach the settings surface when no drag is active', () => {
   fireEvent.keyDown(screen.getAllByRole('radio')[0], { key: 'Escape' })
   expect(escape).toHaveBeenCalledOnce()
 })
+
+it('persists font and cursor preferences independently of preview', () => {
+  const view = render(<Harness />)
+  const size = screen.getByRole('slider', { name: '终端字号' })
+  fireEvent.change(size, { target: { value: '18' } })
+  fireEvent.click(screen.getByRole('switch', { name: '光标闪烁' }))
+  fireEvent.click(screen.getByRole('switch', { name: '终端实时预览' }))
+  view.unmount()
+  render(<Harness />)
+  expect(screen.getByRole('slider', { name: '终端字号' })).toHaveValue('18')
+  expect(screen.getByRole('switch', { name: '光标闪烁' })).not.toBeChecked()
+  expect(screen.getByRole('switch', { name: '终端实时预览' })).not.toBeChecked()
+})
+
+it('joins code operators without absorbing surrounding Unicode text', async () => {
+  const { operatorRanges } =
+    await import('../../../src/contexts/run/presentation/terminal-surface/terminalDisplay')
+  expect(operatorRanges('甲 => a !== b -> c')).toEqual([
+    [2, 4],
+    [7, 10],
+    [13, 15]
+  ])
+})

@@ -1,6 +1,21 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.term.font': 'Terminal font',
+  'settings.term.system': 'System monospace',
+  'settings.term.size': 'Font size',
+  'settings.term.height': 'Line height',
+  'settings.term.spacing': 'Letter spacing',
+  'settings.term.ligature': 'Font ligatures',
+  'settings.term.join': 'Combine common operators when supported by the font.',
+  'settings.term.preview': 'Live terminal preview',
+  'settings.term.cursor': 'Cursor shape',
+  'settings.term.block': 'Block',
+  'settings.term.bar': 'Bar',
+  'settings.term.underline': 'Underline',
+  'settings.term.blink': 'Blinking cursor',
+  'settings.term.sample': 'Preview ready',
+
   'settings.notify.title': 'Notifications',
   'settings.event.done': 'Agent finished a turn',
   'settings.event.input': 'Agent waiting for input',

@@ -117,6 +117,8 @@ Run 仍是 terminal 生命周期 owner。终端自然退出、显式关闭、rep
 
 ## 权威终端模型与视图协议
 
+终端显示偏好由 Run 表现层在挂载时读取并订阅。显示参数变更复用已有测量和行列上报路径，不修改进程身份。连字仅合并常见运算符的绘制范围。设置页预览使用只读样例，不创建 PTY。
+
 `TerminalSession` 继续拥有 PTY 业务生命周期；`TerminalModelPort` 只拥有同一运行在当前应用进程内的屏幕技术状态。PTY 输出通过 `TerminalSessionService` 的当前身份检查后，只进入权威模型一次，再携带该运行内单调递增的 `sequence` 交给应用消费者和当前视图。
 
 每个模型使用与可见终端一致的行列、Unicode 11 宽度规则、会话源主题和当前滚动历史预算，维护 ANSI 屏幕、光标、颜色、alternate buffer、已支持模式、标题、工作目录和可读 transcript。滚动历史预算只接受 1000、5000 或 10000 行，默认 1000 行；设置变更同步到当前及后续模型和视图，并随 snapshot 明确传递。`TerminalSnapshot.sequence`、`terminalSourceTheme` 与 `RestoreMarker` 表示快照已经包含到哪个输出、应采用哪套 canonical palette；renderer 只接受同一 `viewId` 和完整运行身份的后续事件，并按序丢弃重复、检测缺口。
