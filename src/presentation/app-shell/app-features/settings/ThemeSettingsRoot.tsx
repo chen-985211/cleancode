@@ -89,10 +89,7 @@ export function ThemeSettingsRoot() {
       >
         <aside ref={dialogRef} className="theme-settings-drawer overlay-surface-motion__content">
           <div className="theme-settings-drawer__header">
-            <div>
-              <h2 id="theme-settings-title">{t('theme.settings')}</h2>
-              <p>{t('theme.description')}</p>
-            </div>
+            <h2 id="theme-settings-title">{t('theme.settings')}</h2>
             <TooltipLabel content={t('theme.close')} side="left">
               <button
                 ref={closeButtonRef}
@@ -105,8 +102,7 @@ export function ThemeSettingsRoot() {
               </button>
             </TooltipLabel>
           </div>
-          <fieldset className="theme-settings-options">
-            <legend>{t('theme.section')}</legend>
+          <fieldset className="theme-settings-options" aria-label={t('theme.section')}>
             <div className="theme-settings-options__grid">
               {themePreferences.map((option) => (
                 <ThemeOption

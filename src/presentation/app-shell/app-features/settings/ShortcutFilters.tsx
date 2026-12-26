@@ -51,14 +51,13 @@ export function ShortcutFilters({
     >
       <PreferenceToggle
         title={t('settings.changed')}
-        description={t('settings.shortcuts.changedHint')}
         checked={changedOnly}
         change={(value) => {
           stopRecording()
           setChangedOnly(value)
         }}
       />
-      <PreferenceRow title={t('settings.findKey')} description={t('settings.shortcuts.findHint')}>
+      <PreferenceRow title={t('settings.findKey')}>
         <ApplicationSettingsSwitch
           label={t('settings.findKey')}
           checked={finding}

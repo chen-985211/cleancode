@@ -71,7 +71,6 @@ export function GeneralSettingsPane() {
       <PreferenceGroup title={t('settings.general.usage')}>
         <PreferenceSelect
           title={t('settings.language')}
-          description={t('settings.general.languageHint')}
           value={locale}
           change={selectLocale}
           choices={supportedLocales.map((id) => [id, t(localeDefinitions[id].labelKey)] as const)}

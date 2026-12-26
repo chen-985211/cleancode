@@ -1,12 +1,26 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
+
+it('shows the language and current choice without a second line of instructions', () => {
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '通用' }))
+  const usage = screen.getByRole('region', { name: '使用偏好' })
+  expect(within(usage).getByRole('button', { name: '语言' })).toHaveTextContent('简体中文')
+  expect(usage.querySelector('p')).toBeNull()
+})
+
 it('filters shortcuts by keystroke and changes without editing them', () => {
   render(<SettingsHarness initiallyOpen />)
   const finder = screen.getByRole('switch', { name: '按快捷键查找对应操作' })
   expect(finder).not.toBeChecked()
+  expect(screen.getByRole('region', { name: '管理' }).querySelector('p')).toBeNull()
+  expect(screen.getByRole('switch', { name: '只看改过的快捷键' })).not.toHaveAttribute(
+    'aria-describedby'
+  )
   fireEvent.click(finder)
   const keys = screen.getByRole('textbox', { name: '按快捷键查找对应操作' })
   expect(keys).toHaveFocus()
+  expect(keys).toHaveAttribute('placeholder', '按下要查找的组合键')
   fireEvent.keyDown(keys, {
     key: 't',
     metaKey: true
@@ -27,6 +41,10 @@ it('preserves independent event channels and do not disturb across navigation', 
   render(<SettingsHarness initiallyOpen />)
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
   click('通知')
+  expect(screen.queryByText('选择每种情况下如何提醒你。')).not.toBeInTheDocument()
+  expect(screen.getByRole('switch', { name: '勿扰模式' })).toHaveAccessibleDescription(
+    '暂停系统通知和声音，保留应用内消息。'
+  )
   expect(screen.getAllByRole('checkbox')).toHaveLength(18)
   const toggle = () => screen.getByRole('checkbox', { name: 'Agent 等待输入 · 声音' })
   expect(toggle()).not.toBeChecked()
