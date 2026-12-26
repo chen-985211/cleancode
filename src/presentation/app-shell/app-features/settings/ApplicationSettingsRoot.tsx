@@ -1,5 +1,6 @@
 import { NotificationSettingsPane } from './NotificationSettingsPane'
 import { ShortcutFilters } from './ShortcutFilters'
+import { preloadSettingsFonts } from './useSettingsFonts'
 import { PreferenceGroup } from './PreferenceRow'
 import {
   InterfacePreferences,
@@ -118,6 +119,10 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   const [captureError, setCaptureError] = useState<
     { readonly command: ApplicationShortcutCommand; readonly message: string } | undefined
   >()
+
+  useEffect(() => {
+    if (props.isOpen) return preloadSettingsFonts()
+  }, [props.isOpen])
 
   const closeSettings = useCallback((): void => {
     setRecordingCommand(null)
