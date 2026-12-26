@@ -1,98 +1,110 @@
-import { useRef, useState } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
+import { terminalFontMenu } from '../../../../contexts/run/presentation/terminal-surface/terminalFonts'
 import { fontProbe, localFontFamilies } from '../../../shared/fonts/localFonts'
 
-// Only reuse the measurements when the system returns the same family names.
 interface FontCatalog {
-  families: string[]
-  monospace?: string[]
-  matching?: Promise<string[]>
+  families?: string[]
+  terminalMenu?: ReturnType<typeof terminalFontMenu>
+  loading?: boolean
 }
-let recent: FontCatalog | undefined
 
-function catalogFor(families: string[]) {
+// The app shell stays mounted while settings and the individual menus close.
+let catalog: FontCatalog = {}
+let permission: PermissionStatus | undefined
+const listeners = new Set<() => void>()
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function publish(next: FontCatalog) {
+  catalog = next
+  for (const listener of listeners) listener()
+}
+
+async function loadFonts() {
   if (
-    !recent ||
-    families.length !== recent.families.length ||
-    families.some((name, index) => name !== recent?.families[index])
+    catalog.loading ||
+    catalog.families ||
+    permission?.state === 'denied' ||
+    !('queryLocalFonts' in window)
   )
-    recent = { families }
-  return recent
-}
+    return
+  const request = { loading: true }
+  publish(request)
+  const families = await localFontFamilies()
+  // A revoked permission or a disposed shell invalidates outstanding work.
+  if (catalog !== request) return
+  if (!families.length) return publish({})
 
-async function findMonospace(families: string[]) {
-  if (!families.length) return []
+  // Make interface fonts available before the slower monospace checks finish.
+  const interfaceFonts = families.filter((name) => name !== 'Geist' && name !== 'system')
+  const matching = { families: interfaceFonts, loading: true }
+  publish(matching)
   const probe = fontProbe()
-  const choices: string[] = []
-  // Cold font matching is expensive. Let input and paint run between batches.
+  const monospace: string[] = []
   const batchSize = 12
   for (let start = 0; start < families.length; start += batchSize) {
     if (start > 0) await globalThis.scheduler?.yield()
-    choices.push(...families.slice(start, start + batchSize).filter(probe.monospace))
+    if (catalog !== matching) return
+    monospace.push(...families.slice(start, start + batchSize).filter(probe.monospace))
   }
-  return choices
+  publish({ families: interfaceFonts, terminalMenu: terminalFontMenu(probe.installed, monospace) })
 }
 
-function monospaceFonts(catalog: FontCatalog) {
-  return (catalog.matching ??= findMonospace(catalog.families).then((names) => {
-    catalog.monospace = names
-    return names
-  }))
+function handlePermissionChange() {
+  if (permission?.state !== 'granted') publish({})
 }
 
-// Both pickers share the first read for this settings visit. Only a deliberate
-// click on a font menu may prompt for access.
-interface FontPreload {
-  pending?: Promise<void>
-  catalog?: FontCatalog
-}
-let preload: FontPreload | undefined
-
-async function prepare(visit: FontPreload) {
-  let permission: PermissionStatus
-  try {
-    permission = await navigator.permissions.query({ name: 'local-fonts' as PermissionName })
-  } catch {
-    // Some hosts expose local fonts without supporting the permission query.
-    return
-  }
-  if (permission.state !== 'granted' || preload !== visit) return
-  const names = await localFontFamilies()
-  if (preload !== visit || !names.length) return
-  visit.catalog = catalogFor(names)
-  void monospaceFonts(visit.catalog)
+function disposeFonts() {
+  permission?.removeEventListener('change', handlePermissionChange)
+  permission = undefined
+  catalog = {}
 }
 
-export function preloadSettingsFonts() {
-  if (!('queryLocalFonts' in window) || !navigator.permissions) return
-  const visit: FontPreload = {}
-  preload = visit
-  visit.pending = prepare(visit)
-  return () => {
-    if (preload === visit) preload = undefined
-  }
+export function useSettingsFontPreload(open: boolean) {
+  useEffect(() => disposeFonts, [])
+  useEffect(() => {
+    if (
+      !open ||
+      catalog.loading ||
+      catalog.families ||
+      !('queryLocalFonts' in window) ||
+      !navigator.permissions
+    )
+      return
+    // A permission prompt must only result from deliberately opening a picker.
+    let closed = false
+    async function prepare() {
+      if (!permission) {
+        let status: PermissionStatus
+        try {
+          status = await navigator.permissions.query({ name: 'local-fonts' as PermissionName })
+        } catch {
+          // Hosts without a local-fonts permission query still support manual reads.
+          return
+        }
+        if (closed) return
+        permission = status
+        permission.addEventListener('change', handlePermissionChange)
+      }
+      if (permission.state === 'granted') await loadFonts()
+    }
+    void prepare()
+    return () => {
+      closed = true
+    }
+  }, [open])
 }
 
 export function useSettingsFonts(terminal: boolean) {
-  const [families, setFamilies] = useState<string[]>()
-  const latest = useRef(0)
-  async function refresh() {
-    if (!('queryLocalFonts' in window)) return
-    const request = ++latest.current
-    const visit = preload
-    if (visit && !visit.catalog) await visit.pending
-    if (request !== latest.current || visit !== preload) return
-    let catalog = visit?.catalog
-    // On subsequent opens keep the displayed list while checking for font changes.
-    if (!catalog || families) {
-      const names = await localFontFamilies()
-      if (request !== latest.current || visit !== preload) return
-      catalog = catalogFor(names)
-      if (visit) visit.catalog = catalog
-    }
-    const choices = terminal
-      ? (catalog.monospace ?? (await monospaceFonts(catalog)))
-      : catalog.families
-    if (request === latest.current && visit === preload) setFamilies(choices)
+  const snapshot = useSyncExternalStore(subscribe, () => catalog)
+  const ready = terminal ? snapshot.terminalMenu : snapshot.families
+  return {
+    families: snapshot.families,
+    terminalMenu: snapshot.terminalMenu,
+    loading: !ready && snapshot.loading,
+    loadFonts
   }
-  return { families, refresh }
 }

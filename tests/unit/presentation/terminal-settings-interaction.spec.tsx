@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { TerminalSettingsPane } from '../../../src/presentation/app-shell/app-features/settings/TerminalSettingsPane'
 import type { TerminalScrollbackRows } from '../../../src/contexts/run/application/dto/TerminalRuntimeSettings'
@@ -226,9 +226,11 @@ it('keeps bundled fonts searchable offline and never commits an empty result or 
   expect(display().font).toBe('system')
   fireEvent.click(trigger)
   expect(screen.getByRole('searchbox')).toHaveValue('')
+  await waitFor(() => expect(screen.queryByText('正在读取字体…')).toBeNull())
+  expect(screen.getByRole('menuitemradio', { name: 'JetBrains Mono' })).toBeEnabled()
 })
 
-it('offers newly installed monospace families once and omits variable-width families', async ({
+it('caches the discovered monospace families for the session and omits variable-width families', async ({
   onTestFinished
 }) => {
   let measured = 0
@@ -242,14 +244,12 @@ it('offers newly installed monospace families once and omits variable-width fami
       return { width: text === 'W' ? 28 : this.font.includes('sans-serif') ? 13 : 12 }
     }
   } as unknown as CanvasRenderingContext2D)
-  vi.stubGlobal(
-    'queryLocalFonts',
-    vi.fn(async () => [
-      { family: 'Mono Local' },
-      { family: 'Mono Local' },
-      ...Array.from({ length: 48 }, (_, index) => ({ family: 'New Sans ' + index }))
-    ])
-  )
+  const query = vi.fn(async () => [
+    { family: 'Mono Local' },
+    { family: 'Mono Local' },
+    ...Array.from({ length: 48 }, (_, index) => ({ family: 'New Sans ' + index }))
+  ])
+  vi.stubGlobal('queryLocalFonts', query)
   onTestFinished(() => {
     mock.mockRestore()
     vi.unstubAllGlobals()
@@ -273,13 +273,10 @@ it('offers newly installed monospace families once and omits variable-width fami
   expect(await screen.findByRole('menuitemradio', { name: 'Mono Local' })).toBeEnabled()
   expect(yieldToUI).not.toHaveBeenCalled()
   fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
-  vi.stubGlobal(
-    'queryLocalFonts',
-    vi.fn(async () => [{ family: 'Mono Local 2' }])
-  )
+  query.mockResolvedValue([{ family: 'Installed Later' }])
   fireEvent.click(trigger)
-  expect(await screen.findByRole('menuitemradio', { name: 'Mono Local 2' })).toBeEnabled()
-  expect(screen.queryByRole('menuitemradio', { name: 'Mono Local' })).toBeNull()
+  expect(screen.getByRole('menuitemradio', { name: 'Mono Local' })).toBeEnabled()
+  expect(query).toHaveBeenCalledTimes(1)
 })
 
 it('restores custom monospace families without admitting a proportional font from storage', () => {
