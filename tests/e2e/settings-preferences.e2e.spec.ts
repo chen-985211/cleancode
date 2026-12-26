@@ -387,12 +387,12 @@ describe('application preferences in the desktop runtime', () => {
         '模板'
       ])
       const cards = current.locator('.settings-group-surface')
-      expect(await cards.count()).toBe(2)
+      expect(await cards.count()).toBe(3)
       const gaps = await cards.evaluateAll((elements) => {
         const bounds = elements.map((element) => element.getBoundingClientRect())
         return bounds.slice(1).map((rect, i) => rect.top - bounds[i].bottom)
       })
-      expect(gaps).toEqual([16])
+      expect(gaps).toEqual([16, 16])
       await capture('workspace-light')
       expect(await settingsControlFill(button('分支名前缀'))).toBe(lightFill)
       expect(await settingsControlFill(button('选择文件'))).toBe(lightFill)
@@ -472,6 +472,11 @@ describe('application preferences in the desktop runtime', () => {
       await current.evaluate((el) => el.scrollTo(0, 0))
       const size = current.getByRole('spinbutton', { name: '终端字号' })
       const firstLine = preview.locator('.xterm-rows > div').first()
+      const terminalLayout = async () => ({
+        previewHeight: await preview.evaluate((el) => el.getBoundingClientRect().height),
+        sizeTop: await size.evaluate((el) => el.getBoundingClientRect().top)
+      })
+      const initialLayout = await terminalLayout()
       await size.fill('22')
       await pollUntilState({
         description: 'terminal preview uses the largest font size',
@@ -479,6 +484,11 @@ describe('application preferences in the desktop runtime', () => {
         observe: () => firstLine.evaluate((el) => getComputedStyle(el).fontSize),
         accept: (font) => font === '22px'
       })
+      expect(await terminalLayout()).toEqual(initialLayout)
+      await current.getByRole('slider', { name: '行高' }).press('End')
+      await button('将行高恢复为默认值 1.32').waitFor()
+      expect(await terminalLayout()).toEqual(initialLayout)
+      await button('将行高恢复为默认值 1.32').click()
       await button('将终端字号恢复为默认值 13 px').click()
       await pollUntilState({
         description: 'the default font size restores the complete terminal sample',
@@ -491,6 +501,7 @@ describe('application preferences in the desktop runtime', () => {
         accept: ({ font, text }) => font === '13px' && text.includes('~/cleancode')
       })
       await cursor.waitFor()
+      expect(await terminalLayout()).toEqual(initialLayout)
       await capture('terminal')
       const terminalFont = button('终端字体')
       const selectFont = async (name: string) => {
