@@ -271,3 +271,35 @@ it('searches local interface families, supports keyboard selection and restores 
   fireEvent.click(screen.getByRole('menuitemradio', { name: /^默认/ }))
   expect(trigger).toHaveTextContent('Geist')
 })
+
+it('keeps font search usable while the local list is pending without a false empty state', async ({
+  onTestFinished
+}) => {
+  let resolve!: (families: { family: string }[]) => void
+  const pending = new Promise<{ family: string }[]>((done) => {
+    resolve = done
+  })
+  vi.stubGlobal('queryLocalFonts', () => pending)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
+  const trigger = screen.getByRole('button', { name: '界面字体' })
+  fireEvent.click(trigger)
+  const menu = within(screen.getByRole('menu', { name: '界面字体' }))
+  const input = menu.getByRole('searchbox')
+  expect(menu.getByRole('menuitemradio', { name: '系统默认' })).toBeEnabled()
+  fireEvent.change(input, { target: { value: 'later' } })
+  expect(menu.queryByText('未找到字体')).toBeNull()
+  expect(menu.getByRole('status')).toHaveTextContent('正在读取字体')
+  expect(input).toHaveFocus()
+  resolve([{ family: 'Later Sans' }, { family: 'Other Sans' }])
+  expect(await menu.findByRole('menuitemradio', { name: 'Later Sans' })).toBeEnabled()
+  expect(menu.queryByRole('status')).toBeNull()
+  expect(menu.queryByRole('menuitemradio', { name: 'Other Sans' })).toBeNull()
+  expect(input).toHaveFocus()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(trigger).toHaveFocus()
+  expect(trigger).toHaveTextContent('Later Sans')
+})

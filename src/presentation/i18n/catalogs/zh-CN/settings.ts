@@ -118,6 +118,7 @@ export const zhCNSettingsMessages = {
   'settings.interfaceFont': '界面字体',
   'settings.fontSystem': '系统默认',
   'settings.searchFonts': '搜索字体',
+  'settings.loadingFonts': '正在读取字体…',
   'settings.noFonts': '未找到字体',
   'settings.size': '界面字号',
   'settings.contrast': '背景对比度',

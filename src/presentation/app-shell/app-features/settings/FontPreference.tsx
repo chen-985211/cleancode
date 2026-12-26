@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { terminalFontMenu } from '../../../../contexts/run/presentation/terminal-surface/terminalFonts'
 import { useI18n } from '../../../i18n/useI18n'
 import { ChoiceSelect } from '../../../shared/components/ChoiceSelect'
@@ -11,6 +11,41 @@ interface FontOption {
   fontFamily?: string
 }
 
+// Keep only the last list in renderer memory. Recheck access and family names
+// on every open before publishing options from a previous visit.
+interface FontCatalog {
+  families: string[]
+  monospace?: Promise<string[]>
+}
+let recent: FontCatalog | undefined
+
+function catalogFor(families: string[]) {
+  if (
+    !recent ||
+    families.length !== recent.families.length ||
+    families.some((name, index) => name !== recent?.families[index])
+  )
+    recent = { families }
+  return recent
+}
+
+async function findMonospace(families: string[]) {
+  if (!families.length) return []
+  const probe = fontProbe()
+  const choices: string[] = []
+  // Cold font matching is expensive. Let input and paint run between batches.
+  const batchSize = 12
+  for (let start = 0; start < families.length; start += batchSize) {
+    if (start > 0) await globalThis.scheduler?.yield()
+    choices.push(...families.slice(start, start + batchSize).filter(probe.monospace))
+  }
+  return choices
+}
+
+function monospaceFonts(catalog: FontCatalog) {
+  return (catalog.monospace ??= findMonospace(catalog.families))
+}
+
 export function FontPreference({
   terminal = false,
   value,
@@ -21,29 +56,31 @@ export function FontPreference({
   change: (font: string) => void
 }) {
   const { t } = useI18n()
-  const [families, setFamilies] = useState<string[]>([])
+  const [families, setFamilies] = useState<string[]>()
   const latest = useRef(0)
-  function refresh() {
-    // Request access only during a user gesture, never at startup.
+  useEffect(() => {
+    // Only prepare terminal choices if a font picker has already read the list.
+    if (terminal && recent) void monospaceFonts(recent)
+  }, [terminal])
+  async function refresh() {
+    if (!('queryLocalFonts' in window)) return
     const request = ++latest.current
-    void localFontFamilies().then((names) => {
-      if (
-        request === latest.current &&
-        (names.length !== families.length || names.some((name, index) => name !== families[index]))
-      )
-        setFamilies(names)
-    })
+    const names = await localFontFamilies()
+    if (request !== latest.current) return
+    const catalog = catalogFor(names)
+    const choices = terminal ? await monospaceFonts(catalog) : catalog.families
+    if (request === latest.current) setFamilies(choices)
   }
   const title = t(terminal ? 'settings.term.font' : 'settings.interfaceFont')
+  const probe = useMemo(() => (document.fonts ? fontProbe() : undefined), [])
+  const menu = useMemo(
+    () =>
+      terminal ? terminalFontMenu((name) => probe?.installed(name) ?? false, families) : undefined,
+    [terminal, probe, families]
+  )
   const options = useMemo(() => {
-    const probe = document.fonts || (terminal && families.length) ? fontProbe() : undefined
-    const menu = terminal
-      ? terminalFontMenu(
-          (name) => probe?.installed(name) ?? false,
-          families.filter((name) => probe?.monospace(name))
-        )
-      : undefined
-    const names = menu?.choices ?? families.filter((name) => name !== 'Geist' && name !== 'system')
+    const names =
+      menu?.choices ?? (families ?? []).filter((name) => name !== 'Geist' && name !== 'system')
     const entries: FontOption[] = menu
       ? [
           {
@@ -70,7 +107,7 @@ export function FontPreference({
     for (const name of names)
       entries.push({ value: name, label: name, fontFamily: JSON.stringify(name) })
     return entries
-  }, [terminal, value, t, families])
+  }, [menu, families, probe, value, t])
   return (
     <PreferenceRow title={title}>
       <ChoiceSelect
@@ -79,8 +116,14 @@ export function FontPreference({
         options={options}
         onChange={change}
         align="end"
-        menuClassName="pref-choice-menu pref-font-menu"
-        search={{ label: t('settings.searchFonts'), empty: t('settings.noFonts'), onOpen: refresh }}
+        menuClassName="pref-font-menu"
+        search={{
+          label: t('settings.searchFonts'),
+          empty: t('settings.noFonts'),
+          loading:
+            !families && 'queryLocalFonts' in window ? t('settings.loadingFonts') : undefined,
+          onOpen: refresh
+        }}
       />
     </PreferenceRow>
   )

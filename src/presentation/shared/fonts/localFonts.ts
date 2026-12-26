@@ -39,8 +39,15 @@ export function fontProbe() {
   function monospace(name: string) {
     if (!ctx) return false
     ctx.font = '600 32px ' + JSON.stringify(name) + ', sans-serif'
-    const widths = ['W', 'i', '0', '@', ' '].map((char) => ctx.measureText(char).width)
-    return widths[0] > 0 && Math.max(...widths) - Math.min(...widths) < 0.1
+    let min = Infinity,
+      max = 0
+    for (const char of ['W', 'i', '0', '@', ' ']) {
+      const width = ctx.measureText(char).width
+      min = Math.min(min, width)
+      max = Math.max(max, width)
+      if (min <= 0 || max - min >= 0.1) return false
+    }
+    return true
   }
   return { installed, monospace }
 }
