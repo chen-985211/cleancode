@@ -17,6 +17,15 @@ const settingsCategories = [
 ]
 
 describe('application settings', () => {
+  it('keeps the icon-only back action named and explains it on hover', async () => {
+    render(<SettingsHarness initiallyOpen />)
+    const back = screen.getByRole('button', { name: '返回工作区' })
+    expect(back).toHaveTextContent(/^$/)
+    expect(back.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.pointerMove(back, { pointerType: 'mouse' })
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('返回工作区')
+  })
+
   it('opens TODO settings under User interface and restores the drop action on the next visit', () => {
     const view = render(<SettingsHarness initiallyOpen />)
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))

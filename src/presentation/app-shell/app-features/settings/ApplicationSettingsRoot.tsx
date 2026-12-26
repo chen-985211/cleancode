@@ -198,7 +198,6 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               onClick={closeSettings}
             >
               <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
-              <span>{t('settings.back')}</span>
             </button>
           </TooltipLabel>
         </header>
