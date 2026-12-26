@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type { DesktopPreferencesApi } from './platform/ipc/desktopPreferences'
 import type {
   PreviewTerminalFileCommand,
   TerminalFilePreview
@@ -136,6 +137,7 @@ import type {
 declare global {
   interface Window {
     cleancode?: TodoApi & {
+      readonly preferences?: DesktopPreferencesApi
       readonly canvasDiagrams?: DiagramApi
       readonly canvasImages?: CanvasImageApi
       readonly workspaceFiles?: WorkspaceFilesApi

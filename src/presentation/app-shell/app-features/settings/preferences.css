@@ -106,3 +106,12 @@
 .application-settings-surface .shortcut-settings-row {
   padding-block: var(--ui-gap, 13px);
 }
+
+.prefs-fields {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.prefs-fields:disabled {
+  opacity: 0.75;
+}

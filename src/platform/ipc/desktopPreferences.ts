@@ -1,0 +1,24 @@
+const desktopChoices = {
+  browser: ['system', 'chrome', 'firefox', 'safari']
+} as const
+export type DesktopPreferences = {
+  [K in keyof typeof desktopChoices]: (typeof desktopChoices)[K][number]
+}
+export type DesktopPreferencePatch = Partial<DesktopPreferences>
+export const desktopDefaults: DesktopPreferences = { browser: 'system' }
+export function isPreferencePatch(value: unknown): value is DesktopPreferencePatch {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const entries = Object.entries(value)
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([key, item]) =>
+        Object.hasOwn(desktopChoices, key) &&
+        (desktopChoices[key as keyof DesktopPreferences] as readonly unknown[]).includes(item)
+    )
+  )
+}
+export interface DesktopPreferencesApi {
+  read(): Promise<DesktopPreferences>
+  update(change: DesktopPreferencePatch): Promise<DesktopPreferences>
+}

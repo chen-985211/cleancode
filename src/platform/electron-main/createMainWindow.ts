@@ -1,4 +1,5 @@
-import { app, BrowserWindow, screen, shell } from 'electron'
+import { openPreferredBrowser } from './openPreferredBrowser'
+import { app, BrowserWindow, screen } from 'electron'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -97,7 +98,7 @@ export function createMainWindow(input: {
   bindElectronExternalNavigationPolicy({
     rendererUrl,
     onOpenError: logExternalNavigationError,
-    openExternal: (address) => shell.openExternal(address),
+    openExternal: (address) => openPreferredBrowser(address),
     webContents: mainWindow.webContents
   })
 

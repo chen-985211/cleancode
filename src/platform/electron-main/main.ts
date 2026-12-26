@@ -1,3 +1,4 @@
+import { registerDesktopPreferences } from './desktopPreferences'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
@@ -14,7 +15,6 @@ import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-
 import { createAgentWorkspaceRuntime } from './createAgentWorkspaceRuntime'
 import { ExecuteAgentToolUseCase } from '../../contexts/agent/application/use-cases/ExecuteAgentToolUseCase'
 import { RemoveWorkspaceAgentUseCase } from '../../contexts/agent/application/use-cases/RemoveWorkspaceAgentUseCase'
@@ -66,7 +66,6 @@ import {
 import { GitCliWorkspaceAdapter } from '../../contexts/project/infrastructure/filesystem/GitCliWorkspaceAdapter'
 import { BlockGraphTerminalLaunchPlanAdapter } from '../../contexts/run/infrastructure/block-graph/BlockGraphTerminalLaunchPlanAdapter'
 import { BlockGraphTerminalWorkflowPlanAdapter } from '../../contexts/run/infrastructure/block-graph/BlockGraphTerminalWorkflowPlanAdapter'
-
 import { consoleLogger } from '../logging/ConsoleLogSink'
 import { registerAgentIpcHandlers } from './agentIpcHandlers'
 import { createAgentLifecycle, disposeRuntime } from './agentRuntimeLifecycleAdapter'
@@ -109,13 +108,10 @@ import {
   logProviderRuntimeImagePruneError
 } from './terminalProviderRuntimeLogging'
 import type { WorkbenchSnapshot } from './WorkbenchSnapshot'
-
 configureElectronRuntimeDataDirectories(app)
-
 const acquiresSingleInstanceLock = shouldAcquireSingleInstanceLock(process.env)
 const isPrimaryAppInstance = !acquiresSingleInstanceLock || app.requestSingleInstanceLock()
 if (!isPrimaryAppInstance) app.quit()
-
 if (acquiresSingleInstanceLock) {
   app.on('second-instance', () => {
     const window = BrowserWindow.getAllWindows()[0]
@@ -125,7 +121,6 @@ if (acquiresSingleInstanceLock) {
     window.focus()
   })
 }
-
 const appStateDirectoryPath =
   process.env.CLEANCODE_TEST_APP_STATE_DIRECTORY ??
   join(app.getPath('userData'), 'project-state-v2')
@@ -157,6 +152,7 @@ const terminalProviderRuntimeImage = new TerminalProviderRuntimeImageManager({
 })
 consoleLogger.configureFile(join(appStateDirectoryPath, 'logs', 'main.log'))
 configureApplicationDiagnostics(appStateDirectoryPath, terminalProviderStateDirectoryPath)
+registerDesktopPreferences(ipcMain, consoleLogger, appStateDirectoryPath)
 configureApplicationRepository()
 const projectRepository = new FileSystemProjectRepository(appStateDirectoryPath)
 const getProjectRegistryRepository = createProjectRegistryProvider(appStateDirectoryPath)

@@ -73,6 +73,10 @@ const desktopWindowControls: DesktopWindowControlsApi | undefined =
     : undefined
 
 const cleancodeApi = {
+  preferences: {
+    read: () => invokeCleancode('cleancode:preferences-read'),
+    update: (change: unknown) => invokeCleancode('cleancode:preferences-update', change)
+  },
   desktopWindowControls,
   workspaceFileExit: {
     onEditingState: (listener: (state: WorkspaceFileEditingState) => void) =>

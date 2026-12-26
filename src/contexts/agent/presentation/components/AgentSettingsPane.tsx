@@ -50,6 +50,7 @@ export function AgentSettingsPane({
   const catalog = useAgentProviderCatalog()
   const [inspections, setInspections] = useState<Record<string, InspectionState>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [diagnosing, setDiagnosing] = useState(false)
   const [pendingPreference, setPendingPreference] = useState<string | null>(null)
   const [permissionSelectionContainerRef, permissionSelectionIndicatorRef] =
     useSelectionIndicatorMotion(preferences.permissionMode)
@@ -189,6 +190,35 @@ export function AgentSettingsPane({
         </div>
       ) : (
         <div className="agent-settings-catalog">
+          <details
+            className="settings-group-surface"
+            style={{ padding: 16 }}
+            onToggle={(event) => {
+              setDiagnosing(event.currentTarget.open)
+              if (event.currentTarget.open) void inspectProviders(catalog.providers)
+            }}
+          >
+            <summary>{t('settings.diagnose')}</summary>
+            {diagnosing &&
+              catalog.providers.map((provider) => {
+                const result = inspections[provider.id]
+                const diagnostic = result?.status === 'ready' ? result.availability : null
+                return (
+                  <p key={provider.id}>
+                    <strong>{provider.displayName}</strong>{' '}
+                    {diagnostic
+                      ? t(
+                          `settings.inspect.${diagnostic.status === 'temporarily_unavailable' ? diagnostic.reason : diagnostic.status}`
+                        )
+                      : t(
+                          result?.status === 'unavailable'
+                            ? 'settings.agents.runtimeUnavailable'
+                            : 'settings.agents.checking'
+                        )}
+                  </p>
+                )
+              })}
+          </details>
           <AgentSettingsSectionHeader
             count={groups.installed.length}
             title={t('settings.agents.installed')}
