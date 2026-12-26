@@ -99,6 +99,14 @@ describe('application preferences in the desktop runtime', () => {
       expect(await nav.getByRole('button').count()).toBe(11)
       expect(await page.getByText('默认外部编辑器').count()).toBe(0)
       await capture('general')
+      const dividers = await nav
+        .getByRole('button')
+        .evaluateAll((items) =>
+          items
+            .filter((item) => getComputedStyle(item, '::after').content !== 'none')
+            .map((item) => item.textContent)
+        )
+      expect(dividers).toEqual([])
       const sideColor = await nav.evaluate((el) => getComputedStyle(el).backgroundColor)
       expect(
         await page

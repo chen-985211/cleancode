@@ -127,25 +127,8 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-navigation
-  :is(
-    [data-selection-motion-option='workspace'],
-    [data-selection-motion-option='agents'],
-    [data-selection-motion-option='storage']
-  ) {
-  margin-top: 24px;
-}
-
-.application-settings-navigation
-  :is(
-    [data-selection-motion-option='workspace'],
-    [data-selection-motion-option='agents'],
-    [data-selection-motion-option='storage']
-  )::after {
-  position: absolute;
-  inset: -15px 10px auto;
-  height: 1px;
-  background: var(--cc-border-strong);
-  content: '';
+  :is([data-selection-motion-option='workspace'], [data-selection-motion-option='storage']) {
+  margin-top: 10px;
 }
 
 .application-settings-navigation button {
