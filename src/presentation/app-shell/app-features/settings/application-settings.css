@@ -373,9 +373,9 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
 }
 
-/* General has no group heading. Line up its card with the first sidebar item. */
+/* Align both transition layers with the sidebar. About keeps its centered layout. */
 .application-settings-surface:has(.application-settings-navigation)
-  [data-application-settings-pane='general'] {
+  .application-settings-pane-transition__layer:not([data-application-settings-pane='about']) {
   padding-top: calc(
     var(--settings-header-height) + var(--settings-nav-top) - var(--settings-path-height)
   );
