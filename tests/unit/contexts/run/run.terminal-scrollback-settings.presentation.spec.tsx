@@ -8,7 +8,7 @@ describe('terminal scrollback settings section', () => {
   it('projects the bounded Run preference options and publishes the selected budget', () => {
     render(<TerminalScrollbackSettingsHarness />)
 
-    const options = screen.getByRole('radiogroup', { name: '滚动历史' })
+    const options = screen.getByRole('radiogroup', { name: '滚动缓冲区行数' })
 
     expect(options).toHaveAttribute('data-value', '1000')
     expect(within(options).getAllByRole('radio')).toHaveLength(3)

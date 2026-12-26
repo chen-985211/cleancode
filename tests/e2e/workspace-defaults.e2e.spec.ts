@@ -175,7 +175,7 @@ describe('workspace default contents e2e', () => {
       await page.locator('.workspace-defaults-project-menu').waitFor({ state: 'detached' })
       expect(
         await editor
-          .getByRole('button', { name: '工作区保存位置', exact: true })
+          .getByRole('button', { name: '工作区目录', exact: true })
           .evaluate((button) => button === document.activeElement)
       ).toBe(true)
       for (const colorScheme of ['dark', 'light'] as const) {

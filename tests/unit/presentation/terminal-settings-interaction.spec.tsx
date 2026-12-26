@@ -90,18 +90,32 @@ it('only shows the font requirement when ligatures are enabled', () => {
   expect(ligatures).not.toHaveAttribute('aria-describedby')
 })
 
+it('labels the default shell separately from the multiline paste safeguard', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  vi.stubGlobal('cleancode', {
+    preferences: { read: async () => ({ shell: 'auto' }) }
+  })
+  render(<Harness />)
+  expect(await screen.findByRole('button', { name: '默认 Shell' })).toHaveTextContent('系统默认')
+  expect(screen.getByRole('switch', { name: '多行粘贴前确认' })).toBeEnabled()
+})
+
 describe('terminal segmented settings', () => {
   it('uses section headings and text-only radio controls', () => {
     render(<Harness />)
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '滚动历史', level: 3 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '终端搭建动效', level: 3 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '滚动缓冲区行数', level: 3 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '终端创建动画', level: 3 })).toBeInTheDocument()
     expect(document.querySelector('input[type="radio"]')).toBeNull()
   })
 
   it('supports arrow keys, Home and End with selection and focus in agreement', () => {
     render(<Harness />)
-    const group = screen.getByRole('radiogroup', { name: '滚动历史' })
+    const group = screen.getByRole('radiogroup', { name: '滚动缓冲区行数' })
     const choices = within(group).getAllByRole('radio')
     choices[0].focus()
     fireEvent.keyDown(choices[0], { key: 'ArrowRight' })
