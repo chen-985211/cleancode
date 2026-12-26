@@ -1,3 +1,4 @@
+import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { useMenuOptionHighlightMotion } from '../../../../presentation/shared/hooks/useMenuOptionHighlightMotion'
 import {
   focusChoiceMenu,
@@ -37,6 +38,7 @@ export function WorkspaceDefaultsPicker({
   }[]
   readonly onAdd: (id: string) => void
 }) {
+  const { t } = useI18n()
   const { highlightRef, interactionProps } = useMenuOptionHighlightMotion()
   const initialFocus = useRef<'container' | 'first' | 'last'>('container')
   const [open, setOpen] = useState(false)
@@ -101,7 +103,7 @@ export function WorkspaceDefaultsPicker({
         className="workspace-defaults-add settings-action"
       >
         <PlusIcon size={14} aria-hidden="true" />
-        {label}
+        {t('workspaceDefaults.add')}
       </WorkspaceDefaultsButton>
       <AnchoredSurfaceMotion
         ref={popup}

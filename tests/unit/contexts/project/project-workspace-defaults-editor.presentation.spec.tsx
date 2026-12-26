@@ -15,6 +15,11 @@ describe('workspace defaults editor', () => {
     )
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.queryByText(/这些 Agent 共享/)).not.toBeInTheDocument()
+    const summary = screen.getByRole('button', { name: 'Agent' })
+    expect(summary).toHaveAttribute('aria-expanded', 'false')
+    expect(summary).toHaveAccessibleDescription('Test Agent × 2')
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    fireEvent.click(summary)
     expect(screen.getByRole('spinbutton', { name: 'Test Agent 数量' })).toBeEnabled()
     expect(screen.getByRole('form')).toHaveAttribute('aria-busy', `${status === 'saving'}`)
   })
@@ -80,6 +85,9 @@ describe('workspace defaults editor', () => {
       '模板'
     ])
     const creation = screen.getByRole('group', { name: '目录、分支与文件' })
+    expect(within(creation).getByRole('button', { name: '工作区保存位置' })).toHaveTextContent(
+      '项目旁的 worktrees'
+    )
     expect(within(creation).getByRole('button', { name: '手动输入路径' })).toBeEnabled()
     expect(within(creation).getByRole('button', { name: '分支名前缀' })).toBeEnabled()
     expect(screen.getByRole('region', { name: 'Agent' }).querySelector('header p')).toBeNull()
@@ -87,6 +95,8 @@ describe('workspace defaults editor', () => {
       screen.getByRole('button', { name: '默认基准分支' }).closest('.pref-row')?.querySelector('p')
     ).toBeNull()
     expect(screen.getByText('复制 .env 前请检查其中的密钥。')).toBeVisible()
+    expect(screen.getByRole('button', { name: '添加 Agent' })).toHaveTextContent(/^添加$/)
+    expect(screen.getByRole('button', { name: '添加模板' })).toHaveTextContent(/^添加$/)
     fireEvent.click(screen.getByRole('button', { name: '添加 Agent' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Test Agent' }))
     expect(
@@ -105,6 +115,56 @@ describe('workspace defaults editor', () => {
       agents: [{ providerId: 'test-agent', count: 2 }]
     })
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
+  })
+
+  it('summarizes saved items, opens either list independently and keeps edits when collapsed', () => {
+    const change = vi.fn()
+    function Editor() {
+      const [defaults, setDefaults] = useState<WorkspaceDefaults>({
+        agents: [{ providerId: 'test-agent', count: 1 }],
+        templates: [
+          { templateId: 'dev', runAfterPlacement: false },
+          { templateId: 'api', runAfterPlacement: true }
+        ]
+      })
+      return (
+        <WorkspaceDefaultsEditor
+          defaults={defaults}
+          templates={[
+            { id: 'dev', name: 'Frontend', type: 'terminal', source: 'project' },
+            { id: 'api', name: 'API', type: 'workflow', source: 'global' }
+          ]}
+          providers={[{ id: 'test-agent', name: 'Test Agent', icon: null }]}
+          autosave={{
+            status: 'saved',
+            error: null,
+            onRetry: vi.fn(),
+            onChange: (value) => {
+              change(value)
+              setDefaults(value)
+            }
+          }}
+        />
+      )
+    }
+    render(<Editor />)
+    const agent = screen.getByRole('button', { name: 'Agent' })
+    const templates = screen.getByRole('button', { name: '模板' })
+    expect(templates).toHaveAccessibleDescription('Frontend、API')
+    expect(screen.queryByRole('switch')).toBeNull()
+    fireEvent.click(templates)
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.getByRole('switch', { name: '自动运行 API' })).toBeChecked()
+    fireEvent.click(screen.getByRole('switch', { name: '自动运行 Frontend' }))
+    fireEvent.click(templates)
+    expect(screen.queryByRole('switch')).toBeNull()
+    fireEvent.click(agent)
+    fireEvent.click(screen.getByRole('button', { name: '增加 Test Agent 数量' }))
+    fireEvent.click(agent)
+    expect(agent).toHaveAccessibleDescription('Test Agent × 2')
+    fireEvent.click(templates)
+    expect(screen.getByRole('switch', { name: '自动运行 Frontend' })).toBeChecked()
+    expect(change).toHaveBeenCalledTimes(2)
   })
 
   it('limits quick execution selections independently of auto-run and frees a slot on deselection', () => {
@@ -129,6 +189,7 @@ describe('workspace defaults editor', () => {
       )
     }
     render(<Editor />)
+    fireEvent.click(screen.getByRole('button', { name: '模板' }))
     const toggle = (id: string) => screen.getByRole('switch', { name: `将 ${id} 加入快捷执行栏` })
     const limit = '最多可将 5 个模板加入快捷执行栏。'
     expect(screen.queryByText(limit)).toBeNull()
@@ -168,6 +229,7 @@ describe('workspace defaults editor', () => {
       />
     )
     const section = screen.getByRole('region', { name: '模板' })
+    fireEvent.click(within(section).getByRole('button', { name: '模板' }))
     fireEvent.click(within(section).getByRole('button', { name: '添加模板' }))
     for (const { name } of templates) {
       const choice = screen.getByRole('menuitem', { name })

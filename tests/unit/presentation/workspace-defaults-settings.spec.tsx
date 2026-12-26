@@ -43,6 +43,7 @@ describe('workspace defaults in application settings', () => {
         onCancel={vi.fn()}
       />
     )
+    fireEvent.click(await screen.findByRole('button', { name: 'Agent' }))
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(2)
     expect(screen.queryByRole('region', { name: '新工作区预览' })).toBeNull()
     expect(screen.queryByRole('switch', { name: '预览新工作区' })).toBeNull()
@@ -117,7 +118,9 @@ describe('workspace defaults in application settings', () => {
       )
       const pick = await screen.findByRole('button', { name: '选择文件' })
       expect(screen.getByRole('textbox', { name: '自定义前缀' })).not.toHaveFocus()
-      expect(screen.getByRole('button', { name: '工作区保存位置' })).toHaveTextContent('个人目录')
+      expect(screen.getByRole('button', { name: '工作区保存位置' })).toHaveTextContent(
+        '~/.cleancode/worktrees'
+      )
       expect(screen.getByRole('button', { name: '默认基准分支' })).toHaveTextContent(
         '优先当前本地分支'
       )
@@ -210,8 +213,8 @@ describe('workspace defaults in application settings', () => {
     )
     const switcher = screen.getByRole('button', { name: '切换项目：Second' })
     expect(switcher).toHaveAccessibleDescription('仅对所选项目的新工作区生效。')
-    expect(screen.getByText('项目').closest('.pref-row')).toContainElement(switcher)
-    expect(switcher).toHaveTextContent('/second')
+    expect(switcher).not.toHaveTextContent('/second')
+    expect(switcher).toHaveAttribute('title', '/second')
     fireEvent.click(switcher)
     expect(screen.getByRole('menuitemradio', { name: 'Second' })).toHaveAttribute(
       'aria-checked',
@@ -233,7 +236,7 @@ describe('workspace defaults in application settings', () => {
       })
     )
     for (const [label, choice] of [
-      ['工作区保存位置', '个人目录'],
+      ['工作区保存位置', '~/.cleancode/worktrees'],
       ['默认基准分支', '优先当前本地分支'],
       ['分支名前缀', 'fix/']
     ]) {
@@ -266,6 +269,7 @@ describe('workspace defaults in application settings', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'End' })
     expect(screen.getByRole('menuitemradio', { name: 'Second' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Agent' }))
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(1)
     expect(screen.getByRole('button', { name: '分支名前缀' })).toHaveTextContent('fix/')
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()

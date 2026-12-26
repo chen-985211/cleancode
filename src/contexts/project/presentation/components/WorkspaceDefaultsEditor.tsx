@@ -38,15 +38,15 @@ export function WorkspaceDefaultsEditor({
     >
       {recovery}
       <fieldset className="workspace-defaults-fields">
+        <WorkspaceCreationFields
+          projectDirectory={projectDirectory}
+          defaults={defaults}
+          onChange={autosave.onChange}
+        />
         <WorkspaceDefaultsContents
           value={defaults}
           templates={templates}
           providers={providers}
-          onChange={autosave.onChange}
-        />
-        <WorkspaceCreationFields
-          projectDirectory={projectDirectory}
-          defaults={defaults}
           onChange={autosave.onChange}
         />
       </fieldset>
