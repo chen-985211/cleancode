@@ -2,6 +2,14 @@
   padding-bottom: 24px;
 }
 
+.agent-settings-defaults-title {
+  margin: 0 0 9px;
+  color: var(--cc-muted-strong);
+  font-size: calc(12px + var(--ui-step, 0px));
+  font-weight: 550;
+  line-height: 1.5;
+}
+
 .agent-settings-preferences {
   margin-bottom: 24px;
 }
@@ -393,38 +401,4 @@
   .agent-settings-launch-editor {
     padding-left: 12px;
   }
-}
-
-.agent-diagnostic {
-  font-size: calc(14px + var(--ui-step, 0px));
-  padding-inline: 18px;
-}
-.agent-diagnostic summary {
-  cursor: pointer;
-  padding-block: calc(6px + var(--ui-gap, 13px));
-  font-weight: 590;
-}
-.agent-diagnostic p {
-  margin: 0;
-  display: grid;
-  gap: 5px;
-  line-height: 1.5;
-  padding-block: var(--ui-gap, 13px);
-  color: var(--cc-muted-strong);
-  border-top: 1px solid var(--cc-border);
-  font-size: calc(13px + var(--ui-step, 0px));
-}
-.agent-diagnostic strong {
-  color: var(--cc-foreground);
-}
-
-.agent-settings-preference-row > span {
-  flex: 1 1 210px;
-}
-.agent-settings-preference-row small {
-  display: block;
-  margin-top: 5px;
-  font-size: calc(12px + var(--ui-step, 0px));
-  line-height: 1.5;
-  color: var(--cc-muted-strong);
 }

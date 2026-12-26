@@ -1,7 +1,5 @@
 export const zhCNSettingsMessages = {
   'settings.creation.invalidPrefix': '分支前缀未保存。请使用有效的分支名称格式，例如 feat/。',
-  'settings.agents.permission.note':
-    '下次启动时生效。选择跳过确认后，支持该选项的 Agent 可以直接执行操作。',
 
   'settings.shortcuts.manage': '管理',
   'settings.shortcuts.changedHint': '只显示和默认快捷键不同的操作。',
@@ -138,14 +136,6 @@ export const zhCNSettingsMessages = {
   'settings.defaultBrowser': '系统默认浏览器',
   'settings.saveError': '无法读取或保存偏好，请重试。',
   'settings.desktopOnly': '请在桌面应用中修改这些设置。',
-  'settings.diagnose': '检查 Agent 为什么无法启动',
-  'settings.inspect.installed': '命令可运行。如果仍无法启动，请检查登录状态和工作目录权限。',
-  'settings.inspect.missing': '找不到命令。请先安装命令行工具，或在启动配置中检查路径。',
-  'settings.inspect.upgrade_required': '版本过低，请升级命令行工具后再检测。',
-  'settings.inspect.command_failed': '命令执行失败。请在终端中检查命令和启动配置。',
-  'settings.inspect.invalid_output': '无法识别版本。请检查启动路径是否指向正确的程序。',
-  'settings.inspect.permission_denied': '没有执行权限，请检查程序的文件权限。',
-  'settings.inspect.timed_out': '检查超时。请在终端中确认命令能正常响应。',
 
   'settings.general.title': '通用',
   'settings.appearance.title': '外观',

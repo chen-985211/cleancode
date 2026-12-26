@@ -7,7 +7,10 @@ import type { AgentProviderDescriptor } from '../../../../src/contexts/agent/app
 import type { AgentProviderPreferencesSnapshot } from '../../../../src/contexts/agent/domain/aggregates/AgentProviderPreferences'
 import { createRuntimeApi } from '../../../fixtures/presentation/appShellFixtures'
 
-const codex = createProvider('codex', 'Codex')
+const codex = {
+  ...createProvider('codex', 'Codex'),
+  launch: { executable: 'codex', defaultArguments: [], defaultEnvironment: {} }
+}
 const claude = createProvider('claude-code', 'Claude Code')
 const openCode = createProvider('opencode', 'OpenCode', 'https://opencode.ai/docs/cli/')
 
@@ -37,10 +40,24 @@ describe('Agent settings pane', () => {
 
   afterEach(() => Reflect.deleteProperty(window, 'cleancode'))
 
-  it('keeps the current provider rows mounted while checking launch problems', async () => {
+  it('shows one compact approval row and the catalog without a separate launch check', async () => {
     render(<AgentSettingsHarness />)
-    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
-    const installed = screen.getByText('Codex').closest('.agent-settings-row')!
+    await screen.findByRole('button', { name: '重新检测' })
+    expect(screen.queryByText('检查 Agent 为什么无法启动')).not.toBeInTheDocument()
+    const defaults = screen.getByRole('region', { name: 'Agent 默认设置' })
+    expect(defaults).not.toHaveTextContent('下次启动时生效')
+    const approval = within(defaults).getByRole('group', { name: 'Agent 操作确认' })
+    const manual = within(approval).getByRole('button', { name: '按工具默认设置' })
+    fireEvent.click(manual)
+    await waitFor(() => expect(manual).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('keeps the launch editor and its draft when refreshing the installed list', async () => {
+    render(<AgentSettingsHarness />)
+    fireEvent.click(await screen.findByRole('button', { name: '编辑 Codex 启动配置' }))
+    const command = screen.getByRole('textbox', { name: '命令' })
+    fireEvent.change(command, { target: { value: 'local-command' } })
+    const refresh = screen.getByRole('button', { name: '重新检测' })
     const inspect = vi.mocked(window.cleancode!.inspectAgentProvider)
     let finish!: () => void
     inspect.mockImplementationOnce(
@@ -49,21 +66,17 @@ describe('Agent settings pane', () => {
           finish = () => resolve({ providerId, status: 'installed', version: 'test' })
         })
     )
-    fireEvent.click(screen.getByText('检查 Agent 为什么无法启动'))
-    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(6))
-    expect(installed).toBeInTheDocument()
-    finish()
-    await waitFor(() => expect(screen.getAllByText(/命令可运行/)).toHaveLength(1))
-    expect(screen.getByText(/找不到命令/)).toBeVisible()
-    expect(screen.getByText(/Codex.+Claude Code/)).toBeVisible()
-    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
+    fireEvent.click(refresh)
+    expect(refresh).toBeDisabled()
+    expect(command).toBeInTheDocument()
+    await act(async () => finish())
+    expect(refresh).toBeEnabled()
+    expect(screen.getByRole('textbox', { name: '命令' })).toHaveValue('local-command')
   })
 
-  it('ignores a late check after a newer check has already finished', async () => {
-    render(<AgentSettingsHarness />)
-    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
-    let finish!: () => void
+  it('ignores the initial check if a manual refresh finishes first', async () => {
     const inspect = vi.mocked(window.cleancode!.inspectAgentProvider)
+    let finish!: () => void
     inspect.mockImplementationOnce(
       ({ providerId }) =>
         new Promise((resolve) => {
@@ -71,14 +84,14 @@ describe('Agent settings pane', () => {
             resolve({ providerId, status: 'missing', reason: 'not_found', version: null })
         })
     )
-    const toggle = screen.getByText('检查 Agent 为什么无法启动')
-    fireEvent.click(toggle)
-    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(6))
+    render(<AgentSettingsHarness />)
+    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(3))
     fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
-    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(9))
+    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
     await act(async () => finish())
     expect(screen.getAllByText('启用')).toHaveLength(2)
   })
+
   it('shows the full catalog, changes the default, and guides missing Providers', async () => {
     render(<AgentSettingsHarness />)
 

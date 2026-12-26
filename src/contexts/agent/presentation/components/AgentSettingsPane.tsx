@@ -51,8 +51,6 @@ export function AgentSettingsPane({
   const [inspections, setInspections] = useState<Record<string, InspectionState>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
   const request = useRef(0)
-  const [checking, setChecking] = useState(false)
-  const [diagnosing, setDiagnosing] = useState(false)
   const [pendingPreference, setPendingPreference] = useState<string | null>(null)
   const [permissionSelectionContainerRef, permissionSelectionIndicatorRef] =
     useSelectionIndicatorMotion(preferences.permissionMode)
@@ -62,7 +60,6 @@ export function AgentSettingsPane({
       const revision = ++request.current
       const inspect = window.cleancode?.inspectAgentProvider
       if (!inspect) {
-        setChecking(false)
         setInspections(
           Object.fromEntries(
             providers.map((provider) => [provider.id, { status: 'unavailable' } as const])
@@ -71,7 +68,6 @@ export function AgentSettingsPane({
         return
       }
       // Keep the last result while refreshing so editors do not lose focus or drafts.
-      setChecking(true)
       setInspections((previous) =>
         Object.fromEntries(providers.map(({ id }) => [id, previous[id] ?? { status: 'checking' }]))
       )
@@ -92,7 +88,6 @@ export function AgentSettingsPane({
       )
       if (revision !== request.current) return
       setInspections(Object.fromEntries(results))
-      setChecking(false)
     },
     []
   )
@@ -142,7 +137,7 @@ export function AgentSettingsPane({
         <h2>{t('settings.agents.title')}</h2>
       </header>
 
-      <h3 id="agent-defaults-heading" className="settings-group-title">
+      <h3 id="agent-defaults-heading" className="agent-settings-defaults-title">
         {t('settings.agents.preferences')}
       </h3>
       <section
@@ -152,13 +147,11 @@ export function AgentSettingsPane({
         <div className="agent-settings-preference-row">
           <span>
             <strong id="agent-operation-approval">{t('settings.agents.permission')}</strong>
-            <small id="agent-operation-note">{t('settings.agents.permission.note')}</small>
           </span>
           <div
             ref={permissionSelectionContainerRef}
             className="agent-settings-segmented"
             aria-labelledby="agent-operation-approval"
-            aria-describedby="agent-operation-note"
             role="group"
           >
             <span
@@ -199,19 +192,6 @@ export function AgentSettingsPane({
         </div>
       ) : (
         <div className="agent-settings-catalog">
-          <details
-            className="settings-group-surface agent-diagnostic"
-            onToggle={(event) => {
-              setDiagnosing(event.currentTarget.open)
-              if (event.currentTarget.open) void inspectProviders(catalog.providers)
-            }}
-          >
-            <summary>{t('settings.diagnose')}</summary>
-            {diagnosing && checking && <p role="status">{t('settings.agents.checking')}</p>}
-            {diagnosing && !checking && (
-              <InspectionResults providers={catalog.providers} inspections={inspections} />
-            )}
-          </details>
           <AgentSettingsSectionHeader
             count={groups.installed.length}
             title={t('settings.agents.installed')}
@@ -601,42 +581,4 @@ function parseEnvironment(value: string): Record<string, string> | null {
     environment[name] = line.slice(separator + 1)
   }
   return environment
-}
-
-function InspectionResults({
-  providers,
-  inspections
-}: {
-  providers: readonly AgentProviderDescriptor[]
-  inspections: Readonly<Record<string, InspectionState>>
-}) {
-  const { locale, t } = useI18n()
-  const byResult = new Map<string, string[]>()
-  for (const provider of providers) {
-    const result = inspections[provider.id]
-    const diagnostic = result?.status === 'ready' ? result.availability : null
-    const message = diagnostic
-      ? t(
-          `settings.inspect.${diagnostic.status === 'temporarily_unavailable' ? diagnostic.reason : diagnostic.status}`
-        )
-      : t(
-          result?.status === 'unavailable'
-            ? 'settings.agents.runtimeUnavailable'
-            : 'settings.agents.checking'
-        )
-    const names = byResult.get(message) ?? []
-    names.push(provider.displayName)
-    byResult.set(message, names)
-  }
-  const list = new Intl.ListFormat(locale, { type: 'conjunction', style: 'short' })
-  return (
-    <>
-      {Array.from(byResult, ([message, names]) => (
-        <p key={message}>
-          <strong>{list.format(names)}</strong>
-          <span>{message}</span>
-        </p>
-      ))}
-    </>
-  )
 }
