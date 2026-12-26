@@ -47,6 +47,9 @@
   --settings-scrollbar-width: 10px;
   --settings-sidebar: color-mix(in srgb, var(--cc-surface-raised) 44%, var(--cc-canvas));
   --settings-safe-top: 0px;
+  --settings-path-height: max(49px, var(--settings-safe-top));
+  --settings-header-height: 72px;
+  --settings-nav-top: 8px;
   --settings-gutter: 20px;
   position: fixed;
   z-index: 120;
@@ -58,7 +61,7 @@
   grid-template-columns:
     max(211px, 10 * var(--settings-nav-size) + 76px)
     minmax(0, 1fr);
-  grid-template-rows: max(49px, var(--settings-safe-top)) auto minmax(0, 1fr);
+  grid-template-rows: var(--settings-path-height) auto minmax(0, 1fr);
   grid-template-areas:
     'back path'
     'back content'
@@ -73,12 +76,14 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   .application-settings-surface,
 .application-settings-surface--mac {
   --settings-safe-top: max(30px, var(--cc-window-controls-height));
+  /* The back button needs 32px plus 6px on either side below the window controls. */
+  --settings-header-height: max(72px, var(--cc-window-controls-height) + 44px);
 }
 
 .application-settings-header {
   display: flex;
   grid-area: back;
-  min-height: 72px;
+  min-height: var(--settings-header-height);
   align-items: center;
   background: var(--settings-sidebar);
   padding: 16px 12px 6px;
@@ -158,7 +163,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   gap: 3px;
   overflow: auto;
   background: var(--settings-sidebar);
-  padding: 8px var(--settings-nav-inset) 18px;
+  padding: var(--settings-nav-top) var(--settings-nav-inset) 18px;
   isolation: isolate;
 }
 
@@ -366,6 +371,14 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   padding-inline-end: calc(var(--settings-gutter) - var(--settings-scrollbar-width));
   opacity: var(--application-settings-pane-motion-opacity, 1);
   transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
+}
+
+/* General has no group heading. Line up its card with the first sidebar item. */
+.application-settings-surface:has(.application-settings-navigation)
+  [data-application-settings-pane='general'] {
+  padding-top: calc(
+    var(--settings-header-height) + var(--settings-nav-top) - var(--settings-path-height)
+  );
 }
 
 .application-settings-pane-transition__layer--overlay {
