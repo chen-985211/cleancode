@@ -1,0 +1,61 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { IpcInvokeResult } from '../../../src/platform/ipc/registerIpcHandler'
+import type { Logger } from '../../../src/platform/logging/Logger'
+import { registerDesktopPreferences } from '../../../src/platform/electron-main/desktopPreferences'
+class FakeIpcMain {
+  readonly handlers = new Map<
+    string,
+    (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
+  >()
+
+  handle(
+    channel: string,
+    listener: (event: unknown, command?: unknown) => Promise<IpcInvokeResult<unknown>>
+  ): void {
+    this.handlers.set(channel, listener)
+  }
+
+  invoke<TResult>(
+    channel: string,
+    event: unknown,
+    command?: unknown
+  ): Promise<IpcInvokeResult<TResult>> {
+    const handler = this.handlers.get(channel)
+    if (!handler) throw new Error(`No handler registered for ${channel}`)
+    return handler(event, command) as Promise<IpcInvokeResult<TResult>>
+  }
+}
+
+const silentLogger: Logger = {
+  debug: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn()
+}
+it('rejects unsafe values and restores validated patches across restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preferences-'))
+  try {
+    const ipc = new FakeIpcMain()
+    registerDesktopPreferences(ipc, silentLogger, dir)
+    const set = (input: unknown) => ipc.invoke('cleancode:preferences-update', {}, input)
+    expect(await set({ editor: 'cursor' })).toMatchObject({ ok: false })
+    expect(await set({ browser: 'chrome' })).toMatchObject({ ok: true })
+    for (const change of [
+      null,
+      { editor: 'shell' },
+      { path: 'file' },
+      { browser: 'chrome', file: 'path' }
+    ]) {
+      expect(await set(change)).toMatchObject({ ok: false, error: { code: 'INVALID_IPC_COMMAND' } })
+    }
+    registerDesktopPreferences(ipc, silentLogger, dir)
+    expect(await ipc.invoke('cleancode:preferences-read', {})).toMatchObject({
+      ok: true,
+      value: { browser: 'chrome' }
+    })
+  } finally {
+    rmSync(dir, { force: true, recursive: true })
+  }
+})

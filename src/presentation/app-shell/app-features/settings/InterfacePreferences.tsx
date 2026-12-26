@@ -1,3 +1,4 @@
+import { useDesktopPreferences } from './useDesktopPreferences'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
 import { localeDefinitions, supportedLocales } from '../../../i18n/locale'
@@ -62,6 +63,7 @@ export function InterfacePreferences() {
   return null
 }
 export function GeneralSettingsPane() {
+  const { data, update, failed, pending, available } = useDesktopPreferences()
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
@@ -76,6 +78,26 @@ export function GeneralSettingsPane() {
           choices={supportedLocales.map((id) => [id, t(localeDefinitions[id].labelKey)] as const)}
         />
       </div>
+
+      {available ? (
+        <fieldset className="settings-group-surface prefs-fields" disabled={pending}>
+          <PreferenceSelect
+            title={t('settings.browser')}
+            description={t('settings.browserHint')}
+            value={data.browser}
+            change={(browser) => void update({ browser })}
+            choices={[
+              ['system', t('settings.defaultBrowser')],
+              ['chrome', 'Google Chrome'],
+              ['firefox', 'Firefox'],
+              ...(/Mac/.test(navigator.platform) ? [['safari', 'Safari'] as const] : [])
+            ]}
+          />
+        </fieldset>
+      ) : (
+        <small>{t('settings.desktopOnly')}</small>
+      )}
+      {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>
   )
 }

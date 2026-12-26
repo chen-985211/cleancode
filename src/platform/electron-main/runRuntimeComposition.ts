@@ -1,3 +1,4 @@
+import { openPreferredBrowser } from './openPreferredBrowser'
 import { PreviewTerminalFileUseCase } from '../../contexts/run/application/use-cases/PreviewTerminalFileUseCase'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,13 +101,13 @@ export function createRunRuntime(input: {
   )
   const openTerminalServiceEndpoint = new OpenTerminalServiceEndpointUseCase(managedServices, {
     open: async (address) => {
-      await shell.openExternal(address)
+      await openPreferredBrowser(address)
     }
   })
   const linkFiles = new NodeTerminalLinkFileSystemAdapter()
   const previewTerminalFile = new PreviewTerminalFileUseCase(sessions, linkFiles)
   const openTerminalLink = new OpenTerminalLinkUseCase(sessions, linkFiles, {
-    openExternal: async (address) => shell.openExternal(address),
+    openExternal: async (address) => openPreferredBrowser(address),
     openLocal: async ({ path }) => {
       const error = await shell.openPath(path)
       if (error) throw new Error(error)
