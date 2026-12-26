@@ -1,6 +1,15 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.term.shell': 'Default shell for new terminals',
+  'settings.term.shellHint':
+    'Choose an installed command interpreter. Only new regular terminals use it.',
+  'settings.term.auto': 'System default',
+  'settings.term.copy': 'Copy on selection',
+  'settings.term.paste': 'Paste on right-click',
+  'settings.term.confirm': 'Confirm before pasting multiple lines',
+  'settings.term.lines': 'This text includes line breaks. Pasting may run commands immediately.',
+
   'settings.term.font': 'Terminal font',
   'settings.term.system': 'System monospace',
   'settings.term.size': 'Font size',

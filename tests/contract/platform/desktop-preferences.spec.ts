@@ -45,6 +45,8 @@ it('rejects unsafe values and restores validated patches across restarts', async
       value: { background: true, awake: true }
     })
     expect(await set({ awake: 'true' })).toMatchObject({ ok: false })
+    expect(await set({ shell: 'bash' })).toMatchObject({ ok: true, value: { shell: 'bash' } })
+    expect(await set({ shell: 'bash -c' })).toMatchObject({ ok: false })
     expect(await set({ editor: 'cursor' })).toMatchObject({ ok: false })
     expect(await set({ browser: 'chrome' })).toMatchObject({ ok: true })
     for (const change of [

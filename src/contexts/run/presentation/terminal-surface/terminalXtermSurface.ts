@@ -1,3 +1,4 @@
+import { watchSelection } from './inputPreferences'
 import { displayOptions, watchTerminalDisplay } from './terminalDisplay'
 import { TerminalFilePreviews } from './terminalFilePreviews'
 import { TerminalSurfacePresentation } from './terminalSurfacePresentation'
@@ -87,6 +88,7 @@ class XtermTerminalSurface implements TerminalSurface {
   private element: HTMLDivElement | null = null
   private retainedHost: HTMLDivElement | null = null
   private resizeObserver: ResizeObserver | null = null
+  private stopCopy?: () => void
   private stopDisplay?: () => void
   private dataSubscription: IDisposable | null = null
   private searchSubscription: IDisposable | null = null
@@ -160,7 +162,7 @@ class XtermTerminalSurface implements TerminalSurface {
     if (this.isDisposed) return
     if (this.element && this.element !== attachment.element) this.detach(this.element)
     this.restoreRevision += 1
-    this.terminal.options = displayOptions()
+    Object.assign(this.terminal.options, displayOptions())
     const resume = Boolean(
       attachment.resume && this.retainedHost && this.hasSnapshot && !this.isRestoring
     )
@@ -196,7 +198,6 @@ class XtermTerminalSurface implements TerminalSurface {
       // The idle measurement surface is adopted by its first run without reopening xterm.
       if (this.terminal.element) attachment.element.append(this.terminal.element)
     }
-
     this.previews?.dispose()
     const enableRows = () => this.rendererController.useDomForImages()
     this.previews = attachment.preview
@@ -209,11 +210,12 @@ class XtermTerminalSurface implements TerminalSurface {
     this.fitAndReportDimensions()
     if (resume) this.terminal.refresh(0, this.terminal.rows - 1)
     this.stopDisplay?.()
+    this.stopCopy?.()
+    this.stopCopy = watchSelection(this.terminal)
     this.stopDisplay = watchTerminalDisplay(this.terminal, this.requestFitAndReportDimensions)
     this.resizeObserver = new ResizeObserver(this.requestFitAndReportDimensions)
     this.resizeObserver.observe(attachment.element)
   }
-
   detach(element: HTMLDivElement, preserve = false): void {
     if (this.element !== element) return
     this.restoreRevision += 1
@@ -227,6 +229,7 @@ class XtermTerminalSurface implements TerminalSurface {
     element.removeEventListener('pointerdown', this.focus, true)
     this.stopDisplay?.()
     this.stopDisplay = undefined
+    this.stopCopy?.()
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
     if (!preserve) this.projectionFrames.detach()
@@ -234,15 +237,12 @@ class XtermTerminalSurface implements TerminalSurface {
     if (!preserve) this.terminal.element?.remove()
     this.element = null
   }
-
   setColorPairs(pairs?: readonly TerminalColorPair[]): void {
     this.projectionFrames.setColorPairs(pairs)
   }
-
   readonly focus = (): void => {
     if (this.element) this.terminal.focus()
   }
-
   clearSearch(): void {
     if (this.searchQuery && this.terminal.hasSelection()) this.terminal.clearSelection()
     this.previews?.showSearchMatch(false)
@@ -250,7 +250,6 @@ class XtermTerminalSurface implements TerminalSurface {
     this.searchAddon.clearDecorations()
     this.onSearchResultsChange({ resultCount: 0, resultIndex: 0 })
   }
-
   find(query: string, direction: TerminalSearchDirection): void {
     if (!query) {
       this.clearSearch()

@@ -154,6 +154,8 @@ Windows Agent foreground transport 在 Provider `started` 之前按固定 genera
 
 ## 输入与安全打开边界
 
+默认 Shell 仅用于没有指定命令解释器的新普通终端。普通终端可以启用选中即复制和右键粘贴。键盘与右键共用同一粘贴判定，包含换行时默认先确认；关闭此项仍需确认危险控制字符和文件。切换会话清除未确认的粘贴。
+
 普通键盘输入、Agent 输入、IME 提交和粘贴最终都通过 `TerminalSessionService.write` 写入精确且仍运行的 session。没有文本选区时，xterm 产生的 `Ctrl+C` 原始 `\x03` 沿同一输入通道进入当前前台程序；有选区时表现层只复制选区。Presentation 可以在一个 16 ms 渲染帧内合并同一 session 的连续原始输入，以避免鼠标报告或快速键入把每个片段放大为独立 IPC/RPC；合并不得改变字节顺序，视图释放或运行身份改变时必须清除旧 session 的待发送输入。Presentation 还可以负责 composition 状态、剪贴板来源、用户确认、UTF-8 分片和 bracketed-paste 协议，但不得因此获得 PTY 生命周期、输入历史或当前运行身份的所有权。分片写入按调用顺序串行，取消或失败必须在已经打开 bracketed-paste 时尽力发送结束标记。
 
 打开终端链接由 `OpenTerminalLinkUseCase` 重新建立授权边界：
