@@ -14,6 +14,21 @@ import {
 } from '../support/e2eWorkbench'
 import { pollUntilState } from '../support/e2ePolling'
 
+async function settingsControlFill(control: Locator) {
+  const style = await control.evaluate((element) => {
+    const css = getComputedStyle(element)
+    return {
+      fill: css.backgroundColor,
+      shadow: css.boxShadow,
+      hasBorder: css.borderTopWidth !== '0px' && css.borderTopColor !== 'rgba(0, 0, 0, 0)'
+    }
+  })
+  expect(style.hasBorder).toBe(false)
+  expect(style.shadow).toBe('none')
+  expect(style.fill).not.toBe('rgba(0, 0, 0, 0)')
+  return style.fill
+}
+
 async function segmentStyle(group: Locator) {
   return group.evaluate((element) => {
     const track = getComputedStyle(element)
@@ -122,6 +137,7 @@ describe('application preferences in the desktop runtime', () => {
       expect(categories).not.toContain('数据与存储')
       expect(await page.getByText('默认外部编辑器').count()).toBe(0)
       await capture('general')
+      const lightFill = await settingsControlFill(button('语言'))
       const dividers = await nav
         .getByRole('button')
         .evaluateAll((items) =>
@@ -315,6 +331,8 @@ describe('application preferences in the desktop runtime', () => {
         '文件'
       ])
       await capture('workspace-light')
+      expect(await settingsControlFill(button('新分支名称前缀'))).toBe(lightFill)
+      expect(await settingsControlFill(button('选择文件'))).toBe(lightFill)
       await pane('用户界面')
       await capture('canvas-light')
       const initialLight = await previewColor()
@@ -350,6 +368,8 @@ describe('application preferences in the desktop runtime', () => {
       expect(await viewport.evaluate((el) => el.style.transform)).toBe(transform)
       await pane('快捷键')
       await capture('shortcuts')
+      const darkFill = await settingsControlFill(button('全部恢复默认'))
+      expect(darkFill).not.toBe(lightFill)
       const lookup = page.getByRole('switch', { name: '按快捷键查找对应操作' })
       await lookup.click()
       const shortcutInput = page.getByRole('textbox', { name: '按快捷键查找对应操作' })
@@ -403,6 +423,7 @@ describe('application preferences in the desktop runtime', () => {
       await current.getByText('正在检测', { exact: true }).first().waitFor({ state: 'hidden' })
       await noOverflow()
       await capture('agents')
+      expect(await settingsControlFill(button('重新检测'))).toBe(darkFill)
       expect(await segmentStyle(permissions)).toEqual(cursorStyle)
       await pane('工作区')
       await button('新分支名称前缀').waitFor()

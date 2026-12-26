@@ -107,6 +107,7 @@ export function WorkspaceDefaultsDialogLoader({
       <footer>
         {error ? (
           <button
+            className="settings-action"
             type="button"
             onClick={() => {
               setError(null)

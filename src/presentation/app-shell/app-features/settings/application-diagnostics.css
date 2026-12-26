@@ -73,45 +73,17 @@
 .application-diagnostics-action__control {
   display: inline-flex;
   min-width: 154px;
-  min-height: 36px;
+  min-height: 30px;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  border: 1px solid var(--cc-border-strong);
-  border-radius: calc(9px * var(--cc-corner-radius-scale));
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface-raised);
-  padding: 0 13px;
-  color: var(--cc-foreground);
-  box-shadow: var(--cc-shadow-xs);
+  padding: 0 12px;
   font: inherit;
   font-size: 12px;
   font-weight: 620;
   text-decoration: none;
-  transition:
-    border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-}
-
-.application-diagnostics-action__control:hover:not(:disabled) {
-  border-color: var(--cc-border-strong);
-  background: var(--cc-surface-subtle);
-  color: var(--cc-foreground);
-  transform: translateY(-1px);
-}
-
-.application-diagnostics-action__control:active:not(:disabled) {
-  box-shadow: none;
-  transform: translateY(0);
-}
-
-.application-diagnostics-action__control:focus-visible {
-  outline: 2px solid var(--cc-ring);
-  outline-offset: -2px;
 }
 
 .application-diagnostics-action__control:disabled {

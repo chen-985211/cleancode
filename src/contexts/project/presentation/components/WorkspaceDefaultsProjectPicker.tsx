@@ -81,7 +81,7 @@ export function WorkspaceDefaultsProjectPicker({
       <button
         ref={anchor}
         type="button"
-        className="workspace-defaults-project-trigger directional-menu-trigger"
+        className="workspace-defaults-project-trigger directional-menu-trigger settings-action"
         aria-label={t('workspaceDefaults.switchProject', { name: selected.name })}
         title={selected.directory}
         aria-haspopup="menu"

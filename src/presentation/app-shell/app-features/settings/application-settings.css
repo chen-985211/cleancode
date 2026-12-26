@@ -448,43 +448,16 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .shortcut-settings-reset-all {
   display: inline-flex;
-  min-height: 34px;
+  min-height: 28px;
   flex: 0 0 auto;
   align-items: center;
-  gap: 7px;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(8px * var(--cc-corner-radius-scale));
+  gap: 6px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  box-shadow:
-    inset 0 1px 0 var(--cc-highlight-inset),
-    var(--cc-shadow-xs);
-  padding: 0 11px;
-  color: var(--cc-muted-strong);
+  padding: 0 10px;
   font: inherit;
-  font-size: 12px;
-  font-weight: 620;
-  transition:
-    border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-}
-
-.shortcut-settings-reset-all:hover {
-  border-color: var(--cc-border-strong);
-  background: var(--cc-surface-subtle);
-  color: var(--cc-foreground);
-  box-shadow:
-    inset 0 1px 0 var(--cc-highlight-inset),
-    var(--cc-shadow-sm);
-  transform: translateY(-1px);
-}
-
-.shortcut-settings-reset-all:active {
-  box-shadow: var(--cc-shadow-xs);
-  transform: translateY(0);
+  font-size: calc(13px + var(--ui-step, 0px));
+  font-weight: 600;
 }
 
 .shortcut-settings-group + .shortcut-settings-group {
@@ -559,9 +532,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .shortcut-recorder:hover {
-  border-color: var(--cc-border);
-  background: var(--cc-surface-subtle);
-  box-shadow: var(--cc-shadow-xs);
+  background: var(--settings-control-fill);
 }
 
 .shortcut-recorder:active:not([aria-pressed='true']) {
@@ -621,20 +592,12 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .shortcut-row-action:hover:not(:disabled) {
-  border-color: var(--cc-border);
-  background: var(--cc-surface-raised);
+  background: var(--settings-control-hover);
   color: var(--cc-foreground);
-  box-shadow: var(--cc-shadow-xs);
-}
-
-.shortcut-row-action:last-child:hover:not(:disabled) {
-  border-color: var(--cc-border);
-  background: var(--cc-surface-raised);
-  color: var(--cc-primary);
 }
 
 .shortcut-row-action:active:not(:disabled) {
-  transform: translateY(1px);
+  background: var(--settings-control-pressed);
 }
 
 .shortcut-row-action:disabled {

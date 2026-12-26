@@ -94,27 +94,15 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border: 1px solid var(--cc-border);
+  border: 0;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
   padding: 0 8px;
   color: var(--cc-muted-strong);
   font: inherit;
   font-size: 10px;
   font-weight: 620;
   text-decoration: none;
-}
-
-.agent-settings-refresh:hover:not(:disabled),
-.agent-settings-default:hover:not(:disabled),
-.agent-settings-documentation:hover,
-.agent-settings-expand:hover:not(:disabled),
-.agent-settings-enabled:hover:not(:disabled),
-.agent-settings-launch-editor button:hover:not(:disabled) {
-  border-color: var(--cc-border-strong);
-  background: var(--cc-surface-hover);
-  color: var(--cc-foreground);
 }
 
 .agent-settings-list {
@@ -228,7 +216,6 @@
 }
 
 .agent-settings-default[aria-pressed='true'] {
-  border-color: transparent;
   background: transparent;
   color: var(--cc-primary);
 }
@@ -238,7 +225,7 @@
   transform: scale(calc(0.97 + var(--cc-selection-motion-progress, 0) * 0.03));
 }
 
-.agent-settings-enabled[aria-checked='false'] {
+.agent-settings-enabled.settings-action[aria-checked='false'] {
   color: var(--cc-muted);
 }
 
@@ -319,9 +306,12 @@
 
 .agent-settings-launch-editor .agent-settings-launch-editor__save {
   --cc-ring: var(--cc-primary-contrast);
-  border-color: var(--cc-primary);
   background: var(--cc-primary);
   color: var(--cc-primary-contrast);
+}
+
+.agent-settings-launch-editor__save:hover:not(:disabled) {
+  background: var(--cc-primary-hover);
 }
 
 .agent-settings-state {

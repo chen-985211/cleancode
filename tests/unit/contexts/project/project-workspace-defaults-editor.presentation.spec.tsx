@@ -37,7 +37,9 @@ describe('workspace defaults editor', () => {
         }}
       />
     )
-    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: '重试' }))
+    const retryButton = within(screen.getByRole('alert')).getByRole('button', { name: '重试' })
+    expect(retryButton).toHaveClass('settings-action')
+    fireEvent.click(retryButton)
     expect(retry).toHaveBeenCalledOnce()
     rerender(
       <WorkspaceDefaultsEditor

@@ -48,6 +48,7 @@ export function WorkspaceCreationRecovery({
           <span>{operation.branchName}</span>
           <div className="workspace-initialization-actions">
             <button
+              className="settings-action"
               type="button"
               disabled={pending !== null}
               onClick={() => {
@@ -57,6 +58,7 @@ export function WorkspaceCreationRecovery({
               {t('workspaceInitialization.retry', { name: operation.branchName ?? '' })}
             </button>
             <button
+              className="settings-action"
               type="button"
               disabled={pending !== null}
               onClick={() => {

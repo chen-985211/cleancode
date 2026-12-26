@@ -22,6 +22,7 @@ describe('workspace defaults project picker', () => {
     )
 
     const trigger = screen.getByRole('button', { name: '切换项目：Same name' })
+    expect(trigger).toHaveClass('settings-action')
     expect(within(trigger).getByText('Same name')).toBeInTheDocument()
     expect(within(trigger).getByText('/first/project')).toBeInTheDocument()
 
@@ -136,19 +137,6 @@ describe('workspace defaults project picker', () => {
     expect(selectedRowRule).toBe('')
     expect(selectedNameRule).toBe('')
     expect(selectedCheckRule).toContain('color: var(--cc-primary);')
-  })
-
-  it('keeps the trigger hover quieter than the shared directional menu highlight', () => {
-    const styles = readFileSync(
-      resolve(process.cwd(), 'src/contexts/project/presentation/components/WorkspaceDefaults.css'),
-      'utf8'
-    )
-    const hoverRule =
-      styles.match(
-        /\.workspace-defaults-project-trigger\.directional-menu-trigger:hover:not\(:disabled\):not\(\s*\[aria-disabled='true'\]\s*\)\s*\{([^}]*)\}/
-      )?.[1] ?? ''
-
-    expect(hoverRule).toContain('background: var(--cc-surface-hover);')
   })
 
   it('keeps the directional caret fixed while the menu opens', () => {
