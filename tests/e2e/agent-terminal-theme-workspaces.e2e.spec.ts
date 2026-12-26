@@ -27,7 +27,7 @@ import {
 import { agentCliReadyTimeoutMs, waitForAgentProviderInstalled } from '../support/e2eAgentRuntime'
 import { selectAgentProviderFromCreateMenu } from '../support/e2eCanvasMenu'
 import { pollUntilState } from '../support/e2ePolling'
-import { waitForWorkspaceInteractive } from '../support/e2eSurfaceIsolation'
+import { selectTheme } from '../support/e2eSettings'
 import {
   createE2eTerminalEnvironment,
   prependE2ePath,
@@ -432,19 +432,6 @@ async function createCodexAgent(page: Page, projectDirectory: string): Promise<v
   await page.locator('.status-path', { hasText: projectDirectory }).waitFor({ state: 'visible' })
   await waitForAgentProviderInstalled(page, 'codex')
   await selectAgentProviderFromCreateMenu(page, 'Codex')
-}
-
-async function selectTheme(page: Page, theme: 'dark' | 'light'): Promise<void> {
-  const themeName = theme === 'light' ? '浅色' : '深色'
-
-  await page.getByRole('button', { name: '主题设置' }).click()
-  await page.getByText(themeName, { exact: true }).click()
-  await page.waitForFunction((expectedTheme) => {
-    return document.documentElement.dataset.theme === expectedTheme
-  }, theme)
-  await page.getByRole('button', { name: '关闭主题设置' }).click()
-  await page.locator('.theme-settings-backdrop').waitFor({ state: 'detached' })
-  await waitForWorkspaceInteractive(page)
 }
 
 async function initializeGitProject(directory: string): Promise<void> {

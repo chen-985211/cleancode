@@ -337,12 +337,10 @@
 /* Shell surfaces, canvas controls and their portals own local neutral palettes. */
 :root:not([data-theme='dark'])
   :is(
-    .app-shell__settings,
     .task-navigation-owner,
     .project-sidebar-column,
     .workspace-files-panel,
     .application-settings-surface,
-    .theme-settings-backdrop,
     .block-template-library-backdrop,
     .block-template-save-backdrop,
     .project-sidebar-confirmation-dialog__backdrop,
@@ -374,12 +372,10 @@
 
 :root[data-theme='dark']
   :is(
-    .app-shell__settings,
     .task-navigation-owner,
     .project-sidebar-column,
     .workspace-files-panel,
     .application-settings-surface,
-    .theme-settings-backdrop,
     .block-template-library-backdrop,
     .block-template-save-backdrop,
     .project-sidebar-confirmation-dialog__backdrop,

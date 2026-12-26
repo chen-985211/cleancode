@@ -1,5 +1,4 @@
 export const zhCNCommonMessages = {
-  'app.settings': '应用设置',
   'app.windowNavigation': '窗口导航',
   'app.windowControls': '窗口控制',
   'app.closeWindow': '关闭窗口',
@@ -12,7 +11,6 @@ export const zhCNCommonMessages = {
   'common.remove': '移除',
   'applicationQuit.title': '退出 cleancode？',
   'applicationQuit.confirm': '退出',
-  'language.settings': '语言',
   'language.simplifiedChinese': '简体中文',
   'language.english': 'English',
   'notifications.label': '通知',

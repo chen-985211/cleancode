@@ -9,10 +9,7 @@
 
 .app-shell__toolbar {
   position: absolute;
-  top: calc(
-    var(--cc-shell-control-inset) + var(--cc-shell-settings-height) +
-      var(--cc-shell-control-row-gap)
-  );
+  top: var(--cc-shell-toolbar-top);
   right: var(--cc-shell-control-inset);
   z-index: 6;
   display: flex;
@@ -25,6 +22,7 @@
 }
 
 .app-shell__toolbar-group {
+  -webkit-app-region: no-drag;
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -533,9 +531,14 @@
   border-radius: var(--cc-statusbar-radius);
   corner-shape: round;
   background: transparent;
-  padding: 0 12px;
+  padding: 0 6px 0 12px;
   color: var(--cc-statusbar-foreground);
   font-size: 11px;
+}
+
+/* The status bar isolates its children. Its menus must clear the minimap and TODO button. */
+.app-shell__statusbar:has(.quick-execution__popover) {
+  z-index: 13;
 }
 
 .app-shell__statusbar::after {
@@ -587,16 +590,25 @@
 }
 
 .app-shell__statusbar > span:not(.status-dot):not(.status-path) {
-  flex: 0 0 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.app-shell__statusbar-actions,
 .app-shell__statusbar-quick-execution {
   display: flex;
-  flex: 0 0 auto;
+  flex: none;
   height: 100%;
   align-items: center;
+}
+
+.app-shell__statusbar-actions {
   margin-left: auto;
+  gap: 4px;
+}
+
+.app-shell__statusbar-quick-execution {
   padding-left: 8px;
 }
 

@@ -1,5 +1,6 @@
 import { NotificationSettingsPane } from './NotificationSettingsPane'
 import { ShortcutFilters } from './ShortcutFilters'
+import { useThemePreference } from './useThemePreference'
 import { useSettingsFontPreload } from './useSettingsFonts'
 import { PreferenceGroup } from './PreferenceRow'
 import {
@@ -18,7 +19,8 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from 'react'
 
 import {
@@ -61,6 +63,7 @@ import { useToolbarUtilityButtonMotion } from '../../../shared/hooks/useToolbarU
 export type { ApplicationSettingsPane } from './applicationSettingsPaneMotion'
 
 interface ApplicationSettingsRootProps {
+  readonly restoreFocusRef?: RefObject<HTMLButtonElement | null>
   readonly zoomOnBlankClick: boolean
   readonly onZoomOnBlankClickChange: (enabled: boolean) => void
   readonly nodeFocusMode: CanvasNodeFocusMode
@@ -96,6 +99,7 @@ interface ApplicationSettingsRootProps {
 
 export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   const { t } = useI18n()
+  const theme = useThemePreference()
   const defaultBindings = getDefaultApplicationShortcutBindings(props.platform)
   const shortcutTooltips = createApplicationShortcutTooltipLabels(props.bindings, props.platform, t)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
@@ -104,7 +108,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   const onCloseRef = useRef(props.onClose)
   const triggerMotionProps = useToolbarUtilityButtonMotion(triggerRef)
   const { beginFocusRestore, cancelFocusRestore, completeFocusRestore } =
-    useInterruptibleSurfaceFocusRestore(dialogRef, triggerRef)
+    useInterruptibleSurfaceFocusRestore(dialogRef, props.restoreFocusRef ?? triggerRef)
   const [recordingCommand, setRecordingCommand] = useState<ApplicationShortcutCommand | null>(null)
   const [selectedPane, setSelectedPane] = useState<ApplicationSettingsPane | null>(null)
   const activePane = selectedPane ?? props.initialPane ?? 'general'
@@ -156,7 +160,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
 
   return (
     <>
-      <TooltipLabel content={shortcutTooltips.openSettings} side="bottom">
+      <TooltipLabel content={shortcutTooltips.openSettings} side="top">
         <button
           ref={triggerRef}
           className="application-settings-trigger toolbar-utility-button"
@@ -217,7 +221,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             {activePane === 'general' ? (
               <GeneralSettingsPane />
             ) : activePane === 'appearance' ? (
-              <InterfaceSettingsPane>
+              <InterfaceSettingsPane theme={theme}>
                 <CanvasSettingsPane
                   zoomOnBlankClick={props.zoomOnBlankClick}
                   onZoomOnBlankClickChange={props.onZoomOnBlankClickChange}

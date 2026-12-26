@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { WorkspaceDefaultsProjectPicker } from '../../../../src/contexts/project/presentation/components/WorkspaceDefaultsProjectPicker'
 import { WorkspaceDefaultsPicker } from '../../../../src/contexts/project/presentation/components/WorkspaceDefaultsPicker'
 import { IssueMenuSelect } from '../../../../src/contexts/project/presentation/components/IssueMenuSelect'
-import { LanguageSettingsRoot } from '../../../../src/presentation/app-shell/app-features/settings/LanguageSettingsRoot'
+import { GeneralSettingsPane } from '../../../../src/presentation/app-shell/app-features/settings/InterfacePreferences'
 import { I18nProvider } from '../../../../src/presentation/i18n/I18nProvider'
 
 const projects = [
@@ -65,7 +65,7 @@ const cases = [
     'language',
     () => (
       <I18nProvider initialLocale="zh-CN">
-        <LanguageSettingsRoot />
+        <GeneralSettingsPane />
       </I18nProvider>
     )
   ]

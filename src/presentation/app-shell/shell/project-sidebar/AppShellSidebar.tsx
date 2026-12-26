@@ -1,4 +1,4 @@
-import type { ComponentProps, Ref } from 'react'
+import type { ComponentProps, ReactNode, Ref } from 'react'
 import { ProjectSidebar } from '../../../../contexts/project/presentation/components/ProjectSidebar'
 import type { WorkbenchSnapshot } from '../../types/workbenchSnapshot'
 import { ProjectSidebarToggle } from './ProjectSidebarToggle'
@@ -6,8 +6,9 @@ import { ApplicationUpdateControl } from '../../app-features/updates/Application
 
 interface AppShellSidebarProps extends Omit<
   ComponentProps<typeof ProjectSidebar<WorkbenchSnapshot>>,
-  'motionSurfaceRef'
+  'motionSurfaceRef' | 'footer'
 > {
+  readonly settings?: ReactNode
   readonly isCollapsed: boolean
   readonly toggleRef: Ref<HTMLButtonElement>
   readonly motion: {
@@ -20,6 +21,7 @@ interface AppShellSidebarProps extends Omit<
 }
 
 export function AppShellSidebar({
+  settings,
   toggleRef,
   motion,
   toggleTooltip,
@@ -37,7 +39,12 @@ export function AppShellSidebar({
       />
       <ProjectSidebar
         {...sidebar}
-        footer={<ApplicationUpdateControl />}
+        footer={
+          <div className="project-sidebar-footer">
+            {settings}
+            <ApplicationUpdateControl />
+          </div>
+        }
         motionSurfaceRef={motion.sidebarRef}
       />
     </div>

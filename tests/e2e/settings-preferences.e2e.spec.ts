@@ -121,6 +121,22 @@ describe('application preferences in the desktop runtime', () => {
         })
         await page.screenshot({ path: 'test-results/settings/' + name + '.png', scale: 'css' })
       }
+      const gear = button('设置')
+      const star = button('收藏模板')
+      const settingsBounds = (await gear.boundingBox())!
+      const favoritesBounds = (await star.boundingBox())!
+      const bar = (await page.locator('.app-shell__statusbar').boundingBox())!
+      expect(settingsBounds.x).toBeLessThan(24)
+      expect(settingsBounds.y + settingsBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
+      expect(bar.x + bar.width - favoritesBounds.x - favoritesBounds.width).toBeLessThan(12)
+      await button('收起侧边栏').click()
+      await gear.waitFor({ state: 'hidden' })
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+      await button('返回工作区').click()
+      await page.locator('#application-settings-dialog').waitFor({ state: 'detached' })
+      const expand = button('展开侧边栏')
+      expect(await expand.evaluate((el) => el === document.activeElement)).toBe(true)
+      await expand.click()
       await button('添加项目').click()
       await button('新建分支工作区').waitFor()
       const wide = { width: 1052, height: 828 }

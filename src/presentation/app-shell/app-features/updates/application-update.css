@@ -4,8 +4,7 @@
   min-height: var(--cc-statusbar-height);
   flex: 0 0 auto;
   align-items: center;
-  justify-content: flex-end;
-  margin-bottom: calc(var(--cc-statusbar-bottom) - var(--cc-shell-control-inset));
+  margin-left: auto;
   padding: 0 4px;
 }
 

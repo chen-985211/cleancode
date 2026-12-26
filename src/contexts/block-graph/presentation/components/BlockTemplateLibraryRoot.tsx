@@ -133,7 +133,7 @@ export function BlockTemplateLibraryRoot({
 
   return (
     <>
-      <TooltipLabel content={t('templates.title')} side="bottom">
+      <TooltipLabel content={t('templates.title')} side="top">
         <button
           ref={triggerRef}
           className="block-template-library-trigger toolbar-utility-button"
@@ -152,7 +152,7 @@ export function BlockTemplateLibraryRoot({
             setIsOpen(true)
           }}
         >
-          <WorkbenchIcon role="favorite" size={18} />
+          <WorkbenchIcon role="favorite" size={16} />
         </button>
       </TooltipLabel>
       <OverlaySurfaceMotion

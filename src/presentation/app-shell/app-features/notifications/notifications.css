@@ -2,13 +2,8 @@
   --notification-card-height: 48px;
   --notification-gap: 6px;
   --notification-peek: 6px;
-  --notification-viewport-top: max(
-    calc(
-      var(--cc-shell-control-inset) + var(--cc-shell-settings-height) +
-        var(--cc-shell-control-row-gap) + var(--cc-shell-toolbar-height) +
-        var(--cc-shell-control-row-gap)
-    ),
-    calc(var(--cc-window-controls-height) + 8px)
+  --notification-viewport-top: calc(
+    var(--cc-shell-toolbar-top) + var(--cc-shell-toolbar-height) + var(--cc-shell-control-row-gap)
   );
 
   position: fixed;

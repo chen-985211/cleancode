@@ -81,6 +81,7 @@ export function WorkbenchCanvas({
   isAgentProviderDiscoveryPending = false,
   defaultAgentProviderId = null,
   terminalRuntimeAvailability,
+  blockTemplates,
   currentWorkbench,
   currentWorkspace,
   notifications = ignoreAppNotifications,
@@ -675,6 +676,7 @@ export function WorkbenchCanvas({
         <div ref={setNavigationLayer} className="workbench-navigation-layer" />
         {paneInteraction.drawer}
         <CanvasStatusbar
+          blockTemplates={blockTemplates}
           fileTarget={fileTarget}
           minimumCanvasWidth={statusbarMinimumWidth}
           onFilesPanelLayoutChange={paneInteraction.setFilesPanel}

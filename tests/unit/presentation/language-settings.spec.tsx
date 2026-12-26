@@ -2,8 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 
 import { I18nProvider } from '../../../src/presentation/i18n/I18nProvider'
 import { localePreferenceStorageKey } from '../../../src/presentation/i18n/localePreference'
-import { LanguageSettingsRoot } from '../../../src/presentation/app-shell/app-features/settings/LanguageSettingsRoot'
-import { ThemeSettingsRoot } from '../../../src/presentation/app-shell/app-features/settings/ThemeSettingsRoot'
+import { GeneralSettingsPane } from '../../../src/presentation/app-shell/app-features/settings/InterfacePreferences'
 import { WorkbenchToolbar } from '../../../src/presentation/app-shell/workbench/toolbar/WorkbenchToolbar'
 
 describe('language settings', () => {
@@ -17,7 +16,6 @@ describe('language settings', () => {
     renderLanguageSettings('zh-CN')
 
     const trigger = screen.getByRole('button', { name: '语言' })
-    expect(trigger).toHaveClass('toolbar-utility-button')
     expect(trigger).toHaveAttribute('aria-haspopup', 'menu')
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
 
@@ -66,61 +64,18 @@ describe('language settings', () => {
     expect(trigger).toHaveFocus()
   })
 
-  it('closes when pointer interaction moves outside the menu', () => {
-    const canvasPointerDown = vi.fn()
-    render(
-      <div onPointerDown={canvasPointerDown}>
-        <I18nProvider initialLocale="zh-CN">
-          <LanguageSettingsRoot />
-        </I18nProvider>
-      </div>
-    )
-
-    const trigger = screen.getByRole('button', { name: '语言' })
-    fireEvent.click(trigger)
-    const dismissalLayer = document.querySelector('.language-settings-dismiss-layer')
-    expect(dismissalLayer).toBeInTheDocument()
-    fireEvent.pointerDown(dismissalLayer as Element)
-
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(trigger).toHaveFocus()
-    expect(canvasPointerDown).not.toHaveBeenCalled()
-  })
-
-  it('keeps a closing menu inert until its exit finishes and reverses from the live surface', () => {
+  it('dismisses on an outside press and reuses the menu during its exit', () => {
     renderLanguageSettings('zh-CN')
-
     const trigger = screen.getByRole('button', { name: '语言' })
     fireEvent.click(trigger)
-    const liveMenu = screen.getByRole('menu', { name: '语言' })
-
-    fireEvent.pointerDown(document.querySelector('.language-settings-dismiss-layer') as Element)
-
+    const menu = screen.getByRole('menu', { name: '语言' })
+    fireEvent.pointerDown(document.body)
+    fireEvent.click(document.body)
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    expect(liveMenu).toHaveAttribute('data-surface-motion-state', 'closing')
-    expect(liveMenu).toHaveAttribute('aria-hidden', 'true')
-    expect(liveMenu).toHaveAttribute('inert')
-
+    expect(menu).toHaveAttribute('inert')
     fireEvent.click(trigger)
-
-    expect(screen.getByRole('menu', { name: '语言' })).toBe(liveMenu)
-    expect(liveMenu).not.toHaveAttribute('aria-hidden')
-    expect(liveMenu).not.toHaveAttribute('inert')
-  })
-
-  it('updates neighboring application settings copy in English', () => {
-    render(
-      <I18nProvider initialLocale="en">
-        <ThemeSettingsRoot />
-      </I18nProvider>
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Theme settings' }))
-
-    expect(screen.getByRole('dialog', { name: 'Theme settings' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'System' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Light' })).not.toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Dark' })).not.toBeChecked()
+    expect(screen.getByRole('menu', { name: '语言' })).toBe(menu)
+    expect(menu).not.toHaveAttribute('inert')
   })
 
   it('renders representative workbench actions in English', () => {
@@ -152,7 +107,7 @@ describe('language settings', () => {
 function renderLanguageSettings(initialLocale: 'zh-CN' | 'en'): void {
   render(
     <I18nProvider initialLocale={initialLocale}>
-      <LanguageSettingsRoot />
+      <GeneralSettingsPane />
     </I18nProvider>
   )
 }

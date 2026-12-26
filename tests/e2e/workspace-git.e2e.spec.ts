@@ -1,4 +1,6 @@
 // @vitest-environment node
+
+import { selectEnglish } from '../support/e2eSettings'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runGit } from '../../src/contexts/project/infrastructure/filesystem/GitProcess'
@@ -369,8 +371,7 @@ it(
     ).toBe('rgb(133, 223, 123)')
     await checkToolbar('34')
     await panel.screenshot({ path: 'test-results/workspace-git/compact-diff.png' })
-    await page.getByRole('button', { name: '语言', exact: true }).click()
-    await page.getByRole('menuitemradio', { name: 'English' }).click()
+    await selectEnglish(page)
     const english = page.getByRole('complementary', { name: 'Workspace files' })
     await english.getByRole('button', { name: 'Source control' }).press('Enter')
     const compactHistory = english.getByRole('region', { name: 'Commit history' })

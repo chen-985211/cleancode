@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { selectTheme } from '../support/e2eSettings'
 import { mkdir, writeFile } from 'node:fs/promises'
 import type { Page } from 'playwright'
 import {
@@ -17,7 +18,6 @@ import { pollUntilState } from '../support/e2ePolling'
 import { setElectronContentSize } from '../support/e2eWindow'
 import {
   readQuickExecutionFocusGeometry,
-  selectTheme,
   waitForQuickExecutionTargetFocus,
   waitForQuickExecutionVisualToSettle
 } from '../support/quickExecutionVisualE2e'

@@ -2,7 +2,10 @@
   --cc-titlebar-height: 36px;
   --cc-window-controls-height: env(titlebar-area-height, 0px);
   --cc-shell-control-inset: 12px;
-  --cc-shell-settings-height: 36px;
+  --cc-shell-toolbar-top: max(
+    var(--cc-shell-control-inset),
+    var(--cc-window-controls-height) + 8px
+  );
   --cc-shell-control-row-gap: 8px;
   --cc-shell-toolbar-height: 40px;
   --cc-statusbar-height: 26px;
@@ -37,10 +40,6 @@
 
 .app-shell:has(.project-todo-drawer):not(:has(> .workspace-files-panel)) {
   grid-template-columns: minmax(0, 1fr) var(--cc-todo-drawer-visible-width);
-}
-
-.app-shell:has(> .workspace-files-panel, .project-todo-drawer) > .app-shell__settings {
-  grid-column: 1 / 2;
 }
 
 .app-shell:has(.task-surface-host:not([hidden])) > .workspace-files-panel {

@@ -19,6 +19,7 @@ import type {
 import type { MinimapFlowNode, WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
 import type { InitialWorkbenchLoadPhase } from '../shell/lifecycle/useInitialWorkbenchLoad'
+import type { useBlockTemplateActions } from '../coordinators/useBlockTemplateActions'
 import type { useTerminalWorkflow } from '../coordinators/useTerminalWorkflow'
 import type { TerminalWorkflowBuildPresentation } from '../coordinators/useTerminalWorkflowBuildChoreography'
 import type { ArrangeCanvasSelectionHandler } from './WorkbenchCanvasBottomControls'
@@ -32,6 +33,7 @@ import type { SaveCanvasLayerOrderCommand } from '../../../contexts/canvas-arran
 type CurrentWorkspace = WorkbenchSnapshot['project']['workspaces'][number]
 
 export interface WorkbenchCanvasProps {
+  readonly blockTemplates?: ReturnType<typeof useBlockTemplateActions>
   readonly agentProviders?: readonly CreatableAgentProviderSnapshot[]
   readonly approvalIntents?: readonly AgentToolApprovalViewState[]
   readonly isDesktopRuntime: boolean

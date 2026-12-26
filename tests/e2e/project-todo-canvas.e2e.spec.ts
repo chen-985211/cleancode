@@ -122,7 +122,7 @@ it(
     expect(await close.evaluate((el) => document.activeElement === el)).toBe(true)
     for (const control of await page
       .locator(
-        '.app-shell__settings .toolbar-utility-button, .canvas-minimap__navigation-row button, .todo-opener'
+        '.app-shell__statusbar .block-template-library-trigger, .canvas-minimap__navigation-row button, .todo-opener'
       )
       .all()) {
       await control.click({ trial: true })
@@ -189,6 +189,12 @@ it(
     await drawer.waitFor()
     async function expectShortcutsExposed() {
       const seam = (await drawer.boundingBox())!.x
+      const favorites = page.getByRole('button', { name: '收藏模板', exact: true })
+      const star = (await favorites.boundingBox())!
+      const dock = (await bar.boundingBox())!
+      expect(dock.x + dock.width).toBeLessThanOrEqual(star.x)
+      expect(star.x + star.width).toBeLessThanOrEqual(seam)
+      await favorites.click({ trial: true })
       const buttons = bar.getByRole('button')
       expect(await buttons.count()).toBe(6)
       for (const button of await buttons.all()) {
@@ -229,7 +235,7 @@ it(
 )
 
 it.each([false, true])(
-  'dismisses the language menu before a pointer press reaches the open to-do drawer (files open: %s)',
+  'keeps favorites accessible beside the open to-do drawer and restores focus (files open: %s)',
   async (filesOpen) => {
     const { page } = await startProjectTodoScenario()
     if (filesOpen) await page.getByRole('button', { name: '文件', exact: true }).click()
@@ -237,14 +243,14 @@ it.each([false, true])(
     const add = page
       .locator('#project-todo-drawer[data-surface-motion-state="open"]')
       .getByRole('button', { name: '记一条' })
-    const box = (await add.boundingBox())!
-    const language = page.locator('.language-settings-trigger')
-    await language.click()
-    await page.getByRole('menuitemradio').first().waitFor()
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-    expect(await language.getAttribute('aria-expanded')).toBe('false')
-    expect(await language.evaluate((el) => el === document.activeElement)).toBe(true)
-    expect(await page.getByRole('textbox', { name: '待办内容' }).count()).toBe(0)
+    const favorites = page.getByRole('button', { name: '收藏模板', exact: true })
+    await favorites.click()
+    const library = page.getByRole('dialog', { name: '收藏模板' })
+    await library.locator('input:focus').waitFor()
+    await page.locator('#block-template-library-dialog[data-surface-motion-state="open"]').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('#block-template-library-dialog').waitFor({ state: 'detached' })
+    expect(await favorites.evaluate((el) => el === document.activeElement)).toBe(true)
     await add.click()
     await page.getByRole('textbox', { name: '待办内容' }).waitFor()
   },

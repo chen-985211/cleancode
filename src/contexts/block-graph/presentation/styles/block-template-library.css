@@ -18,9 +18,18 @@
   -webkit-app-region: no-drag;
 }
 
+.block-template-library-trigger {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  corner-shape: round;
+  color: var(--cc-statusbar-foreground);
+}
+
 .block-template-library-trigger:hover:not(:disabled),
 .block-template-library-trigger[aria-expanded='true'] {
-  border-color: var(--cc-border);
   background: var(--cc-surface-hover);
   color: var(--cc-foreground);
 }
