@@ -140,6 +140,7 @@ describe('application settings', () => {
       'TODO',
       'Agent',
       'CleanCode MCP',
+      '数据与存储',
       '问题反馈',
       '关于'
     ])
@@ -372,7 +373,7 @@ describe('application settings', () => {
       render(<SettingsHarness initiallyOpen />)
       const picker = screen.getByRole('button', { name: /设置导航/ })
       fireEvent.click(picker)
-      expect(screen.getAllByRole('menuitemradio')).toHaveLength(12)
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(13)
       fireEvent.click(screen.getByRole('menuitemradio', { name: '画布' }))
       expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
       expect(picker).toHaveTextContent('画布')

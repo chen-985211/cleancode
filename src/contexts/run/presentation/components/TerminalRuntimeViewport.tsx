@@ -512,10 +512,22 @@ export function TerminalRuntimeViewport({
                 : t('terminal.paste.confirmControls')}
           </p>
           <div>
-            <button type="button" onClick={() => setPendingPaste(null)}>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingPaste(null)
+                focusTerminal()
+              }}
+            >
               {t('common.cancel')}
             </button>
-            <button type="button" onClick={() => startPaste(pendingPaste.text)}>
+            <button
+              type="button"
+              onClick={() => {
+                startPaste(pendingPaste.text)
+                focusTerminal()
+              }}
+            >
               {t('terminal.paste.confirmAction')}
             </button>
           </div>

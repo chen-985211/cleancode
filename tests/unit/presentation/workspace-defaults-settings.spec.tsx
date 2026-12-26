@@ -46,7 +46,7 @@ describe('workspace defaults in application settings', () => {
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(2)
     expect(screen.getByLabelText('预览新工作区')).toHaveTextContent('Test Agent × 2')
     fireEvent.change(screen.getByLabelText('新分支名称前缀'), { target: { value: 'feat/' } })
-    expect(screen.getByLabelText('预览新工作区')).toHaveTextContent('feat/')
+    expect(screen.getByLabelText('预览新工作区')).toHaveTextContent('worktrees/project/feat/')
     expect(store.get('/project')?.value.creation?.prefix).toBe('feat/')
     await act(async () => finishSave())
   })

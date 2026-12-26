@@ -146,8 +146,32 @@
   padding: 12px;
   margin: 0 14px;
   border-radius: 8px;
-  background: var(--cc-canvas);
+  background: var(--cc-terminal-shell);
 }
 .pref-xterm .xterm {
   height: 100%;
+}
+
+.pref-data-path {
+  user-select: text;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.settings-group-surface > fieldset.prefs-fields {
+  border: 0;
+}
+.settings-group-surface > fieldset.prefs-fields + .pref-row {
+  border-top: 1px solid var(--cc-border);
+}
+
+.pref-xterm[data-blink='true'] .xterm-cursor {
+  animation: pref-cursor-blink var(--cc-motion-duration-terminal-blink)
+    var(--cc-easing-terminal-blink) infinite;
+}
+@keyframes pref-cursor-blink {
+  50% {
+    opacity: 0;
+  }
 }

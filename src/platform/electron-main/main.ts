@@ -1,6 +1,6 @@
-import { registerDesktopAlerts } from './desktopAlerts'
+import { registerDesktopSettings } from './desktopSettings'
 import { startBackgroundMode } from './backgroundMode'
-import { getDesktopPreferences, registerDesktopPreferences } from './desktopPreferences'
+import { getDesktopPreferences } from './desktopPreferences'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
@@ -154,8 +154,6 @@ const terminalProviderRuntimeImage = new TerminalProviderRuntimeImageManager({
 })
 consoleLogger.configureFile(join(appStateDirectoryPath, 'logs', 'main.log'))
 configureApplicationDiagnostics(appStateDirectoryPath, terminalProviderStateDirectoryPath)
-registerDesktopPreferences(ipcMain, consoleLogger, appStateDirectoryPath)
-registerDesktopAlerts(ipcMain, consoleLogger)
 configureApplicationRepository()
 const projectRepository = new FileSystemProjectRepository(appStateDirectoryPath)
 const getProjectRegistryRepository = createProjectRegistryProvider(appStateDirectoryPath)
@@ -165,6 +163,11 @@ const blockTemplateRepository = new FileSystemBlockTemplateRepository(
   join(appStateDirectoryPath, 'block-template-library.json')
 )
 const findProjectByDirectoryUseCase = new FindProjectByDirectoryUseCase(projectRepository)
+registerDesktopSettings(
+  appStateDirectoryPath,
+  getProjectRegistryRepository(),
+  findProjectByDirectoryUseCase
+)
 const findDefaultGraphSnapshotUseCase = new FindDefaultGraphSnapshotUseCase(graphRepository)
 const resolveManagedServiceOwner = createManagedServiceOwnerResolver(
   findProjectByDirectoryUseCase,

@@ -565,3 +565,7 @@
 .workspace-creation-row .choice-select-trigger {
   max-width: 100%;
 }
+
+.workspace-creation {
+  margin-block: 28px 0;
+}

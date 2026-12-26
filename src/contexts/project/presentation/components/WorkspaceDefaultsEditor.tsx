@@ -9,6 +9,7 @@ import {
 import './WorkspaceDefaults.css'
 
 export interface WorkspaceDefaultsEditorProps extends WorkspaceDefaultsCatalog {
+  readonly projectDirectory?: string
   readonly autosave: {
     readonly status: string
     readonly error: unknown
@@ -20,6 +21,7 @@ export interface WorkspaceDefaultsEditorProps extends WorkspaceDefaultsCatalog {
 }
 
 export function WorkspaceDefaultsEditor({
+  projectDirectory,
   defaults,
   autosave,
   recovery,
@@ -36,14 +38,15 @@ export function WorkspaceDefaultsEditor({
     >
       {recovery}
       <fieldset className="workspace-defaults-fields">
-        <WorkspaceCreationFields
-          defaults={defaults}
+        <WorkspaceDefaultsContents
+          value={defaults}
           templates={templates}
           providers={providers}
           onChange={autosave.onChange}
         />
-        <WorkspaceDefaultsContents
-          value={defaults}
+        <WorkspaceCreationFields
+          projectDirectory={projectDirectory}
+          defaults={defaults}
           templates={templates}
           providers={providers}
           onChange={autosave.onChange}

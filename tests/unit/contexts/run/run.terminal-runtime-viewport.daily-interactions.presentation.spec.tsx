@@ -275,17 +275,20 @@ describe('terminal viewport daily interactions', () => {
   it('confirms risky text and file paths while refusing image bytes', async () => {
     const onPaste = vi.fn(async () => undefined)
     const workspace = renderViewport(onPaste)
-    await installedTerminal()
+    const terminal = await installedTerminal()
+    terminal.focus.mockClear()
     const shell = workspace.container.querySelector<HTMLElement>('.terminal-output-shell')!
 
     fireEvent.paste(shell, { clipboardData: { files: [], getData: () => 'first\nsecond' } })
     expect(await workspace.findByRole('alertdialog')).toHaveTextContent('多行')
     expect(onPaste).not.toHaveBeenCalled()
     fireEvent.click(workspace.getByRole('button', { name: '取消' }))
+    expect(terminal.focus).toHaveBeenCalledTimes(1)
     expect(onPaste).not.toHaveBeenCalled()
     fireEvent.paste(shell, { clipboardData: { files: [], getData: () => 'first\nsecond' } })
     fireEvent.click(workspace.getByRole('button', { name: '继续粘贴' }))
     await waitFor(() => expect(onPaste).toHaveBeenCalledWith('first\rsecond'))
+    expect(terminal.focus).toHaveBeenCalledTimes(2)
     onPaste.mockClear()
     fireEvent.paste(shell, { clipboardData: { files: [], getData: () => 'unsafe\u001b[2J' } })
     expect(await workspace.findByRole('alertdialog')).toBeInTheDocument()

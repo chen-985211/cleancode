@@ -1,3 +1,4 @@
+import { registerStorageHandlers } from '../../../src/platform/electron-main/storageHandlers'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +41,8 @@ it('rejects unsafe values and restores validated patches across restarts', async
     const ipc = new FakeIpcMain()
     registerDesktopPreferences(ipc, silentLogger, dir)
     const set = (input: unknown) => ipc.invoke('cleancode:preferences-update', {}, input)
+    expect(await set({ retention: '7' })).toMatchObject({ ok: true })
+    expect(await set({ retention: '0' })).toMatchObject({ ok: false })
     expect(await set({ background: true, awake: true })).toMatchObject({
       ok: true,
       value: { background: true, awake: true }
@@ -65,4 +68,22 @@ it('rejects unsafe values and restores validated patches across restarts', async
   } finally {
     rmSync(dir, { force: true, recursive: true })
   }
+})
+
+it('rejects renderer paths and needs explicit cache confirmation', async () => {
+  const ipc = new FakeIpcMain()
+  const clear = vi.fn(async () => 0)
+  registerStorageHandlers(ipc, silentLogger, {
+    info: async () => ({ directory: '/state', cache: 5 }),
+    clear,
+    usage: async () => []
+  })
+  expect(await ipc.invoke('cleancode:storage-usage', {}, '/other')).toMatchObject({ ok: false })
+  expect(await ipc.invoke('cleancode:storage-clear', {})).toMatchObject({ ok: false })
+  expect(clear).not.toHaveBeenCalled()
+  expect(await ipc.invoke('cleancode:storage-clear', {}, true)).toMatchObject({
+    ok: true,
+    value: 0
+  })
+  expect(clear).toHaveBeenCalledTimes(1)
 })
