@@ -1,0 +1,4 @@
+interface:
+  display_name: "cleancode 功能体验与取舍"
+  short_description: "参考现有界面制作可试用的本地原型，逐项选择功能并导出清单"
+  default_prompt: "使用 $cleancode-demo，结合现有界面和我的参考做一个可试用、可勾选功能的 Demo。"

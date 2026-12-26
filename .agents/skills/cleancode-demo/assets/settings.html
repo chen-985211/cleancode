@@ -1,0 +1,469 @@
+<!-- settings-preview -->
+<script>
+  'use strict'
+  const demo = {
+    name: '设置',
+    key: 'cleancode.preferences.review.1',
+    file: 'cleancode-settings.md',
+    initial: 'terminal',
+    preview: settingsPreview,
+    example: openExample,
+    settings: true,
+    projectKeys: ['count', 'template', 'auto', 'bar', 'workdir', 'base', 'branch', 'cleanup']
+  }
+  const pages = {
+    general: ['通用', 'GearSix', '偏好设置'],
+    look: ['外观', 'CircleHalf', '偏好设置'],
+    keys: ['快捷键', 'Keyboard', '偏好设置'],
+    notify: ['通知', 'Bell', '偏好设置'],
+    canvas: ['画布', 'SquaresFour', '工作台'],
+    workspace: ['工作区', 'GitBranch', '工作台'],
+    terminal: ['终端', 'TerminalWindow', '工作台'],
+    todo: ['TODO', 'ListChecks', '工作台'],
+    agents: ['Agent', 'Robot', 'AI 与自动化'],
+    mcp: ['CleanCode MCP', 'PlugsConnected', 'AI 与自动化'],
+    data: ['数据与存储', 'HardDrives', '系统'],
+    feedback: ['问题反馈', 'Bug', '系统'],
+    about: ['关于', 'Info', '系统'],
+    ux: ['布局与交互', 'SlidersHorizontal', '原型评审']
+  }
+  section('general', '使用偏好')
+  example(
+    'language',
+    '在设置中切换语言',
+    '简体中文',
+    '把已有的中英文切换功能也放到设置页。',
+    'language english locale'
+  )
+  select(
+    'editor',
+    '默认外部编辑器',
+    ['VS Code', 'Cursor', 'Zed', '系统默认'],
+    '用所选编辑器打开工作区。',
+    'ide editor code'
+  )
+  select(
+    'start',
+    '打开 cleancode 时显示什么',
+    ['上次的工作区', '项目列表', '空白画布'],
+    '',
+    'restore 恢复 启动时打开'
+  )
+  section('general', '窗口与启动')
+  toggle(
+    'login',
+    '开机自启动',
+    false,
+    '登录电脑后自动打开 cleancode。',
+    '开机 startup 登录系统时启动'
+  )
+  toggle(
+    'tray',
+    '关闭窗口后继续在后台运行',
+    false,
+    '正在运行的任务会继续。可从菜单栏或系统托盘重新打开窗口。',
+    '后台 tray 关闭窗口后驻留托盘'
+  )
+  toggle(
+    'awake',
+    'Agent 工作时防止电脑休眠',
+    true,
+    '所有任务结束后，电脑会按原来的系统设置休眠。',
+    'sleep keep awake Agent 工作时保持电脑唤醒'
+  )
+  section('general', '链接')
+  select(
+    'browser',
+    '打开链接时使用的浏览器',
+    ['系统浏览器', 'Google Chrome', 'Safari'],
+    '',
+    'browser 打开网页链接'
+  )
+  section('look', '界面外观')
+  item(
+    'theme',
+    '在设置中切换主题',
+    'theme',
+    '浅色',
+    ['浅色', '深色', '跟随系统'],
+    '也可以在这里选择浅色、深色或跟随系统。',
+    'theme dark light 在设置中选择主题'
+  )
+  section('look', '尺寸与动效')
+  segment(
+    'density',
+    '界面间距',
+    ['标准', '紧凑', '宽松'],
+    '调整列表和设置项之间的距离。',
+    'density 界面密度'
+  )
+  item('uiSize', '界面字号', 'number', 14, [12, 17, 1, 'px'], '', 'font size')
+  segment('animation', '界面动画', ['标准', '减弱', '关闭'], '', '动画 motion 界面动效')
+  section('look', '配色与背景')
+  item('goCanvas', '画布背景', 'jump', 'canvasStyle', [], '点阵、网格和纯色。', '', true)
+  item('goColor', '终端配色', 'jump', 'scheme', [], '在终端示例中预览配色。', '', true)
+  section('keys', '管理')
+  toggle(
+    'modified',
+    '只看改过的快捷键',
+    false,
+    '只显示与默认快捷键不同的项目。',
+    '修改 自定义 快捷键 仅显示自定义快捷键'
+  )
+  toggle(
+    'keySearch',
+    '按快捷键查找对应操作',
+    false,
+    '开启后，按下组合键即可查看它对应的操作。',
+    '查找 keyboard 按组合键查找动作'
+  )
+  section('keys', '按键绑定示例')
+  for (const [i, n, v] of [
+    ['settings', '打开设置', '⌘ ,'],
+    ['sidebar', '切换侧边栏', '⌘ B'],
+    ['newspace', '新建分支工作区', '⌘ N'],
+    ['term', '新建终端', '⌘ T'],
+    ['agent', '新建 Agent', '⌘ ⇧ A'],
+    ['fit', '适应画布', '⌘ ＼'],
+    ['map', '收起或展开小地图', '⌘ ⇧ M']
+  ])
+    item('key' + i, n, 'key', v, [], '', v + ' shortcut', true)
+  section('notify', '通知渠道')
+  for (const [id, name, defaults, alias] of [
+    ['done', 'Agent 本轮完成', '110', '完成'],
+    ['input', 'Agent 等待输入', '110', ''],
+    ['approval', 'Agent 等待审批', '111', '权限'],
+    ['completed', '工作流执行完成', '100', ''],
+    ['failed', '工作流执行失败', '110', ''],
+    ['service', '服务启动失败', '110', '']
+  ])
+    item(
+      id,
+      name + '的通知偏好',
+      'channels',
+      defaults,
+      [],
+      '',
+      '桌面 系统 声音 notification ' + alias
+    )
+  section('notify', '减少打扰')
+  toggle('focus', '勿扰模式', false, '暂停系统通知与声音，保留应用内消息。', '静音 mute')
+  toggle('foreground', '应用在前台时不发送系统通知', true)
+  toggle('other', '只提醒其他工作区的活动', false)
+  section('canvas', '画布背景')
+  segment('canvasStyle', '背景样式', ['点阵', '网格', '纯色'], '', 'dots grid background')
+  item('contrast', '背景对比度', 'range', 35, [0, 100, 5, '%'], '', '网格 点阵')
+  section('canvas', '视图与导航')
+  segment('node', '节点定位方式', ['居中显示', '移入视野'], '', 'focus center', true)
+  toggle('zoom', '点击空白处缩小画布', true, '点击空白处时缩放到 50%。', 'zoom', true)
+  toggle(
+    'follow',
+    '执行快捷键后显示目标',
+    true,
+    '用快捷键运行终端、流程或组合后，画布会移到对应位置。',
+    '快捷键 导航 快捷执行后跟随目标',
+    true
+  )
+  section('canvas', '显示细节')
+  toggle(
+    'noise',
+    '缩小画布时隐藏次要操作',
+    false,
+    '将鼠标移到节点上，或选中节点，即可重新显示。',
+    '降噪 减少视觉噪声',
+    true
+  )
+  section('workspace', '新建工作区')
+  item(
+    'project',
+    '项目',
+    'select',
+    'cleancode',
+    ['cleancode', 'web-studio'],
+    '只影响当前所选项目后续新建的工作区。',
+    '项目 workspace',
+    true
+  )
+  toggle(
+    'workPreview',
+    '预览新工作区',
+    true,
+    '查看新工作区中将添加哪些 Agent 和模板。',
+    '预览图 新建工作区预览'
+  )
+  item('count', '默认 Agent 数量', 'number', 1, [0, 3, 1, ''], 'Codex', '初始内容 默认内容', true)
+  toggle('template', '添加开发服务模板', true, '', '模板 dev server', true)
+  toggle('auto', '模板自动运行', false, '', '启动 auto run', true)
+  toggle('bar', '加入快捷执行栏', true, '', '快捷位', true)
+  section('workspace', 'Git 与目录')
+  select(
+    'workdir',
+    '新工作区的保存位置',
+    ['~/.cleancode/worktrees', '~/Projects/worktrees', '项目同级目录'],
+    '新建分支工作区时，Git 会在这里创建工作目录（worktree）。',
+    '工作树 文件夹 directory Worktree 存放目录'
+  )
+  select(
+    'base',
+    '新分支默认基于哪个分支',
+    ['优先远程分支', '当前本地分支'],
+    '选择新建分支时优先使用的起点。',
+    'git branch 默认基准分支'
+  )
+  select(
+    'branch',
+    '新分支名称前缀',
+    ['不添加前缀', 'feat/', 'fix/', '用户名/'],
+    '',
+    'git branch 分支命名规则'
+  )
+  section('workspace', '初始化与清理')
+  example(
+    'init',
+    '新建工作区时运行脚本',
+    '查看示例',
+    '自动执行这个项目的准备命令，例如安装依赖。',
+    '命令 依赖 install 初始化脚本'
+  )
+  example(
+    'copyEnv',
+    '将指定文件复制到新工作区',
+    '选择示例文件',
+    '只复制你勾选的文件。复制 .env 前请检查其中的密钥。',
+    '环境变量 .env 复制指定文件'
+  )
+  select(
+    'cleanup',
+    '提醒清理已归档的工作区',
+    ['仅手动', '30 天后提醒', '90 天后提醒'],
+    '清理前会检查是否有未提交的改动，并请你确认。',
+    '自动清理 磁盘 已归档工作区清理'
+  )
+  section('terminal', '字体与配色')
+  select(
+    'font',
+    '终端字体',
+    ['Menlo', 'SF Mono', 'Monaco', 'Courier New', '系统等宽字体'],
+    '',
+    'font typeface 字体家族'
+  )
+  item('size', '字号', 'number', 14, [11, 22, 1, 'px'], '', '字体大小 文字 font size')
+  item('height', '行高', 'range', 1.5, [1, 2, 0.05, ''], '', 'line height')
+  item('spacing', '字间距', 'range', 0, [-1, 3, 0.1, 'px'], '', '文字 letter spacing')
+  toggle(
+    'ligature',
+    '字体连字',
+    false,
+    '用支持连字的字体时，-> 等字符可以连成一个符号。',
+    'ligatures'
+  )
+  select(
+    'scheme',
+    '终端配色',
+    ['石墨黑', '月光白', '深海蓝', '森林绿'],
+    '',
+    '颜色 主题 theme color'
+  )
+  toggle('liveTerm', '终端实时预览', true, '调整字体、配色或光标时显示终端示例。', '预览 preview')
+  section('terminal', '光标')
+  segment('cursor', '光标样式', ['方块', '竖线', '下划线'], '', 'cursor')
+  toggle('blink', '光标闪烁', true, '', 'blink')
+  section('terminal', '输入与运行')
+  select(
+    'shell',
+    '新终端默认使用的 Shell',
+    ['zsh', 'bash', 'fish', 'PowerShell'],
+    'Shell 是执行命令的程序。此设置只影响新建的普通终端。',
+    '命令行 解释器 默认 Shell'
+  )
+  toggle('copy', '选中即复制', false, '', 'copy')
+  toggle('paste', '右键粘贴', false, '', 'paste')
+  toggle(
+    'confirm',
+    '粘贴多行文本前先确认',
+    true,
+    '避免一次粘贴意外执行多条命令。',
+    'paste 多行粘贴确认开关'
+  )
+  segment(
+    'history',
+    '保留多少行终端输出',
+    ['1000 行', '5000 行', '10000 行'],
+    '向上滚动可以查看这些历史输出。',
+    '行数 回滚 scrollback 滚动历史',
+    true
+  )
+  section('terminal', '工作流')
+  segment(
+    'build',
+    '显示工作流的方式',
+    ['逐步搭建', '整体搭建'],
+    '选择依次显示终端和连线，或一次全部显示。',
+    '动画 workflow 终端搭建动效',
+    true
+  )
+  section('todo', '拖放')
+  segment(
+    'drop',
+    '将待办拖到 Agent 后',
+    ['填入输入框', '直接发送'],
+    '适用于所有项目。',
+    '拖拽 任务',
+    true
+  )
+  section('agents', '启动偏好')
+  segment(
+    'permission',
+    'Agent 权限',
+    ['Yolo', '手动'],
+    '下次启动或重启 Agent 时生效。',
+    'approval 审批 授权 智能体权限',
+    true
+  )
+  select(
+    'preset',
+    '常用启动配置',
+    ['默认', '开发', '代码审查', '只读分析'],
+    '根据任务切换一组启动参数和权限。',
+    'review 启动配置预设'
+  )
+  toggle(
+    'override',
+    '为当前项目单独设置启动选项',
+    false,
+    '只影响 cleancode 项目中新建的 Agent 会话。',
+    '工作区 按项目覆盖启动偏好'
+  )
+  section('agents', '可用 Agent · 示例')
+  select(
+    'defaultAgent',
+    '默认 Agent',
+    ['Codex', 'Claude Code', 'Gemini CLI'],
+    '',
+    'provider 模型',
+    true
+  )
+  example('cmd', '启动配置', '查看配置', '命令、附加参数与环境变量。', 'codex claude gemini', true)
+  example(
+    'diagnose',
+    '检查 Agent 为什么无法启动',
+    '模拟检测',
+    '检查命令行工具（CLI）的安装位置和启动错误。',
+    '安装 可执行文件 codex CLI 路径与异常诊断'
+  )
+  section('agents', '后台运行')
+  select(
+    'sleep',
+    'Agent 空闲多久后休眠',
+    ['从不', '15 分钟', '30 分钟', '1 小时'],
+    '',
+    '待机 sleep 空闲后休眠'
+  )
+  select(
+    'concurrent',
+    '最多同时运行几个 Agent',
+    ['不限制', '2 个', '4 个', '8 个'],
+    '',
+    '并发 限制 同时运行的 Agent 上限'
+  )
+  select('retry', '启动失败后重试', ['手动重试', '重试一次', '最多三次'], '', '失败重试')
+  section('mcp', '默认设置')
+  toggle('mcpDefault', '新 Agent 默认启用 CleanCode MCP', true, '', 'MCP', true)
+  section('mcp', '工具分类')
+  for (const [id, n, tools] of [
+    [
+      'canvasTools',
+      '画布工具',
+      'canvas_inspect canvas_create canvas_update canvas_connect canvas_act canvas_remove'
+    ],
+    ['todoTools', 'TODO 工具', 'todo_inspect todo_edit'],
+    [
+      'agentTools',
+      'Agent 协作工具',
+      'list_agents list_agent_providers create_agent send_agent_message wait_agent_message'
+    ]
+  ])
+    item(id, n, 'tools', true, tools.split(' '), '', tools, true)
+  section('data', '本机存储')
+  example(
+    'disk',
+    '工作区占用的磁盘空间',
+    '查看明细',
+    '查看各个项目和工作区用了多少空间。',
+    '空间 大小 disk usage 工作区占用统计'
+  )
+  example('dir', '应用数据目录', '查看路径', '显示本机配置和缓存所在位置。', '路径 folder')
+  example('cache', '缓存管理', '模拟清理', '预览可释放的空间。', '缓存 清理 cache')
+  select('logs', '日志保留期限', ['7 天', '14 天', '30 天'], '', 'log')
+  section('data', '偏好设置')
+  example(
+    'import',
+    '导入和导出设置',
+    '预览内容',
+    '迁移界面和操作设置，不包含密钥和环境变量。',
+    '备份 backup 导入和导出偏好'
+  )
+  example(
+    'reset',
+    '按分类恢复默认设置',
+    '选择分类',
+    '可单独重置某一页的演示设置，保留你的功能选择。',
+    'reset 重置 按分类恢复默认'
+  )
+  section('feedback', '本地诊断')
+  example(
+    'summary',
+    '复制诊断摘要',
+    '预览摘要',
+    '已隐藏敏感信息，不包含源码、终端输出或对话。',
+    '报错 日志',
+    true
+  )
+  example('file', '导出诊断文件', '预览文件', '仅在本机保存。', '日志', true)
+  example('github', '提交问题', '预览表单', '通过 GitHub 反馈。', 'bug issue', true)
+  section('ux', '设置体验')
+  toggle(
+    'grouping',
+    '左侧显示分组标题',
+    true,
+    '用文字区分偏好设置、工作台、AI 与系统。',
+    '侧栏 分类'
+  )
+  toggle(
+    'globalSearch',
+    '搜索所有设置',
+    true,
+    '输入关键词，选择结果后直接跳到对应设置。',
+    '关键词 搜索 直达 全局设置搜索与定位'
+  )
+  toggle('remember', '记住上次访问的分类', true, '关闭再打开时回到原来的页面。', '恢复 默认页')
+  toggle('resets', '逐项恢复默认值', true, '调整选项后显示恢复按钮。', 'reset 重置')
+  toggle(
+    'filter',
+    '只看改过的设置',
+    true,
+    '在页面右上角筛选与默认值不同的设置。',
+    '已修改 仅看改过的设置'
+  )
+  toggle(
+    'scope',
+    '说明设置影响谁、何时生效',
+    true,
+    '例如，只影响当前项目，或下次启动 Agent 时生效。',
+    '作用域 显示生效范围'
+  )
+  toggle(
+    'advanced',
+    '默认收起高级选项',
+    true,
+    '需要时可展开查看工作区启动脚本等设置。',
+    '展开 折叠高级选项'
+  )
+  example(
+    'palette',
+    '在画布上快速修改设置',
+    '试用面板',
+    '打开命令面板，无需离开画布就能切换常用设置。',
+    'command palette 快速操作 画布命令面板'
+  )
+</script>

@@ -1,0 +1,96 @@
+<script>
+  'use strict'
+  function term() {
+    const v = sampleValues()
+    const font = v.font === '系统等宽字体' ? 'monospace' : v.font
+    return `<div class="term t${byId.scheme.options.indexOf(v.scheme)}">
+    <div class="term-title">${icon('TerminalWindow')} ${v.shell} <small>终端预览</small></div>
+    <div id="sample" style="font-family:${font === 'monospace' ? 'monospace' : "'" + font + "'"},ui-monospace,Menlo,monospace;font-size:${v.size}px;line-height:${v.height};letter-spacing:${v.spacing}px;font-variant-ligatures:${v.ligature ? 'normal' : 'none'}">
+    <div><strong>❯</strong> <b>~/Projects/cleancode</b> <em>on</em> <strong>main</strong></div>
+    <div><strong>❯</strong> pnpm test <em>--filter=canvas</em></div>
+    <div><strong>✓ 24 passed</strong> <em>· 0 failed · 382 ms</em></div>
+    <div><strong>❯</strong> <span id="cursor" class="${['', 'beam', 'under'][byId.cursor.options.indexOf(v.cursor)]} ${v.blink ? 'blink' : ''}"></span></div>
+    </div>
+  </div>`
+  }
+  function board(work = false) {
+    const v = sampleValues(),
+      cls = ['dots', 'grid', ''][byId.canvasStyle.options.indexOf(v.canvasStyle)]
+    const node = (n, cmd, glyph = 'TerminalWindow', sel = false) =>
+      `<div class="node ${sel ? 'selected' : ''}"><b>${icon(glyph)} ${n}</b>${cmd ? `<small>${cmd}</small>` : ''}</div>`
+    const preview =
+      (v.template ? node('开发服务', v.auto ? '▶ pnpm dev' : 'pnpm dev') : '') +
+      (v.count && v.template ? '<span style="width:6%"></span>' : '') +
+      `<div class="stack">${Array.from({ length: v.count }, (_, i) => node('Codex ' + (i + 1), '', 'Robot')).join('')}</div>`
+    const canvas = `<div style="width:${v.node === '居中显示' ? '0' : '10%'}"></div>${node('API', 'pnpm api')}<div class="wire"></div>${node('Web', 'pnpm dev', 'TerminalWindow', true)}<div class="wire"></div>${node('Tests', 'pnpm test')}`
+    return `<div class="board ${cls}" style="--grid:color-mix(in srgb,var(--muted) ${v.contrast}%,transparent)">${work ? (v.count || v.template ? preview : '空白画布') : canvas}<small>${work ? v.project + ' · 新工作区预览' + (v.template && v.bar ? ' · 快捷位 1' : '') : '画布预览'}</small></div>`
+  }
+  function settingsPreview() {
+    if (current === 'terminal' && enabled('liveTerm')) return term()
+    if (current === 'canvas') return board()
+    if (current === 'workspace' && enabled('workPreview')) return board(true)
+    return ''
+  }
+  function openExample(r) {
+    const shown = sampleValues()
+    const demo = {
+      init: 'pnpm install\npnpm run setup',
+      diagnose:
+        '✓ Codex  ·  可用\n/usr/local/bin/codex\n\n! Claude Code  ·  找到了多个安装位置\n请选择要使用的版本。',
+      cmd:
+        values.defaultAgent +
+        '\n命令      ' +
+        { Codex: 'codex', 'Claude Code': 'claude', 'Gemini CLI': 'gemini' }[values.defaultAgent] +
+        '\n附加参数  —\n环境变量  —',
+      disk: 'cleancode        2.4 GB\n  main           1.4 GB\n  feat/ui        1.0 GB\nweb-studio       580 MB',
+      dir: '~/Library/Application Support/cleancode',
+      cache: '渲染缓存      85 MB\n临时文件      27 MB\n可释放       112 MB',
+      import:
+        '界面主题    ' +
+        values.theme +
+        '\n界面间距    ' +
+        shown.density +
+        '\n终端字号    ' +
+        shown.size +
+        'px\n终端配色    ' +
+        shown.scheme,
+      summary: 'cleancode 0.1.30   ·   桌面客户端\n运行环境   macOS\n最近错误   无',
+      file: 'diagnostics.json\n\n应用版本、运行时版本、已隐藏敏感信息的错误摘要',
+      github: '问题标题\n复现步骤\n预期结果与实际结果\n诊断摘要（选填）'
+    }
+    if (r.id === 'reset') {
+      const ps = Object.keys(pages).filter((p) =>
+        items.some((x) => x.page === p && included(x) && changed(x))
+      )
+      if (!ps.length) return dialogue(r.name, '<p>还没有改过任何演示设置。</p>')
+      return dialogue(
+        r.name,
+        `<p>只重置所选页面的演示设置，保留功能清单。</p><select class="field" id="resetWhich" aria-label="分类">${ps.map((p) => `<option value="${p}">${names(p)}</option>`).join('')}</select>`,
+        '重置所选页面',
+        () => resetPage($('resetWhich').value)
+      )
+    }
+    if (r.id === 'palette') {
+      const keys = ['noise', 'follow', 'blink', 'awake'].filter((k) => included(byId[k]))
+      dialogue(
+        '快速设置',
+        `<p>在工作区内切换常用选项</p>${keys.map((k) => `<button class="dialogAction" data-quick="${k}">${byId[k].name}<b>${values[k] ? '开' : '关'}</b></button>`).join('')}`
+      )
+      return
+    }
+    if (['language', 'copyEnv'].includes(r.id)) {
+      const lang = r.id === 'language',
+        opts = lang ? ['简体中文', 'English'] : ['.env', '.env.local', '.editorconfig']
+      return dialogue(
+        r.name,
+        `<p>${lang ? '这里只演示如何选择语言，页面仍会显示简体中文。' : '示例文件，不会访问磁盘。'}</p>${opts.map((x, i) => `<label><input type="${lang ? 'radio' : 'checkbox'}" name="demo" ${!i ? 'checked' : ''}> ${x}</label>`).join('')}`
+      )
+    }
+    dialogue(
+      r.name,
+      `<p>以下为演示数据，不执行真实操作。</p><pre>${esc(demo[r.id])}</pre>`,
+      r.id === 'cache' ? '模拟清理' : '',
+      () => toast('模拟完成，没有删除本机文件')
+    )
+  }
+</script>

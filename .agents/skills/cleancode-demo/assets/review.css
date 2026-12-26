@@ -1,0 +1,116 @@
+.summaryNote {
+  padding: 16px;
+  margin: 20px 0;
+}
+.summaryNote textarea,
+dialog textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  resize: vertical;
+  width: 100%;
+  margin-top: 8px;
+  display: block;
+  padding: 3px;
+  min-height: 58px;
+}
+.totals {
+  margin: 20px 0;
+}
+.meter {
+  height: 5px;
+  background: var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 12px 0 20px;
+}
+.meter div {
+  height: 100%;
+  background: var(--yes);
+}
+.meter div + div {
+  background: var(--no);
+}
+.yes {
+  color: var(--yes);
+}
+.no {
+  color: var(--no);
+}
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--strong);
+  color: var(--contrast);
+  font-size: 13px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  max-width: 90%;
+  width: max-content;
+  box-shadow: 0 6px 22px #12162620;
+  z-index: 9;
+}
+dialog {
+  width: min(432px, 92%);
+  border: 1px solid var(--border);
+  padding: 24px;
+  border-radius: 17px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 12px 42px #0002;
+}
+dialog::backdrop {
+  background: #12151e55;
+}
+dialog p {
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+dialog pre {
+  padding: 15px;
+  background: var(--side);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font:
+    13px/1.6 Menlo,
+    monospace;
+}
+dialog .field {
+  width: 100%;
+  margin: 10px 0;
+}
+dialog .actions {
+  margin-top: 20px;
+  justify-content: flex-end;
+}
+dialog label {
+  display: block;
+  margin: 10px 0;
+}
+dialog input {
+  accent-color: var(--strong);
+}
+.dialogAction {
+  width: 100%;
+  padding: 10px;
+  text-align: left;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  margin-top: 8px;
+}
+:root[data-motion='off'] *,
+:root[data-motion='off'] *:after {
+  animation: none;
+  transition: none;
+}
+:root[data-motion='less'] *,
+:root[data-motion='less'] *:after {
+  transition-duration: 0.05s;
+  animation-iteration-count: 1;
+}

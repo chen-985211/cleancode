@@ -1,0 +1,467 @@
+:root {
+  color-scheme: light;
+  --page: #fafafb;
+  --surface: #fff;
+  --side: #f4f4f6;
+  --ink: #24252a;
+  --muted: #6b6c75;
+  --border: #e4e4e8;
+  --line: #ebebee;
+  --hover: #eeeef1;
+  --active: #e3e3e7;
+  --edge: #cccdd2;
+  --on: #5d606b;
+  --strong: #292a30;
+  --contrast: #fff;
+  --accent: #4a68c9;
+  --ring: #697394;
+  --yes: #217154;
+  --no: #ab4541;
+  --sh: 0 1px 2px #1617200a;
+  --font: 14px;
+  --gap: 13px;
+}
+:root.dark {
+  color-scheme: dark;
+  --page: #1d1e21;
+  --surface: #26272b;
+  --side: #222326;
+  --ink: #efeff1;
+  --muted: #acadb6;
+  --border: #38393f;
+  --line: #38393e;
+  --hover: #313238;
+  --active: #3c3d44;
+  --edge: #4e4f58;
+  --on: #898d9b;
+  --strong: #ececef;
+  --contrast: #212227;
+  --accent: #a2baff;
+  --ring: #aaaec0;
+  --yes: #73dab1;
+  --no: #ff9995;
+  --sh: 0 1px 3px #0001;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  font:
+    var(--font)/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft Yahei',
+    sans-serif;
+  background: var(--page);
+  color: var(--ink);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 1.72em;
+  font-weight: 670;
+  letter-spacing: -0.03em;
+  line-height: 1.35;
+}
+h2 {
+  font-size: 0.96em;
+  font-weight: 600;
+}
+h3 {
+  font-size: 1.12em;
+}
+button,
+select,
+input,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+button,
+select,
+input[type='range'],
+summary,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  background: none;
+  padding: 0;
+  border-radius: 7px;
+  line-height: 1.4;
+  transition:
+    background 0.14s,
+    color 0.14s,
+    box-shadow 0.14s;
+}
+button:not(:disabled):hover {
+  background-color: var(--hover);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+[hidden] {
+  display: none !important;
+}
+.icon {
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: currentColor;
+  vertical-align: middle;
+}
+.review,
+.tools,
+.brand,
+#modes,
+.segments,
+.editor,
+.counter,
+.votes,
+.find,
+.row,
+.between,
+.flex,
+.bottom,
+.voteHint,
+.preview-head,
+.line,
+.meter,
+.term-title,
+summary,
+.matrix,
+.choice,
+.actions,
+.tabs,
+.footnote {
+  display: flex;
+  align-items: center;
+}
+.review {
+  height: 62px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 22px 0 18px;
+  justify-content: space-between;
+  position: relative;
+  z-index: 3;
+  gap: 12px;
+  font-size: 13px;
+}
+.brand,
+.tools {
+  flex: 1;
+}
+.brand {
+  font-size: 17px;
+  font-weight: 670;
+  letter-spacing: -0.45px;
+  gap: 7px;
+  white-space: nowrap;
+}
+.brand span {
+  margin-left: 5px;
+  border-left: 1px solid var(--border);
+  padding-left: 13px;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.tools {
+  justify-content: flex-end;
+  gap: 13px;
+}
+.plain {
+  width: 32px;
+  height: 32px;
+  color: var(--muted);
+}
+.solid,
+.secondary,
+.slim,
+.field {
+  font-size: 13px;
+  border: 1px solid var(--border);
+  padding: 0 12px;
+  min-height: 33px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.solid {
+  background: var(--strong);
+  color: var(--contrast);
+  border-color: transparent;
+  min-height: 35px;
+  border-radius: 9px;
+}
+.solid:not(:disabled):hover {
+  background: color-mix(in srgb, var(--strong), var(--page) 14%);
+}
+.solid span {
+  font-size: 12px;
+  opacity: 0.82;
+  font-variant-numeric: tabular-nums;
+  margin-left: 4px;
+}
+.secondary,
+.field {
+  background: var(--surface);
+  box-shadow: var(--sh);
+}
+.slim {
+  border-color: transparent;
+  padding: 0 7px;
+  color: var(--muted);
+}
+.slim[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--ink);
+}
+#modes,
+.segments,
+.tabs {
+  padding: 3px;
+  background: var(--hover);
+  border-radius: 10px;
+  gap: 2px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+#modes button,
+.segments button,
+.tabs button {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  min-height: 28px;
+  padding: 4px 13px;
+  flex: auto;
+  white-space: nowrap;
+}
+#modes button {
+  padding: 5px 16px;
+  min-height: 29px;
+}
+#modes button[aria-pressed='true'],
+.segments button[aria-pressed='true'],
+.tabs button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow:
+    0 1px 3px #12172017,
+    0 0 0 1px #14172105;
+}
+.layout {
+  display: grid;
+  grid-template-columns: clamp(206px, 19vw, 238px) minmax(0, 1fr);
+  height: calc(100dvh - 62px);
+}
+aside {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--side);
+  border-right: 1px solid var(--border);
+}
+.find {
+  margin: 22px 15px 5px;
+  min-height: 34px;
+  flex: none;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  box-shadow: var(--sh);
+  color: var(--muted);
+}
+.find:focus-within {
+  border-color: var(--ring);
+}
+.find input {
+  width: 0;
+  flex: 1;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  padding: 0;
+  font-size: 13px;
+  outline: none;
+}
+kbd,
+#key,
+.keycap {
+  font:
+    500 12px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  color: var(--muted);
+  letter-spacing: 0.03em;
+}
+#clear {
+  font-size: 19px;
+  line-height: 1;
+  width: 20px;
+  height: 20px;
+}
+nav,
+#hits {
+  flex: 1;
+  overflow: auto;
+  padding: 0 12px 18px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+nav h2,
+#hits h2 {
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 520;
+  letter-spacing: 0.04em;
+  padding: 0 12px;
+  margin: 22px 0 6px;
+}
+nav .rule {
+  height: 1px;
+  background: var(--border);
+  margin: 17px 10px 12px;
+}
+nav button,
+.bottom button,
+#hits button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 0.95em;
+  gap: 11px;
+  min-height: calc(24px + var(--gap));
+  padding: 6px 12px;
+  margin: 1px 0;
+  position: relative;
+  color: color-mix(in srgb, var(--ink) 86%, var(--muted));
+}
+nav button[aria-current='page'],
+.bottom button[aria-current='page'],
+#hits button[aria-selected='true'] {
+  background: var(--active);
+  font-weight: 600;
+  color: var(--ink);
+}
+nav [aria-current='page']::before,
+.bottom [aria-current='page']::before {
+  content: '';
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--on);
+  left: 0;
+  position: absolute;
+}
+nav button .status {
+  margin-left: auto;
+  color: var(--yes);
+}
+.status .icon {
+  width: 15px;
+}
+.bottom {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+#compact {
+  display: none;
+}
+#hits {
+  padding-top: 7px;
+}
+#hits button {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  padding: 9px 10px;
+}
+#hits button small {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+main {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  scroll-padding-block: 18px;
+}
+article {
+  max-width: calc(820px + 2 * clamp(24px, 4vw, 64px));
+  margin: auto;
+  padding: clamp(27px, 5vh, 60px) clamp(24px, 4vw, 64px) 54px;
+}
+.between {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pageTitle {
+  margin-bottom: 21px;
+}
+.flex,
+.actions {
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.muted,
+.desc,
+.existing,
+.voteHint,
+.footnote {
+  color: var(--muted);
+  font-size: 0.88em;
+  font-weight: 400;
+}
+.desc {
+  margin-top: 3px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.voteHint {
+  gap: 7px;
+}
+.voteHint .icon {
+  width: 15px;
+  height: 15px;
+}
+.voteHint .icon:first-child {
+  color: var(--yes);
+}
+.voteHint .icon + span {
+  margin-right: 4px;
+}
+.voteHint .icon:nth-of-type(2) {
+  color: var(--no);
+}

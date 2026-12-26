@@ -1,0 +1,225 @@
+<script>
+  'use strict'
+  const candidates = items.filter((r) => !r.existing)
+
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) =>
+    String(s).replace(
+      /[&<>"']/g,
+      (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+    )
+  const icon = (n) => `<svg class="icon" aria-hidden="true"><use href="#i${n}"/></svg>`
+  const names = (id) => pages[id][0]
+  const badge = (s) => `<span class="mark">${s}</span>`
+  const key = demo.key
+  const startPage = demo.initial || Object.keys(pages)[0]
+  const searchLabel = '搜索' + demo.name
+  document.title = 'cleancode · ' + demo.name + '预览'
+  document.querySelector('.brand span').textContent = demo.name + '预览'
+  $('search').placeholder = searchLabel
+  $('search').setAttribute('aria-label', searchLabel)
+  for (const r of items) {
+    if (!Object.hasOwn(pages, r.page) || (r.type === 'jump' && !byId[r.value]))
+      throw Error('找不到条目所属的页面或跳转目标：' + r.id)
+  }
+
+  let saved = {},
+    persistent = true
+  try {
+    saved = JSON.parse(localStorage.getItem(key)) || {}
+  } catch {
+    persistent = false
+  }
+  const values = {
+      theme: ['浅色', '深色'].includes(saved.values?.theme) ? saved.values.theme : '浅色'
+    },
+    decisions = {}
+  for (const r of items) {
+    const v = saved.values?.[r.id]
+    const ok =
+      typeof v === typeof r.value &&
+      ((r.type === 'key' && v.length < 35) ||
+        (r.type === 'channels' && /^[01]{3}$/.test(v)) ||
+        typeof v === 'boolean' ||
+        (typeof v === 'number' && v >= r.options[0] && v <= r.options[1]) ||
+        (['segment', 'select', 'theme'].includes(r.type) && r.options.includes(v)))
+    values[r.id] = ok ? v : r.value
+    const vote = saved.decisions?.[r.id]
+    if (!r.existing && ['yes', 'no'].includes(vote)) decisions[r.id] = vote
+  }
+  let note = typeof saved.note === 'string' ? saved.note : ''
+  let current =
+    values.remember !== false && Object.hasOwn(pages, saved.current) ? saved.current : startPage
+  let review = saved.review !== false,
+    summary = false,
+    filter = 'all',
+    onlyChanged = false,
+    recording = '',
+    keyQuery = '',
+    beforeSummary = 0
+  let advancedOpen = false,
+    curated = false
+  // The picker keeps rejected rows editable. Preview keeps undecided rows until explicitly rejected.
+  function included(row) {
+    const item = row.type === 'jump' ? byId[row.value] : row
+    if (!item) return false
+    if (review || item.existing) return true
+    return curated ? decisions[item.id] === 'yes' : decisions[item.id] !== 'no'
+  }
+  const inMenu = (p) =>
+    Boolean(pages[p]) &&
+    ((demo.settings && p === 'about') || items.some((r) => r.page === p && included(r)))
+  const enabled = (id) =>
+    byId[id]
+      ? included(byId[id]) && values[id]
+      : ['grouping', 'globalSearch', 'resets', 'filter', 'scope'].includes(id)
+  function preview() {
+    if (!demo.preview || !current) return ''
+    const visible = Object.fromEntries(items.filter(included).map((r) => [r.id, values[r.id]]))
+    return demo.preview(current, visible)
+  }
+
+  const media = matchMedia('(prefers-color-scheme: dark)')
+  const isDark = () => values.theme === '深色' || (values.theme === '跟随系统' && media.matches)
+  const changed = (r) => r.value !== values[r.id]
+  const tally = (set = candidates) => {
+    const yes = set.filter((r) => decisions[r.id] === 'yes').length,
+      no = set.filter((r) => decisions[r.id] === 'no').length
+    return { yes, no, left: set.length - yes - no, done: yes + no, total: set.length }
+  }
+  const byPage = (p) => candidates.filter((r) => r.page === p)
+  function save() {
+    try {
+      localStorage.setItem(
+        key,
+        JSON.stringify({ values, decisions, note, current, review, projectConfig })
+      )
+      persistent = true
+    } catch {
+      if (persistent) toast('暂时无法保存，请在离开前导出清单')
+      persistent = false
+    }
+  }
+  function applyTheme() {
+    const root = document.documentElement
+    root.classList.toggle('dark', isDark())
+    const adjusted = sampleValues()
+    root.style.setProperty(
+      '--gap',
+      ({ 标准: 13, 紧凑: 9, 宽松: 17 }[adjusted.density] ?? 13) + 'px'
+    )
+    root.style.setProperty('--font', (adjusted.uiSize ?? 14) + 'px')
+    root.dataset.motion = { 标准: 'on', 减弱: 'less', 关闭: 'off' }[adjusted.animation] ?? 'on'
+    $('theme').innerHTML = icon(isDark() ? 'Sun' : 'Moon')
+    $('theme').title = isDark() ? '切换浅色预览' : '切换深色预览'
+    $('theme').setAttribute('aria-label', $('theme').title)
+  }
+  function tabButton(p) {
+    const [label, glyph] = pages[p],
+      t = tally(byPage(p))
+    return `<button data-page="${p}" ${!summary && current === p ? 'aria-current="page"' : ''}>${icon(glyph)}${label}<span class="status">${t.total && review && t.left === 0 ? icon('CheckCircle') : ''}</span></button>`
+  }
+  function header() {
+    applyTheme()
+    $('modes').innerHTML = [
+      ['preview', 'Eye', '体验' + demo.name],
+      ['pick', 'CheckSquare', '选功能']
+    ]
+      .map(
+        ([mode, glyph, label]) =>
+          `<button data-mode="${mode}" aria-pressed="${!summary && review === (mode === 'pick')}">${icon(glyph)}${label}</button>`
+      )
+      .join('')
+    const t = tally()
+    $('list').title = '已决定 ' + t.done + ' 项，待定 ' + t.left + ' 项'
+    $('list').innerHTML = summary
+      ? icon('ArrowLeft') + '返回' + demo.name
+      : icon('ClipboardText') +
+        `<b style="font-weight:500"><i class="shorten" style="font-style:normal">查看</i>清单</b><span>${t.done} / ${t.total}</span>`
+    const list = Object.keys(pages).filter((p) => (!demo.settings || p !== 'ux') && inMenu(p))
+    let last = '',
+      html = ''
+    for (const p of list) {
+      const l = pages[p][2]
+      if (last !== l) html += enabled('grouping') ? `<h2>${l}</h2>` : '<div class="rule"></div>'
+      last = l
+      html += tabButton(p)
+    }
+    $('nav').innerHTML = html
+    $('bottom').hidden = !demo.settings || !inMenu('ux')
+    $('bottom').innerHTML = $('bottom').hidden ? '' : tabButton('ux')
+    $('compact').innerHTML =
+      (summary ? '<option value="summary">功能清单</option>' : '') +
+      Object.entries(pages)
+        .filter(([id]) => inMenu(id))
+        .map(([id, p]) => `<option value="${id}">${p[0]}</option>`)
+        .join('')
+    $('compact').value = summary ? 'summary' : current
+    $('find').hidden = !enabled('globalSearch')
+  }
+  const channelNames = ['应用内', '系统', '声音']
+  function choices(r) {
+    if (r.type === 'jump') return ''
+    if (r.existing) return '<div class="choice"><span class="existing">已有</span></div>'
+    return `<div class="choice"><div class="votes" role="group" aria-label="${r.name}">${[
+      ['yes', 'Check', '要加'],
+      ['no', 'X', '不加']
+    ]
+      .map(
+        ([v, g, n]) =>
+          `<button aria-label="${n} · ${r.name}" title="${decisions[r.id] === v ? '再次点击，改为待定' : n + ' · ' + r.name}" data-vote="${v}" data-id="${r.id}" aria-pressed="${decisions[r.id] === v}">${icon(g)}${n}</button>`
+      )
+      .join('')}</div></div>`
+  }
+  function control(r) {
+    const { id, name, options: o, type } = r,
+      v = values[id],
+      a = `data-id="${id}" aria-label="${name}"`
+    switch (type) {
+      case 'tools':
+      case 'toggle':
+        return `<button class="toggle" role="switch" aria-checked="${v}" ${a} data-action="toggle" ${demo.settings && ['auto', 'bar'].includes(id) && !values.template ? 'disabled' : ''}></button>`
+      case 'theme':
+      case 'segment':
+        return `<div class="${type === 'theme' ? 'themes' : 'segments'}" role="group" aria-label="${name}">${o.map((n, i) => `<button data-action="pick" data-id="${id}" data-index="${i}" aria-pressed="${v === n}">${type === 'theme' ? `<span class="thumb c${i}" aria-hidden="true"><i></i><b></b></span>` : ''}${n}</button>`).join('')}</div>`
+      case 'select':
+        return `<div class="dropdown"><select class="field" ${a}>${o.map((n) => `<option ${n === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>${icon('CaretDown')}</div>`
+      case 'range':
+        return `<input type="range" ${a} min="${o[0]}" max="${o[1]}" step="${o[2]}" value="${v}"><output>${v}${o[3]}</output>`
+      case 'number':
+        return `<div class="counter"><button data-action="reduce" data-id="${id}" aria-label="减小${name}" ${v <= o[0] ? 'disabled' : ''}>${icon('Minus')}</button><output aria-live="polite">${v} ${o[3]}</output><button data-action="increase" data-id="${id}" aria-label="增大${name}" ${v >= o[1] ? 'disabled' : ''}>${icon('Plus')}</button></div>`
+      case 'channels':
+        return `<div class="matrix">${channelNames.map((n, i) => `<label data-label="${n}"><input type="checkbox" aria-label="${name} · ${n}" data-id="${id}" data-channel="${i}" ${v[i] === '1' ? 'checked' : ''}></label>`).join('')}</div>`
+      case 'key':
+        return `<button data-action="record" data-id="${id}" class="keycap" aria-pressed="${recording === id}">${recording === id ? '请按组合键…' : esc(v || '未分配')}</button>`
+      case 'jump':
+        return `<button class="secondary" data-jump="${v}">前往${names(byId[v].page)}${icon('CaretRight')}</button>`
+      case 'example':
+        return `<button class="secondary" data-action="example" data-id="${id}">${v}${icon('CaretRight')}</button>`
+    }
+  }
+  function row(r) {
+    const { id, type, desc, options } = r
+    const name = type === 'channels' ? r.name.replace('的通知偏好', '') : r.name
+    const reset =
+      changed(r) && (enabled('resets') || type === 'key')
+        ? `<button data-action="reset" class="plain" data-id="${id}" aria-label="将「${name}」恢复为默认值" title="恢复默认值">${icon('ArrowCounterClockwise')}</button>`
+        : ''
+    const text =
+      type === 'tools'
+        ? `<details><summary>${icon('CaretRight')}${name} · ${options.length}</summary>${options.map((n) => `<code>${n}</code>`).join('')}</details>`
+        : name
+    const hint =
+      desc && (enabled('scope') || !['permission', 'project', 'shell', 'override'].includes(id))
+        ? `<p class="desc">${desc}</p>`
+        : ''
+    return `<div class="row ${type === 'theme' ? 'themeRow' : ''}" id="r-${id}"><div class="rowTitle">${text}${hint}</div><div class="editor">${reset}${control(r)}</div>${review ? choices(r) : ''}</div>`
+  }
+  function sampleValues() {
+    if (review) return values
+    return {
+      theme: values.theme,
+      ...Object.fromEntries(items.map((r) => [r.id, included(r) ? values[r.id] : r.value]))
+    }
+  }
+</script>
