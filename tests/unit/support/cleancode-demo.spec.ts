@@ -104,6 +104,47 @@ describe('cleancode demo skill', () => {
     expect(d.find('#r-height')).not.toBeNull()
     expect(d.find('#r-scheme')).toBeNull()
   })
+  it('keeps both boards solid by default and after rejecting a previously tried background', () => {
+    const d = render('settings')
+    d.page('canvas')
+    expect(d.find('.board')).not.toBeNull()
+    expect(d.find('.board.dots, .board.grid')).toBeNull()
+    d.click('[data-id="canvasStyle"][data-index="1"]')
+    expect(d.find('.board.grid')).not.toBeNull()
+    d.pick('canvasStyle', 'no')
+    d.mode('preview')
+    expect(d.find('#r-canvasStyle')).toBeNull()
+    expect(d.find('.board.grid, .board.dots')).toBeNull()
+    expect(d.find('#r-contrast')).not.toBeNull()
+    d.page('workspace')
+    expect(d.find('.board')).not.toBeNull()
+    expect(d.find('.board.dots, .board.grid')).toBeNull()
+    d.page('look')
+    expect(d.find('#r-goCanvas')).toBeNull()
+    d.mode('pick')
+    d.page('canvas')
+    expect(d.find('.board.grid')).not.toBeNull()
+  })
+
+  it('ignores legacy dots on reload without losing the contrast value or votes', () => {
+    const d = render(
+      'settings',
+      JSON.stringify({
+        current: 'canvas',
+        review: false,
+        values: { canvasStyle: '点阵', contrast: 75 },
+        decisions: { canvasStyle: 'no', contrast: 'yes' }
+      })
+    )
+    expect(d.find('#r-canvasStyle')).toBeNull()
+    expect(d.find('.board')?.classList.contains('dots')).toBe(false)
+    expect((d.find('#r-contrast input') as HTMLInputElement).value).toBe('75')
+    d.click('#list')
+    d.click('[data-action="curate"]')
+    expect(d.find('#r-contrast')).not.toBeNull()
+    expect(d.find('.board')?.classList.contains('dots')).toBe(false)
+  })
+
   it('reuses the same interaction for a different design, pruning empty pages in both layouts', () => {
     const d = render('starter')
     d.pick('showActivity', 'no')
