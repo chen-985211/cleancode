@@ -117,7 +117,7 @@ describe('workspace defaults editor', () => {
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
   })
 
-  it('shows saved Agents and templates together under static headings and keeps both editable', () => {
+  it('keeps saved Agents and templates editable in separate cards with static headings', () => {
     const change = vi.fn()
     function Editor() {
       const [defaults, setDefaults] = useState<WorkspaceDefaults>({
@@ -148,9 +148,13 @@ describe('workspace defaults editor', () => {
       )
     }
     render(<Editor />)
+    const group = screen.getByRole('group', { name: '默认内容' })
+    expect(group).not.toHaveClass('settings-group-surface')
     for (const name of ['Agent', '模板']) {
-      expect(screen.getByRole('heading', { name })).toBeVisible()
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+      const card = within(group).getByRole('region', { name })
+      expect(card).toHaveClass('settings-group-surface')
+      expect(within(card).getByRole('heading', { name })).toBeVisible()
+      expect(within(card).queryByRole('button', { name })).not.toBeInTheDocument()
     }
     expect(screen.getByRole('button', { name: '添加 Agent' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '添加模板' })).toBeEnabled()

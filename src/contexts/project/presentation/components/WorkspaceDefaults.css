@@ -27,12 +27,14 @@
 .workspace-defaults-sections {
   --template-columns: minmax(0, 1fr) auto 76px;
   --defaults-row-gap: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--settings-group-gap);
   margin-top: var(--settings-group-gap);
 }
-.workspace-defaults-sections section {
+.workspace-defaults-sections > section {
   padding-inline: var(--settings-card-inset);
 }
-.workspace-defaults-sections section + section,
 .workspace-defaults-row-motion + .workspace-defaults-row-motion {
   border-top: 1px solid var(--cc-border);
 }

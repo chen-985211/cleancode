@@ -68,7 +68,7 @@ export function WorkspaceDefaultsContents({
     <div
       role="group"
       aria-label={t('settings.creation.defaults')}
-      className="workspace-defaults-sections settings-group-surface"
+      className="workspace-defaults-sections"
     >
       <DefaultsSection
         title={t('workspaceDefaults.agent')}
@@ -258,7 +258,7 @@ function DefaultsSection({
   readonly hint?: string
 }) {
   return (
-    <section aria-label={title}>
+    <section className="settings-group-surface" aria-label={title}>
       <header>
         <h3>{title}</h3>
         {rows.length > 0 && columns}
