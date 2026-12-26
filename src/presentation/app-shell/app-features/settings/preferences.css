@@ -362,10 +362,15 @@
 }
 
 .pref-font-menu button {
-  min-height: 31px;
-  padding-block: 5px;
+  /* Keep scroll positions stable without shaping offscreen font samples. */
+  content-visibility: auto;
+  height: 30px;
+  min-height: 0;
+  padding-block: 4px;
 }
 .pref-font-menu button > span {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   line-height: 1.5;
 }

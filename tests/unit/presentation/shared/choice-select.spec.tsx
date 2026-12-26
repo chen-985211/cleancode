@@ -228,3 +228,28 @@ describe('choice menu geometry updates', () => {
     expect(frames.size).toBe(0)
   })
 })
+
+it('clears a hovered row when search removes it without moving input focus', () => {
+  render(
+    <ChoiceSelect
+      label="Font"
+      value="a"
+      options={[
+        { value: 'a', label: 'Alpha' },
+        { value: 'b', label: 'Beta' }
+      ]}
+      onChange={vi.fn()}
+      search={{ label: 'Search fonts', empty: 'No results', onOpen: vi.fn() }}
+    />
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Font' }))
+  const search = screen.getByRole('searchbox')
+  const menu = screen.getByRole('menu')
+  const highlight = () => menu.querySelector('.menu-option-highlight-motion[data-visible="true"]')
+  fireEvent.pointerOver(screen.getByRole('menuitemradio', { name: 'Beta' }))
+  expect(highlight()).not.toBeNull()
+  fireEvent.change(search, { target: { value: 'alpha' } })
+  expect(highlight()).toBeNull()
+  expect(search).toHaveFocus()
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
+})

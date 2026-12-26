@@ -122,6 +122,7 @@ export const enSettingsMessages = {
   'settings.interfaceFont': 'Interface font',
   'settings.fontSystem': 'System default',
   'settings.searchFonts': 'Search fonts',
+  'settings.loadingFonts': 'Loading fonts…',
   'settings.noFonts': 'No fonts found',
   'settings.size': 'Interface font size',
   'settings.contrast': 'Background contrast',

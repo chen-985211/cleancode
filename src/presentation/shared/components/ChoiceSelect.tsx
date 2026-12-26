@@ -28,7 +28,12 @@ export function ChoiceSelect({
   readonly pointerPolicy?: 'consume' | 'passthrough'
   readonly label: string
   readonly value: string
-  readonly search?: { readonly label: string; readonly empty: string; readonly onOpen: () => void }
+  readonly search?: {
+    readonly label: string
+    readonly empty: string
+    readonly loading?: string
+    readonly onOpen: () => void
+  }
   readonly action?: { readonly label: string; readonly onSelect: () => void }
   readonly options: readonly {
     readonly value: string
@@ -45,6 +50,7 @@ export function ChoiceSelect({
   const [expanded, setExpanded] = useState(false)
   const [query, setQuery] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
+  const results = useRef<HTMLDivElement>(null)
   const searchable = Boolean(search)
   const filter = query.trim().toLowerCase()
   const visible =
@@ -136,7 +142,7 @@ export function ChoiceSelect({
     }
   }, [open, align, searchable])
   useLayoutEffect(() => {
-    const menu = popup.current
+    const menu = results.current ?? popup.current
     if (!open || !menu || !position.maxHeight || initialFocus.current !== 'container') return
     if (searchable) menu.scrollTop = 0
     if (query) return
@@ -153,6 +159,39 @@ export function ChoiceSelect({
       Boolean(anchor.current?.contains(target) || popup.current?.contains(target)),
     onDismiss: () => close(false)
   })
+
+  const items = (
+    <>
+      {/* A translated highlight from the previous search can extend the new scroll range. */}
+      <span
+        key={query}
+        ref={highlightRef}
+        aria-hidden="true"
+        className="menu-option-highlight-motion"
+      />
+      {visible.map((option) => (
+        <button
+          key={option.value}
+          disabled={option.disabled}
+          data-choice-value={option.value}
+          type="button"
+          role="menuitemradio"
+          aria-checked={option.value === value}
+          className="menu-option-highlight-target"
+          data-menu-option-highlight
+          onClick={() => {
+            onChange(option.value)
+            close(true)
+          }}
+        >
+          <span style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}>
+            {option.label}
+          </span>
+          {option.value === value ? <CheckIcon size={15} aria-hidden="true" /> : null}
+        </button>
+      ))}
+    </>
+  )
 
   return (
     <>
@@ -230,7 +269,6 @@ export function ChoiceSelect({
           navigateChoiceMenu(event, () => close(true))
         }}
       >
-        <span ref={highlightRef} aria-hidden="true" className="menu-option-highlight-motion" />
         {search && (
           <div className="choice-select-search">
             <MagnifyingGlassIcon size={15} aria-hidden="true" />
@@ -246,32 +284,22 @@ export function ChoiceSelect({
             />
           </div>
         )}
-        {search && !visible.length && (
-          <div role="status" className="choice-select-empty">
-            {search.empty}
-          </div>
-        )}
-        {visible.map((option) => (
-          <button
-            key={option.value}
-            disabled={option.disabled}
-            data-choice-value={option.value}
-            type="button"
-            role="menuitemradio"
-            aria-checked={option.value === value}
-            className="menu-option-highlight-target"
-            data-menu-option-highlight
-            onClick={() => {
-              onChange(option.value)
-              close(true)
-            }}
+        {search ? (
+          <div
+            ref={results}
+            data-loading={search.loading ? '' : undefined}
+            className="choice-select-results menu-option-highlight-container"
           >
-            <span style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}>
-              {option.label}
-            </span>
-            {option.value === value ? <CheckIcon size={15} aria-hidden="true" /> : null}
-          </button>
-        ))}
+            {items}
+            {(search.loading || !visible.length) && (
+              <div role="status" className="choice-select-empty">
+                {search.loading ?? search.empty}
+              </div>
+            )}
+          </div>
+        ) : (
+          items
+        )}
         {action && (
           <div className="choice-select-action">
             <button
