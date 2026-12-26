@@ -1,4 +1,6 @@
 .application-settings-content {
+  --settings-control-height: 28px;
+  --settings-control-max-width: 240px;
   --settings-control-fill: color-mix(in srgb, var(--cc-foreground) 6.5%, var(--cc-surface));
   --settings-control-hover: color-mix(in srgb, var(--cc-foreground) 10%, var(--cc-surface));
   --settings-control-pressed: color-mix(in srgb, var(--cc-foreground) 15%, var(--cc-surface));
@@ -34,10 +36,20 @@
 }
 
 .application-settings-content .choice-select-trigger {
-  min-height: 28px;
-  padding: 4px 10px;
+  width: fit-content;
+  max-width: min(100%, var(--settings-control-max-width));
+  min-height: 0;
+  height: var(--settings-control-height);
+  padding: 0 10px;
   color: var(--cc-muted-strong);
   font-weight: 500;
+}
+
+.application-settings-content .choice-select-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .application-settings-content .choice-select-trigger > svg {
@@ -85,13 +97,10 @@
 .pref-row + .pref-row {
   border-top: 1px solid var(--cc-border);
 }
-.pref-row .choice-select-trigger {
-  min-width: min(160px, 100%);
-  max-width: 100%;
-}
 .pref-row input,
 .prefs-tools input {
-  padding: 7px 10px;
+  height: var(--settings-control-height);
+  padding: 0 10px;
   border: 1px solid var(--cc-border);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
@@ -101,8 +110,8 @@
   font: inherit;
 }
 .prefs-tools button {
-  min-height: 28px;
-  padding: 4px 10px;
+  height: var(--settings-control-height);
+  padding: 0 10px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   font: inherit;
@@ -230,6 +239,7 @@
 
 .pref-size {
   display: inline-flex;
+  height: var(--settings-control-height);
   align-items: center;
   gap: 4px;
   background: var(--settings-control-fill);
@@ -238,8 +248,8 @@
   font-size: calc(13px + var(--ui-step, 0px));
 }
 .pref-size button {
-  height: 32px;
-  width: 32px;
+  height: 100%;
+  width: var(--settings-control-height);
   border: 0;
   display: grid;
   place-items: center;
@@ -261,7 +271,7 @@
   background: transparent;
   outline: 0;
   border: 0;
-  padding: 4px 0;
+  padding: 0;
   font-variant-numeric: tabular-nums;
   width: 3ch;
   text-align: right;
@@ -278,12 +288,4 @@
 }
 .interface-appearance .elastic-segment {
   grid-template-columns: repeat(var(--elastic-count), max-content);
-}
-.interface-settings .pref-size button {
-  height: 30px;
-}
-
-.interface-settings .pref-size {
-  height: 30px;
-  align-items: center;
 }

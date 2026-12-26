@@ -90,7 +90,7 @@
 .agent-settings-enabled,
 .agent-settings-launch-editor button {
   display: inline-flex;
-  min-height: 27px;
+  height: var(--settings-control-height);
   align-items: center;
   justify-content: center;
   gap: 5px;
@@ -231,7 +231,7 @@
 
 .agent-settings-documentation,
 .agent-settings-expand {
-  width: 27px;
+  width: var(--settings-control-height);
   padding: 0;
 }
 

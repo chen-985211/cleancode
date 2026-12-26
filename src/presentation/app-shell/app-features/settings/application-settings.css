@@ -458,7 +458,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .shortcut-settings-reset-all {
   display: inline-flex;
-  min-height: 28px;
+  height: var(--settings-control-height);
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;

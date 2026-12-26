@@ -1,14 +1,12 @@
 .workspace-creation {
-  --workspace-field-width: min(100%, calc(200px + max(0px, var(--ui-step, 0px)) * 14));
   margin-top: var(--settings-group-gap);
-}
-.workspace-creation .choice-select-trigger {
-  width: var(--workspace-field-width);
 }
 .workspace-prefix {
   display: grid;
+  justify-items: end;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  width: var(--workspace-field-width);
+  max-width: min(100%, var(--settings-control-max-width));
 }
 .workspace-prefix input,
 .workspace-paths textarea {
@@ -23,11 +21,10 @@
 }
 .workspace-file-actions .workspace-defaults-button {
   font-size: calc(12px + var(--ui-step, 0px));
-  min-height: 28px;
-  padding-inline: 10px;
+  height: var(--settings-control-height);
+  padding: 0 10px;
 }
 .workspace-file-actions:has(.workspace-defaults-add) {
-  width: var(--workspace-field-width);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
 }

@@ -73,8 +73,8 @@
 
 .application-diagnostics-action__control {
   display: inline-flex;
-  min-width: 154px;
-  min-height: 30px;
+  justify-self: end;
+  height: var(--settings-control-height);
   align-items: center;
   justify-content: center;
   gap: 7px;
