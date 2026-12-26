@@ -5,20 +5,20 @@
 .canvas-settings-preview {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(148px, 24%, 186px);
-  gap: 18px;
+  gap: var(--settings-row-gap);
   align-items: center;
-  margin-inline: 16px;
+  padding-inline: var(--settings-card-inset);
   border-bottom: 1px solid var(--cc-border);
 }
 
-.interface-settings .canvas-settings-controls .pref-row {
-  margin-inline: 0;
+.canvas-settings-controls .pref-row {
+  padding-inline: 0;
 }
 
 .canvas-focus-preview {
   position: relative;
   overflow: hidden;
-  height: 94px;
+  height: 80px;
   border: 1px solid var(--cc-border);
   border-radius: calc(10px * var(--cc-corner-radius-scale));
   background: var(--cc-workbench-canvas);
@@ -77,7 +77,6 @@
     gap: 0;
   }
   .canvas-focus-preview {
-    height: 84px;
     margin-bottom: 12px;
   }
 }

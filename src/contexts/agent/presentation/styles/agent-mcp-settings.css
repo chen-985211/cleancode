@@ -1,6 +1,6 @@
 .mcp-settings-pane {
   display: grid;
-  gap: 24px;
+  gap: var(--settings-group-gap);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -16,22 +16,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 0;
-}
-
-.mcp-settings-default {
-  padding-inline: 18px;
+  gap: var(--settings-row-gap);
+  min-height: var(--settings-row-height);
+  padding: var(--settings-row-padding) var(--settings-card-inset);
 }
 
 .mcp-settings-default > strong {
   min-width: 0;
   font-size: 14px;
   font-weight: 600;
-}
-
-.mcp-settings-category {
-  margin: 0 18px;
 }
 
 .mcp-settings-category + .mcp-settings-category {
@@ -88,7 +81,7 @@
 }
 
 .mcp-settings-category ul {
-  margin: 0;
+  margin: 0 var(--settings-card-inset);
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--cc-border);

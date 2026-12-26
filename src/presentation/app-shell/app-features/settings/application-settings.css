@@ -37,7 +37,13 @@
 .application-settings-surface {
   --settings-page: color-mix(in srgb, var(--cc-surface-raised) 76%, var(--cc-canvas));
   --settings-nav-size: calc(13px + var(--ui-step, 0px));
-  --settings-column-width: 1440px;
+  --settings-column-width: 880px;
+  --settings-group-gap: 16px;
+  --settings-card-inset: 14px;
+  --settings-row-height: 48px;
+  --settings-row-padding: 8px;
+  --settings-row-gap: 20px;
+  --settings-description-gap: 2px;
   --settings-scrollbar-width: 10px;
   --settings-sidebar: color-mix(in srgb, var(--cc-surface-raised) 44%, var(--cc-canvas));
   --settings-safe-top: 0px;
@@ -48,11 +54,11 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  /* Reserve room for the longest bold label so changing pages never shifts the content. */
+  /* 212px including the divider. Allow extra room for large navigation labels. */
   grid-template-columns:
-    max(clamp(196px, 19.6vw, 220px), 10 * var(--settings-nav-size) + 76px)
+    max(211px, 10 * var(--settings-nav-size) + 76px)
     minmax(0, 1fr);
-  grid-template-rows: max(50px, var(--settings-safe-top)) auto minmax(0, 1fr);
+  grid-template-rows: max(49px, var(--settings-safe-top)) auto minmax(0, 1fr);
   grid-template-areas:
     'back path'
     'back content'
@@ -211,9 +217,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-content {
-  /* Split extra room between the column and its two gutters until each gutter reaches 5%. */
-  --settings-pane-gutter: clamp(var(--settings-gutter), (100% - 800px) / 4, 5%);
-  --settings-pane-padding: 26px var(--settings-pane-gutter) 36px;
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -246,7 +249,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-surface:has(.application-settings-picker) {
-  --settings-gutter: 16px;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: 'back path' 'content content';
@@ -274,7 +276,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
     clip-path: inset(50%);
   }
   .application-settings-content {
-    --settings-pane-padding: 14px var(--settings-gutter) 32px;
     border-left: 0;
   }
 }
@@ -360,7 +361,9 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: var(--settings-pane-padding);
+  padding: var(--settings-gutter);
+  /* The stable scrollbar occupies part of the end gutter. */
+  padding-inline-end: calc(var(--settings-gutter) - var(--settings-scrollbar-width));
   opacity: var(--application-settings-pane-motion-opacity, 1);
   transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
 }
@@ -387,6 +390,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .settings-group-title,
 .shortcut-settings-group__title {
+  padding-top: 6px;
   margin: 0 0 6px 2px;
   color: var(--cc-muted);
   font-size: max(11px, calc(11px + var(--ui-step, 0px)));
@@ -400,31 +404,35 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding-top: 6px;
   margin-bottom: 6px;
 }
 
 .settings-group-header .settings-group-title {
+  padding-top: 0;
   margin-bottom: 0;
 }
 
 .settings-group-surface,
 .terminal-settings-group {
   border: 1px solid var(--cc-border);
-  border-radius: calc(13px * var(--cc-corner-radius-scale));
+  border-radius: calc(12px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   background: var(--cc-surface);
   box-shadow: var(--cc-shadow-xs);
 }
 
+.shortcut-settings-pane,
+.shortcut-settings-list,
 .terminal-settings-pane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--settings-group-gap);
 }
 
 .terminal-settings-group {
   min-width: 0;
-  padding: 18px;
+  padding: 12px var(--settings-card-inset);
 }
 
 .terminal-settings-group h3 {
@@ -462,10 +470,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   font-weight: 600;
 }
 
-.shortcut-settings-group + .shortcut-settings-group {
-  margin-top: 24px;
-}
-
 .shortcut-settings-group .settings-group-surface {
   overflow: hidden;
 }
@@ -473,15 +477,15 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 .shortcut-settings-row {
   position: relative;
   display: grid;
-  min-height: 48px;
+  min-height: var(--settings-row-height);
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'label controls'
     'message message';
   align-items: center;
-  column-gap: 24px;
+  column-gap: var(--settings-row-gap);
   border-bottom: 1px solid var(--cc-divider);
-  padding: 6px 16px;
+  padding: var(--settings-row-padding) var(--settings-card-inset);
   transition: background var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 
@@ -514,7 +518,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   display: inline-flex;
   min-width: 0;
   flex-wrap: wrap;
-  min-height: 36px;
+  min-height: 32px;
   align-items: center;
   justify-content: center;
   gap: 4px;
@@ -631,8 +635,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
       'label'
       'controls'
       'message';
-    row-gap: 5px;
-    padding: 10px 12px;
+    row-gap: 12px;
   }
 
   .shortcut-recorder + .shortcut-row-action {
