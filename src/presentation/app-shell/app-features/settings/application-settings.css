@@ -623,13 +623,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   color: var(--cc-muted-strong);
 }
 
-@media (max-width: 850px) {
-  .terminal-settings-pane .elastic-segment :is(button, .elastic-segment__material span) {
-    padding-inline: 9px;
-    font-size: 12px;
-  }
-}
-
 @media (max-width: 480px) {
   .application-settings-header {
     gap: 6px;

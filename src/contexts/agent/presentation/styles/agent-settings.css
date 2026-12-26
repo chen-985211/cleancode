@@ -27,49 +27,26 @@
 }
 
 .agent-settings-segmented {
-  position: relative;
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: 2px;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(8px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface-subtle);
-  padding: 2px;
-  isolation: isolate;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(54px, 1fr);
 }
 
 .agent-settings-segmented__selection {
-  z-index: 0;
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  border-radius: var(--segment-thumb-radius);
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--cc-foreground) 12%, transparent);
+  background: var(--cc-segment-thumb);
 }
 
 .agent-settings-segmented button {
-  position: relative;
   z-index: 1;
-  min-width: 54px;
-  height: 29px;
-  border: 0;
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: transparent;
-  color: var(--cc-muted);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 620;
 }
 
 .agent-settings-segmented button[aria-pressed='true'] {
-  background: transparent;
-  color: var(--cc-foreground);
+  color: var(--cc-segment-active-text);
 }
 
 .agent-settings-segmented:not([data-selection-motion-ready='true']) button[aria-pressed='true'] {
-  background: var(--cc-surface);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--cc-foreground) 12%, transparent);
+  background: var(--cc-segment-thumb);
 }
 
 .agent-settings-catalog {

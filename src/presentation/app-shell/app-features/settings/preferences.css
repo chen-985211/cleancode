@@ -198,11 +198,6 @@
   }
 }
 
-.pref-row .elastic-segment :is(button, .elastic-segment__material span) {
-  padding-inline: 12px;
-  min-height: 28px;
-  font-size: calc(12px + var(--ui-step, 0px));
-}
 .pref-size {
   display: inline-flex;
   align-items: center;
@@ -246,8 +241,6 @@
 
 .interface-settings {
   gap: 22px;
-  --cc-segment-track: color-mix(in srgb, var(--cc-muted) 11%, var(--cc-surface));
-  --cc-segment-text: var(--cc-muted-strong);
 }
 
 .interface-settings .settings-group-title {
@@ -270,37 +263,17 @@
 .interface-settings .pref-row p {
   margin-top: 3px;
 }
-.interface-settings .elastic-segment {
-  border-radius: calc(9px * var(--cc-corner-radius-scale));
-}
-.interface-settings .elastic-segment :is(button, .elastic-segment__material span) {
-  min-height: 24px;
-  padding-inline: 10px;
-  gap: 5px;
-}
-.interface-settings .elastic-segment__material::before {
-  border-radius: calc(7px * var(--cc-corner-radius-scale));
-  box-shadow: var(--cc-shadow-xs);
-}
 .interface-appearance .pref-row > div:first-child {
   flex: none;
 }
-.interface-appearance :is(.elastic-segment, .elastic-segment__material) {
+.interface-appearance .elastic-segment {
   grid-template-columns: repeat(var(--elastic-count), max-content);
-}
-.interface-appearance .elastic-segment :is(button, .elastic-segment__material span) {
-  padding-inline: clamp(8px, 2.5vw, 14px);
 }
 .interface-settings .pref-size {
   height: 30px;
   align-items: center;
 }
 
-@media (max-width: 795px) {
-  .pref-row .elastic-segment :is(button, .elastic-segment__material span) {
-    padding-inline: 10px;
-  }
-}
 @media (max-width: 398px) {
   .pref-row {
     margin-inline: 10px;

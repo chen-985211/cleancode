@@ -152,7 +152,7 @@ export function ElasticSegmentedControl<Value extends string>({
   return (
     <div
       ref={rootRef}
-      className="elastic-segment"
+      className="segmented-control elastic-segment"
       role="radiogroup"
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
@@ -221,7 +221,7 @@ export function ElasticSegmentedControl<Value extends string>({
       ))}
       <div className="elastic-segment__material" aria-hidden="true">
         {options.map((option) => (
-          <span key={option.value}>
+          <span className="segmented-control__label" key={option.value}>
             {option.icon}
             {option.label}
           </span>

@@ -2,6 +2,7 @@
 @import '../../shared/styles/surface-motion.css';
 @import '../../shared/styles/directional-menu-motion.css';
 @import '../../shared/styles/application-settings-switch.css';
+@import '../../shared/styles/segmented-control.css';
 @import '../styles/base.css';
 @import '../../../contexts/project/presentation/styles/project-issues.css';
 @import './project-sidebar/task-surface.css';
