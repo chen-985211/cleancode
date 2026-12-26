@@ -68,17 +68,15 @@ export function GeneralSettingsPane() {
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
-      <PreferenceGroup title={t('settings.general.usage')}>
+      <section className="settings-group-surface" aria-label={t('settings.general.title')}>
         <PreferenceSelect
           title={t('settings.language')}
           value={locale}
           change={selectLocale}
           choices={supportedLocales.map((id) => [id, t(localeDefinitions[id].labelKey)] as const)}
         />
-      </PreferenceGroup>
-      {available ? (
-        <>
-          <PreferenceGroup title={t('settings.general.window')} disabled={pending}>
+        {available && (
+          <fieldset className="prefs-fields" disabled={pending}>
             <PreferenceToggle
               title={t('settings.background')}
               description={data.background ? t('settings.trayHint') : undefined}
@@ -90,8 +88,6 @@ export function GeneralSettingsPane() {
               checked={data.awake}
               change={(awake) => void update({ awake })}
             />
-          </PreferenceGroup>
-          <PreferenceGroup title={t('settings.general.links')} disabled={pending}>
             <PreferenceSelect
               title={t('settings.browser')}
               description={data.browser !== 'system' ? t('settings.browserHint') : undefined}
@@ -106,11 +102,10 @@ export function GeneralSettingsPane() {
                   : [])
               ]}
             />
-          </PreferenceGroup>
-        </>
-      ) : (
-        <small>{t('settings.desktopOnly')}</small>
-      )}
+          </fieldset>
+        )}
+      </section>
+      {!available && <small>{t('settings.desktopOnly')}</small>}
       {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>
   )

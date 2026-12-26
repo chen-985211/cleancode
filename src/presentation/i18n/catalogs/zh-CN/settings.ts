@@ -4,9 +4,6 @@ export const zhCNSettingsMessages = {
 
   'settings.unit.pixels': 'px',
 
-  'settings.general.usage': '使用偏好',
-  'settings.general.window': '窗口与启动',
-  'settings.general.links': '链接',
   'settings.look.system': '跟随系统',
   'settings.increase': '增大{name}',
   'settings.decrease': '减小{name}',

@@ -87,13 +87,11 @@ export function PreferenceGroup({
   title,
   action,
   children,
-  disabled,
   className = ''
 }: {
   title: string
   action?: ReactNode
   children: ReactNode
-  disabled?: boolean
   className?: string
 }) {
   const id = useId()
@@ -112,17 +110,7 @@ export function PreferenceGroup({
       ) : (
         caption
       )}
-      {disabled === undefined ? (
-        <div className={`settings-group-surface ${className}`}>{children}</div>
-      ) : (
-        <fieldset
-          className="settings-group-surface prefs-fields"
-          disabled={disabled}
-          aria-labelledby={id}
-        >
-          {children}
-        </fieldset>
-      )}
+      <div className={`settings-group-surface ${className}`}>{children}</div>
     </section>
   )
 }
