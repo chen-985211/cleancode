@@ -85,21 +85,33 @@ export function PreferenceToggle({
 
 export function PreferenceGroup({
   title,
+  action,
   children,
   disabled,
   className = ''
 }: {
   title: string
+  action?: ReactNode
   children: ReactNode
   disabled?: boolean
   className?: string
 }) {
   const id = useId()
+  const caption = (
+    <h3 id={id} className="settings-group-title">
+      {title}
+    </h3>
+  )
   return (
     <section aria-labelledby={id}>
-      <h3 id={id} className="settings-group-title">
-        {title}
-      </h3>
+      {action ? (
+        <header className="settings-group-header">
+          {caption}
+          {action}
+        </header>
+      ) : (
+        caption
+      )}
       {disabled === undefined ? (
         <div className={`settings-group-surface ${className}`}>{children}</div>
       ) : (

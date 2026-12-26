@@ -77,26 +77,40 @@ export function ApplicationSettingsNavigation({ activePane, onSelect }: Navigati
   }, [compact])
 
   const label = t('settings.navigation')
-  if (compact) {
-    return (
-      <nav ref={navigationRef} aria-label={label} className="application-settings-picker">
-        <ChoiceSelect
-          label={label}
-          value={activePane}
-          options={applicationSettingsPaneOrder.map((value) => ({
-            value,
-            label: t(panes[value].titleKey)
-          }))}
-          onChange={(value) => {
-            const pane = applicationSettingsPaneOrder.find((key) => key === value)
-            if (pane) onSelect(pane)
-          }}
-        />
-      </nav>
-    )
-  }
+  const title = t(panes[activePane].titleKey)
+  // About keeps the product name as its content heading.
+  const Current = activePane === 'about' ? 'span' : 'h2'
   return (
-    <SettingsSidebar activePane={activePane} onSelect={onSelect} navigationRef={navigationRef} />
+    <>
+      <div className="application-settings-breadcrumb">
+        <h1 id="application-settings-title">{t('settings.title')}</h1>
+        <span aria-hidden="true">/</span>
+        <Current className="application-settings-current">{title}</Current>
+        {compact && (
+          <nav ref={navigationRef} aria-label={label} className="application-settings-picker">
+            <ChoiceSelect
+              label={label}
+              value={activePane}
+              options={applicationSettingsPaneOrder.map((value) => ({
+                value,
+                label: t(panes[value].titleKey)
+              }))}
+              onChange={(value) => {
+                const pane = applicationSettingsPaneOrder.find((key) => key === value)
+                if (pane) onSelect(pane)
+              }}
+            />
+          </nav>
+        )}
+      </div>
+      {!compact && (
+        <SettingsSidebar
+          activePane={activePane}
+          onSelect={onSelect}
+          navigationRef={navigationRef}
+        />
+      )}
+    </>
   )
 }
 

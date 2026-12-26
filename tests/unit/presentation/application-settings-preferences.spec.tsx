@@ -59,6 +59,20 @@ it('leaves shortcut search and recording behind when switching pages', () => {
   )
 })
 
+it('keeps a single category heading alongside Settings when the page changes', () => {
+  render(<SettingsHarness initiallyOpen />)
+  const dialog = screen.getByRole('dialog', { name: '设置' })
+  const title = within(dialog).getByRole('heading', { level: 1, name: '设置' })
+  const path = title.parentElement!
+  for (const name of ['通用', '用户界面', '通知', '终端']) {
+    fireEvent.click(within(dialog).getByRole('button', { name }))
+    expect(path).toHaveTextContent(`设置/${name}`)
+    expect(path).toContainElement(within(dialog).getByRole('heading', { name, level: 2 }))
+    expect(within(dialog).getAllByRole('heading', { level: 2 })).toHaveLength(1)
+    expect(within(dialog).getByRole('button', { current: 'page' })).toHaveAccessibleName(name)
+  }
+})
+
 it('groups appearance, canvas and TODO controls on one user interface page', () => {
   render(<SettingsHarness initiallyOpen />)
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))

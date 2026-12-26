@@ -69,7 +69,6 @@ export function ApplicationDiagnosticsPane() {
   return (
     <div className="application-diagnostics-pane" aria-busy={isBusy}>
       <header className="application-diagnostics-pane__header">
-        <h2>{t('settings.diagnostics.title')}</h2>
         <p>{t('settings.diagnostics.description')}</p>
       </header>
       <div className="application-diagnostics-pane__privacy">

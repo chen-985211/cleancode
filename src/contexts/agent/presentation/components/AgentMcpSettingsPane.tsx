@@ -39,9 +39,6 @@ export function AgentMcpSettingsPane({
   }
   return (
     <div className="mcp-settings-pane" aria-busy={pending}>
-      <header className="mcp-settings-pane__header">
-        <h2>{t('settings.mcp.title')}</h2>
-      </header>
       <div role="group" aria-labelledby="mcp-defaults-heading">
         <h3 className="settings-group-title" id="mcp-defaults-heading">
           {t('settings.mcp.defaults')}

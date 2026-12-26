@@ -13,20 +13,21 @@ function readRule(selector: string): string {
 }
 
 describe('application settings visual hierarchy', () => {
-  it('keeps the title safe from desktop controls and aligned with the navigation surface', () => {
+  it('keeps the breadcrumb and back button outside the scrolling content', () => {
     const header = readRule('.application-settings-header')
     const navigation = readRule('.application-settings-navigation')
     const content = readRule('.application-settings-content')
     expect(header).toContain('background: var(--settings-sidebar)')
     expect(navigation).toContain('background: var(--settings-sidebar)')
     expect(content).toContain('background: var(--settings-page)')
-    expect(content).toContain('padding-top: var(--settings-safe-top)')
+    expect(readRule('.application-settings-breadcrumb')).toContain('grid-area: path')
+    expect(content).toContain('grid-area: content')
     expect(content).toContain('overflow: clip')
     expect(readRule('.application-settings-surface::before')).toContain(
       'height: var(--settings-safe-top)'
     )
-    expect(readRule('.application-settings-picker + .application-settings-content')).toContain(
-      'padding-top: 0'
+    expect(readRule('.application-settings-surface:has(.application-settings-picker)')).toContain(
+      "grid-template-areas: 'back path' 'content content'"
     )
     expect(readRule('.application-settings-surface--mac .application-settings-header')).toContain(
       'var(--cc-window-controls-height)'
@@ -41,6 +42,8 @@ describe('application settings visual hierarchy', () => {
     expect(layer).toContain('overflow-y: auto')
     expect(layer).toContain('scrollbar-gutter: stable')
     expect(layer).toContain('justify-content: center')
-    expect(layer).toContain('grid-template-columns: minmax(0, 820px)')
+    expect(layer).toContain('grid-template-columns: minmax(0, var(--settings-column-width))')
+    expect(readRule('.application-settings-surface')).toContain('--settings-column-width: 820px')
+    expect(readRule('.application-settings-breadcrumb')).toContain('var(--settings-column-width)')
   })
 })

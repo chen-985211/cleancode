@@ -223,6 +223,23 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('menuitemradio', { name: '简体中文' }).click()
       await pane('用户界面')
       await capture('appearance')
+      const path = page.locator('.application-settings-breadcrumb')
+      expect(await path.count()).toBe(1)
+      expect(await path.innerText()).toMatch(/设置\s*\/\s*用户界面/)
+      expect(await current.getByRole('heading', { level: 2 }).count()).toBe(0)
+      const caption = current.getByRole('heading', { name: '外观', exact: true })
+      const captionStyle = await caption.evaluate((el) => {
+        const card = el.nextElementSibling!
+        const label = card.querySelector('strong')!
+        return {
+          gap: card.getBoundingClientRect().top - el.getBoundingClientRect().bottom,
+          smaller:
+            parseFloat(getComputedStyle(el).fontSize) <
+            parseFloat(getComputedStyle(label).fontSize),
+          muted: getComputedStyle(el).color !== getComputedStyle(label).color
+        }
+      })
+      expect(captionStyle).toEqual({ gap: 6, smaller: true, muted: true })
       const themes = current.getByRole('radiogroup', { name: '主题' })
       const themeOptions = themes.getByRole('radio')
       expect(await themeOptions.allTextContents()).toEqual(['浅色', '深色', '跟随系统'])
@@ -240,6 +257,14 @@ describe('application preferences in the desktop runtime', () => {
       const initialSize = await fontSize()
       await button('增大界面字号').click()
       expect(await fontSize()).toBe(initialSize + 1)
+      const indicatorDelta = await nav.evaluate((sidebar) => {
+        const active = sidebar.querySelector('[aria-current="page"]')!
+        const indicator = sidebar.querySelector('.application-settings-navigation__selection')!
+        return Math.abs(
+          active.getBoundingClientRect().width - indicator.getBoundingClientRect().width
+        )
+      })
+      expect(indicatorDelta).toBeLessThanOrEqual(1)
       await button('减小界面字号').click()
       expect(await current.getByText(/界面间距|界面动画/).count()).toBe(0)
       const canvas = page.locator('.canvas-surface .react-flow').first()
@@ -266,7 +291,7 @@ describe('application preferences in the desktop runtime', () => {
           const style = getComputedStyle(el)
           return [style.fontSize, style.fontWeight, style.marginLeft]
         })
-      ).toEqual(['12px', '550', '0px'])
+      ).toEqual(['11px', '600', '2px'])
 
       await pane('工作区')
       await button('选择文件').waitFor()
@@ -329,6 +354,13 @@ describe('application preferences in the desktop runtime', () => {
       expect(await notificationChoice.isChecked()).toBe(true)
       await pane('终端')
       await page.locator('.pref-xterm .xterm-screen').waitFor()
+      const terminalTitle = path.getByRole('heading', { name: '终端' })
+      const headingTop = () => terminalTitle.evaluate((el) => el.getBoundingClientRect().top)
+      const beforeScroll = await headingTop()
+      await current.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      expect(await current.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+      expect(await headingTop()).toBe(beforeScroll)
+      await current.evaluate((el) => el.scrollTo(0, 0))
       const cursor = page.locator('.pref-xterm .xterm-cursor')
       await cursor.waitFor({ timeout: 3000 })
       expect(await cursor.evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
