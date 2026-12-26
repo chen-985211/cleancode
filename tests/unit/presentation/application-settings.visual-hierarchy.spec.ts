@@ -20,7 +20,9 @@ describe('application settings visual hierarchy', () => {
     expect(header).toContain('background: var(--settings-sidebar)')
     expect(navigation).toContain('background: var(--settings-sidebar)')
     expect(content).toContain('background: var(--settings-page)')
-    expect(readRule('.application-settings-breadcrumb')).toContain('grid-area: path')
+    const breadcrumb = readRule('.application-settings-breadcrumb')
+    expect(breadcrumb).toContain('grid-area: path')
+    expect(breadcrumb).toContain('padding-inline: var(--settings-gutter)')
     expect(content).toContain('grid-area: content')
     expect(content).toContain('overflow: clip')
     expect(readRule('.application-settings-surface::before')).toContain(
@@ -44,6 +46,5 @@ describe('application settings visual hierarchy', () => {
     expect(layer).toContain('justify-content: center')
     expect(layer).toContain('grid-template-columns: minmax(0, var(--settings-column-width))')
     expect(readRule('.application-settings-surface')).toContain('--settings-column-width: 820px')
-    expect(readRule('.application-settings-breadcrumb')).toContain('var(--settings-column-width)')
   })
 })
