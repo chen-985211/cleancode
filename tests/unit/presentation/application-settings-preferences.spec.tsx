@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
 it('filters shortcuts by keystroke and changes without editing them', () => {
   render(<SettingsHarness initiallyOpen />)
@@ -65,9 +65,15 @@ it('groups general options and previews theme, density and canvas changes direct
   click('通用')
   expect(screen.getByRole('heading', { name: '使用偏好' })).toBeVisible()
   click('外观')
-  const dark = screen.getByRole('radio', { name: '深色' })
+  const theme = within(screen.getByRole('radiogroup', { name: '主题' }))
+  const system = theme.getByRole('radio', { name: '跟随系统' })
+  const dark = theme.getByRole('radio', { name: '深色' })
+  expect(theme.getAllByRole('radio')).toHaveLength(3)
   fireEvent.click(dark)
   expect(dark).toBeChecked()
+  fireEvent.click(system)
+  expect(system).toBeChecked()
+  expect(dark).not.toBeChecked()
   fireEvent.click(screen.getByRole('radio', { name: '紧凑' }))
   expect(screen.getByRole('radio', { name: '紧凑' })).toBeChecked()
   click('增大界面字号')

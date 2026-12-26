@@ -23,12 +23,10 @@
 .pref-row > div:first-child {
   flex: 1 1 160px;
 }
-.pref-row strong,
-.pref-themes strong {
+.pref-row strong {
   font-weight: 590;
 }
 .pref-row p,
-.pref-themes p,
 .prefs-pane small {
   margin: 5px 0 0;
   color: var(--cc-muted-strong);
@@ -208,20 +206,17 @@
   }
 }
 
-.pref-themes {
-  padding: 16px 18px;
-  font-size: calc(14px + var(--ui-step, 0px));
+.pref-themes .pref-row > div:first-child {
+  flex: none;
 }
 .pref-themes .theme-settings-options__grid {
-  margin-top: 18px;
-  gap: clamp(9px, 2vw, 24px);
-}
-.pref-themes .theme-option__preview {
-  height: clamp(68px, 10vw, 100px);
+  flex: 1 1 320px;
+  max-width: calc(3 * 144px + 2 * var(--theme-option-gap));
+  min-width: 0;
+  margin-top: 0;
 }
 .pref-themes .theme-option__label {
-  text-align: center;
-  overflow-wrap: anywhere;
+  font-size: calc(12px + var(--ui-step, 0px));
 }
 .pref-row .elastic-segment :is(button, .elastic-segment__material span) {
   padding-inline: 12px;

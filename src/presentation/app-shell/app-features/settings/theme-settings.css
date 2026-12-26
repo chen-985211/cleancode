@@ -121,9 +121,11 @@
 }
 
 .theme-settings-options__grid {
+  --theme-option-gap: clamp(8px, 2vw, 12px);
+
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--theme-option-gap);
   margin-top: 12px;
 }
 
@@ -131,7 +133,10 @@
   position: relative;
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 7px;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -139,6 +144,8 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   opacity: 0;
 }
@@ -147,14 +154,13 @@
   --cc-selection-motion-progress: 0;
 
   position: relative;
-  display: grid;
-  height: 68px;
-  grid-template-columns: 31% 1fr;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
   overflow: hidden;
   border: 1px solid var(--cc-border);
   border-radius: calc(9px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--theme-preview-background);
   box-shadow: var(--cc-shadow-xs);
   transform: scale(calc(1 + var(--cc-selection-motion-progress, 0) * 0.008));
   transition:
@@ -172,81 +178,62 @@
 
 .theme-option input:focus-visible + .theme-option__preview {
   outline: 2px solid var(--cc-ring);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
-.theme-option__preview--light {
-  --theme-preview-background: var(--cc-preview-light-background);
+.theme-option__window {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.theme-option__window--light {
+  background: color-mix(
+    in srgb,
+    var(--cc-preview-light-background) 50%,
+    var(--cc-preview-light-surface)
+  );
+  --theme-preview-sidebar: var(--cc-preview-light-background);
   --theme-preview-surface: var(--cc-preview-light-surface);
-  --theme-preview-muted: var(--cc-preview-light-muted);
+  color: var(--cc-preview-light-muted);
 }
 
-.theme-option__preview--dark {
-  --theme-preview-background: var(--cc-preview-dark-background);
+.theme-option__window--dark {
+  background: var(--cc-preview-dark-background);
+  --theme-preview-sidebar: var(--cc-preview-dark-surface);
   --theme-preview-surface: var(--cc-preview-dark-surface);
-  --theme-preview-muted: var(--cc-preview-dark-muted);
+  color: var(--cc-preview-dark-muted);
 }
 
-.theme-option__preview--system {
-  --theme-preview-background: linear-gradient(
-    90deg,
-    var(--cc-preview-light-background) 0 50%,
-    var(--cc-preview-dark-background) 50%
-  );
-  --theme-preview-surface: linear-gradient(
-    90deg,
-    var(--cc-preview-light-surface) 0 28%,
-    var(--cc-preview-dark-surface) 28%
-  );
-  --theme-preview-muted: var(--cc-preview-dark-muted);
-}
-
-.theme-option__preview-sidebar {
-  border-right: 1px solid var(--cc-border);
-  background: var(--theme-preview-surface);
-}
-
-.theme-option__preview-content {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 14px 10px;
-  border-radius: calc(4px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--theme-preview-surface);
-  padding: 8px;
-}
-
-.theme-option__preview-content span {
-  display: block;
-  width: 75%;
-  height: 3px;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--theme-preview-muted);
-}
-
-.theme-option__preview-content span:nth-child(2) {
-  width: 48%;
+/* Split the entire window once so the system preview has one continuous boundary. */
+.theme-option__window + .theme-option__window {
+  clip-path: inset(0 0 0 50%);
 }
 
 .theme-option__check {
   position: absolute;
   z-index: 3;
-  top: 5px;
-  right: 5px;
+  top: 6%;
+  right: 4%;
   display: inline-flex;
-  width: 20px;
-  height: 20px;
+  width: clamp(15px, 15%, 20px);
+  aspect-ratio: 1;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
   corner-shape: round;
-  background: var(--cc-settings-selection-foreground);
-  color: var(--cc-surface);
+  background: var(--cc-preview-dark-surface);
+  color: var(--cc-preview-light-surface);
   box-shadow: var(--cc-shadow-xs);
   opacity: var(--cc-selection-motion-progress, 0);
   transform: scale(calc(0.72 + var(--cc-selection-motion-progress, 0) * 0.28));
+}
+
+.theme-option__window--dark + .theme-option__check {
+  background: var(--cc-preview-light-surface);
+  color: var(--cc-preview-dark-surface);
 }
 
 .theme-option__preview[data-selection-motion-state='opening'],

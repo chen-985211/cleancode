@@ -150,8 +150,8 @@
   --cc-preview-light-surface: #ffffff;
   --cc-preview-light-muted: #c8d0dc;
   --cc-preview-dark-background: #17191b;
-  --cc-preview-dark-surface: #222a35;
-  --cc-preview-dark-muted: #5e6a79;
+  --cc-preview-dark-surface: #2a2a2a;
+  --cc-preview-dark-muted: #7b7b7b;
 }
 
 :root[data-theme='dark'] {
@@ -425,8 +425,6 @@
   --cc-settings-switch-thumb: #eeeeee;
   --cc-scrollbar: rgb(180 180 180 / 48%);
   --cc-directional-menu-hover: #3a3a3a;
-  --cc-preview-dark-surface: #2a2a2a;
-  --cc-preview-dark-muted: #7b7b7b;
 
   color: var(--cc-foreground);
 }

@@ -9,8 +9,6 @@ export const enSettingsMessages = {
 
   'settings.unit.pixels': 'px',
 
-  'settings.look.themeLabel': 'Choose a theme',
-  'settings.look.themeHint': 'Choose light or dark, or match your system automatically.',
   'settings.look.densityHint': 'Adjust the space between list items and settings.',
   'settings.canvas.api': 'API',
   'settings.canvas.web': 'Web',
@@ -20,8 +18,7 @@ export const enSettingsMessages = {
   'settings.general.window': 'Window and startup',
   'settings.general.links': 'Links',
   'settings.general.languageHint': 'Choose the language used throughout cleancode.',
-  'settings.look.theme': 'Theme',
-  'settings.look.system': 'Use system theme',
+  'settings.look.system': 'Match system',
   'settings.look.display': 'Size and motion',
   'settings.increase': 'Increase {name}',
   'settings.decrease': 'Decrease {name}',
