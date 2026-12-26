@@ -181,7 +181,7 @@ resolveUserFacingErrorMessage(error, '工作区操作失败。')
 
 ### 用户导出诊断
 
-“数据与存储”中的日志保留期限默认沿用按大小轮转。用户选择 7、14 或 30 天时立即检查，后续每次启动再检查。按最后修改时间，仅移除早于期限的 `logs/main.log.1` 到 `.3` 及 `terminal-runtime-provider/provider.log.1` 到 `.3` 普通文件。跳过符号链接，保留活动日志、恢复文件和 Agent 审计。清理失败仅记录操作和结果。
+诊断日志默认按大小轮转。设置页不再提供保留期限选项。已有的 7、14 或 30 天期限仍然有效，启动时和期限变更时检查。按最后修改时间，仅移除早于期限的 `logs/main.log.1` 到 `.3` 及 `terminal-runtime-provider/provider.log.1` 到 `.3` 普通文件。跳过符号链接，保留活动日志、恢复文件和 Agent 审计。清理失败仅记录操作和结果。
 
 用户从应用设置主动导出诊断时，Platform 在用户选择保存位置后即时收集一份 `schemaVersion: 1` 的 JSON 文件。收集范围固定为最近 30 分钟的当前及轮转 `main.log`、终端 Provider `provider.log`，以及应用版本、打包状态、操作系统、架构和 Electron/Node/Chromium 版本；序列化结果上限为 5 MiB，超限时从最旧记录开始裁剪并标记 `truncated`。文件只保存在用户选定位置，不自动上传或发送。
 

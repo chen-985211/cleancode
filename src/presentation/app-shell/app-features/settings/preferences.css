@@ -42,8 +42,7 @@
 }
 .pref-row input,
 .prefs-tools input,
-.prefs-tools button,
-.pref-action {
+.prefs-tools button {
   padding: 7px 10px;
   border: 1px solid var(--cc-border);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
@@ -53,7 +52,6 @@
   max-width: 100%;
   font: inherit;
 }
-.pref-action:hover,
 .prefs-tools button:hover {
   background: var(--cc-surface-hover);
 }
@@ -165,13 +163,6 @@
 }
 .pref-xterm .xterm {
   height: 100%;
-}
-
-.pref-data-path {
-  user-select: text;
-  max-width: 100%;
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 .settings-group-surface > fieldset.prefs-fields {

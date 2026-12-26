@@ -19,35 +19,10 @@ export const enSettingsMessages = {
   'settings.term.input': 'Input and shell',
   'settings.notify.channels': 'Notification channels',
   'settings.notify.filter': 'Limit interruptions',
-  'settings.storage.workspaces': 'Workspaces',
-  'settings.storage.local': 'Local storage',
-  'settings.storage.logs': 'Diagnostic logs',
 
   'settings.browser.chrome': 'Google Chrome',
   'settings.browser.firefox': 'Firefox',
   'settings.browser.safari': 'Safari',
-
-  'settings.storage.title': 'Data & storage',
-  'settings.storage.directory': 'Application data folder',
-  'settings.storage.size': 'Workspace disk usage',
-  'settings.storage.files':
-    'Counts files in each workspace and skips links to files and folders. Large folders may have partial results.',
-  'settings.storage.scan': 'Calculate sizes',
-  'settings.storage.wait': 'Calculating…',
-  'settings.storage.partial': 'Some files could not be counted',
-  'settings.storage.empty': 'No workspaces yet',
-  'settings.storage.cache': 'Web cache',
-  'settings.storage.clear': 'Clear cache',
-  'settings.storage.question':
-    'Web resources will be downloaded again as needed. Projects, settings and sessions will be kept.',
-  'settings.storage.confirm': 'Confirm and clear',
-  'settings.storage.failed': 'The operation could not be completed. Please try again.',
-  'settings.storage.retry': 'Retry',
-  'settings.storage.retention': 'Log retention',
-  'settings.storage.retentionNote':
-    'Choosing a number of days removes older archived logs now and at startup. Active logs and Agent activity records are kept.',
-  'settings.storage.keep': 'No age limit',
-  'settings.storage.days': '{count} days',
 
   'settings.creation.defaults': 'Default content',
   'settings.creation.options': 'Git and folders',

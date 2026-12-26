@@ -1,4 +1,3 @@
-import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
 import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
@@ -34,7 +33,6 @@ const panes = {
   terminal: { icon: TerminalCommandIcon, titleKey: 'settings.terminal.title' },
   agents: { icon: RobotIcon, titleKey: 'settings.agents.title' },
   mcp: { icon: PlugsConnectedIcon, titleKey: 'settings.mcp.title' },
-  storage: { icon: HardDrivesIcon, titleKey: 'settings.storage.title' },
   diagnostics: { icon: BugIcon, titleKey: 'settings.diagnostics.title' },
   about: { icon: InfoIcon, titleKey: 'settings.about.title' }
 } as const

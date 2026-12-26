@@ -61,7 +61,7 @@ describe('application preferences in the desktop runtime', () => {
     })
   })
   it(
-    'switches language, previews a terminal, applies project defaults and clears only the isolated cache',
+    'keeps the same settings categories across layouts, switches language, previews a terminal and applies project defaults',
     async () => {
       resources = {}
       const workbench = await createE2eWorkbench('cleancode-settings')
@@ -117,7 +117,9 @@ describe('application preferences in the desktop runtime', () => {
         expect(await current.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       await button('设置').click()
       await page.getByRole('heading', { name: '通用', exact: true }).waitFor()
-      expect(await nav.getByRole('button').count()).toBe(11)
+      const categories = await nav.getByRole('button').allTextContents()
+      expect(categories).toHaveLength(10)
+      expect(categories).not.toContain('数据与存储')
       expect(await page.getByText('默认外部编辑器').count()).toBe(0)
       await capture('general')
       const dividers = await nav
@@ -317,7 +319,7 @@ describe('application preferences in the desktop runtime', () => {
       expect(await themes.getByRole('radio', { name: '深色' }).isChecked()).toBe(true)
       await capture('compact')
       await button('设置导航').click()
-      expect(await page.getByRole('menuitemradio').count()).toBe(11)
+      expect(await page.getByRole('menuitemradio').allTextContents()).toEqual(categories)
       await page.getByRole('menuitemradio', { name: '用户界面', exact: true }).click()
       await current.getByRole('heading', { name: '画布' }).waitFor()
       await noOverflow()
@@ -390,14 +392,6 @@ describe('application preferences in the desktop runtime', () => {
       await noOverflow()
       await capture('agents')
       expect(await segmentStyle(permissions)).toEqual(cursorStyle)
-      await pane('数据与存储')
-      await page.getByText(workbench.appStateDirectory, { exact: true }).waitFor()
-      await button('计算占用空间').click()
-      await page.getByText(basename(cwd) + ' / main', { exact: true }).waitFor()
-      await button('清理缓存').click()
-      await button('确认清理').click()
-      await button('清理缓存').waitFor()
-      await capture('storage')
       await pane('工作区')
       await button('新分支名称前缀').waitFor()
       expect(await current.getByRole('textbox').count()).toBe(0)
