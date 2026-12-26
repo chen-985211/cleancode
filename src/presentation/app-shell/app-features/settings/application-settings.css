@@ -37,7 +37,7 @@
 .application-settings-surface {
   --settings-page: color-mix(in srgb, var(--cc-surface-raised) 76%, var(--cc-canvas));
   --settings-nav-size: calc(13px + var(--ui-step, 0px));
-  --settings-column-width: 820px;
+  --settings-column-width: 1440px;
   --settings-scrollbar-width: 10px;
   --settings-sidebar: color-mix(in srgb, var(--cc-surface-raised) 44%, var(--cc-canvas));
   --settings-safe-top: 0px;
@@ -211,7 +211,9 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-content {
-  --settings-pane-padding: 26px var(--settings-gutter) 36px;
+  /* Split extra room between the column and its two gutters until each gutter reaches 5%. */
+  --settings-pane-gutter: clamp(var(--settings-gutter), (100% - 800px) / 4, 5%);
+  --settings-pane-padding: 26px var(--settings-pane-gutter) 36px;
   display: grid;
   min-width: 0;
   min-height: 0;

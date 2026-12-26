@@ -244,18 +244,30 @@ describe('application preferences in the desktop runtime', () => {
       const path = page.locator('.application-settings-breadcrumb')
       expect(await path.count()).toBe(1)
       expect(await path.innerText()).toMatch(/设置\s*\/\s*用户界面/)
-      // At narrower widths the centered column and the header start at the same inset.
-      const pathInset = () =>
-        path.evaluate(
+      const measureColumn = async (width: number) => {
+        await page.setViewportSize({ ...wide, width })
+        const inset = await path.evaluate(
           (el) =>
             el.querySelector('h1')!.getBoundingClientRect().left -
             el.getBoundingClientRect().left -
             el.clientLeft
         )
-      expect(await pathInset()).toBe(20)
-      await page.setViewportSize({ ...wide, width: 1300 })
-      expect(await pathInset()).toBe(20)
-      await page.setViewportSize(wide)
+        expect(inset).toBe(20)
+        return current.evaluate((layer) => {
+          const card = layer.querySelector('.settings-group-surface')!.getBoundingClientRect()
+          const left = card.left - layer.getBoundingClientRect().left
+          return { width: card.width, left, right: layer.clientWidth - left - card.width }
+        })
+      }
+      const medium = await measureColumn(1300)
+      const large = await measureColumn(1600)
+      const restored = await measureColumn(wide.width)
+      expect(large.width).toBeGreaterThan(medium.width)
+      expect(medium.width).toBeGreaterThan(restored.width)
+      for (const column of [medium, large, restored]) {
+        expect(Math.abs(column.left - column.right)).toBeLessThan(1)
+        expect(column.left).toBeGreaterThanOrEqual(20)
+      }
       expect(await current.getByRole('heading', { level: 2 }).count()).toBe(0)
       const caption = current.getByRole('heading', { name: '外观', exact: true })
       const captionStyle = await caption.evaluate((el) => {
