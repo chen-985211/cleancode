@@ -30,9 +30,7 @@ export function TerminalSettingsPane({
 
   return (
     <div className="terminal-settings-pane">
-      <TerminalDisplayPreferences
-        shell={desktop.data.shell === 'auto' ? t('settings.term.auto') : desktop.data.shell}
-      />
+      <TerminalDisplayPreferences />
       <TerminalInputSettings {...desktop} />
       <div>
         <div className="settings-group-title">{t('settings.terminal.output')}</div>
