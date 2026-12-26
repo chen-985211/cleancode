@@ -191,16 +191,14 @@
   align-items: center;
   justify-content: center;
   position: relative;
-  background: var(--side);
+  --canvas-base: light-dark(#e8eaeb, #17191b);
+  background: hsl(from var(--canvas-base) h s calc(l - var(--canvas-contrast-offset, 0) * 0.07));
   border: 1px solid var(--border);
   border-radius: 13px;
   overflow: hidden;
 }
-.board.dots {
-  background-image: radial-gradient(var(--grid) 1px, transparent 1px);
-  background-size: 15px 15px;
-}
 .board.grid {
+  --grid: color-mix(in srgb, var(--muted) 30%, transparent);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
@@ -232,21 +230,6 @@
   width: 8%;
   height: 1px;
   background: var(--on);
-  position: relative;
-}
-.wire:after,
-.wire:before {
-  content: '';
-  height: 6px;
-  width: 6px;
-  border-radius: 50%;
-  background: var(--on);
-  position: absolute;
-  right: -3px;
-  top: -3px;
-}
-.wire:before {
-  left: -3px;
 }
 .node.selected {
   box-shadow: 0 0 0 1.5px var(--ring);

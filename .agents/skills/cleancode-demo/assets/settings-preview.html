@@ -13,9 +13,10 @@
     </div>
   </div>`
   }
-  function board(work = false) {
-    const v = sampleValues(),
-      cls = ['dots', 'grid', ''][byId.canvasStyle.options.indexOf(v.canvasStyle)]
+  function board(visible, work = false) {
+    const v = sampleValues()
+    const grid = visible.canvasStyle === '网格' ? ' grid' : ''
+    const offset = v.contrast - byId.contrast.value
     const node = (n, cmd, glyph = 'TerminalWindow', sel = false) =>
       `<div class="node ${sel ? 'selected' : ''}"><b>${icon(glyph)} ${n}</b>${cmd ? `<small>${cmd}</small>` : ''}</div>`
     const preview =
@@ -23,12 +24,12 @@
       (v.count && v.template ? '<span style="width:6%"></span>' : '') +
       `<div class="stack">${Array.from({ length: v.count }, (_, i) => node('Codex ' + (i + 1), '', 'Robot')).join('')}</div>`
     const canvas = `<div style="width:${v.node === '居中显示' ? '0' : '10%'}"></div>${node('API', 'pnpm api')}<div class="wire"></div>${node('Web', 'pnpm dev', 'TerminalWindow', true)}<div class="wire"></div>${node('Tests', 'pnpm test')}`
-    return `<div class="board ${cls}" style="--grid:color-mix(in srgb,var(--muted) ${v.contrast}%,transparent)">${work ? (v.count || v.template ? preview : '空白画布') : canvas}<small>${work ? v.project + ' · 新工作区预览' + (v.template && v.bar ? ' · 快捷位 1' : '') : '画布预览'}</small></div>`
+    return `<div class="board${grid}" style="--canvas-contrast-offset:${offset}">${work ? (v.count || v.template ? preview : '空白画布') : canvas}<small>${work ? v.project + ' · 新工作区预览' + (v.template && v.bar ? ' · 快捷位 1' : '') : '画布预览'}</small></div>`
   }
-  function settingsPreview() {
-    if (current === 'terminal' && enabled('liveTerm')) return term()
-    if (current === 'canvas') return board()
-    if (current === 'workspace' && enabled('workPreview')) return board(true)
+  function settingsPreview(page, visible) {
+    if (page === 'terminal' && visible.liveTerm) return term()
+    if (page === 'canvas') return board(visible)
+    if (page === 'workspace' && visible.workPreview) return board(visible, true)
     return ''
   }
   function openExample(r) {
