@@ -238,12 +238,27 @@ it('groups appearance, canvas and TODO controls on one user interface page', () 
   expect(preview).toBeVisible()
 })
 
+function fontPermission(state: PermissionState) {
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+  const query = vi.fn(async () => ({ state }))
+  Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query } })
+  return {
+    query,
+    restore() {
+      if (previous) Object.defineProperty(navigator, 'permissions', previous)
+      else Reflect.deleteProperty(navigator, 'permissions')
+    }
+  }
+}
+
 it('searches local interface families, supports keyboard selection and restores the default', async ({
   onTestFinished
 }) => {
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
+  const permission = fontPermission('prompt')
+  onTestFinished(permission.restore)
   const query = vi.fn(async () => [
     { family: 'Sample Sans' },
     { family: 'Sample Sans' },
@@ -255,6 +270,7 @@ it('searches local interface families, supports keyboard selection and restores 
   render(<SettingsHarness initiallyOpen />)
   fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
   const trigger = screen.getByRole('button', { name: '界面字体' })
+  await waitFor(() => expect(permission.query).toHaveBeenCalledTimes(1))
   expect(query).not.toHaveBeenCalled()
   fireEvent.click(trigger)
   const search = screen.getByRole('searchbox', { name: '搜索字体' })
@@ -279,7 +295,10 @@ it('keeps font search usable while the local list is pending without a false emp
   const pending = new Promise<{ family: string }[]>((done) => {
     resolve = done
   })
-  vi.stubGlobal('queryLocalFonts', () => pending)
+  const query = vi.fn(() => pending)
+  const permission = fontPermission('granted')
+  onTestFinished(permission.restore)
+  vi.stubGlobal('queryLocalFonts', query)
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
@@ -302,4 +321,76 @@ it('keeps font search usable while the local list is pending without a false emp
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(trigger).toHaveFocus()
   expect(trigger).toHaveTextContent('Later Sans')
+  expect(query).toHaveBeenCalledTimes(1)
+})
+
+it.for(['用户界面', '终端'])(
+  'prepares both font lists on settings entry before visiting %s first',
+  async (first, { onTestFinished }) => {
+    const query = vi.fn(async () => [{ family: 'Local Mono' }, { family: 'Local Sans ' + first }])
+    const permission = fontPermission('granted')
+    onTestFinished(permission.restore)
+    vi.stubGlobal('queryLocalFonts', query)
+    const measured = new Set<string>()
+    const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      font: '',
+      measureText(this: { font: string }, text: string) {
+        measured.add(this.font)
+        return { width: this.font.includes('Local Mono') || text === 'W' ? 20 : 12 }
+      }
+    } as unknown as CanvasRenderingContext2D)
+    onTestFinished(() => {
+      context.mockRestore()
+      vi.unstubAllGlobals()
+    })
+    render(<SettingsHarness />)
+    expect(query).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '设置' }))
+    await waitFor(() => expect(query).toHaveBeenCalledTimes(1))
+    expect(permission.query).toHaveBeenCalledWith({ name: 'local-fonts' })
+    await waitFor(() =>
+      expect([...measured].some((font) => font.includes('Local Sans'))).toBe(true)
+    )
+    for (const pane of [first, first === '终端' ? '用户界面' : '终端']) {
+      fireEvent.click(screen.getByRole('button', { name: pane }))
+      fireEvent.click(
+        screen.getByRole('button', { name: pane === '终端' ? '终端字体' : '界面字体' })
+      )
+      expect(screen.getByRole('menuitemradio', { name: 'Local Mono' })).toBeEnabled()
+      expect(Boolean(screen.queryByRole('menuitemradio', { name: 'Local Sans ' + first }))).toBe(
+        pane !== '终端'
+      )
+      expect(screen.queryByText('正在读取字体…')).toBeNull()
+      fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Escape' })
+    }
+    expect(query).toHaveBeenCalledTimes(1)
+  }
+)
+
+it('ignores the previous settings visit when its font query completes last', async ({
+  onTestFinished
+}) => {
+  const permission = fontPermission('granted')
+  onTestFinished(permission.restore)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  let finish!: (fonts: { family: string }[]) => void
+  const previous = new Promise<{ family: string }[]>((resolve) => {
+    finish = resolve
+  })
+  const query = vi.fn(async () => [{ family: 'Current Family' }]).mockReturnValueOnce(previous)
+  vi.stubGlobal('queryLocalFonts', query)
+  render(<SettingsHarness initiallyOpen />)
+  await waitFor(() => expect(query).toHaveBeenCalledTimes(1))
+  fireEvent.click(screen.getByRole('button', { name: '返回工作区' }))
+  fireEvent.click(screen.getByRole('button', { name: '设置' }))
+  await waitFor(() => expect(query).toHaveBeenCalledTimes(2))
+  finish([{ family: 'Previous Family' }])
+  await previous
+  fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
+  fireEvent.click(screen.getByRole('button', { name: '界面字体' }))
+  expect(screen.getByRole('menuitemradio', { name: 'Current Family' })).toBeEnabled()
+  expect(screen.queryByRole('menuitemradio', { name: 'Previous Family' })).toBeNull()
+  expect(query).toHaveBeenCalledTimes(2)
 })
