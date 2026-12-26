@@ -195,10 +195,10 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               aria-label={t('settings.back')}
               onClick={closeSettings}
             >
-              <ArrowLeftIcon size={18} weight="bold" aria-hidden="true" />
+              <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
+              <span>{t('settings.back')}</span>
             </button>
           </TooltipLabel>
-          <h1 id="application-settings-title">{t('settings.title')}</h1>
         </header>
         <ApplicationSettingsNavigation
           activePane={activePane}
@@ -264,23 +264,12 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               <AboutSettingsPane />
             ) : (
               <div className="shortcut-settings-pane">
-                <header className="shortcut-settings-pane__header">
-                  <h2>{t('settings.shortcuts.title')}</h2>
-                  <button
-                    className="shortcut-settings-reset-all"
-                    type="button"
-                    onClick={() => {
-                      setRecordingCommand(null)
-                      setCaptureError(undefined)
-                      props.onResetAll()
-                    }}
-                  >
-                    <ArrowCounterClockwiseIcon size={14} weight="bold" aria-hidden="true" />
-                    {t('settings.shortcuts.resetAll')}
-                  </button>
-                </header>
-
                 <ShortcutFilters
+                  resetAll={() => {
+                    setRecordingCommand(null)
+                    setCaptureError(undefined)
+                    props.onResetAll()
+                  }}
                   query={query}
                   setQuery={setQuery}
                   changedOnly={changedOnly}

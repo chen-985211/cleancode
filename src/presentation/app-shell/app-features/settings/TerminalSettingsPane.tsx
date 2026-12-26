@@ -30,9 +30,6 @@ export function TerminalSettingsPane({
 
   return (
     <div className="terminal-settings-pane">
-      <header className="terminal-settings-pane__header">
-        <h2>{t('settings.terminal.title')}</h2>
-      </header>
       <TerminalDisplayPreferences
         shell={desktop.data.shell === 'auto' ? t('settings.term.auto') : desktop.data.shell}
       />

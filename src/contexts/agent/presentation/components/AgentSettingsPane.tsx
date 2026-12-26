@@ -133,10 +133,6 @@ export function AgentSettingsPane({
 
   return (
     <div className="agent-settings-pane">
-      <header className="agent-settings-pane__header">
-        <h2>{t('settings.agents.title')}</h2>
-      </header>
-
       <h3 id="agent-defaults-heading" className="settings-group-title">
         {t('settings.agents.preferences')}
       </h3>

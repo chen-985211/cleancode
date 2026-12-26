@@ -68,9 +68,6 @@ export function GeneralSettingsPane() {
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
-      <header>
-        <h2>{t('settings.general.title')}</h2>
-      </header>
       <PreferenceGroup title={t('settings.general.usage')}>
         <PreferenceSelect
           title={t('settings.language')}
@@ -128,9 +125,6 @@ export function InterfaceSettingsPane({ children }: { children: ReactNode }) {
   const value = useSyncExternalStore(subscribe, read)
   return (
     <div className="prefs-pane interface-settings">
-      <header>
-        <h2>{t('settings.interface.title')}</h2>
-      </header>
       <PreferenceGroup title={t('settings.appearance.title')} className="interface-appearance">
         <PreferenceRow title={t('theme.section')} titleId={themeTitleId}>
           <ElasticSegmentedControl

@@ -72,7 +72,7 @@
 .pref-page-hint {
   color: var(--cc-muted-strong);
   font-size: calc(12px + var(--ui-step, 0px));
-  margin: 18px 0 0;
+  margin: 0;
   line-height: 1.5;
 }
 .pref-range input {
@@ -88,8 +88,7 @@
 .shortcut-settings-row,
 .project-sidebar button,
 .app-shell__toolbar button,
-.application-settings-pane-transition__layer
-  :is(.settings-group-title, .shortcut-settings-group__title, .choice-select-trigger) {
+.application-settings-pane-transition__layer .choice-select-trigger {
   font-size: calc(13px + var(--ui-step, 0px));
 }
 .application-settings-surface .shortcut-settings-row {
@@ -241,13 +240,6 @@
 
 .interface-settings {
   gap: 22px;
-}
-
-.interface-settings .settings-group-title {
-  color: var(--cc-muted-strong);
-  font-size: calc(12px + var(--ui-step, 0px));
-  font-weight: 550;
-  margin: 0 0 8px 2px;
 }
 
 .interface-settings .pref-row {

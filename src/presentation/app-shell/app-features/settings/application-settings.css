@@ -36,19 +36,27 @@
 
 .application-settings-surface {
   --settings-page: color-mix(in srgb, var(--cc-surface-raised) 76%, var(--cc-canvas));
-  --settings-sidebar-width: clamp(196px, 19.6vw, 220px);
+  --settings-nav-size: calc(13px + var(--ui-step, 0px));
+  --settings-column-width: 820px;
+  --settings-scrollbar-width: 10px;
   --settings-sidebar: color-mix(in srgb, var(--cc-surface-raised) 44%, var(--cc-canvas));
   --settings-safe-top: 0px;
-  --settings-header-height: max(clamp(72px, 10vh, 100px), calc(var(--settings-safe-top) + 50px));
-  --settings-nav-inset: clamp(6px, 5vh - 24px, 22px);
+  --settings-gutter: 20px;
   position: fixed;
   z-index: 120;
   inset: 0;
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: var(--settings-sidebar-width) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  /* Reserve room for the longest bold label so changing pages never shifts the content. */
+  grid-template-columns:
+    max(clamp(196px, 19.6vw, 220px), 10 * var(--settings-nav-size) + 76px)
+    minmax(0, 1fr);
+  grid-template-rows: max(50px, var(--settings-safe-top)) auto minmax(0, 1fr);
+  grid-template-areas:
+    'back path'
+    'back content'
+    'navigation content';
   overflow: hidden;
   background: var(--settings-sidebar);
   color: var(--cc-foreground);
@@ -63,11 +71,11 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .application-settings-header {
   display: flex;
-  min-height: var(--settings-header-height);
+  grid-area: back;
+  min-height: 72px;
   align-items: center;
-  gap: 10px;
   background: var(--settings-sidebar);
-  padding: 18px 18px 12px;
+  padding: 16px 12px 6px;
   user-select: none;
   -webkit-app-region: drag;
 }
@@ -79,9 +87,11 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-back {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
+  min-height: 32px;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: var(--settings-nav-size);
+  font-weight: 500;
   border-color: transparent;
   border-radius: calc(10px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
@@ -102,19 +112,43 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   transform: translateY(0);
 }
 
-.application-settings-back svg {
-  width: 18px;
-  height: 18px;
+.application-settings-breadcrumb {
+  grid-area: path;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  /* Match the centered pane, including its reserved scrollbar. */
+  padding-inline: max(
+    var(--settings-gutter),
+    (100% - var(--settings-column-width) - var(--settings-scrollbar-width)) / 2
+  );
+  border-left: 1px solid var(--cc-border);
+  background: var(--settings-page);
+  font-size: calc(13.5px + var(--ui-step, 0px));
+  line-height: 1.4;
+  color: var(--cc-scrollbar);
+  user-select: none;
+  -webkit-app-region: drag;
 }
 
-.application-settings-header h1 {
+.application-settings-breadcrumb h1 {
+  flex: none;
   margin: 0;
-  font-size: 17px;
-  font-weight: 680;
-  letter-spacing: -0.01em;
+  font: inherit;
+  color: var(--cc-muted);
+}
+
+.application-settings-current {
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cc-foreground);
 }
 
 .application-settings-navigation {
+  --settings-nav-inset: 12px;
+  grid-area: navigation;
   position: relative;
   display: flex;
   min-width: 0;
@@ -122,8 +156,13 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   gap: 3px;
   overflow: auto;
   background: var(--settings-sidebar);
-  padding: var(--settings-nav-inset) 12px 18px;
+  padding: 8px var(--settings-nav-inset) 18px;
   isolation: isolate;
+}
+
+/* Font changes resize the row without a window resize or a change of selection. */
+.application-settings-navigation .application-settings-navigation__selection {
+  width: calc(100% - 2 * var(--settings-nav-inset));
 }
 
 .application-settings-navigation
@@ -148,7 +187,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   padding: 0 12px;
   color: var(--cc-muted-strong);
   font: inherit;
-  font-size: calc(13px + var(--ui-step, 0px));
+  font-size: var(--settings-nav-size);
   font-weight: 500;
   text-align: left;
   transition:
@@ -176,24 +215,19 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-content {
-  /* Align the heading with the first nav item, accounting for the fixed drag strip. */
-  --settings-pane-padding: calc(
-      var(--settings-header-height) + var(--settings-nav-inset) + 4px - var(--settings-safe-top)
-    )
-    clamp(22px, 4vw, 60px) clamp(16px, 10vh - 48px, 52px);
+  --settings-pane-padding: 26px var(--settings-gutter) 36px;
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-area: 1 / 2 / 3 / 3;
+  grid-area: content;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   overflow: clip;
-  padding-top: var(--settings-safe-top);
   background: var(--settings-page);
   border-left: 1px solid var(--cc-border);
 }
 
 :root:not([data-theme='dark'])
-  .application-settings-content:has(
+  .application-settings-surface:has(
     [data-application-settings-pane='agents'][data-application-settings-pane-role='current']
   ) {
   --settings-page: color-mix(in srgb, var(--cc-surface-raised) 66%, var(--cc-canvas));
@@ -214,38 +248,64 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-surface:has(.application-settings-picker) {
-  --settings-header-height: 72px;
+  --settings-gutter: 16px;
   grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'back path' 'content content';
+  background: var(--settings-page);
+
+  .application-settings-header {
+    background: transparent;
+    padding-inline: 10px 6px;
+  }
+  .application-settings-back {
+    padding-inline: 7px;
+  }
+  .application-settings-back span {
+    display: none;
+  }
+  .application-settings-breadcrumb {
+    padding: max(16px, calc(var(--settings-safe-top) + 4px)) 12px 6px 0;
+    border-left: 0;
+  }
+  .application-settings-current {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .application-settings-content {
+    --settings-pane-padding: 14px var(--settings-gutter) 32px;
+    border-left: 0;
+  }
 }
 
 .application-settings-picker {
-  display: flex;
   min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-  padding: max(18px, calc(var(--settings-safe-top) + 4px)) 16px 12px 0;
+  -webkit-app-region: no-drag;
 }
 
 .application-settings-picker button {
   max-width: 100%;
+  gap: 6px;
+  padding-inline: 4px;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600;
   line-height: 18px;
-  -webkit-app-region: no-drag;
 }
 
-.application-settings-picker + .application-settings-content {
-  --settings-pane-padding: clamp(22px, 4vh, 40px) 16px 40px;
-  grid-area: 2 / 1 / 3 / 3;
-  border-top: 1px solid var(--cc-border);
-  border-left: 0;
-  padding-top: 0;
+.application-settings-picker button:hover {
+  background: var(--cc-surface-hover);
 }
 
 :is(
   .application-settings-pane-transition__layer,
   .application-settings-navigation
 )::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: var(--settings-scrollbar-width);
+  height: var(--settings-scrollbar-width);
 }
 
 :is(
@@ -297,7 +357,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   min-height: 0;
   align-content: start;
   grid-area: pane;
-  grid-template-columns: minmax(0, 820px);
+  grid-template-columns: minmax(0, var(--settings-column-width));
   justify-content: center;
   overflow-x: hidden;
   overflow-y: auto;
@@ -305,14 +365,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   padding: var(--settings-pane-padding);
   opacity: var(--application-settings-pane-motion-opacity, 1);
   transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
-}
-
-.application-settings-navigation
-  + .application-settings-content
-  [data-application-settings-pane='agents'] {
-  /* Keep the original Agent column aligned without resizing the shared navigation. */
-  margin-inline-start: calc(clamp(196px, 18vw, 220px) - var(--settings-sidebar-width));
-  padding-inline: clamp(24px, 5vw, 64px);
 }
 
 .application-settings-pane-transition__layer--overlay {
@@ -335,29 +387,26 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   min-width: 0;
 }
 
-.application-settings-pane-transition__layer > * > header h2 {
-  margin: 0;
-  font-size: 23px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.3;
-}
-
 .settings-group-title,
 .shortcut-settings-group__title {
-  margin: 0 0 9px 2px;
-  color: var(--cc-foreground);
-  font-size: 13px;
-  font-weight: 610;
-  line-height: 1.5;
+  margin: 0 0 6px 2px;
+  color: var(--cc-muted);
+  font-size: max(11px, calc(11px + var(--ui-step, 0px)));
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.4;
 }
 
-.agent-settings-pane > h3.settings-group-title {
-  margin: 0 0 9px;
-  color: var(--cc-muted-strong);
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 1.5;
+.settings-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.settings-group-header .settings-group-title {
+  margin-bottom: 0;
 }
 
 .settings-group-surface,
@@ -395,15 +444,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   font-size: 12px;
   line-height: 1.6;
   text-wrap: pretty;
-}
-
-.shortcut-settings-pane__header {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 20px;
 }
 
 .shortcut-settings-row p {
@@ -624,11 +664,6 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 @media (max-width: 480px) {
-  .application-settings-header {
-    gap: 6px;
-    padding-inline: 10px;
-  }
-
   .shortcut-settings-row {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:

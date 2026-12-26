@@ -55,9 +55,6 @@ export function StorageSettingsPane() {
   }
   return (
     <div className="prefs-pane">
-      <header>
-        <h2>{t('settings.storage.title')}</h2>
-      </header>
       {!api ? (
         <small>{t('settings.desktopOnly')}</small>
       ) : (

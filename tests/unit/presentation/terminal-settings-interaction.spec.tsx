@@ -18,7 +18,7 @@ function Harness() {
 describe('terminal segmented settings', () => {
   it('uses section headings and text-only radio controls', () => {
     render(<Harness />)
-    expect(screen.getByRole('heading', { name: '终端', level: 2 })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '滚动历史', level: 3 })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '终端搭建动效', level: 3 })).toBeInTheDocument()
     expect(document.querySelector('input[type="radio"]')).toBeNull()

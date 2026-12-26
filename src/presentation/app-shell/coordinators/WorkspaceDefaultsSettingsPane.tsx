@@ -27,26 +27,25 @@ export function WorkspaceDefaultsSettingsPane({
   const selected = workbenches.find((item) => item.project.id === selectedId) ?? workbenches[0]
   return (
     <div className="workspace-defaults-settings-pane">
-      <header className="workspace-defaults-settings-header">
-        <div className="workspace-defaults-settings-heading">
-          <h2>{t('settings.workspace.title')}</h2>
-          {selected ? (
+      {selected && (
+        <header className="workspace-defaults-settings-header">
+          <div className="workspace-defaults-settings-heading">
             <p className="workspace-defaults-description">{t('workspaceDefaults.description')}</p>
-          ) : null}
-        </div>
-        {selected && window.cleancode?.getWorkspaceDefaults ? (
-          <div className="workspace-defaults-project-context">
-            <span className="workspace-defaults-project-context-label">
-              {t('workspaceDefaults.project')}
-            </span>
-            <WorkspaceDefaultsProjectPicker
-              projects={workbenches.map((workbench) => workbench.project)}
-              selected={selected.project}
-              onSelect={setSelectedId}
-            />
           </div>
-        ) : null}
-      </header>
+          {window.cleancode?.getWorkspaceDefaults && (
+            <div className="workspace-defaults-project-context">
+              <span className="workspace-defaults-project-context-label">
+                {t('workspaceDefaults.project')}
+              </span>
+              <WorkspaceDefaultsProjectPicker
+                projects={workbenches.map((workbench) => workbench.project)}
+                selected={selected.project}
+                onSelect={setSelectedId}
+              />
+            </div>
+          )}
+        </header>
+      )}
       {selected && window.cleancode?.getWorkspaceDefaults ? (
         <>
           <WorkspaceDefaultsDialogLoader

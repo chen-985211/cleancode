@@ -1,3 +1,4 @@
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { useRef, useState, useLayoutEffect } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
 import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
@@ -10,6 +11,7 @@ import {
 } from '../shortcuts/applicationShortcuts'
 
 export function ShortcutFilters({
+  resetAll,
   query,
   setQuery,
   changedOnly,
@@ -17,6 +19,7 @@ export function ShortcutFilters({
   platform,
   stopRecording
 }: {
+  resetAll: () => void
   query: ApplicationShortcutBinding | null
   setQuery: (value: ApplicationShortcutBinding | null) => void
   changedOnly: boolean
@@ -37,7 +40,15 @@ export function ShortcutFilters({
     trigger.current?.focus()
   }
   return (
-    <PreferenceGroup title={t('settings.shortcuts.manage')}>
+    <PreferenceGroup
+      title={t('settings.shortcuts.manage')}
+      action={
+        <button className="shortcut-settings-reset-all" type="button" onClick={resetAll}>
+          <ArrowCounterClockwiseIcon size={14} weight="bold" aria-hidden="true" />
+          {t('settings.shortcuts.resetAll')}
+        </button>
+      }
+    >
       <PreferenceToggle
         title={t('settings.changed')}
         description={t('settings.shortcuts.changedHint')}
