@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { NotePencilIcon } from '@phosphor-icons/react/dist/csr/NotePencil'
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple'
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
 import {
@@ -89,6 +90,7 @@ export function BranchPrefixPicker({
         onChange={(value) => onSave(value, custom)}
         action={{
           label: t('settings.creation.managePrefixes'),
+          icon: <NotePencilIcon size={16} aria-hidden="true" />,
           onSelect: () => {
             trigger.current = document.activeElement as HTMLElement
             setDraft({ prefixes: custom, input: '' })

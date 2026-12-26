@@ -60,22 +60,22 @@
   color: var(--cc-primary);
 }
 
-.choice-select-menu:has(.choice-select-action) {
-  scroll-padding-bottom: 44px;
-}
 .choice-select-action {
-  position: sticky;
-  z-index: 2;
-  background: var(--cc-surface);
-  bottom: -5px;
+  flex: none;
+  padding: 4px 5px;
   border-top: 1px solid var(--cc-border);
-  padding: 4px 0 5px;
-  margin-bottom: -5px;
 }
-.choice-select-menu .choice-select-action button:hover {
-  background: var(--cc-surface-hover);
+.choice-select-menu .choice-select-action button {
+  justify-content: flex-start;
+  gap: 8px;
 }
-.choice-select-menu:has(> .choice-select-search) {
+.choice-select-action button > svg {
+  color: var(--cc-muted-strong);
+}
+.choice-select-action button:is(:hover, :focus-visible) {
+  background: var(--cc-directional-menu-hover);
+}
+.choice-select-menu:has(> .choice-select-results) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -111,6 +111,7 @@
   color: var(--cc-ring);
 }
 .choice-select-results {
+  --choice-scrollbar-thumb: transparent;
   min-height: 0;
   padding: 6px 5px 7px;
   scrollbar-color: auto;
@@ -121,16 +122,17 @@
 .choice-select-results[data-loading] {
   flex-basis: 320px;
 }
+.choice-select-results:is(:hover, :focus-within) {
+  --choice-scrollbar-thumb: var(--cc-scrollbar);
+}
 .choice-select-results::-webkit-scrollbar {
   width: 8px;
 }
 .choice-select-results::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 8px;
+  background-color: var(--choice-scrollbar-thumb);
   background-clip: padding-box;
-}
-.choice-select-results:is(:hover, :focus-within)::-webkit-scrollbar-thumb {
-  background-color: var(--cc-scrollbar);
 }
 .choice-select-results::-webkit-scrollbar-thumb:hover {
   background-color: var(--cc-muted);

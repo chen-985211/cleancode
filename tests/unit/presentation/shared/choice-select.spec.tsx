@@ -253,3 +253,43 @@ it('clears a hovered row when search removes it without moving input focus', () 
   expect(search).toHaveFocus()
   expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
 })
+
+it('keeps a menu action outside the scrolling options and reachable from the last choice', () => {
+  const change = vi.fn()
+  const manage = vi.fn()
+  render(
+    <ChoiceSelect
+      label="Prefix"
+      value="fix"
+      options={[
+        { value: 'feat', label: 'feat/' },
+        { value: 'fix', label: 'fix/' }
+      ]}
+      onChange={change}
+      action={{ label: 'Manage prefixes', onSelect: manage }}
+    />
+  )
+  const trigger = screen.getByRole('button', { name: 'Prefix' })
+  fireEvent.click(trigger)
+  const menu = screen.getByRole('menu')
+  const choice = screen.getByRole('menuitemradio', { name: 'fix/' })
+  const action = screen.getByRole('menuitem', { name: 'Manage prefixes' })
+  const results = choice.parentElement!
+  expect(menu).toContainElement(results)
+  expect(results).not.toContainElement(action)
+  fireEvent.pointerOver(choice)
+  const highlight = results.querySelector('.menu-option-highlight-motion')
+  expect(highlight).toHaveAttribute('data-visible', 'true')
+  fireEvent.pointerOver(action)
+  expect(highlight).not.toHaveAttribute('data-visible', 'true')
+  fireEvent.keyDown(menu, { key: 'End' })
+  expect(action).toHaveFocus()
+  fireEvent.keyDown(action, { key: 'ArrowUp' })
+  expect(choice).toHaveFocus()
+  fireEvent.keyDown(choice, { key: 'ArrowDown' })
+  expect(action).toHaveFocus()
+  fireEvent.keyDown(action, { key: 'Enter' })
+  expect(manage).toHaveBeenCalledTimes(1)
+  expect(change).not.toHaveBeenCalled()
+  expect(trigger).toHaveFocus()
+})

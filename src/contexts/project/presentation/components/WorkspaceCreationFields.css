@@ -102,9 +102,12 @@
   }
 }
 
-.workspace-prefix-menu {
-  scrollbar-width: thin;
-  scrollbar-color: var(--cc-scrollbar) transparent;
+.workspace-prefix-menu .choice-select-results {
+  padding-block: 6px;
+}
+.workspace-prefix-menu button {
+  min-height: 33px;
+  padding-block: 6px;
 }
 .workspace-prefix-menu:focus {
   outline: none;
