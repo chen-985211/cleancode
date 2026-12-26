@@ -1,4 +1,22 @@
 export const zhCNSettingsMessages = {
+  'settings.creation.preview': '预览新工作区',
+  'settings.creation.location': '新工作区的保存位置',
+  'settings.creation.near': '项目旁的 worktrees 文件夹',
+  'settings.creation.home': '个人目录下的 .cleancode/worktrees',
+  'settings.creation.base': '新分支默认基于哪个分支',
+  'settings.creation.remote': '优先使用远程默认分支',
+  'settings.creation.local': '优先使用当前本地分支',
+  'settings.creation.prefix': '新分支名称前缀',
+  'settings.creation.files': '将这些文件复制到新工作区',
+  'settings.creation.hint':
+    '每行填写一个相对项目根目录的文件路径，最多 64 个，每个不超过 16 MiB。仅填写可安全复制的文件，已有文件不会被覆盖。',
+  'settings.creation.invalid':
+    '这次修改未保存。请检查分支前缀和文件路径，不要使用绝对路径、上级目录或重复路径。',
+  'settings.creation.example': '示例分支',
+  'settings.creation.project': '项目名',
+  'settings.creation.blank': '空白画布',
+  'settings.creation.count': '复制 {count} 个文件',
+
   'settings.term.shell': '新终端默认使用的 Shell',
   'settings.term.shellHint': '只影响新建的普通终端，请选择已安装的命令行程序。',
   'settings.term.auto': '跟随系统',

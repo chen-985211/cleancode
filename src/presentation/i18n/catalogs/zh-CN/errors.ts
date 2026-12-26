@@ -17,6 +17,8 @@ export const zhCNErrorsMessages = {
     '此 Agent Provider 当前不可用，请检查安装和 Agent 设置后重试。',
   'error.WORKSPACE_DIRECTORY_IN_USE':
     '其他工作区的 Agent 仍在使用此目录，请先停止该 Agent 或切换其执行目录，再归档。',
+  'error.WORKSPACE_COPY_FAILED':
+    '文件未能复制。请检查文件是否存在、路径是否包含链接，或目标是否有同名文件。处理后可继续创建。',
   'error.WORKSPACE_DEFAULTS_INVALID': '默认内容配置无效，请重新选择。',
   'error.WORKSPACE_INITIALIZATION_INVALID': '工作区初始化记录无效。请重新打开项目后重试。',
   'error.WORKSPACE_INITIALIZATION_CONFLICT': '此操作与已保存的进度冲突，请先处理未完成的内容。',

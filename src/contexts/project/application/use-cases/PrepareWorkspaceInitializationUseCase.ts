@@ -67,11 +67,18 @@ export class PrepareWorkspaceInitializationUseCase {
 
   async listBaseBranches(projectDirectory: string) {
     const project = await this.requireProject(projectDirectory)
-    return listWorkspaceBaseBranches(
+    const result = await listWorkspaceBaseBranches(
       this.dependencies.baseBranches,
       project.directory,
       project.workspaces.find((item) => item.isCurrent)?.gitBranch ?? null
     )
+    const { creation } = await this.dependencies.repository.getDefaults(project.id)
+    if (!creation) return result
+    const local =
+      creation.base === 'local'
+        ? result.branches.find((ref) => ref.startsWith('refs/heads/'))
+        : undefined
+    return { ...result, defaultBranch: local ?? result.defaultBranch, prefix: creation.prefix }
   }
 
   async getDefaults(projectDirectory: string): Promise<WorkspaceDefaultsResolution> {
@@ -257,6 +264,7 @@ export class PrepareWorkspaceInitializationUseCase {
       } else {
         project = await this.dependencies.createWorkspace(
           {
+            ...(snapshot.creation ? { location: snapshot.creation.location } : {}),
             ...(snapshot.baseRef ? { baseRef: snapshot.baseRef } : {}),
             ...(snapshot.issue ? { issue: snapshot.issue } : {}),
             projectDirectory: project.directory,
@@ -287,6 +295,28 @@ export class PrepareWorkspaceInitializationUseCase {
         return selected.toSnapshot()
       })
     }
+    if (snapshot.stage === 'prepared' && snapshot.creation?.files.length) {
+      const target = project.workspaces.find((w) => w.workspaceId === reserved.workspaceId)
+      const directories = this.dependencies.directories
+      if (
+        !snapshot.worktreeCreated ||
+        !target ||
+        target.directory !== snapshot.workspaceDirectory ||
+        target.gitBranch !== snapshot.branchName ||
+        !directories.copyWorkspaceFiles ||
+        directories.resolveBranchWorkspaceDirectory({
+          projectDirectory: project.directory,
+          branchName: command.branchName,
+          location: snapshot.creation.location
+        }) !== target.directory
+      )
+        stale()
+      await directories.copyWorkspaceFiles(
+        project.directory,
+        target.directory,
+        snapshot.creation.files
+      )
+    }
     const operation = WorkspaceInitialization.restore(snapshot)
     operation.activate()
     await this.dependencies.repository.save(operation.toSnapshot())
@@ -307,16 +337,19 @@ export class PrepareWorkspaceInitializationUseCase {
       if (inspection.localBranches.includes(command.branchName.trim())) {
         throw createProjectError('GIT_BRANCH_ALREADY_EXISTS', 'Git branch already exists.')
       }
-      const workspaceDirectory = this.dependencies.directories.resolveBranchWorkspaceDirectory({
-        projectDirectory: project.directory,
-        branchName: command.branchName.trim()
-      })
       const baseRef = command.baseBranch
         ? await this.dependencies.baseBranches.resolve(project.directory, command.baseBranch)
         : command.baseRef
       return await this.dependencies.transactions.run(project.directory, async () => {
         const current = await this.requireProject(project.directory)
         if (current.id !== project.id || !this.pendingReservations.has(reservation)) stale()
+        const defaults =
+          command.defaults ?? (await this.dependencies.repository.getDefaults(project.id))
+        const workspaceDirectory = this.dependencies.directories.resolveBranchWorkspaceDirectory({
+          projectDirectory: project.directory,
+          branchName: command.branchName.trim(),
+          location: defaults.creation?.location
+        })
         const operation = WorkspaceInitialization.create({
           ...(baseRef ? { baseRef } : {}),
           ...(command.baseBranch ? { baseBranch: command.baseBranch } : {}),
@@ -328,7 +361,7 @@ export class PrepareWorkspaceInitializationUseCase {
           workspaceDirectory,
           branchName: command.branchName.trim(),
           mode: 'new-workspace',
-          defaults: command.defaults ?? (await this.dependencies.repository.getDefaults(project.id))
+          defaults
         })
         await this.dependencies.repository.save(operation.toSnapshot())
         await this.prepareItems(operation)

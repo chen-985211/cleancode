@@ -24,6 +24,7 @@ export function useBranchWorkspaceForm(
         const result = await window.cleancode!.listWorkspaceBaseBranches({ projectDirectory })
         if (active) {
           setChoices(result)
+          if (result.prefix) setBranchName((current) => current || result.prefix || '')
           setBaseBranch(result.defaultBranch ?? '')
         }
       } catch {

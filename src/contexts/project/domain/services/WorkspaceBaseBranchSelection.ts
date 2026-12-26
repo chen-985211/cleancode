@@ -1,4 +1,5 @@
 export interface WorkspaceBaseBranches {
+  readonly prefix?: string
   readonly branches: readonly string[]
   readonly defaultBranch: string | null
 }

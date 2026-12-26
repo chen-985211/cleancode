@@ -22,6 +22,30 @@ const defaults: WorkspaceDefaults = {
 }
 
 describe('prepare workspace initialization', () => {
+  it('retries only the frozen file set after a copy failure without creating another branch', async () => {
+    const f = fixture()
+    const creation = {
+      location: 'home',
+      base: 'local',
+      prefix: 'task/',
+      files: ['config/local.ini']
+    } as const
+    await f.prepare.saveDefaults('/project', { ...defaults, creation })
+    expect(await f.prepare.listBaseBranches('/project')).toMatchObject({ prefix: 'task/' })
+    const cmd = { projectDirectory: '/project', branchName: 'task/example', requestId: 'copy' }
+    f.directories.copyWorkspaceFiles.mockRejectedValueOnce(new Error('busy'))
+    await expect(f.prepare.create(cmd)).rejects.toThrow('busy')
+    await f.prepare.saveDefaults('/project', defaults)
+    await f.prepare.create(cmd)
+    expect(f.git.createBranchWorktree).toHaveBeenCalledTimes(1)
+    expect(f.directories.copyWorkspaceFiles).toHaveBeenLastCalledWith(
+      '/project',
+      '/worktrees/task/example',
+      creation.files
+    )
+    expect(f.directories.copyWorkspaceFiles).toHaveBeenCalledTimes(2)
+  })
+
   it.each(['forgotten', 'reopened', 'replaced'] as const)(
     'abandons a creation when the project was %s during the remote fetch',
     async (change) => {
@@ -442,6 +466,7 @@ function fixture() {
     pruneWorktrees: async () => {}
   }
   const directories = {
+    copyWorkspaceFiles: vi.fn(async () => {}),
     resolveBranchWorkspaceDirectory: ({ branchName }: { branchName: string }) =>
       `/worktrees/${branchName}`
   }
@@ -477,6 +502,7 @@ function fixture() {
   })
   return {
     prepare,
+    directories,
     registry,
     transactions,
     baseBranches,

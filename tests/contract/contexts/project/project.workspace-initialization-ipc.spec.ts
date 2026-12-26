@@ -4,6 +4,27 @@ import type { WorkspaceDefaults } from '../../../../src/contexts/project/applica
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 describe('workspace initialization IPC', () => {
+  it.each([
+    '../secret',
+    '/absolute',
+    '.git/config',
+    'nested/../secret',
+    'C:/x',
+    './file',
+    'sub\\file'
+  ])('rejects unsafe file %s', async (file) => {
+    const { invoke, saveDefaults } = setup()
+    const defaults = {
+      agents: [],
+      templates: [],
+      creation: { location: 'home', base: 'local', prefix: 'feat/', files: [file] }
+    }
+    expect(
+      await invoke('cleancode:save-workspace-defaults', { projectDirectory: '/project', defaults })
+    ).toMatchObject({ ok: false })
+    expect(saveDefaults).not.toHaveBeenCalled()
+  })
+
   it('queries branches for the supplied project directory through IPC', async () => {
     const { invoke, listBaseBranches } = setup()
     await invoke('cleancode:list-workspace-base-branches', { projectDirectory: '/project' })

@@ -3,6 +3,7 @@ import { normalizeProjectIssue, type ProjectIssueReference } from '../value-obje
 import { isErrorCode, type AppErrorCode } from '../../../../shared-kernel/domain/errors/AppError'
 import {
   normalizeWorkspaceDefaults,
+  normalizeWorkspaceCreation,
   type WorkspaceDefaults
 } from '../value-objects/WorkspaceDefaults'
 
@@ -51,6 +52,7 @@ export interface WorkspaceInitializationSnapshot extends Omit<
   readonly requiresEmptyCanvas?: boolean
   readonly admitted?: boolean
   readonly worktreeCreated?: boolean
+  readonly creation?: WorkspaceDefaults['creation']
   readonly stage: 'prepared' | 'ready' | 'interrupted' | 'complete' | 'cancelled'
   readonly items: readonly WorkspaceInitializationItem[]
 }
@@ -61,6 +63,9 @@ export class WorkspaceInitialization {
   static create(input: WorkspaceInitializationInput): WorkspaceInitialization {
     const defaults = normalizeWorkspaceDefaults(input.defaults)
     const scope = {
+      ...(input.mode === 'new-workspace' && defaults.creation
+        ? { creation: defaults.creation }
+        : {}),
       ...(input.baseBranch ? { baseBranch: input.baseBranch } : {}),
       ...(input.baseRef ? { baseRef: input.baseRef } : {}),
       ...(input.issue ? { issue: normalizeProjectIssue(input.issue) } : {}),
@@ -118,6 +123,7 @@ export class WorkspaceInitialization {
     if (snapshot.issue) normalizeProjectIssue(snapshot.issue)
     if (snapshot.baseBranch !== undefined && !validText(snapshot.baseBranch)) invalid()
     if (snapshot.baseRef !== undefined && !validText(snapshot.baseRef)) invalid()
+    if (snapshot.creation !== undefined) normalizeWorkspaceCreation(snapshot.creation)
     for (const item of snapshot.items) {
       if (
         !item ||
