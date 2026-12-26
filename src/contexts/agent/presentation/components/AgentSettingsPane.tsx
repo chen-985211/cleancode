@@ -193,7 +193,7 @@ export function AgentSettingsPane({
             title={t('settings.agents.installed')}
           >
             <button
-              className="agent-settings-refresh"
+              className="agent-settings-refresh settings-action"
               disabled={isRefreshing}
               type="button"
               onClick={async () => {
@@ -315,7 +315,7 @@ function InstalledAgentSettingsRow({
             ref={enabledSelectionMotionRef}
             aria-checked={!disabled}
             aria-label={t('settings.agents.enableAgent', { agent: provider.displayName })}
-            className="agent-settings-enabled"
+            className="agent-settings-enabled settings-action"
             disabled={pendingPreference !== null}
             role="switch"
             type="button"
@@ -331,7 +331,9 @@ function InstalledAgentSettingsRow({
           </button>
           <button
             aria-pressed={isDefault}
-            className="agent-settings-default"
+            className={
+              isDefault ? 'agent-settings-default' : 'agent-settings-default settings-action'
+            }
             disabled={disabled || isDefault || pendingPreference !== null}
             type="button"
             onClick={() =>
@@ -349,7 +351,7 @@ function InstalledAgentSettingsRow({
               ref={expandedSelectionMotionRef}
               aria-expanded={expanded}
               aria-label={t('settings.agents.editLaunch', { agent: provider.displayName })}
-              className="agent-settings-expand"
+              className="agent-settings-expand settings-action"
               type="button"
               onClick={() => setExpanded((value) => !value)}
             >
@@ -501,7 +503,12 @@ function AgentLaunchConfigurationEditor({
       <p>{t('settings.agents.launchHint')}</p>
       {error ? <div className="agent-settings-launch-editor__error">{error}</div> : null}
       <div className="agent-settings-launch-editor__actions">
-        <button disabled={pendingPreference !== null} type="button" onClick={() => void reset()}>
+        <button
+          className="settings-action"
+          disabled={pendingPreference !== null}
+          type="button"
+          onClick={() => void reset()}
+        >
           <ArrowCounterClockwiseIcon size={12} weight="bold" aria-hidden="true" />
           {t('settings.agents.resetLaunch')}
         </button>
@@ -530,7 +537,7 @@ function ProviderDocumentationLink({
   return (
     <a
       aria-label={t('settings.agents.openDocumentation', { agent: provider.displayName })}
-      className="agent-settings-documentation"
+      className="agent-settings-documentation settings-action"
       href={provider.documentationUrl}
       rel="noreferrer"
       target="_blank"

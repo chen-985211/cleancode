@@ -98,7 +98,7 @@ export function WorkspaceDefaultsPicker({
           initialFocus.current = event.key === 'ArrowDown' ? 'first' : 'last'
           setOpen(true)
         }}
-        className="workspace-defaults-add"
+        className="workspace-defaults-add settings-action"
       >
         <PlusIcon size={14} aria-hidden="true" />
         {label}

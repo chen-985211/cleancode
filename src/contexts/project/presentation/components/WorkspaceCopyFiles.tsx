@@ -78,7 +78,7 @@ export function WorkspaceCopyFiles({
                   }}
                 />
                 <WorkspaceDefaultsButton
-                  className="workspace-defaults-add"
+                  className="workspace-defaults-add settings-action"
                   onClick={() => chooser.current?.click()}
                 >
                   <FolderOpenIcon size={16} aria-hidden="true" />
@@ -88,7 +88,7 @@ export function WorkspaceCopyFiles({
             )}
             <WorkspaceDefaultsButton
               buttonRef={editButton}
-              className="workspace-edit-paths"
+              className="workspace-edit-paths settings-action"
               aria-expanded={draft !== null}
               onClick={() => {
                 setError(null)

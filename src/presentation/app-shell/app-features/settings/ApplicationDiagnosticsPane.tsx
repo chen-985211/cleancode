@@ -82,7 +82,7 @@ export function ApplicationDiagnosticsPane() {
             <p>{t('settings.diagnostics.copyDescription')}</p>
           </div>
           <button
-            className="application-diagnostics-action__control"
+            className="application-diagnostics-action__control settings-action"
             type="button"
             disabled={!isAvailable || isBusy}
             onClick={() => void copySummary()}
@@ -99,7 +99,7 @@ export function ApplicationDiagnosticsPane() {
             <p>{t('settings.diagnostics.exportDescription')}</p>
           </div>
           <button
-            className="application-diagnostics-action__control"
+            className="application-diagnostics-action__control settings-action"
             type="button"
             disabled={!isAvailable || isBusy}
             onClick={() => void exportDiagnostics()}
@@ -116,7 +116,7 @@ export function ApplicationDiagnosticsPane() {
             <p>{t('settings.diagnostics.reportDescription')}</p>
           </div>
           <a
-            className="application-diagnostics-action__control"
+            className="application-diagnostics-action__control settings-action"
             href={cleancodeBugReportUrl}
             rel="noreferrer"
             target="_blank"

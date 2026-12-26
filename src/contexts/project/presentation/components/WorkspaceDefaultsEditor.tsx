@@ -54,7 +54,7 @@ export function WorkspaceDefaultsEditor({
       {autosave.error ? (
         <div className="workspace-defaults-save-status" role="alert">
           <span className="workspace-defaults-error">{t('workspaceDefaults.saveFailed')}</span>
-          <button type="button" onClick={autosave.onRetry}>
+          <button className="settings-action" type="button" onClick={autosave.onRetry}>
             {t('workspaceDefaults.retry')}
           </button>
         </div>

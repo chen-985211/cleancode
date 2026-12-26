@@ -113,7 +113,7 @@
   transform: translateY(var(--toolbar-utility-motion-y, 0px))
     scale(var(--toolbar-utility-motion-scale, 1));
 }
-.workspace-defaults-button:hover {
+.workspace-defaults-button:hover:not(:disabled) {
   background: var(--cc-surface-subtle);
 }
 .workspace-defaults-button:focus-visible,
@@ -127,14 +127,11 @@
   cursor: default;
 }
 .workspace-defaults-add {
-  border: 1px solid var(--cc-border);
-  padding: 6px 9px;
+  padding: 5px 10px;
   font-size: calc(13px + var(--ui-step, 0px));
-  font-weight: 500;
-  min-height: 32px;
+  font-weight: 600;
+  min-height: 28px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
-  background: var(--cc-surface);
-  box-shadow: var(--cc-shadow-xs);
   white-space: nowrap;
 }
 .workspace-defaults-remove {
@@ -148,7 +145,7 @@
 .workspace-defaults-quantity {
   display: flex;
   height: 28px;
-  border: 1px solid var(--cc-border);
+  background: var(--settings-control-fill);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   align-items: center;
@@ -156,6 +153,12 @@
 .workspace-defaults-quantity button {
   width: 28px;
   height: 26px;
+}
+.workspace-defaults-quantity button:hover:not(:disabled) {
+  background: var(--settings-control-hover);
+}
+.workspace-defaults-quantity button:active:not(:disabled) {
+  background: var(--settings-control-pressed);
 }
 .workspace-defaults-quantity input {
   appearance: textfield;
@@ -194,14 +197,6 @@
   font-size: 12px;
   color: var(--cc-muted-strong);
 }
-.workspace-defaults-save-status button {
-  border: 0;
-  padding: 3px 5px;
-  background: transparent;
-  color: var(--cc-primary);
-  font: inherit;
-  cursor: pointer;
-}
 .workspace-defaults-error {
   color: var(--cc-danger);
   line-height: 1.5;
@@ -210,15 +205,15 @@
   justify-content: flex-end;
   padding-top: 24px;
 }
-.workspace-defaults-dialog footer button {
-  border: 1px solid var(--cc-border);
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
+.workspace-defaults-dialog footer button,
+.workspace-defaults-save-status button,
+.workspace-creation-recovery button {
+  min-height: 28px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  color: var(--cc-foreground);
-  padding: 7px 10px;
   font: inherit;
-  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 10px;
 }
 .workspace-defaults-dialog button:disabled {
   cursor: default;
@@ -320,11 +315,8 @@
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  border: 1px solid var(--cc-border);
   border-radius: calc(10px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  box-shadow: var(--cc-shadow-xs);
   padding: 7px 10px;
   color: var(--cc-foreground);
   font: inherit;
@@ -359,22 +351,6 @@
 .workspace-defaults-project-trigger svg {
   flex-shrink: 0;
   color: var(--cc-muted-strong);
-}
-.workspace-defaults-project-trigger.directional-menu-trigger:hover:not(:disabled):not(
-    [aria-disabled='true']
-  ) {
-  border-color: var(--cc-border-strong);
-  background: var(--cc-surface-hover);
-  color: var(--cc-foreground);
-}
-.workspace-defaults-project-trigger.directional-menu-trigger[aria-expanded='true'] {
-  border-color: var(--cc-border-strong);
-  background: var(--cc-surface-subtle);
-  color: var(--cc-foreground);
-}
-.workspace-defaults-project-trigger:focus-visible {
-  outline: 2px solid var(--cc-ring);
-  outline-offset: -2px;
 }
 .workspace-defaults-project-menu {
   --cc-menu-option-highlight-inset: 5px;
@@ -504,13 +480,4 @@
   margin-bottom: 20px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--cc-border);
-}
-.workspace-creation-recovery button {
-  border: 1px solid var(--cc-border);
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  color: inherit;
-  font: inherit;
-  padding: 6px 10px;
 }

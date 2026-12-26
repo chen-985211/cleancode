@@ -43,7 +43,11 @@ export function ShortcutFilters({
     <PreferenceGroup
       title={t('settings.shortcuts.manage')}
       action={
-        <button className="shortcut-settings-reset-all" type="button" onClick={resetAll}>
+        <button
+          className="shortcut-settings-reset-all settings-action"
+          type="button"
+          onClick={resetAll}
+        >
           <ArrowCounterClockwiseIcon size={14} weight="bold" aria-hidden="true" />
           {t('settings.shortcuts.resetAll')}
         </button>
@@ -90,6 +94,7 @@ export function ShortcutFilters({
           />
           {query && (
             <button
+              className="settings-action"
               type="button"
               onClick={() => {
                 setQuery(null)

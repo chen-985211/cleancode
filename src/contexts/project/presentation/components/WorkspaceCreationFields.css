@@ -4,8 +4,6 @@
 }
 .workspace-creation .choice-select-trigger {
   width: var(--workspace-field-width);
-  font-weight: 500;
-  box-shadow: var(--cc-shadow-xs);
 }
 .workspace-prefix {
   display: grid;
@@ -25,22 +23,18 @@
 }
 .workspace-file-actions .workspace-defaults-button {
   font-size: calc(12px + var(--ui-step, 0px));
-  min-height: 32px;
+  min-height: 28px;
   padding-inline: 10px;
 }
 .workspace-file-actions:has(.workspace-defaults-add) {
   width: var(--workspace-field-width);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  border: 1px solid var(--cc-border);
-  box-shadow: var(--cc-shadow-xs);
 }
 .workspace-file-actions .workspace-defaults-add {
   flex: 1;
   border-end-end-radius: 0;
   border-start-end-radius: 0;
-  border: 0;
-  box-shadow: none;
 }
 .workspace-file-actions .workspace-edit-paths {
   color: var(--cc-muted-strong);

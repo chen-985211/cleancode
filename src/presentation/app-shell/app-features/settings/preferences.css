@@ -1,3 +1,50 @@
+.application-settings-content {
+  --settings-control-fill: color-mix(in srgb, var(--cc-foreground) 6.5%, var(--cc-surface));
+  --settings-control-hover: color-mix(in srgb, var(--cc-foreground) 10%, var(--cc-surface));
+  --settings-control-pressed: color-mix(in srgb, var(--cc-foreground) 15%, var(--cc-surface));
+}
+
+.application-settings-content :is(.settings-action, .choice-select-trigger) {
+  border: 0;
+  background: var(--settings-control-fill);
+  color: var(--cc-foreground);
+  transition:
+    background-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
+    color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.application-settings-content
+  :is(.settings-action, .choice-select-trigger):hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--settings-control-hover);
+  color: var(--cc-foreground);
+}
+
+.application-settings-content
+  :is(.settings-action, .choice-select-trigger):is(:active, [aria-expanded='true']):not(
+    :disabled
+  ):not([aria-disabled='true']) {
+  background: var(--settings-control-pressed);
+}
+
+.application-settings-content .settings-action:focus-visible,
+.pref-size button:focus-visible,
+.pref-size:has(input:focus-visible) {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: -2px;
+}
+
+.application-settings-content .choice-select-trigger {
+  min-height: 28px;
+  padding: 4px 10px;
+  color: var(--cc-muted-strong);
+  font-weight: 500;
+}
+
+.application-settings-content .choice-select-trigger > svg {
+  flex: none;
+  color: var(--cc-muted);
+}
+
 .prefs-pane {
   display: grid;
   align-content: start;
@@ -37,12 +84,11 @@
   border-top: 1px solid var(--cc-border);
 }
 .pref-row .choice-select-trigger {
-  min-width: 134px;
+  min-width: min(160px, 100%);
   max-width: 100%;
 }
 .pref-row input,
-.prefs-tools input,
-.prefs-tools button {
+.prefs-tools input {
   padding: 7px 10px;
   border: 1px solid var(--cc-border);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
@@ -52,8 +98,13 @@
   max-width: 100%;
   font: inherit;
 }
-.prefs-tools button:hover {
-  background: var(--cc-surface-hover);
+.prefs-tools button {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  font: inherit;
+  font-weight: 600;
 }
 .prefs-tools {
   margin: 0 18px;
@@ -186,11 +237,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  border: 1px solid var(--cc-border);
+  background: var(--settings-control-fill);
   border-radius: calc(8px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   font-size: calc(13px + var(--ui-step, 0px));
-  box-shadow: var(--cc-shadow-xs);
 }
 .pref-size button {
   height: 32px;
@@ -207,9 +257,14 @@
   opacity: 0.35;
 }
 .pref-size button:hover:not(:disabled) {
-  background: var(--cc-surface-hover);
+  background: var(--settings-control-hover);
+}
+.pref-size button:active:not(:disabled) {
+  background: var(--settings-control-pressed);
 }
 .pref-size input {
+  background: transparent;
+  outline: 0;
   border: 0;
   padding: 4px 0;
   font-variant-numeric: tabular-nums;
@@ -246,6 +301,10 @@
 .interface-appearance .elastic-segment {
   grid-template-columns: repeat(var(--elastic-count), max-content);
 }
+.interface-settings .pref-size button {
+  height: 30px;
+}
+
 .interface-settings .pref-size {
   height: 30px;
   align-items: center;
