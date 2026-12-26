@@ -1,0 +1,247 @@
+.group {
+  margin-top: 24px;
+}
+.group > h2,
+.group > summary {
+  margin: 0 2px 9px;
+}
+.group > h2 {
+  color: var(--ink);
+}
+.box,
+.summaryNote {
+  background: var(--surface);
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  box-shadow: var(--sh);
+}
+.row {
+  position: relative;
+  margin: 0 18px;
+  padding: var(--gap) 0;
+  min-height: calc(34px + 2 * var(--gap));
+  gap: 15px;
+}
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+.rowTitle {
+  font-weight: 510;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.editor {
+  justify-content: flex-end;
+  gap: 7px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.editor .plain {
+  width: 25px;
+  height: 25px;
+}
+.editor .plain svg {
+  width: 15px;
+}
+.row .choice {
+  margin-left: 4px;
+  padding-left: 17px;
+  border-left: 1px solid var(--line);
+  width: 145px;
+  flex: none;
+  justify-content: center;
+  min-height: 28px;
+}
+.votes {
+  gap: 5px;
+}
+.votes button {
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 28px;
+  width: 61px;
+  gap: 3px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.votes .icon {
+  width: 14px;
+  height: 14px;
+}
+.votes [data-vote='yes'] {
+  --pick: var(--yes);
+}
+.votes [data-vote='no'] {
+  --pick: var(--no);
+}
+.votes button:is(:hover, [aria-pressed='true']) {
+  color: var(--pick);
+  border-color: color-mix(in srgb, var(--pick) 40%, var(--surface));
+  background: color-mix(in srgb, var(--pick) 8%, var(--surface));
+}
+.votes button[aria-pressed='true'] {
+  color: var(--surface);
+  background: var(--pick);
+  border-color: var(--pick);
+  font-weight: 600;
+}
+.votes:has([aria-pressed='true']) [aria-pressed='false'] {
+  border-color: transparent;
+}
+.existing {
+  font-size: 12px;
+}
+.mark {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  padding: 2px 6px;
+  background: var(--side);
+  border-radius: 5px;
+  color: var(--muted);
+}
+.toggle {
+  width: 36px;
+  height: 21px;
+  padding: 3px;
+  border-radius: 18px;
+  display: block;
+  background: var(--edge);
+}
+.toggle:not(:disabled):hover {
+  background: var(--edge);
+  filter: brightness(0.95);
+}
+.toggle::after {
+  content: '';
+  display: block;
+  background: #fefefe;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0002;
+  width: 15px;
+  height: 15px;
+  transition: transform 0.17s ease;
+}
+.toggle[aria-checked='true'],
+.toggle[aria-checked='true']:not(:disabled):hover {
+  background: var(--on);
+}
+.toggle[aria-checked='true']::after {
+  transform: translateX(15px);
+}
+.counter,
+.field,
+.keycap {
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  box-shadow: var(--sh);
+  background: var(--surface);
+  font-size: 13px;
+}
+.counter button {
+  height: 30px;
+  width: 31px;
+}
+.counter button svg {
+  width: 13px;
+}
+.counter output {
+  width: 64px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.field {
+  appearance: none;
+  min-width: 130px;
+  max-width: 100%;
+  padding: 6px 32px 6px 12px;
+  text-overflow: ellipsis;
+}
+.dropdown {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+.dropdown svg {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: 14px;
+}
+input[type='range'] {
+  accent-color: var(--on);
+  width: clamp(78px, 11vw, 148px);
+  margin: 0;
+}
+output {
+  font-size: 13px;
+  text-align: right;
+  width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.keycap {
+  padding: 5px 14px;
+  min-width: 65px;
+  color: var(--ink);
+}
+.keycap[aria-pressed='true'] {
+  border-color: var(--ring);
+}
+summary {
+  cursor: pointer;
+  gap: 7px;
+  list-style: none;
+  font-weight: 550;
+  font-size: 0.96em;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary .icon {
+  transition: transform 0.15s;
+}
+details[open] > summary .icon {
+  transform: rotate(90deg);
+}
+details code {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9em;
+  font-weight: 400;
+  margin: 7px 0;
+}
+.empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 30px 10px;
+  line-height: 1.8;
+}
+.footnote {
+  gap: 6px;
+  margin: 26px 3px 0;
+  align-items: flex-start;
+}
+.footnote .icon {
+  width: 15px;
+}
+.next {
+  margin-top: 23px;
+  padding-top: 15px;
+  border-top: 1px solid var(--border);
+}
+@keyframes pulse {
+  0%,
+  45% {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.jump {
+  animation: pulse 1.65s ease;
+}

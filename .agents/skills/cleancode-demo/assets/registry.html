@@ -1,0 +1,31 @@
+<script>
+  'use strict'
+  const sections = [],
+    items = [],
+    byId = {}
+  let page, group
+  function section(p, g) {
+    page = p
+    group = g
+    sections.push({ page, group })
+  }
+  function item(id, name, type, value, options = [], desc = '', aliases = '', existing = false) {
+    const row = { page, group, id, name, type, value, options, desc, aliases, existing }
+    if (byId[id] || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(id))
+      throw Error('请检查功能 ID 是否重复或无效：' + id)
+    byId[id] = row
+    items.push(row)
+  }
+  function toggle(id, name, value = false, desc = '', aliases = '', existing = false) {
+    item(id, name, 'toggle', value, [], desc, aliases, existing)
+  }
+  function select(id, name, opts, desc = '', aliases = '', existing = false) {
+    item(id, name, 'select', opts[0], opts, desc, aliases, existing)
+  }
+  function segment(id, name, opts, desc = '', aliases = '', existing = false) {
+    item(id, name, 'segment', opts[0], opts, desc, aliases, existing)
+  }
+  function example(id, name, btn, desc, aliases = '', existing = false) {
+    item(id, name, 'example', btn, [], desc, aliases, existing)
+  }
+</script>

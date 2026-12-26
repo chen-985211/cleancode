@@ -1,0 +1,473 @@
+<script>
+  'use strict'
+  let toastTimer
+  function toast(s) {
+    clearTimeout(toastTimer)
+    $('toast').textContent = s
+    $('toast').hidden = false
+    toastTimer = setTimeout(() => ($('toast').hidden = true), 2400)
+  }
+  function update(restoreScroll = true) {
+    const active = document.activeElement
+    const focus = active?.matches('button,input,select')
+      ? active.id
+        ? '#' + active.id
+        : Array.from(active.attributes)
+            .filter((a) => a.name.startsWith('data-'))
+            .map((a) => `[${a.name}="${a.value}"]`)
+            .join('')
+      : ''
+    if (!summary && !inMenu(current)) {
+      current = Object.keys(pages).find(inMenu)
+      onlyChanged = false
+      restoreScroll = false
+    }
+    const scroll = $('main').scrollTop
+    header()
+    renderPage()
+    $('main').scrollTop = restoreScroll ? scroll : 0
+    if (focus && restoreScroll && !active.isConnected)
+      document.querySelector(focus)?.focus({ preventScroll: true })
+  }
+  function showPage(p, jump) {
+    if (!Object.hasOwn(pages, p)) return
+    closeSearch()
+    current = p
+    summary = false
+    recording = ''
+    keyQuery = ''
+    onlyChanged = false
+    advancedOpen = false
+    if (jump && byId[jump]?.type === 'key') values.modified = false
+    update(false)
+    save()
+    const dest = jump && $('r-' + jump)
+    if (dest) {
+      if (dest.closest('details.group')) dest.closest('details.group').open = true
+      dest.scrollIntoView({ block: 'center' })
+      dest.classList.add('jump')
+      dest.querySelector('select,input,button:not(.plain)')?.focus({ preventScroll: true })
+    }
+    const active = $('nav').querySelector('[aria-current]')
+    active?.scrollIntoView({ block: 'nearest' })
+    if (!jump && document.activeElement === document.body) active?.focus({ preventScroll: true })
+  }
+  function go(id) {
+    if (byId[id].type === 'jump') id = byId[id].value
+    if (summary && !included(byId[id])) {
+      review = true
+      curated = false
+    }
+    showPage(byId[id].page, id)
+  }
+  function openList() {
+    closeSearch()
+    if (!summary) beforeSummary = $('main').scrollTop
+    summary = !summary
+    if (summary) curated = false
+    filter = 'all'
+    recording = ''
+    update(false)
+    if (!summary) $('main').scrollTop = beforeSummary
+  }
+  const projectKeys = demo.projectKeys || []
+  const projectConfig = {}
+  for (const p of projectKeys.length ? byId.project.options : []) {
+    if (!saved.projectConfig?.[p]) continue
+    const valid = {}
+    for (const k of projectKeys) {
+      const r = byId[k],
+        v = saved.projectConfig[p][k]
+      if (
+        (r.type === 'toggle' && typeof v === 'boolean') ||
+        (r.type === 'select' && r.options.includes(v)) ||
+        (r.type === 'number' && Number.isInteger(v) && v >= 0 && v <= 3)
+      )
+        valid[k] = v
+    }
+    projectConfig[p] = valid
+  }
+  function set(id, val) {
+    if (projectKeys.length && id === 'project' && val !== values.project) {
+      projectConfig[values.project] = Object.fromEntries(projectKeys.map((k) => [k, values[k]]))
+      for (const k of projectKeys) values[k] = projectConfig[val]?.[k] ?? byId[k].value
+    }
+    values[id] = val
+    if (id === 'filter') onlyChanged = false
+    if (id === 'keySearch') keyQuery = ''
+    if (id === 'globalSearch' && !val) closeSearch()
+    save()
+    update()
+  }
+  function resetPage(p) {
+    if (projectKeys.length && p === 'workspace') set('project', byId.project.value)
+    for (const r of items) if (r.page === p && included(r)) values[r.id] = r.value
+    if (p === 'ux') onlyChanged = false
+    keyQuery = ''
+    recording = ''
+    save()
+    update()
+    toast('已重置「' + names(p) + '」的演示设置，已选功能保持不变')
+  }
+  function choose(id, v) {
+    if (!byId[id] || byId[id].existing) return
+    if (decisions[id] === v) delete decisions[id]
+    else decisions[id] = v
+    save()
+    if (summary) {
+      update()
+      return
+    }
+    const row = $('r-' + id)
+    const focused = document.activeElement?.dataset?.vote
+    row.querySelector('.choice').outerHTML = choices(byId[id])
+    if (focused) row.querySelector('[data-vote="' + focused + '"]').focus({ preventScroll: true })
+    header()
+    const t = tally(byPage(current))
+    if ($('pageCount')) $('pageCount').textContent = `已决定 ${t.done} / ${t.total}`
+  }
+  function markdown() {
+    const t = tally()
+    const lines = [
+      '# cleancode ' + demo.name + '功能清单',
+      '',
+      '共 ' + t.total + ' 项，' + t.yes + ' 项要加，' + t.no + ' 项不加，' + t.left + ' 项待定。',
+      ''
+    ]
+    if (note.trim()) lines.push('## 补充想法', '', note.trim(), '')
+    for (const [code, title] of [
+      ['yes', '要加'],
+      ['no', '不加'],
+      ['later', '待定']
+    ]) {
+      const rows = candidates.filter((r) => (decisions[r.id] || 'later') === code)
+      lines.push(`## ${title}（${rows.length}）`, '')
+      for (const p of Object.keys(pages)) {
+        const scoped = rows.filter((r) => r.page === p)
+        if (scoped.length)
+          lines.push('- **' + names(p) + '**　' + scoped.map((r) => r.name).join('、'))
+      }
+      if (!rows.length) lines.push('暂无')
+      lines.push('')
+    }
+    return lines.join('\n')
+  }
+  async function copyList() {
+    const value = markdown()
+    try {
+      await navigator.clipboard.writeText(value)
+      toast('已复制完整清单，可以直接粘贴到对话中')
+    } catch {
+      const el = document.createElement('textarea')
+      el.style.cssText = 'position:fixed;left:-100vw;top:0;opacity:0'
+      el.value = value
+      document.body.append(el)
+      el.select()
+      let ok = false
+      try {
+        ok = document.execCommand('copy')
+      } catch {}
+      el.remove()
+      if (ok) toast('已复制完整清单')
+      else {
+        dialogue(
+          '手动复制清单',
+          `<textarea id="manual" rows="12" readonly>${esc(value)}</textarea>`
+        )
+        $('manual').select()
+      }
+    }
+  }
+  function download() {
+    const a = document.createElement('a')
+    const url = URL.createObjectURL(new Blob([markdown()], { type: 'text/markdown;charset=utf-8' }))
+    a.href = url
+    a.download = demo.file || 'cleancode-review.md'
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  }
+  const dlg = $('dialog')
+  function dialogue(title, content, ok, cb) {
+    dlg.innerHTML = `<h3 id="d-title">${title}</h3>${content}<div class="actions"><button class="secondary" id="cancel">${ok ? '取消' : '关闭'}</button>${ok ? `<button class="solid" id="confirm">${ok}</button>` : ''}</div>`
+    $('cancel').onclick = () => dlg.close()
+    if (ok)
+      $('confirm').onclick = () => {
+        dlg.close()
+        cb()
+      }
+    dlg.showModal()
+  }
+  const search = $('search'),
+    hits = $('hits')
+  let found = [],
+    index = 0
+  function closeSearch() {
+    search.value = ''
+    search.setAttribute('aria-expanded', 'false')
+    search.removeAttribute('aria-activedescendant')
+    found = []
+    index = 0
+    hits.hidden = true
+    $('nav').hidden = false
+    $('bottom').hidden = !demo.settings || !inMenu('ux')
+    $('clear').hidden = true
+    $('key').hidden = false
+  }
+  function results() {
+    const query = search.value.toLowerCase().trim()
+    if (!query) return closeSearch()
+    const words = query.split(/\s+/)
+    found = items
+      .filter(
+        (r) =>
+          r.type !== 'jump' &&
+          included(r) &&
+          words.every((w) =>
+            [r.name, r.desc, r.aliases, r.group, names(r.page), ...r.options]
+              .join(' ')
+              .toLowerCase()
+              .includes(w)
+          )
+      )
+      .sort(
+        (a, b) =>
+          Number(b.name.toLowerCase().includes(query)) -
+          Number(a.name.toLowerCase().includes(query))
+      )
+    index = 0
+    hits.innerHTML =
+      found
+        .map(
+          (r, i) =>
+            `<button id="hit-${i}" role="option" aria-selected="${i === 0}" data-jump="${r.id}">${r.name}<small>${names(r.page)} / ${r.group}</small></button>`
+        )
+        .join('') || '<p class="empty">没有匹配的设置</p>'
+    $('key').hidden = true
+    $('clear').hidden = false
+    $('nav').hidden = true
+    $('bottom').hidden = true
+    hits.hidden = false
+    hits.scrollTop = 0
+    search.setAttribute('aria-expanded', 'true')
+    if (found.length) search.setAttribute('aria-activedescendant', 'hit-0')
+    else search.removeAttribute('aria-activedescendant')
+  }
+  search.oninput = results
+  $('clear').onclick = () => {
+    closeSearch()
+    search.focus()
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (!hits.hidden && !e.target.closest('#find,#hits')) closeSearch()
+  })
+  document.addEventListener('keydown', (e) => {
+    if (e.isComposing || dlg.open) return
+    const outside = !e.target.matches('input,textarea,select')
+    if (e.target === search) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeSearch()
+        search.focus()
+      }
+      if (!found.length) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        go(found[index].id)
+      }
+      if (['ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault()
+        $('hit-' + index).setAttribute('aria-selected', 'false')
+        index = (index + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length
+        const h = $('hit-' + index)
+        h.setAttribute('aria-selected', 'true')
+        search.setAttribute('aria-activedescendant', h.id)
+        h.scrollIntoView({ block: 'nearest' })
+      }
+      return
+    }
+    if (e.key === 'Escape') {
+      if (!hits.hidden) {
+        closeSearch()
+        search.focus()
+      } else if (recording || keyQuery) {
+        recording = ''
+        keyQuery = ''
+        update()
+      } else if (summary) openList()
+      else if (onlyChanged) {
+        onlyChanged = false
+        update()
+      }
+      return
+    }
+    if (!outside) return
+    if (demo.settings && !summary && current === 'keys' && (recording || enabled('keySearch'))) {
+      if (['Shift', 'Control', 'Meta', 'Alt'].includes(e.key)) return
+      const deleting = ['Backspace', 'Delete'].includes(e.key)
+      if (!deleting && !e.metaKey && !e.ctrlKey && !e.altKey) return
+      e.preventDefault()
+      const combo = deleting
+        ? ''
+        : [
+            e.ctrlKey || e.metaKey ? '⌘' : '',
+            e.altKey ? '⌥' : '',
+            e.shiftKey ? '⇧' : '',
+            e.key === '\\' ? '＼' : e.key.toUpperCase()
+          ]
+            .filter(Boolean)
+            .join(' ')
+      if (recording) {
+        if (
+          combo &&
+          items.some((r) => r.type === 'key' && values[r.id] === combo && r.id !== recording)
+        ) {
+          toast('该组合键已被占用')
+          return
+        }
+        const id = recording
+        recording = ''
+        set(id, combo)
+      } else {
+        keyQuery = combo
+        update()
+      }
+      return
+    }
+    if (
+      enabled('globalSearch') &&
+      (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || e.key === '/')
+    ) {
+      e.preventDefault()
+      search.focus()
+    }
+  })
+  $('compact').onchange = (e) => showPage(e.target.value)
+  $('list').onclick = openList
+  $('theme').onclick = () => set('theme', isDark() ? '浅色' : '深色')
+  media.addEventListener('change', applyTheme)
+  window.addEventListener('resize', fitSample)
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button')
+    if (!b || b.disabled) return
+    const { action, id, vote, page, mode, jump, quick } = b.dataset
+    if (page) return showPage(page)
+    if (mode) {
+      closeSearch()
+      curated = false
+      review = mode === 'pick'
+      onlyChanged = false
+      keyQuery = ''
+      recording = ''
+      if (summary) openList()
+      else update()
+      save()
+      return
+    }
+    if (vote) return choose(id, vote)
+    if (jump) return go(jump)
+    if (quick) {
+      values[quick] = !values[quick]
+      b.querySelector('b').textContent = values[quick] ? '开' : '关'
+      save()
+      return
+    }
+    if (b.dataset.filter) {
+      filter = b.dataset.filter
+      update(false)
+      return
+    }
+    const r = byId[id]
+    switch (action) {
+      case 'curate': {
+        closeSearch()
+        curated = true
+        review = false
+        summary = false
+        const target = byPage(current).some((r) => decisions[r.id] === 'yes')
+          ? current
+          : candidates.find((r) => decisions[r.id] === 'yes')?.page || startPage
+        showPage(target)
+        return
+      }
+      case 'all':
+        curated = false
+        onlyChanged = false
+        update(false)
+        return
+      case 'toggle':
+        return set(id, !values[id])
+      case 'increase':
+      case 'reduce':
+        return set(id, values[id] + (action === 'increase' ? 1 : -1) * r.options[2])
+      case 'pick':
+        return set(id, r.options[b.dataset.index])
+      case 'reset':
+        return set(id, r.value)
+      case 'example':
+        return demo.example(r)
+      case 'list':
+        return openList()
+      case 'filter':
+        onlyChanged = !onlyChanged
+        update(false)
+        return
+      case 'record':
+        recording = recording === id ? '' : id
+        update()
+        return
+      case 'clearKeys':
+        keyQuery = ''
+        update()
+        return
+      case 'restore':
+        return resetPage(current)
+      case 'clearVotes':
+        return dialogue(
+          '清空所有功能选择？',
+          '<p>所有功能都会恢复为待定，演示设置和补充想法会保留。</p>',
+          '清空选择',
+          () => {
+            for (const k in decisions) delete decisions[k]
+            filter = 'all'
+            save()
+            update(false)
+          }
+        )
+      case 'copy':
+        return copyList()
+      case 'download':
+        return download()
+    }
+  })
+  document.addEventListener('input', (e) => {
+    const el = e.target
+    if (el.id === 'note') {
+      note = el.value
+      save()
+      return
+    }
+    const id = el.dataset.id
+    if (el.type === 'range' && id) {
+      values[id] = Number(el.value)
+      el.nextElementSibling.textContent = el.value + byId[id].options[3]
+      $('preview').innerHTML = preview()
+      fitSample()
+    }
+  })
+  document.addEventListener('change', (e) => {
+    const el = e.target,
+      id = el.dataset.id
+    if (!id) return
+    if (el.type === 'checkbox') {
+      const bits = values[id].split('')
+      bits[Number(el.dataset.channel)] = el.checked ? '1' : '0'
+      set(id, bits.join(''))
+    } else if (el.type === 'range') set(id, Number(el.value))
+    else if (el.tagName === 'SELECT') set(id, el.value)
+  })
+  if (!/Mac/.test(navigator.platform)) $('key').textContent = 'Ctrl K'
+  update(false)
+  if (!persistent) toast('当前浏览器无法保存，离开前请导出清单')
+</script>

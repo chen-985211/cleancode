@@ -1,0 +1,61 @@
+<script>
+  'use strict'
+  // Give each independent design a new key. Retain the key and item IDs across revisions.
+  const demo = {
+    name: '侧栏',
+    key: 'cleancode.demo.sidebar.v1',
+    initial: 'projects',
+    file: 'cleancode-sidebar.md',
+    preview(page, visible) {
+      if (page === 'find') {
+        return (
+          '<div class="box" style="padding:16px"><h2>搜索 main</h2>' +
+          ['demo-project', 'docs']
+            .map(
+              (project) =>
+                '<div class="flex" style="padding-top:12px">' +
+                icon('GitBranch') +
+                'main' +
+                (visible.showProject ? '<span class="mark">' + esc(project) + '</span>' : '') +
+                '</div>'
+            )
+            .join('') +
+          '</div>'
+        )
+      }
+      const branches = ['main', 'feature/search', 'fix/preview']
+      const gap = visible.spacing === '紧凑' ? 5 : 12
+      const rows = branches.map((branch, index) => {
+        const marker =
+          visible.showActivity && index === 1 ? '<span class="mark">等待输入</span>' : ''
+        return (
+          '<div class="between" style="padding:' +
+          gap +
+          'px 12px"><span class="flex">' +
+          icon('GitBranch') +
+          esc(visible.branchName ? branch : '工作区 ' + (index + 1)) +
+          '</span>' +
+          marker +
+          '</div>'
+        )
+      })
+      return (
+        '<div class="box" style="padding:12px"><h2 class="flex" style="padding:8px 0">' +
+        icon('FolderOpen') +
+        'demo-project</h2>' +
+        rows.join('') +
+        '</div>'
+      )
+    }
+  }
+  const pages = {
+    projects: ['项目列表', 'FolderOpen', '工作台'],
+    find: ['查找分支', 'MagnifyingGlass', '工作台']
+  }
+  section('projects', '显示方式')
+  toggle('branchName', '显示分支名', true, '', 'Git branch', true)
+  toggle('showActivity', '标出需要输入的工作区', true, '在对应分支旁显示「等待输入」。', 'Agent')
+  segment('spacing', '列表间距', ['标准', '紧凑'])
+  section('find', '查找方式')
+  toggle('showProject', '同时显示项目名', true, '同名分支更容易区分。')
+</script>

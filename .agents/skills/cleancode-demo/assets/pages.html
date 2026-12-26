@@ -1,0 +1,122 @@
+<script>
+  'use strict'
+  function groupView(s) {
+    const rs = items.filter(
+      (r) =>
+        r.page === current &&
+        r.group === s.group &&
+        included(r) &&
+        (!onlyChanged || changed(r)) &&
+        (r.type !== 'key' ||
+          ((!enabled('modified') || changed(r)) && (!keyQuery || keyQuery === values[r.id])))
+    )
+    const table = s.group === '通知渠道'
+    const keys = s.group === '按键绑定示例'
+    const extras = table
+      ? `<div class="row matrixTop"><div class="rowTitle">事件</div><div class="matrix">${channelNames.map((x) => `<span>${x}</span>`).join('')}</div>${review ? '<div class="choice">选择功能</div>' : ''}</div>`
+      : ''
+    const title =
+      keys && keyQuery
+        ? `${s.group} · ${esc(keyQuery)} <button class="slim" data-action="clearKeys">清除</button>`
+        : s.group
+    if (!rs.length && (!keys || onlyChanged)) return ''
+    const box = `<div class="box">${extras}${rs.map(row).join('') || '<p class="empty">没有符合条件的快捷键</p>'}</div>`
+    if (s.group === '初始化与清理' && enabled('advanced') && !onlyChanged)
+      return `<details class="group" id="advanced" ${advancedOpen ? 'open' : ''}><summary>${icon('CaretRight')}高级 · ${s.group}</summary>${box}</details>`
+    return `<section class="group"><h2>${title}</h2>${box}</section>`
+  }
+  function renderPage() {
+    if (summary) return renderList()
+    const banner = curated
+      ? '<div class="scopebar">' +
+        icon('CheckCircle') +
+        '按清单预览 · 已有功能和 ' +
+        tally().yes +
+        ' 项要加的功能<button data-action="all">返回体验 ' +
+        icon('X') +
+        '</button></div>'
+      : ''
+    const rs = byPage(current),
+      t = tally(rs)
+    const tools = `<div class="actions">${enabled('filter') ? `<button class="slim" data-action="filter" aria-pressed="${onlyChanged}">${icon('FunnelSimple')}只看改过的设置</button>` : ''}${items.some((r) => r.page === current && included(r) && changed(r)) ? `<button class="slim" data-action="restore">${icon('ArrowCounterClockwise')}重置本页设置</button>` : ''}</div>`
+    if (!current) {
+      $('content').innerHTML =
+        banner +
+        '<div class="empty">当前没有可体验的功能。<br><button class="secondary" data-mode="pick">返回选功能</button></div>'
+      return
+    }
+    if (demo.settings && current === 'about') {
+      $('content').innerHTML =
+        banner +
+        `<div class="about"><img width="90" alt="" src="${document.querySelector('.brand img').src}"><h1>cleancode</h1><p class="muted">版本 0.1.30</p><p class="desc">本地设置原型 · 全部操作仅作演示</p></div>`
+      return
+    }
+    let title = `<div class="between pageTitle"><div class="flex"><h1>${names(current)}</h1>${review && t.total ? badge(`<span id="pageCount">已决定 ${t.done} / ${t.total}</span>`) : ''}</div>${tools}</div>`
+    const all = sections
+      .filter((s) => s.page === current)
+      .map(groupView)
+      .join('')
+    let reminder =
+      review && rs.length
+        ? `<div class="between" style="margin:18px 1px -10px"><div class="voteHint">${icon('Check')}<span>要加</span>${icon('X')}<span>不加</span> 再点一次改回待定，体验时隐藏「不加」项</div></div>`
+        : ''
+    if (review && !rs.length) reminder = '<p class="muted">本页都是已有功能，无需选择。</p>'
+    if (demo.settings && current === 'notify')
+      reminder += `<p class="desc" style="margin-top:20px">选择每种情况下如何提醒你。${enabled('focus') ? '勿扰模式已暂停系统通知与声音。' : ''}</p>`
+    const order = Object.keys(pages).filter((p) => byPage(p).length)
+    const next = order[order.indexOf(current) + 1]
+    const nextRow =
+      !review || !rs.length
+        ? ''
+        : `<div class="next between"><span class="muted">试用只影响当前预览，不会改变「要加」或「不加」的选择。</span>${next ? `<button class="secondary" data-page="${next}">下一页 · ${names(next)} ${icon('ArrowRight')}</button>` : '<button class="secondary" data-action="list">查看清单</button>'}</div>`
+    $('content').innerHTML =
+      banner +
+      title +
+      `<div id="preview">${preview()}</div>` +
+      reminder +
+      (all ||
+        '<p class="empty">本页还没有改过的设置<br><button class="secondary" data-action="filter">显示全部</button></p>') +
+      nextRow
+    fitSample()
+    if ($('advanced'))
+      $('advanced').ontoggle = (e) => {
+        advancedOpen = e.target.open
+      }
+  }
+  function fitSample() {
+    const el = $('sample')
+    if (el) $('main').style.setProperty('--sample-height', el.parentElement.offsetHeight + 'px')
+  }
+  function renderList() {
+    const t = tally()
+    const text = Object.keys(pages)
+      .map((p) => {
+        const rows = byPage(p).filter(
+          (r) => filter === 'all' || filter === (decisions[r.id] || 'later')
+        )
+        if (!rows.length) return ''
+        return `<section class="group"><h2>${names(p)} · ${rows.length}</h2><div class="box">${rows.map((r) => `<div class="row"><div class="rowTitle"><button style="text-align:left;justify-content:start" data-jump="${r.id}">${r.name} ${icon('CaretRight')}</button></div>${choices(r)}</div>`).join('')}</div></section>`
+      })
+      .join('')
+    $('content').innerHTML =
+      `<div class="between pageTitle summaryTitle"><h1>功能清单</h1><div class="actions"><button class="secondary" data-action="curate">${icon('Eye')}按清单预览</button><button class="secondary" data-action="download">${icon('DownloadSimple')}导出 Markdown</button><button class="solid" data-action="copy">${icon('Copy')}复制清单</button></div></div>
+    <p class="muted">点击名称可以试用该功能。按清单预览只显示已有功能与标为「要加」的选项。</p>
+    <div class="meter"><div style="width:${(t.yes / t.total) * 100}%"></div><div style="width:${(t.no / t.total) * 100}%"></div></div>
+    <div class="between"><div class="tabs">${[
+      ['all', '全部', t.total],
+      ['yes', '要加', t.yes],
+      ['no', '不加', t.no],
+      ['later', '待定', t.left]
+    ]
+      .map(
+        ([k, n, count]) =>
+          `<button data-filter="${k}" aria-pressed="${filter === k}">${n} ${count}</button>`
+      )
+      .join(
+        ''
+      )}</div><span class="muted">${persistent ? '已保存在当前浏览器' : '存储不可用，请导出备份'}</span></div>
+    <div class="summaryNote"><label for="note"><b>补充想法</b></label><textarea id="note" maxlength="3000" placeholder="例如，哪些功能优先做，哪些地方还需要调整？">${esc(note)}</textarea></div>
+    ${text || '<div class="empty">当前分组没有待显示的功能</div>'}
+    <div class="next between"><button class="slim" data-action="clearVotes">清空选择</button><button class="secondary" data-action="copy">${icon('Copy')}复制完整清单</button></div>`
+  }
+</script>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'"
+    />
+    <title>cleancode · 功能预览</title>
+    <link rel="icon" href="__LOGO__" />
+    <!-- styles -->
+  </head>
+  <body>
+    <!-- __LICENSE__ -->
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <!-- symbols -->
+    </svg>
+    <header class="review">
+      <div class="brand">
+        <img src="__LOGO__" alt="" width="33" height="33" />cleancode<span>功能预览</span>
+      </div>
+      <div id="modes" role="group" aria-label="预览模式"></div>
+      <div class="tools">
+        <button id="theme" class="plain"></button><button class="solid" id="list"></button>
+      </div>
+    </header>
+    <div class="layout">
+      <aside>
+        <div class="find" id="find">
+          <svg class="icon" aria-hidden="true"><use href="#iMagnifyingGlass" /></svg>
+          <input
+            id="search"
+            autocomplete="off"
+            placeholder="搜索功能"
+            aria-label="搜索功能"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="hits"
+            aria-autocomplete="list"
+          />
+          <kbd id="key">⌘ K</kbd>
+          <button id="clear" aria-label="清除搜索" hidden>×</button>
+        </div>
+        <div id="hits" role="listbox" hidden></div>
+        <select id="compact" aria-label="选择分类"></select>
+        <nav id="nav" aria-label="功能分类"></nav>
+        <div class="bottom" id="bottom"></div>
+      </aside>
+      <main id="main"><article id="content"></article></main>
+    </div>
+    <dialog id="dialog" aria-labelledby="d-title"></dialog>
+    <div class="toast" role="status" hidden id="toast"></div>
+    <!-- demo -->
+  </body>
+</html>
