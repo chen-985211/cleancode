@@ -161,17 +161,9 @@ export function ThemeOption({
         checked={selected}
         onChange={() => onSelect(option)}
       />
-      <span
-        ref={selectionMotionRef}
-        className={`theme-option__preview theme-option__preview--${option}`}
-        aria-hidden="true"
-      >
-        <span className="theme-option__preview-sidebar" />
-        <span className="theme-option__preview-content">
-          <span />
-          <span />
-          <span />
-        </span>
+      <span ref={selectionMotionRef} className="theme-option__preview" aria-hidden="true">
+        {option !== 'dark' && <ThemePreviewWindow theme="light" />}
+        {option !== 'light' && <ThemePreviewWindow theme="dark" />}
         {selected && (
           <span className="theme-option__check">
             <CheckIcon size={13} weight="bold" aria-hidden="true" />
@@ -180,6 +172,32 @@ export function ThemeOption({
       </span>
       <span className="theme-option__label">{label}</span>
     </label>
+  )
+}
+
+function ThemePreviewWindow({ theme }: { theme: 'light' | 'dark' }) {
+  return (
+    <svg
+      className={`theme-option__window theme-option__window--${theme}`}
+      viewBox="0 0 144 90"
+      preserveAspectRatio="none"
+    >
+      <rect width="26" height="90" fill="var(--theme-preview-sidebar)" />
+      <rect x="4" y="24" width="18" height="9" rx="3" opacity=".55" />
+      <path
+        d="M8 16h10M8 39h10M8 49h7"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <rect x="38" y="13" width="38" height="5" rx="2.5" />
+      <rect x="38" y="27" width="94" height="51" rx="5" fill="var(--theme-preview-surface)" />
+      <path d="M38 52.5h94" stroke="currentColor" opacity=".5" />
+      <rect x="46" y="38" width="35" height="4" rx="2" />
+      <rect x="46" y="63" width="25" height="4" rx="2" />
+      <rect x="110" y="36" width="14" height="8" rx="4" />
+      <rect x="110" y="61" width="14" height="8" rx="4" opacity=".55" />
+    </svg>
   )
 }
 

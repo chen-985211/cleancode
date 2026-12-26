@@ -1,7 +1,7 @@
 import { ThemeOption } from './ThemeSettingsRoot'
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
 import { useDesktopPreferences } from './useDesktopPreferences'
-import { useLayoutEffect, useSyncExternalStore } from 'react'
+import { useId, useLayoutEffect, useSyncExternalStore } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
 import { localeDefinitions, supportedLocales } from '../../../i18n/locale'
 import { setMotionLevel } from '../../../shared/motion/motionPreference'
@@ -135,28 +135,33 @@ export function GeneralSettingsPane() {
 export function AppearanceSettingsPane() {
   const { t } = useI18n()
   const { preference, selectPreference } = useThemePreference()
+  const themeTitleId = useId()
   const value = useSyncExternalStore(subscribe, read)
   return (
     <div className="prefs-pane">
       <header>
         <h2>{t('settings.appearance.title')}</h2>
       </header>
-      <PreferenceGroup title={t('settings.look.theme')} className="pref-themes">
-        <strong>{t('settings.look.themeLabel')}</strong>
-        <p>{t('settings.look.themeHint')}</p>
-        <div className="theme-settings-options__grid">
-          {(['light', 'dark', 'system'] as const).map((option) => (
-            <ThemeOption
-              key={option}
-              name="appearance-theme"
-              option={option}
-              selected={option === preference}
-              label={option === 'system' ? t('settings.look.system') : t(`theme.${option}`)}
-              onSelect={selectPreference}
-            />
-          ))}
-        </div>
-      </PreferenceGroup>
+      <div className="settings-group-surface pref-themes">
+        <PreferenceRow title={t('theme.section')} titleId={themeTitleId}>
+          <div
+            className="theme-settings-options__grid"
+            role="radiogroup"
+            aria-labelledby={themeTitleId}
+          >
+            {(['light', 'dark', 'system'] as const).map((option) => (
+              <ThemeOption
+                key={option}
+                name="appearance-theme"
+                option={option}
+                selected={option === preference}
+                label={option === 'system' ? t('settings.look.system') : t(`theme.${option}`)}
+                onSelect={selectPreference}
+              />
+            ))}
+          </div>
+        </PreferenceRow>
+      </div>
       <PreferenceGroup title={t('settings.look.display')}>
         <PreferenceSegments
           title={t('settings.density')}

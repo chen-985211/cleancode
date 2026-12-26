@@ -7,8 +7,6 @@ export const zhCNSettingsMessages = {
 
   'settings.unit.pixels': 'px',
 
-  'settings.look.themeLabel': '在设置中切换主题',
-  'settings.look.themeHint': '选择浅色、深色，或随系统自动切换。',
   'settings.look.densityHint': '调整列表和设置项之间的距离。',
   'settings.canvas.api': '接口服务',
   'settings.canvas.web': '网页',
@@ -18,7 +16,6 @@ export const zhCNSettingsMessages = {
   'settings.general.window': '窗口与启动',
   'settings.general.links': '链接',
   'settings.general.languageHint': '切换 cleancode 界面使用的语言。',
-  'settings.look.theme': '界面外观',
   'settings.look.system': '跟随系统',
   'settings.look.display': '尺寸与动效',
   'settings.increase': '增大{name}',

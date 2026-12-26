@@ -150,6 +150,8 @@ describe('application preferences in the desktop runtime', () => {
         .getByRole('button', { name: 'Appearance', exact: true })
         .click()
       await page.getByRole('heading', { name: 'Appearance', exact: true }).waitFor()
+      const englishTheme = current.getByRole('radiogroup', { name: 'Theme', exact: true })
+      expect(await englishTheme.getByRole('radio', { name: 'Match system' }).isChecked()).toBe(true)
       const font = current.getByRole('spinbutton', { name: 'Interface font size' })
       await font.fill('17')
       await page
@@ -183,6 +185,15 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('menuitemradio', { name: '简体中文' }).click()
       await pane('外观')
       await capture('appearance')
+      const themes = current.getByRole('radiogroup', { name: '主题' })
+      const previews = themes.locator('.theme-option__preview')
+      const previewSizes = await previews.evaluateAll((cards) =>
+        cards.map((card) => {
+          const style = getComputedStyle(card)
+          return [style.width, style.height]
+        })
+      )
+      expect(previewSizes).toEqual(Array(3).fill(['144px', '90px']))
       const fontSize = () =>
         nav
           .getByRole('button', { name: '外观' })
