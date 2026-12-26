@@ -29,19 +29,17 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
   const data = useSyncExternalStore(subscribeDisplay, display)
   return (
     <>
-      {data.preview && (
-        <section
-          className="pref-term-example settings-group-surface"
-          aria-label={t('settings.term.previewTitle')}
-        >
-          <div>
-            <TerminalCommandIcon size={16} aria-hidden="true" />
-            <strong>{t('settings.term.previewTitle')}</strong>
-            <span>{shell}</span>
-          </div>
-          <Preview />
-        </section>
-      )}
+      <section
+        className="pref-term-example settings-group-surface"
+        aria-label={t('settings.term.previewTitle')}
+      >
+        <div>
+          <TerminalCommandIcon size={16} aria-hidden="true" />
+          <strong>{t('settings.term.previewTitle')}</strong>
+          <span>{shell}</span>
+        </div>
+        <Preview />
+      </section>
       <PreferenceGroup title={t('settings.term.type')}>
         <PreferenceSelect
           title={t('settings.term.font')}
@@ -88,11 +86,6 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
           description={data.ligature ? t('settings.term.join') : undefined}
           checked={data.ligature}
           change={(ligature) => updateDisplay({ ligature })}
-        />
-        <PreferenceToggle
-          title={t('settings.term.preview')}
-          checked={data.preview}
-          change={(preview) => updateDisplay({ preview })}
         />
       </PreferenceGroup>
       <PreferenceGroup title={t('settings.term.pointer')}>
