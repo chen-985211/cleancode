@@ -1,15 +1,15 @@
 .agent-settings-preferences {
-  margin-bottom: 24px;
+  margin-bottom: var(--settings-group-gap);
 }
 
 .agent-settings-preference-row {
   display: flex;
-  min-height: 62px;
+  min-height: var(--settings-row-height);
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 18px;
+  gap: 12px var(--settings-row-gap);
+  padding: var(--settings-row-padding) var(--settings-card-inset);
 }
 
 .agent-settings-preference-row + .agent-settings-preference-row {
@@ -58,7 +58,7 @@
 }
 
 .agent-settings-section-header:not(:first-child) {
-  margin-top: 22px;
+  margin-top: var(--settings-group-gap);
 }
 
 .agent-settings-section-header h3 {

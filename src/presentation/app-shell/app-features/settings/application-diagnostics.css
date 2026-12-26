@@ -1,7 +1,7 @@
 .application-diagnostics-pane {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: var(--settings-group-gap);
 }
 
 .application-diagnostics-pane__header {
@@ -54,8 +54,9 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 24px;
-  padding: 18px 20px;
+  gap: var(--settings-row-gap);
+  min-height: var(--settings-row-height);
+  padding: var(--settings-row-padding) var(--settings-card-inset);
 }
 
 .application-diagnostics-action + .application-diagnostics-action {
@@ -63,7 +64,7 @@
 }
 
 .application-diagnostics-action h3 {
-  margin: 0 0 4px;
+  margin: 0 0 var(--settings-description-gap);
   color: var(--cc-foreground);
   font-size: 13px;
   font-weight: 650;

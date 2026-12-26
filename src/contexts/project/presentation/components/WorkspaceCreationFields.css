@@ -1,6 +1,6 @@
 .workspace-creation {
   --workspace-field-width: min(100%, calc(200px + max(0px, var(--ui-step, 0px)) * 14));
-  margin-top: 24px;
+  margin-top: var(--settings-group-gap);
 }
 .workspace-creation .choice-select-trigger {
   width: var(--workspace-field-width);
@@ -47,7 +47,7 @@
 .workspace-copy-list {
   list-style: none;
   padding: 0;
-  margin: 0 18px;
+  margin: 0 var(--settings-card-inset);
 }
 .workspace-copy-list li {
   display: flex;
@@ -66,8 +66,8 @@
   color: var(--cc-muted-strong);
 }
 .workspace-paths {
-  margin-inline: 18px;
-  padding-bottom: 14px;
+  margin-inline: var(--settings-card-inset);
+  padding-bottom: 12px;
   font-size: calc(12px + var(--ui-step, 0px));
   line-height: 1.5;
   color: var(--cc-muted-strong);
@@ -98,5 +98,5 @@
   color: var(--cc-danger);
 }
 .workspace-creation .settings-group-surface > [role='alert'] {
-  margin: 0 18px 14px;
+  margin: 0 var(--settings-card-inset) 12px;
 }

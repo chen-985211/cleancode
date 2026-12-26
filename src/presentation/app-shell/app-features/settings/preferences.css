@@ -48,7 +48,7 @@
 .prefs-pane {
   display: grid;
   align-content: start;
-  gap: 24px;
+  gap: var(--settings-group-gap);
   grid-template-columns: minmax(0, 1fr);
 }
 .pref-row,
@@ -61,24 +61,26 @@
 }
 .pref-row {
   justify-content: space-between;
-  margin-inline: 18px;
-  padding: 13px 0;
+  column-gap: var(--settings-row-gap);
+  padding: var(--settings-row-padding) var(--settings-card-inset);
+  line-height: 1.4;
   font-size: calc(14px + var(--ui-step, 0px));
-  min-height: 60px;
+  min-height: var(--settings-row-height);
   overflow-wrap: anywhere;
 }
 .pref-row > div:first-child {
   flex: 1 1 160px;
+  min-width: 0;
 }
 .pref-row strong {
   font-weight: 590;
 }
 .pref-row p,
 .prefs-pane small {
-  margin: 5px 0 0;
+  margin: var(--settings-description-gap) 0 0;
   color: var(--cc-muted-strong);
   font-size: calc(12px + var(--ui-step, 0px));
-  line-height: 1.5;
+  line-height: 1.4;
 }
 .pref-row + .pref-row {
   border-top: 1px solid var(--cc-border);
@@ -107,16 +109,13 @@
   font-weight: 600;
 }
 .prefs-tools {
-  margin: 0 18px;
-  padding-bottom: 14px;
+  margin: 0 var(--settings-card-inset);
+  padding-bottom: 12px;
   font-size: calc(13px + var(--ui-step, 0px));
 }
 .prefs-tools input {
   flex: 1 1 160px;
   min-width: 0;
-}
-.shortcut-settings-pane > section {
-  margin-bottom: 24px;
 }
 .pref-range input {
   accent-color: var(--cc-muted-strong);
@@ -134,10 +133,6 @@
 .application-settings-pane-transition__layer .choice-select-trigger {
   font-size: calc(13px + var(--ui-step, 0px));
 }
-.application-settings-surface .shortcut-settings-row {
-  padding-block: 13px;
-}
-
 .prefs-fields {
   margin: 0;
   min-width: 0;
@@ -148,14 +143,13 @@
 }
 
 .alerts-grid {
-  padding-inline: clamp(6px, 1.5vw, 18px);
   font-size: calc(13px + var(--ui-step, 0px));
 }
 .alerts-grid > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, clamp(52px, 6.8vw, 80px));
   align-items: center;
-  padding-block: 13px;
+  padding: var(--settings-row-padding) var(--settings-card-inset);
   overflow-wrap: anywhere;
 }
 .alerts-grid > div + div {
@@ -177,11 +171,12 @@
   padding-block: 9px;
 }
 .alerts-grid > div:not(:first-child) {
+  min-height: var(--settings-row-height);
   font-size: calc(14px + var(--ui-step, 0px));
   font-weight: 590;
 }
 .alerts-grid label {
-  min-height: 34px;
+  min-height: 32px;
   cursor: pointer;
 }
 .alerts-grid input {
@@ -199,7 +194,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 16px;
+  padding: var(--settings-row-padding) var(--settings-card-inset);
   font-size: 12px;
   color: var(--cc-muted-strong);
   border-bottom: 1px solid var(--cc-border);
@@ -278,23 +273,6 @@
   margin-right: 6px;
 }
 
-.interface-settings {
-  gap: 22px;
-}
-
-.interface-settings .pref-row {
-  min-height: 52px;
-  margin-inline: 16px;
-  padding-block: 10px;
-}
-
-.interface-settings .pref-row > div:first-child {
-  min-width: 0;
-}
-
-.interface-settings .pref-row p {
-  margin-top: 3px;
-}
 .interface-appearance .pref-row > div:first-child {
   flex: none;
 }
@@ -308,10 +286,4 @@
 .interface-settings .pref-size {
   height: 30px;
   align-items: center;
-}
-
-@media (max-width: 398px) {
-  .pref-row {
-    margin-inline: 10px;
-  }
 }

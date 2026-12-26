@@ -137,6 +137,20 @@ describe('application preferences in the desktop runtime', () => {
       expect(categories).not.toContain('数据与存储')
       expect(await page.getByText('默认外部编辑器').count()).toBe(0)
       await capture('general')
+      const rowLayout = await current.evaluate((layer) => {
+        const [first, second] = layer.querySelectorAll('.prefs-pane > section')
+        const card = first.querySelector('.settings-group-surface')!
+        const row = card.querySelector('.pref-row')!
+        return {
+          height: row.getBoundingClientRect().height,
+          inset:
+            row.firstElementChild!.getBoundingClientRect().left -
+            card.getBoundingClientRect().left -
+            card.clientLeft,
+          gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
+        }
+      })
+      expect(rowLayout).toEqual({ height: 48, inset: 14, gap: 16 })
       const lightFill = await settingsControlFill(button('语言'))
       const dividers = await nav
         .getByRole('button')
@@ -255,14 +269,20 @@ describe('application preferences in the desktop runtime', () => {
         expect(inset).toBe(20)
         return current.evaluate((layer) => {
           const card = layer.querySelector('.settings-group-surface')!.getBoundingClientRect()
-          const left = card.left - layer.getBoundingClientRect().left
-          return { width: card.width, left, right: layer.clientWidth - left - card.width }
+          const bounds = layer.getBoundingClientRect()
+          return {
+            width: card.width,
+            left: card.left - bounds.left,
+            right: bounds.right - card.right
+          }
         })
       }
       const medium = await measureColumn(1300)
       const large = await measureColumn(1600)
       const restored = await measureColumn(wide.width)
-      expect(large.width).toBeGreaterThan(medium.width)
+      expect(restored.left).toBe(20)
+      expect(medium.width).toBe(880)
+      expect(large.width).toBe(medium.width)
       expect(medium.width).toBeGreaterThan(restored.width)
       for (const column of [medium, large, restored]) {
         expect(Math.abs(column.left - column.right)).toBeLessThan(1)
