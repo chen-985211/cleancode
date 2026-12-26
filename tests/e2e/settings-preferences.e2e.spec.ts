@@ -14,6 +14,27 @@ import {
 } from '../support/e2eWorkbench'
 import { pollUntilState } from '../support/e2ePolling'
 
+async function segmentStyle(group: Locator) {
+  return group.evaluate((element) => {
+    const track = getComputedStyle(element)
+    const button = getComputedStyle(element.querySelector('button')!)
+    const material = element.querySelector('[aria-hidden="true"].selection-motion-indicator')
+    const thumb = material
+      ? getComputedStyle(material)
+      : getComputedStyle(element.querySelector('.elastic-segment__material')!, '::before')
+    return {
+      height: element.clientHeight,
+      inset: track.padding,
+      track: track.backgroundColor,
+      radius: track.borderRadius,
+      thumb: thumb.backgroundColor,
+      thumbRadius: thumb.borderRadius,
+      font: button.fontSize,
+      weight: button.fontWeight
+    }
+  })
+}
+
 async function solidCanvasColor(surface: Locator) {
   const { image, color } = await surface.evaluate((element) => {
     const style = getComputedStyle(element)
@@ -206,7 +227,7 @@ describe('application preferences in the desktop runtime', () => {
       const themeOptions = themes.getByRole('radio')
       expect(await themeOptions.allTextContents()).toEqual(['浅色', '深色', '跟随系统'])
       expect(await themeOptions.locator('svg').count()).toBe(3)
-      expect(await themes.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(36)
+      expect(await segmentStyle(themes)).toMatchObject({ height: 34, inset: '3px' })
       expect(await current.getByRole('heading', { level: 3 }).allTextContents()).toEqual([
         '外观',
         '画布',
@@ -277,6 +298,9 @@ describe('application preferences in the desktop runtime', () => {
       await noOverflow()
       await page.setViewportSize(wide)
       await capture('canvas')
+      const interfaceSegments = await current.getByRole('radiogroup').all()
+      expect(interfaceSegments).toHaveLength(3)
+      const interfaceStyles = await Promise.all(interfaceSegments.map(segmentStyle))
       const lowDark = await previewColor()
       expect(lowDark).not.toBe(lowLight)
       const viewport = canvas.locator('.react-flow__viewport')
@@ -317,6 +341,13 @@ describe('application preferences in the desktop runtime', () => {
       })
       await current.evaluate((el) => el.scrollTo(0, 0))
       await capture('terminal')
+      const cursorStyle = await segmentStyle(current.getByRole('radiogroup', { name: '光标样式' }))
+      expect(cursorStyle).toMatchObject({ height: 34, inset: '3px' })
+      const terminalSegments = await current.getByRole('radiogroup').all()
+      expect(terminalSegments).toHaveLength(3)
+      const terminalStyles = await Promise.all(terminalSegments.map(segmentStyle))
+      for (const style of [...interfaceStyles, ...terminalStyles])
+        expect(style).toEqual(cursorStyle)
       await page.getByRole('switch', { name: '终端实时预览' }).click()
       await page.locator('.pref-xterm').waitFor({ state: 'detached' })
       await page.getByRole('switch', { name: '终端实时预览' }).click()
@@ -326,6 +357,7 @@ describe('application preferences in the desktop runtime', () => {
       await current.getByText('正在检测', { exact: true }).first().waitFor({ state: 'hidden' })
       await noOverflow()
       await capture('agents')
+      expect(await segmentStyle(permissions)).toEqual(cursorStyle)
       await pane('数据与存储')
       await page.getByText(workbench.appStateDirectory, { exact: true }).waitFor()
       await button('计算占用空间').click()

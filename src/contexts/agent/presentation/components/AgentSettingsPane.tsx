@@ -150,7 +150,7 @@ export function AgentSettingsPane({
           </span>
           <div
             ref={permissionSelectionContainerRef}
-            className="agent-settings-segmented"
+            className="segmented-control agent-settings-segmented"
             aria-labelledby="agent-permissions-label"
             role="group"
           >
