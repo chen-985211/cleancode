@@ -1,3 +1,4 @@
+import { isValidNewBranchName } from './GitBranchName'
 import { createProjectDomainError } from '../errors/ProjectDomainError'
 
 import { quickExecutionSlotNumbers } from '../../../../shared-kernel/domain/value-objects/QuickExecutionSlotNumber'
@@ -5,7 +6,53 @@ import { quickExecutionSlotNumbers } from '../../../../shared-kernel/domain/valu
 export const MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES = quickExecutionSlotNumbers.length
 export const MAX_WORKSPACE_DEFAULT_AGENTS = 100
 
+export interface WorkspaceCreation {
+  readonly location: 'nearby' | 'home'
+  readonly base: 'remote' | 'local'
+  readonly prefix: string
+  readonly files: readonly string[]
+}
+export function normalizeWorkspaceCreation(value: unknown): WorkspaceCreation {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('location' in value) ||
+    (value.location !== 'nearby' && value.location !== 'home') ||
+    !('base' in value) ||
+    (value.base !== 'remote' && value.base !== 'local') ||
+    !('prefix' in value) ||
+    typeof value.prefix !== 'string' ||
+    value.prefix.length > 128 ||
+    !isValidNewBranchName(value.prefix + 'example') ||
+    !('files' in value) ||
+    !Array.isArray(value.files) ||
+    value.files.length > 64
+  )
+    invalid()
+  const files = value.files.map((path: unknown) => {
+    if (
+      typeof path !== 'string' ||
+      path.length > 1024 ||
+      path
+        .split('/')
+        .some(
+          (part) =>
+            !part ||
+            part.trim() !== part ||
+            part.endsWith('.') ||
+            /^\.git$/i.test(part) ||
+            /[\\:*?"<>|]/.test(part) ||
+            Array.from(part).some((char) => char.charCodeAt(0) < 32)
+        )
+    )
+      invalid()
+    return path
+  })
+  if (new Set(files).size !== files.length) invalid()
+  return { location: value.location, base: value.base, prefix: value.prefix, files }
+}
 export interface WorkspaceDefaults {
+  readonly creation?: WorkspaceCreation
   readonly templates: readonly {
     readonly templateId: string
     readonly runAfterPlacement: boolean
@@ -72,7 +119,13 @@ export function normalizeWorkspaceDefaults(value: unknown): WorkspaceDefaults {
     agents.reduce((sum, item) => sum + item.count, 0) > MAX_WORKSPACE_DEFAULT_AGENTS
   )
     invalid()
-  return { templates, agents }
+  return {
+    templates,
+    agents,
+    ...('creation' in value && value.creation !== undefined
+      ? { creation: normalizeWorkspaceCreation(value.creation) }
+      : {})
+  }
 }
 
 function invalid(): never {

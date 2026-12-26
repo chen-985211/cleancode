@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { copyWorkspaceFiles } from './copyWorkspaceFiles'
 import { basename, dirname, join, resolve } from 'node:path'
 
 import type {
@@ -8,11 +10,12 @@ import type {
 const worktreesDirectoryName = 'worktrees'
 
 export class FileSystemBranchWorkspaceDirectoryResolver implements BranchWorkspaceDirectoryPort {
+  readonly copyWorkspaceFiles = copyWorkspaceFiles
   resolveBranchWorkspaceDirectory(input: ResolveBranchWorkspaceDirectoryInput): string {
     const projectDirectory = resolve(input.projectDirectory)
 
     return join(
-      dirname(projectDirectory),
+      input.location === 'home' ? join(homedir(), '.cleancode') : dirname(projectDirectory),
       worktreesDirectoryName,
       basename(projectDirectory),
       ...createBranchPathSegments(input.branchName)

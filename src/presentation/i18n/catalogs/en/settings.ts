@@ -1,6 +1,24 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
+  'settings.creation.preview': 'New workspace preview',
+  'settings.creation.location': 'Save new workspaces in',
+  'settings.creation.near': 'worktrees next to the project',
+  'settings.creation.home': '.cleancode/worktrees in your home folder',
+  'settings.creation.base': 'Start new branches from',
+  'settings.creation.remote': 'Prefer the remote default branch',
+  'settings.creation.local': 'Prefer the current local branch',
+  'settings.creation.prefix': 'Branch name prefix',
+  'settings.creation.files': 'Copy these files into new workspaces',
+  'settings.creation.hint':
+    'Enter one path relative to the project folder per line. Only include files safe to copy. Up to 64 files, 16 MiB each. Existing files are never overwritten.',
+  'settings.creation.invalid':
+    'Changes were not saved. Check the branch prefix and file paths. Avoid absolute paths, parent folders and duplicates.',
+  'settings.creation.example': 'example',
+  'settings.creation.project': 'project',
+  'settings.creation.blank': 'Empty canvas',
+  'settings.creation.count': 'Files to copy · {count}',
+
   'settings.term.shell': 'Default shell for new terminals',
   'settings.term.shellHint':
     'Choose an installed command interpreter. Only new regular terminals use it.',

@@ -1,3 +1,5 @@
+import { mkdir, symlink } from 'node:fs/promises'
+import { FileSystemBranchWorkspaceDirectoryResolver } from '../../../../src/contexts/project/infrastructure/filesystem/FileSystemBranchWorkspaceDirectoryResolver'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +15,41 @@ describe('workspace initialization persistence', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
+  it('persists per-project creation settings and copies only regular files without replacing conflicts', async () => {
+    const source = join(directory, 'project'),
+      dest = join(directory, 'new')
+    await mkdir(join(source, 'dev'), { recursive: true })
+    await mkdir(dest)
+    const files = ['dev/settings']
+    const defaults = {
+      agents: [],
+      templates: [],
+      creation: { location: 'home', base: 'local', prefix: 'feat/', files }
+    } as const
+    const path = join(directory, 'prefs.json')
+    await new FileSystemWorkspaceInitializationRepository(path).saveDefaults('a', defaults)
+    const repo = new FileSystemWorkspaceInitializationRepository(path)
+    expect(await repo.getDefaults('a')).toEqual(defaults)
+    expect(await repo.getDefaults('b')).toEqual({ agents: [], templates: [] })
+    const fs = new FileSystemBranchWorkspaceDirectoryResolver()
+    const input = { projectDirectory: source, branchName: 'feat/demo' }
+    expect(fs.resolveBranchWorkspaceDirectory({ ...input, location: 'home' })).not.toBe(
+      fs.resolveBranchWorkspaceDirectory(input)
+    )
+    await writeFile(join(source, files[0]), 'original')
+    const copy = () => fs.copyWorkspaceFiles(source, dest, files)
+    await copy()
+    await copy()
+    const copied = join(dest, files[0])
+    expect(await readFile(copied, 'utf8')).toBe('original')
+    await writeFile(copied, 'edited')
+    await expect(copy()).rejects.toMatchObject({ code: 'WORKSPACE_COPY_FAILED' })
+    expect(await readFile(copied, 'utf8')).toBe('edited')
+    await rm(join(dest, 'dev'), { recursive: true })
+    await symlink(source, join(dest, 'dev'), 'junction')
+    await expect(copy()).rejects.toThrow()
+    await expect(fs.copyWorkspaceFiles(source, dest, ['missing'])).rejects.toThrow()
+  })
   it('restores automatic cleanup receipts without changing successful object identities', async () => {
     const path = join(directory, 'initialization.json')
     const repository = new FileSystemWorkspaceInitializationRepository(path)

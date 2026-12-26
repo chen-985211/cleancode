@@ -1,3 +1,4 @@
+import { WorkspaceCreationFields } from './WorkspaceCreationFields'
 import type { ReactNode } from 'react'
 import type { WorkspaceDefaults } from '../../application/dto/WorkspaceInitializationDetails'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
@@ -35,6 +36,12 @@ export function WorkspaceDefaultsEditor({
     >
       {recovery}
       <fieldset className="workspace-defaults-fields">
+        <WorkspaceCreationFields
+          defaults={defaults}
+          templates={templates}
+          providers={providers}
+          onChange={autosave.onChange}
+        />
         <WorkspaceDefaultsContents
           value={defaults}
           templates={templates}

@@ -522,3 +522,46 @@
   font: inherit;
   padding: 6px 10px;
 }
+
+.workspace-creation,
+.workspace-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 24px;
+}
+.workspace-preview {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+}
+.workspace-preview span,
+.workspace-creation small {
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.workspace-creation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workspace-creation-row input,
+.workspace-creation-row textarea {
+  width: min(260px, 100%);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font: inherit;
+  color: var(--cc-foreground);
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  resize: vertical;
+}
+.workspace-creation-row .choice-select-trigger {
+  max-width: 100%;
+}
