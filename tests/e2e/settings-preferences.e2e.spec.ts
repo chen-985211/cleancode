@@ -108,10 +108,6 @@ describe('application preferences in the desktop runtime', () => {
       page.setDefaultTimeout(10000)
       const button = (name: string) => page.getByRole('button', { name, exact: true })
       const nav = page.getByRole('navigation', { name: '设置导航' })
-      const pane = async (name: string) => {
-        await nav.getByRole('button', { name, exact: true }).click()
-        await page.getByRole('heading', { name, exact: true }).waitFor()
-      }
       const capture = async (name: string) => {
         await page.locator('[data-application-settings-pane-direction="none"]').waitFor()
         await pollUntilState({
@@ -144,6 +140,14 @@ describe('application preferences in the desktop runtime', () => {
       const generalNav = nav.getByRole('button', { name: '通用', exact: true })
       const navTop = await generalNav.evaluate((el) => el.getBoundingClientRect().top)
       expect(await generalCard.evaluate((el) => el.getBoundingClientRect().top)).toBe(navTop)
+      const pane = async (name: string) => {
+        await nav.getByRole('button', { name, exact: true }).click()
+        await page.getByRole('heading', { name, exact: true }).waitFor()
+        const top = await current.evaluate(
+          (layer) => layer.firstElementChild!.getBoundingClientRect().top
+        )
+        expect(top, name).toBe(navTop)
+      }
       expect(await current.getByRole('heading', { level: 3 }).count()).toBe(0)
       const rowLayout = await generalCard.evaluate((card) =>
         Array.from(card.querySelectorAll('.pref-row'), (row) => ({
@@ -539,6 +543,8 @@ describe('application preferences in the desktop runtime', () => {
       await button('移除 local.ini').scrollIntoViewIfNeeded()
       await noOverflow()
       await capture('workspace-files')
+      await pane('CleanCode MCP')
+      await pane('问题反馈')
       await pane('通用')
       await pane('工作区')
       await button('移除 local.ini').waitFor()
