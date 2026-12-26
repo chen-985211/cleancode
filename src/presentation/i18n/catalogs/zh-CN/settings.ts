@@ -1,4 +1,9 @@
 export const zhCNSettingsMessages = {
+  'settings.background': '关闭窗口后继续在后台运行',
+  'settings.trayHint': '任务会继续运行。可从菜单栏或系统托盘重新打开窗口。',
+  'settings.awake': 'Agent 工作时防止电脑休眠',
+  'settings.awakeHint': '最后一个 Agent 停止工作后，电脑会按原来的设置休眠。',
+
   'settings.browser': '打开链接时使用的浏览器',
   'settings.browserHint': '找不到所选浏览器时使用系统默认浏览器。',
   'settings.defaultBrowser': '系统默认浏览器',

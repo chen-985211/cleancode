@@ -1,3 +1,4 @@
+import { PreferenceToggle } from './PreferenceRow'
 import { useDesktopPreferences } from './useDesktopPreferences'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
@@ -81,6 +82,18 @@ export function GeneralSettingsPane() {
 
       {available ? (
         <fieldset className="settings-group-surface prefs-fields" disabled={pending}>
+          <PreferenceToggle
+            title={t('settings.background')}
+            description={t('settings.trayHint')}
+            checked={data.background}
+            change={(background) => void update({ background })}
+          />
+          <PreferenceToggle
+            title={t('settings.awake')}
+            description={t('settings.awakeHint')}
+            checked={data.awake}
+            change={(awake) => void update({ awake })}
+          />
           <PreferenceSelect
             title={t('settings.browser')}
             description={t('settings.browserHint')}

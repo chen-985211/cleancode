@@ -1,3 +1,4 @@
+import { startBackgroundMode } from './backgroundMode'
 import { registerDesktopPreferences } from './desktopPreferences'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
@@ -409,7 +410,6 @@ registerProjectIssuesRuntime({
   ipcMain,
   logger: consoleLogger
 })
-
 registerBlockGraphIpcHandlers({
   addQuickExecutionTarget: (command) => addQuickExecutionTargetUseCase.execute(command),
   bindQuickExecutionSlot: (command) => bindQuickExecutionSlotUseCase.execute(command),
@@ -465,13 +465,11 @@ const terminalViewLifecycle = registerTerminalIpcHandlers({
   updateTerminalScrollback: (rows) => terminalSessionService.updateTerminalScrollback(rows),
   writeTerminal: (sessionId, input) => terminalSessionService.write(sessionId, input)
 })
-
 registerTerminalWorkflowIpcHandlers({
   ipcMain,
   logger: consoleLogger,
   workflowService: terminalWorkflowService
 })
-
 const disposeAgentPeerRequests = registerAgentIpcHandlers({
   peerCreationRegistry,
   approveAgentTool: (approvalId) => agentSessionService.approveTool({ approvalId }),
@@ -649,6 +647,7 @@ if (isPrimaryAppInstance) {
       app.dock?.setIcon(appIconPath)
     }
 
+    disposeBackground = startBackgroundMode(agentActivityRuntime)
     const openMainWindow = () =>
       createMainWindow({
         applicationQuitConfirmation: quitConfirmation,
@@ -669,6 +668,7 @@ app.on('window-all-closed', () => {
   }
 })
 
+let disposeBackground: (() => void) | undefined
 const applicationRuntimeShutdown = createApplicationRuntimeShutdownCoordinator({
   completeAgentSessions: () =>
     agentSessionService.completeApplicationShutdown().finally(() => agentActivityRuntime.dispose()),
@@ -690,6 +690,7 @@ const applicationQuitLifecycle = bindApplicationQuitLifecycle({
     Boolean(await prepareWorkspaceFileWindowsToQuit(BrowserWindow.getAllWindows())),
   relaunchExecutable: process.platform === 'linux' ? process.env.APPIMAGE : undefined,
   shutdown: async () => {
+    disposeBackground?.()
     await applicationRuntimeShutdown.dispose()
     await Promise.all([todoRuntime.drain(), canvasAssets.drain()])
   }
