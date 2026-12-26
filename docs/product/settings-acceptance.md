@@ -37,7 +37,7 @@ Agent 页的文案与布局以改版前的 `a24a66f4` 为准。页头、分组�
 | 快捷键   | 打开查找后直接按组合键，只显示对应操作。清空、退出查找和离开页面后返回时，焦点和筛选状态符合 UI 契约。                        | `shortcuts.png`、`application-settings-preferences.spec.tsx`                                                       |
 | 通知     | 六类事件各有三个独立复选框。勾选等待输入的声音，切走再返回，仍保留选择。                                                      | `notifications.png`                                                                                                |
 | 画布分组 | 浅色和深色下，主画布和画布预览均为同一纯色，无点阵。拖动对比度只改变底色明暗。切换节点定位方式时，预览中的目标随之移动。      | `canvas-light.png`、`canvas.png`、`workbench-dark.png`                                                             |
-| 终端     | 调整字号、光标形状和闪烁。关闭再开启预览，预览可重新显示，显示偏好保持不变。                                                  | `terminal.png`、`terminal-settings-interaction.spec.tsx`                                                           |
+| 终端     | 顶部始终显示只读预览，无预览开关。调整字号、光标形状和闪烁后重新进入，预览反映已保存的设置。                                  | `terminal.png`、`terminal-settings-interaction.spec.tsx`                                                           |
 | 工作区   | 不显示预览与开关。默认内容、Git 与目录、文件各自成组。切换项目后显示对应配置。选择前缀后按 Tab 可选文件，路径和前缀独立校验。 | `workspace-full.png`、`workspace-files.png`、`workspace-english-large.png`、`workspace-defaults-settings.spec.tsx` |
 | Agent    | 智能体权限显示 Yolo 和手动（Manual）。宽窗单行，窄窗可换行。下方直接列出工具。重新检测保留草稿，旧结果不覆盖新结果。          | `agents-light.png`、`agents.png`、`agents-english-compact.png`、`agent.settings-pane.presentation.spec.tsx`        |
 | 分类导航 | 宽窗侧栏与窄窗菜单顺序一致，CleanCode MCP 后依次为问题反馈、关于。                                                            | `general.png`、`application-settings.spec.tsx`、`settings-preferences.e2e.spec.ts`                                 |
@@ -79,7 +79,7 @@ Agent 页的文案与布局以改版前的 `a24a66f4` 为准。页头、分组�
 
 ## 5 · 终端显示
 
-- 调整字体、字号、行高、字间距、连字、光标形状和闪烁，实时预览与真实终端一致。使用支持连字的字体查看箭头，复制内容保持原字符。
+- 旧版关闭过预览时，进入终端设置仍能看到预览，原有显示设置保留。调整字体、字号、行高、字间距、连字、光标形状和闪烁，实时预览与真实终端一致。使用支持连字的字体查看箭头，复制内容保持原字符。
 - 检查中文、全角标点、emoji、缩放、换工作区再返回及渲染降级，行尾不截断，选择和光标位置正确，当前命令不中断。
 
 ## 6 · 终端输入

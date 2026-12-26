@@ -69,7 +69,6 @@ export const enSettingsMessages = {
   'settings.term.spacing': 'Letter spacing',
   'settings.term.ligature': 'Font ligatures',
   'settings.term.join': 'Requires a font that supports ligatures.',
-  'settings.term.preview': 'Live terminal preview',
   'settings.term.cursor': 'Cursor shape',
   'settings.term.block': 'Block',
   'settings.term.bar': 'Bar',

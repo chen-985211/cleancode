@@ -61,21 +61,24 @@ it('lets Escape reach the settings surface when no drag is active', () => {
   expect(escape).toHaveBeenCalledOnce()
 })
 
-it('persists font and cursor preferences independently of preview', () => {
+it('keeps the live preview visible while editing and reopening terminal settings', () => {
   const view = render(<Harness />)
+  const preview = screen.getByRole('region', { name: '终端预览' })
+  expect(preview).toBeVisible()
+  expect(screen.queryByRole('switch', { name: '终端实时预览' })).not.toBeInTheDocument()
   const size = screen.getByRole('spinbutton', { name: '终端字号' })
   fireEvent.click(screen.getByRole('button', { name: '增大终端字号' }))
   expect(size).toHaveValue(14)
   fireEvent.click(screen.getByRole('radio', { name: '竖线' }))
   fireEvent.change(size, { target: { value: '18' } })
   fireEvent.click(screen.getByRole('switch', { name: '光标闪烁' }))
-  fireEvent.click(screen.getByRole('switch', { name: '终端实时预览' }))
+  expect(screen.getByRole('region', { name: '终端预览' })).toBe(preview)
   view.unmount()
   render(<Harness />)
   expect(screen.getByRole('spinbutton', { name: '终端字号' })).toHaveValue(18)
   expect(screen.getByRole('radio', { name: '竖线' })).toBeChecked()
   expect(screen.getByRole('switch', { name: '光标闪烁' })).not.toBeChecked()
-  expect(screen.getByRole('switch', { name: '终端实时预览' })).not.toBeChecked()
+  expect(screen.getByRole('region', { name: '终端预览' })).toBeVisible()
 })
 
 it('joins code operators without absorbing surrounding Unicode text', async () => {

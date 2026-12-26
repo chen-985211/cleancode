@@ -66,7 +66,6 @@ export const zhCNSettingsMessages = {
   'settings.term.spacing': '字间距',
   'settings.term.ligature': '字体连字',
   'settings.term.join': '需要字体支持连字。',
-  'settings.term.preview': '终端实时预览',
   'settings.term.cursor': '光标样式',
   'settings.term.block': '方块',
   'settings.term.bar': '竖线',
