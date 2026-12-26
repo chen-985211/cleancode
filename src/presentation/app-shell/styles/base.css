@@ -5,6 +5,9 @@
   --cc-shell-settings-height: 36px;
   --cc-shell-control-row-gap: 8px;
   --cc-shell-toolbar-height: 40px;
+  --cc-statusbar-height: 26px;
+  --cc-statusbar-bottom: 4px;
+  --cc-statusbar-radius: 22px;
 }
 
 .app-shell {

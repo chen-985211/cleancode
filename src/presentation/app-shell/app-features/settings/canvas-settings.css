@@ -41,8 +41,7 @@
   height: 112px;
   border: 1px solid var(--cc-border);
   border-radius: calc(10px * var(--cc-corner-radius-scale));
-  background: radial-gradient(var(--cc-border-strong) 0.8px, transparent 1px) center / 12px 12px
-    var(--settings-page);
+  background: var(--cc-workbench-canvas);
 }
 
 .canvas-focus-preview__world {

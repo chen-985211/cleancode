@@ -95,20 +95,6 @@
 :root[data-motion='reduced'] :where(*, *::before, *::after) {
   transition-duration: calc(var(--cc-motion-duration-press) / 2) !important;
 }
-:root {
-  --pref-canvas-background: var(--cc-canvas);
-  --pref-canvas-dots: var(--cc-foreground);
-}
-.canvas-surface .react-flow,
-.pref-canvas-preview {
-  background-color: var(--pref-canvas-background);
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--pref-canvas-dots) var(--canvas-contrast, 0%), transparent) 0.8px,
-    transparent 1px
-  );
-  background-size: 15px 15px;
-  background-position: center;
-}
 .shortcut-settings-row,
 .project-sidebar button,
 .app-shell__toolbar button,
@@ -283,6 +269,7 @@
   margin-right: 6px;
 }
 .pref-canvas-preview {
+  background: var(--cc-workbench-canvas);
   display: grid;
   position: relative;
   place-items: center;

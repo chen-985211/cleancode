@@ -514,9 +514,11 @@
 }
 
 :root {
-  --cc-statusbar-height: 26px;
-  --cc-statusbar-bottom: 4px;
-  --cc-statusbar-radius: 22px;
+  /* Resolve once, before settings override their local surface colors. Both terminal
+     palettes are lighter than the canvas. Raise contrast by darkening just that plane. */
+  --cc-workbench-canvas: hsl(
+    from var(--cc-canvas) h s calc(l - var(--canvas-contrast-offset, 0) * 0.07)
+  );
   --cc-terminal-control: var(--cc-terminal-shell);
   --cc-terminal-control-hover: color-mix(
     in srgb,
