@@ -133,6 +133,7 @@ describe('application settings', () => {
       '通用',
       '外观',
       '快捷键',
+      '通知',
       '画布',
       '工作区',
       '终端',
@@ -371,7 +372,7 @@ describe('application settings', () => {
       render(<SettingsHarness initiallyOpen />)
       const picker = screen.getByRole('button', { name: /设置导航/ })
       fireEvent.click(picker)
-      expect(screen.getAllByRole('menuitemradio')).toHaveLength(11)
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(12)
       fireEvent.click(screen.getByRole('menuitemradio', { name: '画布' }))
       expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
       expect(picker).toHaveTextContent('画布')
@@ -607,4 +608,18 @@ it('filters shortcuts by keystroke and changes without editing them', () => {
   fireEvent.click(screen.getByRole('switch', { name: '只看改过的快捷键' }))
   expect(screen.getByRole('button', { name: '修改“新建终端”快捷键' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
+})
+
+it('preserves independent event channels and do not disturb across navigation', () => {
+  render(<SettingsHarness initiallyOpen />)
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  click('通知')
+  const toggle = () => screen.getByRole('switch', { name: 'Agent 等待输入 · 声音' })
+  expect(toggle()).not.toBeChecked()
+  fireEvent.click(toggle())
+  fireEvent.click(screen.getByRole('switch', { name: '勿扰模式' }))
+  click('通用')
+  click('通知')
+  expect(toggle()).toBeChecked()
+  expect(screen.getByRole('switch', { name: '勿扰模式' })).toBeChecked()
 })

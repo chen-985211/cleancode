@@ -1,3 +1,4 @@
+import { sendAlert } from '../../shared/notifications/alertPreferences'
 import {
   useCallback,
   useEffect,
@@ -565,6 +566,15 @@ export function useTerminalSessions({
           scheduleTerminalFocus(block.id)
         }
       } catch (error) {
+        if (
+          block.executionConfig?.mode === 'service' &&
+          !sendAlert(
+            'service',
+            { projectId: currentProject.id, workspaceId: currentWorkspace.workspaceId },
+            t
+          )
+        )
+          return
         notifyTerminalLaunchFailure(notify, error, t)
       } finally {
         quickLaunchesRef.current.delete(terminalStateKey)

@@ -1,3 +1,4 @@
+import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
 import { CircleHalfIcon } from '@phosphor-icons/react/dist/csr/CircleHalf'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import {
@@ -29,6 +30,7 @@ const panes = {
   general: { icon: GearSixIcon, titleKey: 'settings.general.title' },
   appearance: { icon: CircleHalfIcon, titleKey: 'settings.appearance.title' },
   shortcuts: { icon: KeyboardIcon, titleKey: 'settings.shortcuts.title' },
+  notify: { icon: BellIcon, titleKey: 'settings.notify.title' },
   canvas: { icon: SquaresFourIcon, titleKey: 'settings.canvas.title' },
   workspace: { icon: GitBranchIcon, titleKey: 'settings.workspace.title' },
   todo: { icon: NotepadIcon, titleKey: 'todo.settings' },

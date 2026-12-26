@@ -1,3 +1,4 @@
+import { registerDesktopAlerts } from './desktopAlerts'
 import { startBackgroundMode } from './backgroundMode'
 import { registerDesktopPreferences } from './desktopPreferences'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
@@ -154,6 +155,7 @@ const terminalProviderRuntimeImage = new TerminalProviderRuntimeImageManager({
 consoleLogger.configureFile(join(appStateDirectoryPath, 'logs', 'main.log'))
 configureApplicationDiagnostics(appStateDirectoryPath, terminalProviderStateDirectoryPath)
 registerDesktopPreferences(ipcMain, consoleLogger, appStateDirectoryPath)
+registerDesktopAlerts(ipcMain, consoleLogger)
 configureApplicationRepository()
 const projectRepository = new FileSystemProjectRepository(appStateDirectoryPath)
 const getProjectRegistryRepository = createProjectRegistryProvider(appStateDirectoryPath)
@@ -521,14 +523,11 @@ const disposeAgentPeerRequests = registerAgentIpcHandlers({
   updateAgentProviderPreferences: (command) =>
     updateAgentProviderPreferencesUseCase.execute(command)
 })
-
 async function selectProjectDirectory(): Promise<string | null> {
   if (process.env.CLEANCODE_TEST_PROJECT_DIRECTORY) {
     return process.env.CLEANCODE_TEST_PROJECT_DIRECTORY
   }
-
   const registry = await new ListRememberedProjectsUseCase(getProjectRegistryRepository()).execute()
-
   return openProjectDirectoryPicker({
     defaultDirectory: registry.projectPickerDirectory ?? null,
     isDirectory: async (directory) => {

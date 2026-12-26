@@ -115,3 +115,27 @@
 .prefs-fields:disabled {
   opacity: 0.75;
 }
+
+.alerts-grid {
+  padding-inline: clamp(6px, 1.5vw, 18px);
+  font-size: calc(13px + var(--ui-step, 0px));
+}
+.alerts-grid > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, clamp(46px, 8vw, 94px));
+  align-items: center;
+  padding-block: var(--ui-gap, 13px);
+  overflow-wrap: anywhere;
+}
+.alerts-grid > div + div {
+  border-top: 1px solid var(--cc-border);
+}
+.alerts-grid > div:first-child {
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+}
+.alerts-grid button,
+.alerts-grid strong {
+  justify-self: center;
+  text-align: center;
+}

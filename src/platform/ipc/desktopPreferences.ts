@@ -25,6 +25,7 @@ export function isPreferencePatch(value: unknown): value is DesktopPreferencePat
   )
 }
 export interface DesktopPreferencesApi {
+  alert(input: { title: string; system: boolean; sound: boolean; front: boolean }): Promise<void>
   read(): Promise<DesktopPreferences>
   update(change: DesktopPreferencePatch): Promise<DesktopPreferences>
 }

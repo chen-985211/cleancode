@@ -1,3 +1,4 @@
+import { sendAlert } from '../../../../presentation/shared/notifications/alertPreferences'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -188,6 +189,20 @@ function projectNotification(
     return
   }
 
+  const kind =
+    projection.type === 'turn_completed'
+      ? 'done'
+      : projection.status === 'waiting_input'
+        ? 'input'
+        : 'approval'
+  if (!sendAlert(kind, projection.source, t)) {
+    const prior = publishedNotifications.get(projection.messageIdentity.key)
+    if (prior) {
+      notifications.dismiss(prior.id)
+      publishedNotifications.delete(projection.messageIdentity.key)
+    }
+    return
+  }
   if (projection.type === 'turn_completed') {
     const id = notifications.notify(
       createNotificationInput(projection, t, providerCatalog, onNavigate)
