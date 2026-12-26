@@ -118,11 +118,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   min-width: 0;
   align-items: center;
   gap: 7px;
-  /* Match the centered pane, including its reserved scrollbar. */
-  padding-inline: max(
-    var(--settings-gutter),
-    (100% - var(--settings-column-width) - var(--settings-scrollbar-width)) / 2
-  );
+  padding-inline: var(--settings-gutter);
   border-left: 1px solid var(--cc-border);
   background: var(--settings-page);
   font-size: calc(13.5px + var(--ui-step, 0px));

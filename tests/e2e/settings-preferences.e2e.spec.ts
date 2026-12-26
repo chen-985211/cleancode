@@ -228,6 +228,18 @@ describe('application preferences in the desktop runtime', () => {
       const path = page.locator('.application-settings-breadcrumb')
       expect(await path.count()).toBe(1)
       expect(await path.innerText()).toMatch(/设置\s*\/\s*用户界面/)
+      // At narrower widths the centered column and the header start at the same inset.
+      const pathInset = () =>
+        path.evaluate(
+          (el) =>
+            el.querySelector('h1')!.getBoundingClientRect().left -
+            el.getBoundingClientRect().left -
+            el.clientLeft
+        )
+      expect(await pathInset()).toBe(20)
+      await page.setViewportSize({ ...wide, width: 1300 })
+      expect(await pathInset()).toBe(20)
+      await page.setViewportSize(wide)
       expect(await current.getByRole('heading', { level: 2 }).count()).toBe(0)
       const caption = current.getByRole('heading', { name: '外观', exact: true })
       const captionStyle = await caption.evaluate((el) => {
