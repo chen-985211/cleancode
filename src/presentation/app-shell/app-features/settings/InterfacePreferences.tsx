@@ -81,13 +81,12 @@ export function GeneralSettingsPane() {
           <PreferenceGroup title={t('settings.general.window')} disabled={pending}>
             <PreferenceToggle
               title={t('settings.background')}
-              description={t('settings.trayHint')}
+              description={data.background ? t('settings.trayHint') : undefined}
               checked={data.background}
               change={(background) => void update({ background })}
             />
             <PreferenceToggle
               title={t('settings.awake')}
-              description={t('settings.awakeHint')}
               checked={data.awake}
               change={(awake) => void update({ awake })}
             />
@@ -95,7 +94,7 @@ export function GeneralSettingsPane() {
           <PreferenceGroup title={t('settings.general.links')} disabled={pending}>
             <PreferenceSelect
               title={t('settings.browser')}
-              description={t('settings.browserHint')}
+              description={data.browser !== 'system' ? t('settings.browserHint') : undefined}
               value={data.browser}
               change={(browser) => void update({ browser })}
               choices={[

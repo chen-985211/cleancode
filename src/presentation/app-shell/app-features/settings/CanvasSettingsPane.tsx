@@ -69,13 +69,11 @@ export function CanvasSettingsPane({
       </div>
       <PreferenceToggle
         title={t('settings.canvas.zoomOnBlankClick')}
-        description={t('settings.canvas.zoomOnBlankClickDescription')}
         checked={zoomOnBlankClick}
         change={onZoomOnBlankClickChange}
       />
       <PreferenceToggle
         title={t('settings.canvas.followQuickExecutionTarget')}
-        description={t('settings.canvas.followQuickExecutionTargetDescription')}
         checked={followQuickExecutionTarget}
         change={onFollowQuickExecutionTargetChange}
       />

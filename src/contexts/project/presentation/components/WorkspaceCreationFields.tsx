@@ -83,7 +83,6 @@ export function WorkspaceCreationFields({
           <div className="pref-row">
             <div>
               <strong>{baseLabel}</strong>
-              <p>{t('settings.creation.baseHelp')}</p>
             </div>
             <ChoiceSelect
               label={baseLabel}

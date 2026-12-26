@@ -12,15 +12,11 @@ export function TodoSettingsPane() {
     <div className="pref-row">
       <div>
         <strong id={titleId}>{t('todo.dropAction')}</strong>
-        <p id={descriptionId}>
-          {t(
-            mode === 'send' ? 'todo.dropAction.sendDescription' : 'todo.dropAction.fillDescription'
-          )}
-        </p>
+        {mode === 'send' && <p id={descriptionId}>{t('todo.dropAction.sendDescription')}</p>}
       </div>
       <ElasticSegmentedControl
         labelledBy={titleId}
-        describedBy={descriptionId}
+        describedBy={mode === 'send' ? descriptionId : undefined}
         value={mode}
         options={(['fill', 'send'] as const).map((value) => ({
           value,

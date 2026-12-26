@@ -85,7 +85,7 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
         })}
         <PreferenceToggle
           title={t('settings.term.ligature')}
-          description={t('settings.term.join')}
+          description={data.ligature ? t('settings.term.join') : undefined}
           checked={data.ligature}
           change={(ligature) => updateDisplay({ ligature })}
         />
