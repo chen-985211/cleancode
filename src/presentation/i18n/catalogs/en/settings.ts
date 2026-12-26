@@ -3,8 +3,6 @@ import type { zhCNSettingsMessages } from '../zh-CN/settings'
 export const enSettingsMessages = {
   'settings.creation.invalidPrefix':
     'Branch prefix was not saved. Use a valid branch prefix such as feat/.',
-  'settings.agents.permission.note':
-    'Applies on the next launch. With Skip prompts, supported agents can act without asking first.',
 
   'settings.shortcuts.manage': 'Manage shortcuts',
   'settings.shortcuts.changedHint': 'Show only shortcuts that differ from the defaults.',
@@ -143,17 +141,6 @@ export const enSettingsMessages = {
   'settings.defaultBrowser': 'System default',
   'settings.saveError': "Couldn't load or save preferences. Try again.",
   'settings.desktopOnly': 'Change these settings in the desktop app.',
-  'settings.diagnose': "Check why an agent won't start",
-  'settings.inspect.installed':
-    'The command works. Check sign-in and access to the working directory.',
-  'settings.inspect.missing': 'Command not found. Install the CLI or check the executable path.',
-  'settings.inspect.upgrade_required': 'Update the CLI and check again.',
-  'settings.inspect.command_failed':
-    'Command failed. Check the command and launch settings in a terminal.',
-  'settings.inspect.invalid_output':
-    'Unknown version. Check that the path points to the right program.',
-  'settings.inspect.permission_denied': 'Permission denied. Check executable permissions.',
-  'settings.inspect.timed_out': 'Check timed out. Try the command in a terminal.',
 
   'settings.general.title': 'General',
   'settings.appearance.title': 'Appearance',
