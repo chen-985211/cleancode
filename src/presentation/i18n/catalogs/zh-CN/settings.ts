@@ -1,4 +1,50 @@
 export const zhCNSettingsMessages = {
+  'settings.creation.invalidPrefix': '分支前缀未保存。请使用有效的分支名称格式，例如 feat/。',
+  'settings.agents.permission.note':
+    '下次启动时生效。选择跳过确认后，支持该选项的 Agent 可以直接执行操作。',
+
+  'settings.shortcuts.manage': '管理',
+  'settings.shortcuts.changedHint': '只显示和默认快捷键不同的操作。',
+  'settings.shortcuts.findHint': '开启后，按下组合键就能看到它对应的操作。',
+  'settings.shortcuts.pressHint': '按下要查找的组合键',
+  'settings.notify.hint': '选择每种情况下如何提醒你。',
+
+  'settings.unit.pixels': 'px',
+
+  'settings.look.themeLabel': '在设置中切换主题',
+  'settings.look.themeHint': '选择浅色、深色，或随系统自动切换。',
+  'settings.look.densityHint': '调整列表和设置项之间的距离。',
+  'settings.canvas.api': '接口服务',
+  'settings.canvas.web': '网页',
+  'settings.canvas.tests': '测试',
+
+  'settings.creation.quick': '快捷执行栏',
+  'settings.creation.previewHelp': '查看新工作区中会添加哪些 Agent 和模板。',
+
+  'settings.general.usage': '使用偏好',
+  'settings.general.window': '窗口与启动',
+  'settings.general.links': '链接',
+  'settings.general.languageHint': '切换 cleancode 界面使用的语言。',
+  'settings.look.theme': '界面外观',
+  'settings.look.system': '跟随系统',
+  'settings.look.display': '尺寸与动效',
+  'settings.increase': '增大{name}',
+  'settings.decrease': '减小{name}',
+  'settings.canvas.background': '画布背景',
+  'settings.canvas.preview': '画布预览',
+  'settings.canvas.example': '画布预览 · 示例内容',
+  'settings.term.previewTitle': '终端预览',
+  'settings.term.type': '字体与显示',
+  'settings.term.pointer': '光标',
+  'settings.term.input': '输入与运行',
+  'settings.notify.channels': '通知渠道',
+  'settings.notify.filter': '减少打扰',
+  'settings.storage.workspaces': '工作区',
+  'settings.storage.local': '本机存储',
+  'settings.storage.logs': '诊断日志',
+  'settings.creation.previewTitle': '新工作区预览',
+  'settings.creation.options': '分支与文件',
+
   'settings.browser.chrome': 'Google Chrome',
   'settings.browser.firefox': 'Firefox',
   'settings.browser.safari': 'Safari',
@@ -6,7 +52,8 @@ export const zhCNSettingsMessages = {
   'settings.storage.title': '数据与存储',
   'settings.storage.directory': '应用数据目录',
   'settings.storage.size': '工作区占用的磁盘空间',
-  'settings.storage.files': '按工作区统计文件大小，不跟随符号链接。大目录可能只显示部分结果。',
+  'settings.storage.files':
+    '按工作区统计文件大小，跳过文件和文件夹的链接。大目录可能只显示部分结果。',
   'settings.storage.scan': '计算占用空间',
   'settings.storage.wait': '正在计算…',
   'settings.storage.partial': '部分文件未计入',
@@ -19,8 +66,8 @@ export const zhCNSettingsMessages = {
   'settings.storage.retry': '重试',
   'settings.storage.retention': '日志保留期限',
   'settings.storage.retentionNote':
-    '选择天数后立即检查，以后每次启动时再检查。只删除超期的旧诊断日志，保留正在写入的日志和 Agent 操作记录。',
-  'settings.storage.keep': '仅按大小轮换',
+    '选择天数后立即清理过期的旧日志，以后每次启动时再检查。当前日志和 Agent 操作记录会保留。',
+  'settings.storage.keep': '不限天数',
   'settings.storage.days': '{count} 天',
 
   'settings.creation.preview': '预览新工作区',
@@ -35,7 +82,7 @@ export const zhCNSettingsMessages = {
   'settings.creation.hint':
     '每行填写一个相对项目根目录的文件路径，最多 64 个，每个不超过 16 MiB。仅填写可安全复制的文件，已有文件不会被覆盖。',
   'settings.creation.invalid':
-    '这次修改未保存。请检查分支前缀和文件路径，不要使用绝对路径、上级目录或重复路径。',
+    '文件列表未保存。请从项目目录开始填写路径，去掉重复项、绝对路径和上级目录。',
   'settings.creation.example': '示例分支',
   'settings.creation.project': '项目名',
   'settings.creation.blank': '空白画布',
@@ -219,9 +266,9 @@ export const zhCNSettingsMessages = {
     '同时显示全部终端与依赖，更快完成搭建。',
   'settings.agents.title': 'Agent',
   'settings.agents.preferences': 'Agent 默认设置',
-  'settings.agents.permission': '智能体权限',
-  'settings.agents.permission.yolo': 'Yolo',
-  'settings.agents.permission.manual': '手动',
+  'settings.agents.permission': 'Agent 操作确认',
+  'settings.agents.permission.yolo': '跳过确认',
+  'settings.agents.permission.manual': '按工具默认设置',
   'settings.agents.defaultMcp': '新 Agent 默认启用 CleanCode MCP',
   'settings.agents.refresh': '重新检测',
   'settings.agents.loading': '正在载入 Agent…',

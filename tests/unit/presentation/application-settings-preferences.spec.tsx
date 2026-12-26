@@ -1,0 +1,81 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
+it('filters shortcuts by keystroke and changes without editing them', () => {
+  render(<SettingsHarness initiallyOpen />)
+  const finder = screen.getByRole('switch', { name: '按快捷键查找对应操作' })
+  expect(finder).not.toBeChecked()
+  fireEvent.click(finder)
+  const keys = screen.getByRole('textbox', { name: '按快捷键查找对应操作' })
+  expect(keys).toHaveFocus()
+  fireEvent.keyDown(keys, {
+    key: 't',
+    metaKey: true
+  })
+  expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '清除查找' }))
+  expect(keys).toHaveFocus()
+  fireEvent.keyDown(keys, { key: 'Escape' })
+  expect(finder).not.toBeChecked()
+  expect(finder).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: '清除“新建终端”的快捷键' }))
+  fireEvent.click(screen.getByRole('switch', { name: '只看改过的快捷键' }))
+  expect(screen.getByRole('button', { name: '修改“新建终端”快捷键' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
+})
+
+it('preserves independent event channels and do not disturb across navigation', () => {
+  render(<SettingsHarness initiallyOpen />)
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  click('通知')
+  expect(screen.getAllByRole('checkbox')).toHaveLength(18)
+  const toggle = () => screen.getByRole('checkbox', { name: 'Agent 等待输入 · 声音' })
+  expect(toggle()).not.toBeChecked()
+  fireEvent.click(toggle())
+  fireEvent.click(screen.getByRole('switch', { name: '勿扰模式' }))
+  click('通用')
+  click('通知')
+  expect(toggle()).toBeChecked()
+  expect(screen.getByRole('switch', { name: '勿扰模式' })).toBeChecked()
+})
+
+it('leaves shortcut search and recording behind when switching pages', () => {
+  render(<SettingsHarness initiallyOpen />)
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const lookup = () => screen.getByRole('textbox', { name: '按快捷键查找对应操作' })
+  fireEvent.click(screen.getByRole('switch', { name: '按快捷键查找对应操作' }))
+  fireEvent.keyDown(lookup(), { key: 't', metaKey: true })
+  fireEvent.click(screen.getByRole('switch', { name: '只看改过的快捷键' }))
+  click('通用')
+  click('快捷键')
+  expect(screen.getByRole('switch', { name: '按快捷键查找对应操作' })).not.toBeChecked()
+  expect(screen.queryByRole('textbox', { name: '按快捷键查找对应操作' })).toBeNull()
+  expect(screen.getByRole('switch', { name: '只看改过的快捷键' })).not.toBeChecked()
+  click('修改“新建终端”快捷键')
+  click('通用')
+  click('快捷键')
+  expect(screen.getByRole('button', { name: '修改“新建终端”快捷键' })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+})
+
+it('groups general options and previews theme, density and canvas changes directly', () => {
+  render(<SettingsHarness initiallyOpen />)
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  click('通用')
+  expect(screen.getByRole('heading', { name: '使用偏好' })).toBeVisible()
+  click('外观')
+  const dark = screen.getByRole('radio', { name: '深色' })
+  fireEvent.click(dark)
+  expect(dark).toBeChecked()
+  fireEvent.click(screen.getByRole('radio', { name: '紧凑' }))
+  expect(screen.getByRole('radio', { name: '紧凑' })).toBeChecked()
+  click('增大界面字号')
+  expect(screen.getByRole('spinbutton', { name: '界面字号' })).toHaveValue(15)
+  click('画布')
+  const preview = screen.getByRole('img', { name: '画布预览' })
+  const contrast = screen.getByRole('slider', { name: '背景对比度' })
+  fireEvent.change(contrast, { target: { value: '75' } })
+  expect(contrast).toHaveValue('75')
+  expect(preview).toBeVisible()
+})

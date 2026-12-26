@@ -35,7 +35,8 @@
 }
 
 .application-settings-surface {
-  --settings-page: color-mix(in srgb, var(--cc-surface-raised) 66%, var(--cc-canvas));
+  --settings-page: color-mix(in srgb, var(--cc-surface-raised) 76%, var(--cc-canvas));
+  --settings-sidebar: color-mix(in srgb, var(--cc-surface-raised) 44%, var(--cc-canvas));
   --settings-safe-top: 0px;
   --settings-header-height: max(clamp(72px, 10vh, 100px), calc(var(--settings-safe-top) + 50px));
   --settings-nav-inset: clamp(6px, 5vh - 24px, 22px);
@@ -45,10 +46,10 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: clamp(196px, 18vw, 220px) minmax(0, 1fr);
+  grid-template-columns: clamp(196px, 19.6vw, 220px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
-  background: var(--cc-canvas);
+  background: var(--settings-sidebar);
   color: var(--cc-foreground);
   -webkit-app-region: no-drag;
 }
@@ -64,7 +65,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   min-height: var(--settings-header-height);
   align-items: center;
   gap: 10px;
-  background: var(--cc-canvas);
+  background: var(--settings-sidebar);
   padding: 18px 18px 12px;
   user-select: none;
   -webkit-app-region: drag;
@@ -119,18 +120,26 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   flex-direction: column;
   gap: 3px;
   overflow: auto;
-  background: var(--cc-canvas);
+  background: var(--settings-sidebar);
   padding: var(--settings-nav-inset) 12px 18px;
   isolation: isolate;
 }
 
 .application-settings-navigation
-  :is([data-selection-motion-option='canvas'], [data-selection-motion-option='storage']) {
+  :is(
+    [data-selection-motion-option='canvas'],
+    [data-selection-motion-option='agents'],
+    [data-selection-motion-option='storage']
+  ) {
   margin-top: 24px;
 }
 
 .application-settings-navigation
-  :is([data-selection-motion-option='canvas'], [data-selection-motion-option='storage'])::after {
+  :is(
+    [data-selection-motion-option='canvas'],
+    [data-selection-motion-option='agents'],
+    [data-selection-motion-option='storage']
+  )::after {
   position: absolute;
   inset: -15px 10px auto;
   height: 1px;
@@ -144,7 +153,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  min-height: calc(20px + var(--ui-gap, 13px));
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
@@ -155,7 +164,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   padding: 0 12px;
   color: var(--cc-muted-strong);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px + var(--ui-step, 0px));
   font-weight: 500;
   text-align: left;
   transition:
@@ -187,7 +196,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   --settings-pane-padding: calc(
       var(--settings-header-height) + var(--settings-nav-inset) + 4px - var(--settings-safe-top)
     )
-    clamp(24px, 5vw, 64px) clamp(16px, 10vh - 48px, 52px);
+    clamp(22px, 4vw, 60px) clamp(16px, 10vh - 48px, 52px);
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -337,10 +346,10 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .settings-group-title,
 .shortcut-settings-group__title {
-  margin: 0 0 9px;
-  color: var(--cc-muted-strong);
-  font-size: 12px;
-  font-weight: 550;
+  margin: 0 0 9px 2px;
+  color: var(--cc-foreground);
+  font-size: 13px;
+  font-weight: 610;
   line-height: 1.5;
 }
 

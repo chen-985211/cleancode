@@ -1,3 +1,4 @@
+import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -14,29 +15,49 @@ import {
   readCanonicalTerminalTheme,
   readTerminalSourceTheme
 } from '../../../../contexts/run/presentation/terminal-surface/terminalTheme'
-import { PreferenceRow, PreferenceSelect, PreferenceToggle } from './PreferenceRow'
+import {
+  PreferenceRow,
+  PreferenceSelect,
+  PreferenceSegments,
+  PreferenceGroup,
+  FontSizeControl,
+  PreferenceToggle
+} from './PreferenceRow'
 
-export function TerminalDisplayPreferences() {
+export function TerminalDisplayPreferences({ shell }: { shell: string }) {
   const { t } = useI18n()
   const data = useSyncExternalStore(subscribeDisplay, display)
   return (
     <>
-      <div className="settings-group-surface">
-        <PreferenceToggle
-          title={t('settings.term.preview')}
-          checked={data.preview}
-          change={(preview) => updateDisplay({ preview })}
-        />
-        {data.preview && <Preview />}
+      {data.preview && (
+        <section
+          className="pref-term-example settings-group-surface"
+          aria-label={t('settings.term.previewTitle')}
+        >
+          <div>
+            <TerminalCommandIcon size={16} aria-hidden="true" />
+            <strong>{t('settings.term.previewTitle')}</strong>
+            <span>{shell}</span>
+          </div>
+          <Preview />
+        </section>
+      )}
+      <PreferenceGroup title={t('settings.term.type')}>
         <PreferenceSelect
           title={t('settings.term.font')}
           value={data.font}
           choices={fonts.map((f) => [f, f === 'system' ? t('settings.term.system') : f] as const)}
           change={(font) => updateDisplay({ font })}
         />
+        <FontSizeControl
+          title={t('settings.term.size')}
+          min={11}
+          max={22}
+          value={data.size}
+          change={(size) => updateDisplay({ size })}
+        />
         {(
           [
-            ['size', 11, 22, 1],
             ['height', 1, 2, 0.01],
             ['spacing', -1, 3, 0.1]
           ] as const
@@ -54,7 +75,10 @@ export function TerminalDisplayPreferences() {
                   value={data[key]}
                   onChange={(e) => updateDisplay({ [key]: e.currentTarget.valueAsNumber })}
                 />
-                <output>{data[key]}</output>
+                <output>
+                  {data[key]}
+                  {key === 'spacing' ? ' ' + t('settings.unit.pixels') : ''}
+                </output>
               </label>
             </PreferenceRow>
           )
@@ -65,7 +89,14 @@ export function TerminalDisplayPreferences() {
           checked={data.ligature}
           change={(ligature) => updateDisplay({ ligature })}
         />
-        <PreferenceSelect
+        <PreferenceToggle
+          title={t('settings.term.preview')}
+          checked={data.preview}
+          change={(preview) => updateDisplay({ preview })}
+        />
+      </PreferenceGroup>
+      <PreferenceGroup title={t('settings.term.pointer')}>
+        <PreferenceSegments
           title={t('settings.term.cursor')}
           value={data.cursor}
           choices={(['block', 'bar', 'underline'] as const).map(
@@ -78,7 +109,7 @@ export function TerminalDisplayPreferences() {
           checked={data.blink}
           change={(blink) => updateDisplay({ blink })}
         />
-      </div>
+      </PreferenceGroup>
     </>
   )
 }
@@ -114,7 +145,11 @@ function Preview() {
     })
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     // An alternate screen initializes the sample cursor without stealing keyboard focus.
-    term.write('\x1b[?1049h$ git status\r\n✓ ' + message + '  a => b  ->  c !== d\r\n$ ')
+    term.write(
+      '\x1b[?1049h\x1b[36m~/cleancode\x1b[0m  \x1b[32mmain\x1b[0m\r\n$ pnpm test\r\n\x1b[32m✓ ' +
+        message +
+        '\x1b[0m\r\na => b  ->  c !== d\r\n$ '
+    )
     return () => {
       observer.disconnect()
       theme.disconnect()
@@ -122,5 +157,13 @@ function Preview() {
       term.dispose()
     }
   }, [message])
-  return <div className="pref-xterm" data-blink={display().blink} ref={ref} aria-label={message} />
+  return (
+    <div
+      className="pref-xterm"
+      style={{ height: Math.max(136, Math.ceil(display().size * display().height * 1.3) * 5 + 28) }}
+      data-blink={display().blink}
+      ref={ref}
+      aria-label={message}
+    />
+  )
 }

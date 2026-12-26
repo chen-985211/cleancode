@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 
 import { AgentProviderStateProvider } from '../../../../src/contexts/agent/presentation/components/AgentProviderStateProvider'
@@ -37,6 +37,48 @@ describe('Agent settings pane', () => {
 
   afterEach(() => Reflect.deleteProperty(window, 'cleancode'))
 
+  it('keeps the current provider rows mounted while checking launch problems', async () => {
+    render(<AgentSettingsHarness />)
+    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
+    const installed = screen.getByText('Codex').closest('.agent-settings-row')!
+    const inspect = vi.mocked(window.cleancode!.inspectAgentProvider)
+    let finish!: () => void
+    inspect.mockImplementationOnce(
+      ({ providerId }) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ providerId, status: 'installed', version: 'test' })
+        })
+    )
+    fireEvent.click(screen.getByText('检查 Agent 为什么无法启动'))
+    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(6))
+    expect(installed).toBeInTheDocument()
+    finish()
+    await waitFor(() => expect(screen.getAllByText(/命令可运行/)).toHaveLength(1))
+    expect(screen.getByText(/找不到命令/)).toBeVisible()
+    expect(screen.getByText(/Codex.+Claude Code/)).toBeVisible()
+    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
+  })
+
+  it('ignores a late check after a newer check has already finished', async () => {
+    render(<AgentSettingsHarness />)
+    await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
+    let finish!: () => void
+    const inspect = vi.mocked(window.cleancode!.inspectAgentProvider)
+    inspect.mockImplementationOnce(
+      ({ providerId }) =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ providerId, status: 'missing', reason: 'not_found', version: null })
+        })
+    )
+    const toggle = screen.getByText('检查 Agent 为什么无法启动')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(6))
+    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    await waitFor(() => expect(inspect).toHaveBeenCalledTimes(9))
+    await act(async () => finish())
+    expect(screen.getAllByText('启用')).toHaveLength(2)
+  })
   it('shows the full catalog, changes the default, and guides missing Providers', async () => {
     render(<AgentSettingsHarness />)
 
@@ -50,7 +92,7 @@ describe('Agent settings pane', () => {
       'href',
       'https://opencode.ai/docs/cli/'
     )
-    expect(screen.getByRole('button', { name: 'Yolo' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '跳过确认' })).toHaveAttribute('aria-pressed', 'true')
     const permissionSelection = document.querySelector('.agent-settings-segmented__selection')
     expect(permissionSelection).toHaveAttribute('data-selection-motion-target', 'yolo')
     expect(

@@ -3,7 +3,7 @@ import {
   inputPreferences,
   setInputPreference
 } from '../../../../contexts/run/presentation/terminal-surface/inputPreferences'
-import { PreferenceSelect, PreferenceToggle } from './PreferenceRow'
+import { PreferenceSelect, PreferenceToggle, PreferenceGroup } from './PreferenceRow'
 import { useDesktopPreferences } from './useDesktopPreferences'
 import { TerminalDisplayPreferences } from './TerminalDisplayPreferences'
 import type { TerminalScrollbackRows } from '../../../../contexts/run/application/dto/TerminalRuntimeSettings'
@@ -26,14 +26,17 @@ export function TerminalSettingsPane({
   onTerminalWorkflowBuildModeChange
 }: TerminalSettingsPaneProps) {
   const { t } = useI18n()
+  const desktop = useDesktopPreferences()
 
   return (
     <div className="terminal-settings-pane">
       <header className="terminal-settings-pane__header">
         <h2>{t('settings.terminal.title')}</h2>
       </header>
-      <TerminalDisplayPreferences />
-      <TerminalInputSettings />
+      <TerminalDisplayPreferences
+        shell={desktop.data.shell === 'auto' ? t('settings.term.auto') : desktop.data.shell}
+      />
+      <TerminalInputSettings {...desktop} />
       <div>
         <div className="settings-group-title">{t('settings.terminal.output')}</div>
         <TerminalScrollbackSettingsSection
@@ -68,15 +71,20 @@ export function TerminalSettingsPane({
   )
 }
 
-function TerminalInputSettings() {
+function TerminalInputSettings({
+  data,
+  update,
+  pending,
+  available,
+  failed
+}: ReturnType<typeof useDesktopPreferences>) {
   const { t } = useI18n()
   const [value, setValue] = useState(inputPreferences)
-  const { data, update, pending, available, failed } = useDesktopPreferences()
   const shells = /Win/.test(navigator.platform)
     ? (['pwsh.exe', 'powershell.exe', 'cmd.exe'] as const)
     : (['zsh', 'bash', 'fish', 'sh'] as const)
   return (
-    <div className="settings-group-surface">
+    <PreferenceGroup title={t('settings.term.input')}>
       {available && (
         <fieldset className="prefs-fields" disabled={pending}>
           <PreferenceSelect
@@ -97,6 +105,6 @@ function TerminalInputSettings() {
           change={(enabled) => setValue(setInputPreference({ [key]: enabled }))}
         />
       ))}
-    </div>
+    </PreferenceGroup>
   )
 }

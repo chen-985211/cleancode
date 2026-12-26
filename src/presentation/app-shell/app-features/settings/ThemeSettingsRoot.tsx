@@ -137,12 +137,14 @@ export function ThemeSettingsRoot() {
   }
 }
 
-function ThemeOption({
+export function ThemeOption({
+  name = 'theme-preference',
   label,
   onSelect,
   option,
   selected
 }: {
+  readonly name?: string
   readonly label: string
   readonly onSelect: (preference: ThemePreference) => void
   readonly option: ThemePreference
@@ -154,7 +156,7 @@ function ThemeOption({
     <label className="theme-option">
       <input
         type="radio"
-        name="theme-preference"
+        name={name}
         value={option}
         checked={selected}
         onChange={() => onSelect(option)}
@@ -170,9 +172,11 @@ function ThemeOption({
           <span />
           <span />
         </span>
-        <span className="theme-option__check">
-          <CheckIcon size={13} weight="bold" aria-hidden="true" />
-        </span>
+        {selected && (
+          <span className="theme-option__check">
+            <CheckIcon size={13} weight="bold" aria-hidden="true" />
+          </span>
+        )}
       </span>
       <span className="theme-option__label">{label}</span>
     </label>
