@@ -129,32 +129,32 @@
   cursor: default;
 }
 .workspace-defaults-add {
-  padding: 5px 10px;
+  padding: 0 10px;
   font-size: calc(13px + var(--ui-step, 0px));
   font-weight: 600;
-  min-height: 28px;
+  height: var(--settings-control-height);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   white-space: nowrap;
 }
 .workspace-defaults-remove {
   color: var(--cc-muted-strong);
-  width: 28px;
-  height: 28px;
+  width: var(--settings-control-height);
+  height: var(--settings-control-height);
 }
 .workspace-defaults-remove:hover {
   color: var(--cc-foreground);
 }
 .workspace-defaults-quantity {
   display: flex;
-  height: 28px;
+  height: var(--settings-control-height);
   background: var(--settings-control-fill);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   align-items: center;
 }
 .workspace-defaults-quantity button {
-  width: 28px;
-  height: 26px;
+  width: var(--settings-control-height);
+  height: 100%;
 }
 .workspace-defaults-quantity button:hover:not(:disabled) {
   background: var(--settings-control-hover);
@@ -210,12 +210,12 @@
 .workspace-defaults-dialog footer button,
 .workspace-defaults-save-status button,
 .workspace-creation-recovery button {
-  min-height: 28px;
+  height: var(--settings-control-height);
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   font: inherit;
   font-weight: 600;
-  padding: 4px 10px;
+  padding: 0 10px;
 }
 .workspace-defaults-dialog button:disabled {
   cursor: default;

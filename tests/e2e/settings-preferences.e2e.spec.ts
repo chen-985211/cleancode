@@ -18,11 +18,13 @@ async function settingsControlFill(control: Locator) {
   const style = await control.evaluate((element) => {
     const css = getComputedStyle(element)
     return {
+      height: css.height,
       fill: css.backgroundColor,
       shadow: css.boxShadow,
       hasBorder: css.borderTopWidth !== '0px' && css.borderTopColor !== 'rgba(0, 0, 0, 0)'
     }
   })
+  expect(style.height).toBe('28px')
   expect(style.hasBorder).toBe(false)
   expect(style.shadow).toBe('none')
   expect(style.fill).not.toBe('rgba(0, 0, 0, 0)')
@@ -255,6 +257,7 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('menuitemradio', { name: '简体中文' }).click()
       await pane('用户界面')
       await capture('appearance')
+      expect(await settingsControlFill(current.locator('.pref-size'))).toBe(lightFill)
       const path = page.locator('.application-settings-breadcrumb')
       expect(await path.count()).toBe(1)
       expect(await path.innerText()).toMatch(/设置\s*\/\s*用户界面/)
@@ -439,6 +442,19 @@ describe('application preferences in the desktop runtime', () => {
       })
       await current.evaluate((el) => el.scrollTo(0, 0))
       await capture('terminal')
+      const terminalFont = button('终端字体')
+      const selectFont = async (name: string) => {
+        await terminalFont.click()
+        await page.getByRole('menuitemradio', { name, exact: true }).click()
+        await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
+        return terminalFont.evaluate((el) => el.getBoundingClientRect().width)
+      }
+      const shortWidth = await selectFont('Menlo')
+      const longWidth = await selectFont('Cascadia Code')
+      expect(longWidth).toBeGreaterThan(shortWidth)
+      expect(longWidth).toBeLessThanOrEqual(240)
+      expect(await settingsControlFill(terminalFont)).toBe(darkFill)
+      expect(await settingsControlFill(current.locator('.pref-size'))).toBe(darkFill)
       const cursorStyle = await segmentStyle(current.getByRole('radiogroup', { name: '光标样式' }))
       expect(cursorStyle).toMatchObject({ height: 34, inset: '3px' })
       const terminalSegments = await current.getByRole('radiogroup').all()
