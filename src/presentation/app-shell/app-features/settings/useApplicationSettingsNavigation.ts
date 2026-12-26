@@ -4,9 +4,9 @@ import type { ApplicationSettingsPane } from './ApplicationSettingsRoot'
 
 export function useApplicationSettingsNavigation() {
   const [isOpen, setIsOpen] = useState(false)
-  const [initialPane, setInitialPane] = useState<ApplicationSettingsPane>('shortcuts')
+  const [initialPane, setInitialPane] = useState<ApplicationSettingsPane>('general')
 
-  const open = useCallback((pane: ApplicationSettingsPane = 'shortcuts'): void => {
+  const open = useCallback((pane: ApplicationSettingsPane = 'general'): void => {
     setInitialPane(pane)
     setIsOpen(true)
   }, [])

@@ -1,3 +1,5 @@
+import { CircleHalfIcon } from '@phosphor-icons/react/dist/csr/CircleHalf'
+import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import {
   useCallback,
   useLayoutEffect,
@@ -24,6 +26,8 @@ import {
 } from './applicationSettingsPaneMotion'
 
 const panes = {
+  general: { icon: GearSixIcon, titleKey: 'settings.general.title' },
+  appearance: { icon: CircleHalfIcon, titleKey: 'settings.appearance.title' },
   shortcuts: { icon: KeyboardIcon, titleKey: 'settings.shortcuts.title' },
   canvas: { icon: SquaresFourIcon, titleKey: 'settings.canvas.title' },
   workspace: { icon: GitBranchIcon, titleKey: 'settings.workspace.title' },

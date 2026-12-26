@@ -529,6 +529,7 @@
     var(--cc-terminal-shell)
   );
   --cc-terminal-control-active: var(--cc-terminal-control-hover);
+  --cc-motion-duration-instant: 0ms;
   --cc-motion-duration-press: 100ms;
   --cc-motion-duration-feedback: 150ms;
   --cc-motion-duration-surface: 180ms;

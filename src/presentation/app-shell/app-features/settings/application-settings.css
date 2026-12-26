@@ -125,13 +125,13 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 .application-settings-navigation
-  :is([data-selection-motion-option='terminal'], [data-selection-motion-option='diagnostics']) {
+  :is([data-selection-motion-option='canvas'], [data-selection-motion-option='diagnostics']) {
   margin-top: 24px;
 }
 
 .application-settings-navigation
   :is(
-    [data-selection-motion-option='terminal'],
+    [data-selection-motion-option='canvas'],
     [data-selection-motion-option='diagnostics']
   )::after {
   position: absolute;

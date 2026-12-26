@@ -56,6 +56,7 @@ docs/
 
 - [产品功能与快速上手](product/feature-guide.md)：面向新开发者的当前功能目录、核心对象说明和常见使用方法。
 - [画布语义契约](product/canvas-semantic-contract.md)：终端、流程、顶层执行单元与组合定义及统一分类规则的唯一产品事实来源。
+- [设置改版验收](product/settings-acceptance.md) 记录八个阶段的范围、检查方法与结果。
 - [UI 契约](product/ui-contract.md)：当前长期有效的信息架构、对象语义、用户能力、交互不变量和反馈行为。
 - [UI Style Guide](product/ui-style-guide.md)：表现层共享的视觉角色、组件选择、状态呈现、动效方法和 UI 评审规则。
 - [画布动效演进路线图](product/canvas-motion-roadmap.md)：画布相机、可打断空间运动和对象反馈的阶段顺序与验收边界。
