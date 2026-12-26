@@ -82,14 +82,15 @@ describe('workspace defaults editor', () => {
       '模板'
     ])
     const creation = screen.getByRole('group', { name: '目录、分支与文件' })
-    expect(within(creation).getByRole('button', { name: '工作区保存位置' })).toHaveTextContent(
-      '项目旁的 worktrees'
+    expect(within(creation).getByRole('button', { name: '工作区目录' })).toHaveTextContent(
+      '../worktrees'
     )
     expect(within(creation).getByRole('button', { name: '手动输入路径' })).toBeEnabled()
+    expect(within(creation).getByText('自动复制文件')).toBeVisible()
     expect(within(creation).getByRole('button', { name: '分支名前缀' })).toBeEnabled()
     expect(screen.getByRole('region', { name: 'Agent' }).querySelector('header p')).toBeNull()
     expect(
-      screen.getByRole('button', { name: '默认基准分支' }).closest('.pref-row')?.querySelector('p')
+      screen.getByRole('button', { name: '基准分支' }).closest('.pref-row')?.querySelector('p')
     ).toBeNull()
     expect(screen.getByText('复制 .env 前请检查其中的密钥。')).toBeVisible()
     expect(screen.getByRole('button', { name: '添加 Agent' })).toHaveTextContent(/^添加$/)

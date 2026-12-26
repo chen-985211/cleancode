@@ -20,7 +20,7 @@ describe('application settings', () => {
   it('opens TODO settings under User interface and restores the drop action on the next visit', () => {
     const view = render(<SettingsHarness initiallyOpen />)
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
-    const group = screen.getByRole('radiogroup', { name: '将待办拖到 Agent 后' })
+    const group = screen.getByRole('radiogroup', { name: '拖放到 Agent 时' })
     expect(within(group).getByRole('radio', { name: '填入输入框' })).toBeChecked()
     expect(group).not.toHaveAttribute('aria-describedby')
     fireEvent.click(within(group).getByRole('radio', { name: '直接发送' }))
@@ -299,13 +299,13 @@ describe('application settings', () => {
     fireEvent.click(screen.getByRole('button', { name: '终端' }))
 
     expect(screen.getByRole('heading', { name: '终端', level: 2 })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '滚动历史', level: 3 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '滚动缓冲区行数', level: 3 })).toBeInTheDocument()
     expect(document.querySelector('.terminal-settings-pane input[type="radio"]')).toBeNull()
     expect(screen.queryByText('调整终端历史记录，不会重启正在运行的会话。')).not.toBeInTheDocument()
     expect(
       screen.queryByText('后台终端状态和可见终端视图使用相同的历史上限。')
     ).not.toBeInTheDocument()
-    const scrollbackOptions = screen.getByRole('radiogroup', { name: '滚动历史' })
+    const scrollbackOptions = screen.getByRole('radiogroup', { name: '滚动缓冲区行数' })
     expect(scrollbackOptions).toHaveAttribute('data-value', '1000')
     expect(within(scrollbackOptions).getAllByRole('radio')).toHaveLength(3)
     expect(within(scrollbackOptions).getByRole('radio', { name: '5,000 行' })).not.toBeChecked()
@@ -346,10 +346,10 @@ describe('application settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '终端' }))
 
-    const buildModeOptions = screen.getByRole('radiogroup', { name: '终端搭建动效' })
-    expect(within(buildModeOptions).getByRole('radio', { name: /逐步搭建/ })).toBeChecked()
-    fireEvent.click(within(buildModeOptions).getByRole('radio', { name: /整体搭建/ }))
-    expect(within(buildModeOptions).getByRole('radio', { name: /整体搭建/ })).toBeChecked()
+    const buildModeOptions = screen.getByRole('radiogroup', { name: '终端创建动画' })
+    expect(within(buildModeOptions).getByRole('radio', { name: /逐个显示/ })).toBeChecked()
+    fireEvent.click(within(buildModeOptions).getByRole('radio', { name: /同时显示/ }))
+    expect(within(buildModeOptions).getByRole('radio', { name: /同时显示/ })).toBeChecked()
   })
 
   it.each(['用户界面', '终端'])(
@@ -382,9 +382,9 @@ describe('application settings', () => {
     render(<SettingsHarness initiallyOpen />)
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
     const view = within(screen.getByRole('region', { name: '画布' }))
-    expect(view.getByRole('switch', { name: '按快捷键执行后跟随目标' })).toBeChecked()
+    expect(view.getByRole('switch', { name: '用快捷键运行时自动定位' })).toBeChecked()
     expect(view.getByRole('switch', { name: '点击空白处缩放至 50%' })).toBeChecked()
-    expect(view.getByRole('switch', { name: '减少视觉噪声' })).toBeChecked()
+    expect(view.getByRole('switch', { name: '缩小时简化显示' })).toBeChecked()
     const modes = view.getByRole('radiogroup', { name: '节点定位方式' })
     for (const mode of ['移入视野', '居中显示']) {
       const option = within(modes).getByRole('radio', { name: mode })
@@ -484,10 +484,8 @@ describe('application settings', () => {
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
     expect(screen.getByRole('heading', { name: '画布' })).toBeInTheDocument()
-    expect(
-      screen.getByText('缩小画布时隐藏次要操作，悬停、聚焦或选中时重新显示。')
-    ).toBeInTheDocument()
-    const toggle = screen.getByRole('switch', { name: '减少视觉噪声' })
+    expect(screen.getByText('悬停、聚焦或选中节点时，重新显示操作按钮和地址。')).toBeInTheDocument()
+    const toggle = screen.getByRole('switch', { name: '缩小时简化显示' })
     expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(toggle).toHaveAttribute('data-selection-motion-state', 'open')
     expect(toggle.style.getPropertyValue('--cc-selection-motion-progress')).toBe('1')
@@ -503,7 +501,7 @@ describe('application settings', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
 
-    const toggle = screen.getByRole('switch', { name: '按快捷键执行后跟随目标' })
+    const toggle = screen.getByRole('switch', { name: '用快捷键运行时自动定位' })
     expect(toggle).not.toHaveAttribute('aria-describedby')
     expect(toggle).toHaveAttribute('aria-checked', 'true')
 

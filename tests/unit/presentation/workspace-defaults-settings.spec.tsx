@@ -117,12 +117,10 @@ describe('workspace defaults in application settings', () => {
       )
       const pick = await screen.findByRole('button', { name: '选择文件' })
       expect(screen.getByRole('textbox', { name: '自定义前缀' })).not.toHaveFocus()
-      expect(screen.getByRole('button', { name: '工作区保存位置' })).toHaveTextContent(
+      expect(screen.getByRole('button', { name: '工作区目录' })).toHaveTextContent(
         '~/.cleancode/worktrees'
       )
-      expect(screen.getByRole('button', { name: '默认基准分支' })).toHaveTextContent(
-        '优先当前本地分支'
-      )
+      expect(screen.getByRole('button', { name: '基准分支' })).toHaveTextContent('优先当前本地分支')
       expect(screen.getByRole('textbox', { name: '自定义前缀' })).toHaveValue('team/')
       const chooser = document.querySelector<HTMLInputElement>('input[type="file"]')!
       expect(chooser.multiple).toBe(true)
@@ -235,8 +233,8 @@ describe('workspace defaults in application settings', () => {
       })
     )
     for (const [label, choice] of [
-      ['工作区保存位置', '~/.cleancode/worktrees'],
-      ['默认基准分支', '优先当前本地分支'],
+      ['工作区目录', '~/.cleancode/worktrees'],
+      ['基准分支', '优先当前本地分支'],
       ['分支名前缀', 'fix/']
     ]) {
       fireEvent.click(screen.getByRole('button', { name: label }))

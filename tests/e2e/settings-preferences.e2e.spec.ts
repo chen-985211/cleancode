@@ -162,9 +162,9 @@ describe('application preferences in the desktop runtime', () => {
       )
       expect(rowLayout).toEqual([
         { name: '语言', height: 48, inset: 14, divider: '0px' },
-        { name: '关闭窗口后继续在后台运行', height: 48, inset: 14, divider: '1px' },
-        { name: 'Agent 工作时防止电脑休眠', height: 48, inset: 14, divider: '1px' },
-        { name: '打开链接时使用的浏览器', height: 48, inset: 14, divider: '1px' }
+        { name: '关闭窗口时转入后台', height: 48, inset: 14, divider: '1px' },
+        { name: 'Agent 工作时防止休眠', height: 48, inset: 14, divider: '1px' },
+        { name: '默认浏览器', height: 48, inset: 14, divider: '1px' }
       ])
       const lightFill = await settingsControlFill(button('语言'))
       const dividers = await nav
@@ -433,9 +433,9 @@ describe('application preferences in the desktop runtime', () => {
       await capture('shortcuts')
       const darkFill = await settingsControlFill(button('全部恢复默认'))
       expect(darkFill).not.toBe(lightFill)
-      const lookup = page.getByRole('switch', { name: '按快捷键查找对应操作' })
+      const lookup = page.getByRole('switch', { name: '按快捷键搜索' })
       await lookup.click()
-      const shortcutInput = page.getByRole('textbox', { name: '按快捷键查找对应操作' })
+      const shortcutInput = page.getByRole('textbox', { name: '按快捷键搜索' })
       await shortcutInput.press(process.platform === 'darwin' ? 'Meta+t' : 'Control+t')
       expect(await shortcutInput.inputValue()).not.toBe('')
       await button('修改“新建终端”快捷键').waitFor()

@@ -1,6 +1,6 @@
 export const zhCNTodosMessages = {
   'todo.settings': 'TODO',
-  'todo.dropAction': '将待办拖到 Agent 后',
+  'todo.dropAction': '拖放到 Agent 时',
   'todo.dropAction.fill': '填入输入框',
   'todo.dropAction.send': '直接发送',
   'todo.dropAction.sendDescription': '松手后，待办内容和输入框中已有的文字会一起发送。',
