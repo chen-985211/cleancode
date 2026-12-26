@@ -36,6 +36,7 @@
 
 .application-settings-surface {
   --settings-page: color-mix(in srgb, var(--cc-surface-raised) 76%, var(--cc-canvas));
+  --settings-sidebar-width: clamp(196px, 19.6vw, 220px);
   --settings-sidebar: color-mix(in srgb, var(--cc-surface-raised) 44%, var(--cc-canvas));
   --settings-safe-top: 0px;
   --settings-header-height: max(clamp(72px, 10vh, 100px), calc(var(--settings-safe-top) + 50px));
@@ -46,7 +47,7 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: clamp(196px, 19.6vw, 220px) minmax(0, 1fr);
+  grid-template-columns: var(--settings-sidebar-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   background: var(--settings-sidebar);
@@ -208,6 +209,13 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   border-left: 1px solid var(--cc-border);
 }
 
+:root:not([data-theme='dark'])
+  .application-settings-content:has(
+    [data-application-settings-pane='agents'][data-application-settings-pane-role='current']
+  ) {
+  --settings-page: color-mix(in srgb, var(--cc-surface-raised) 66%, var(--cc-canvas));
+}
+
 :root[data-theme='dark'] .application-settings-surface {
   --settings-page: color-mix(in srgb, var(--cc-canvas) 60%, var(--cc-surface-raised));
   --cc-surface: color-mix(in srgb, var(--cc-surface-raised) 96%, var(--cc-canvas));
@@ -316,6 +324,14 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
 }
 
+.application-settings-navigation
+  + .application-settings-content
+  [data-application-settings-pane='agents'] {
+  /* Keep the original Agent column aligned without resizing the shared navigation. */
+  margin-inline-start: calc(clamp(196px, 18vw, 220px) - var(--settings-sidebar-width));
+  padding-inline: clamp(24px, 5vw, 64px);
+}
+
 .application-settings-pane-transition__layer--overlay {
   position: absolute;
   inset: 0;
@@ -350,6 +366,14 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   color: var(--cc-foreground);
   font-size: 13px;
   font-weight: 610;
+  line-height: 1.5;
+}
+
+.agent-settings-pane > h3.settings-group-title {
+  margin: 0 0 9px;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+  font-weight: 550;
   line-height: 1.5;
 }
 

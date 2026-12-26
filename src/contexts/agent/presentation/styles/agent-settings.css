@@ -2,14 +2,6 @@
   padding-bottom: 24px;
 }
 
-.agent-settings-defaults-title {
-  margin: 0 0 9px;
-  color: var(--cc-muted-strong);
-  font-size: calc(12px + var(--ui-step, 0px));
-  font-weight: 550;
-  line-height: 1.5;
-}
-
 .agent-settings-preferences {
   margin-bottom: 24px;
 }

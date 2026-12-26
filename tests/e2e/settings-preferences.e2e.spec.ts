@@ -126,6 +126,12 @@ describe('application preferences in the desktop runtime', () => {
       await page.locator('.application-settings-picker').waitFor()
       await noOverflow()
       await capture('agents-english-compact')
+      expect(
+        await current
+          .getByRole('group', { name: 'Agent permissions' })
+          .getByRole('button')
+          .allTextContents()
+      ).toEqual(['Yolo', 'Manual'])
       await page.setViewportSize(wide)
       await page
         .locator('.application-settings-navigation')
@@ -213,6 +219,16 @@ describe('application preferences in the desktop runtime', () => {
       expect(await current.getByRole('heading', { name: /^已安装/ }).count()).toBe(1)
       expect(await current.getByRole('heading', { name: /^可安装/ }).count()).toBe(1)
       await capture('agents-light')
+      const permissions = current.getByRole('group', { name: '智能体权限' })
+      expect(await permissions.getByRole('button').allTextContents()).toEqual(['Yolo', '手动'])
+      const defaultsHeading = current.getByRole('heading', { name: 'Agent 默认设置', exact: true })
+      expect(
+        await defaultsHeading.evaluate((el) => {
+          const style = getComputedStyle(el)
+          return [style.fontSize, style.fontWeight, style.marginLeft]
+        })
+      ).toEqual(['12px', '550', '0px'])
+
       await pane('工作区')
       await button('选择文件').waitFor()
       expect(await current.getByRole('heading', { level: 3 }).allTextContents()).toEqual([

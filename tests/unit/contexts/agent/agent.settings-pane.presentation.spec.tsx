@@ -40,16 +40,25 @@ describe('Agent settings pane', () => {
 
   afterEach(() => Reflect.deleteProperty(window, 'cleancode'))
 
-  it('shows one compact approval row and the catalog without a separate launch check', async () => {
+  it('keeps the original permission labels and switches between the two saved modes', async () => {
     render(<AgentSettingsHarness />)
     await screen.findByRole('button', { name: '重新检测' })
     expect(screen.queryByText('检查 Agent 为什么无法启动')).not.toBeInTheDocument()
     const defaults = screen.getByRole('region', { name: 'Agent 默认设置' })
     expect(defaults).not.toHaveTextContent('下次启动时生效')
-    const approval = within(defaults).getByRole('group', { name: 'Agent 操作确认' })
-    const manual = within(approval).getByRole('button', { name: '按工具默认设置' })
+    const permissions = within(defaults).getByRole('group', { name: '智能体权限' })
+    expect(
+      within(permissions)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    ).toEqual(['Yolo', '手动'])
+    const manual = within(permissions).getByRole('button', { name: '手动' })
     fireEvent.click(manual)
     await waitFor(() => expect(manual).toHaveAttribute('aria-pressed', 'true'))
+    const indicator = permissions.querySelector('.agent-settings-segmented__selection')
+    expect(indicator).toHaveAttribute('data-selection-motion-target', 'manual')
+    fireEvent.click(within(permissions).getByRole('button', { name: 'Yolo' }))
+    await waitFor(() => expect(indicator).toHaveAttribute('data-selection-motion-target', 'yolo'))
   })
 
   it('keeps the launch editor and its draft when refreshing the installed list', async () => {
@@ -105,7 +114,7 @@ describe('Agent settings pane', () => {
       'href',
       'https://opencode.ai/docs/cli/'
     )
-    expect(screen.getByRole('button', { name: '跳过确认' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Yolo' })).toHaveAttribute('aria-pressed', 'true')
     const permissionSelection = document.querySelector('.agent-settings-segmented__selection')
     expect(permissionSelection).toHaveAttribute('data-selection-motion-target', 'yolo')
     expect(

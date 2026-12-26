@@ -89,7 +89,7 @@ macOS、Windows 和 Linux 共用按字符格取色的规则。切换主题后，
 
 用户可开启关窗后后台运行。仅在托盘可用时隐藏窗口，退出或更新保留原有保存与关闭流程。防休眠只在有 Agent 工作时申请，允许屏幕关闭。两个选项默认关闭。
 
-通用允许选择网页浏览器。Agent 设置在“Agent 操作确认”后直接显示已安装和可安装列表。保留列表上的“重新检测”，不另设启动诊断面板。重新检测不启动对话，期间保留当前列表和正在编辑的内容，只有最近一次检测能更新结果。
+通用允许选择网页浏览器。Agent 设置在“智能体权限”后直接显示已安装和可安装列表。保留列表上的“重新检测”，不另设启动诊断面板。重新检测不启动对话，期间保留当前列表和正在编辑的内容，只有最近一次检测能更新结果。
 
 默认进入通用，明确指定分类的入口直接进入该页。通用和外观复用窗口的语言和主题偏好。界面字号、间距、应用动画档位和画布背景对比度为本机偏好。选择主题后，只有当前主题显示选中标记。画布示例和工作区画布使用同一背景对比度。终端示例只读，关闭示例保留显示设置。
 
@@ -622,7 +622,7 @@ Agent 控制台必须：
 
 Provider catalog、图标和能力必须从 registry descriptor 投影，Presentation 不得按 Provider ID 分支。任意新注册且通过 contribution 校验的 Provider 必须无需修改 Presentation 即可进入同一检测、默认选择、设置状态和 Agent 控制台流程，并且只在其 CLI 检测为已安装时成为创建候选；未注册 Provider 必须在应用边界被拒绝，不能由 UI 猜测能力。当前 Codex、Claude Code、OpenCode、Gemini、Pi 和 Hermes 提供会话引用与恢复；其中 Codex、Claude Code、OpenCode 和 Gemini 支持 CleanCode MCP。Codex、Claude Code 和 OpenCode 还提供 launch instructions；Claude Code、OpenCode、Pi 和 Hermes 提供结构化活动跟踪；Pi 的活动通知依赖包含 `agent_settled` 与 UI prompt 事件的 CLI 版本，Hermes 依赖内建本地 TUI 的对应事件。其他目录项当前只声明基础终端能力；各 Provider 未声明的可选能力不得由 UI 猜测或展示。
 
-Agent 设置必须用单一页面展示应用级默认值和完整目录，不提供模型选择。Agent 操作确认默认选中“跳过确认”（`yolo`）。另一个选项使用各工具的默认设置。独立的 CleanCode MCP 页面提供默认开启的“新 Agent 默认启用 CleanCode MCP”开关，以及画布、TODO 和 Agent 协作三个分类开关。MCP 默认开关只初始化之后新建的 Agent，不能批量改写已有 Agent，且不支持 MCP 的 Provider 最终仍保持关闭。权限模式和 Provider 启动覆盖在下次启动或重启时生效。
+Agent 设置必须用单一页面展示应用级默认值和完整目录，不提供模型选择。“智能体权限”提供“Yolo”（`yolo`，默认）与“手动”（`manual`）两个选项。英文界面对应“Agent permissions”、“Yolo”和“Manual”。选择“手动”时沿用各工具的默认权限设置。独立的 CleanCode MCP 页面提供默认开启的“新 Agent 默认启用 CleanCode MCP”开关，以及画布、TODO 和 Agent 协作三个分类开关。MCP 默认开关只初始化之后新建的 Agent，不能批量改写已有 Agent，且不支持 MCP 的 Provider 最终仍保持关闭。权限模式和 Provider 启动覆盖在下次启动或重启时生效。
 
 完整目录按 `已安装` 与 `可安装` 分组。已安装项提供启用状态、默认标记、官方文档和可折叠的命令、附加参数、环境变量编辑；可安装项提供检测状态与官方安装文档，不自动执行安装命令。禁用只影响之后的创建候选，不得删除、隐藏或阻止已有 Agent 恢复。设置页不得展示 detector 版本、模型说明、能力说明堆叠或其他与当前决策无关的小字。
 
