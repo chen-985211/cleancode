@@ -102,6 +102,9 @@ describe('workspace defaults editor', () => {
     expect(screen.getByRole('button', { name: '减少 Test Agent 数量' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: '增加 Test Agent 数量' }))
     expect(screen.getByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(2)
+    const templates = within(screen.getByRole('region', { name: '模板' }))
+    expect(templates.queryByText('自动运行')).not.toBeInTheDocument()
+    expect(templates.queryByText('快捷执行栏')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '添加模板' }))
     expect(screen.getByRole('group', { name: '当前项目' })).toBeInTheDocument()
     expect(screen.getByRole('group', { name: '全局' })).toBeInTheDocument()
@@ -151,6 +154,14 @@ describe('workspace defaults editor', () => {
     }
     expect(screen.getByRole('button', { name: '添加 Agent' })).toBeEnabled()
     expect(screen.getByRole('button', { name: '添加模板' })).toBeEnabled()
+    const templates = within(screen.getByRole('region', { name: '模板' }))
+    for (const column of ['自动运行', '快捷执行栏']) {
+      expect(templates.getByText(column).closest('header')).toBeVisible()
+    }
+    for (const name of ['Frontend', 'API']) {
+      expect(templates.getByText(name)).toHaveAttribute('title', name)
+      expect(templates.getByRole('switch', { name: `将 ${name} 加入快捷执行栏` })).toBeEnabled()
+    }
     expect(screen.getByRole('switch', { name: '自动运行 API' })).toBeChecked()
     fireEvent.click(screen.getByRole('switch', { name: '自动运行 Frontend' }))
     fireEvent.click(screen.getByRole('button', { name: '增加 Test Agent 数量' }))
