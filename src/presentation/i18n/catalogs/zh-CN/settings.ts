@@ -112,6 +112,7 @@ export const zhCNSettingsMessages = {
   'settings.desktopOnly': '请在桌面应用中修改这些设置。',
 
   'settings.general.title': '通用',
+  'settings.general.system': '系统',
   'settings.interface.title': '用户界面',
   'settings.appearance.title': '外观',
   'settings.language': '语言',

@@ -116,6 +116,7 @@ export const enSettingsMessages = {
   'settings.desktopOnly': 'Change these settings in the desktop app.',
 
   'settings.general.title': 'General',
+  'settings.general.system': 'System',
   'settings.interface.title': 'User interface',
   'settings.appearance.title': 'Appearance',
   'settings.language': 'Language',
