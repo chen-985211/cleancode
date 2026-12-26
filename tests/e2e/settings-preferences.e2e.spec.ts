@@ -383,12 +383,18 @@ describe('application preferences in the desktop runtime', () => {
       await pane('工作区')
       await button('选择文件').waitFor()
       expect(await current.getByRole('heading', { level: 3 }).allTextContents()).toEqual([
-        '默认内容',
-        'Git 与目录',
-        '文件'
+        'Agent',
+        '模板'
       ])
+      const cards = current.locator('.settings-group-surface')
+      expect(await cards.count()).toBe(3)
+      const gaps = await cards.evaluateAll((elements) => {
+        const bounds = elements.map((element) => element.getBoundingClientRect())
+        return bounds.slice(1).map((rect, i) => rect.top - bounds[i].bottom)
+      })
+      expect(gaps).toEqual([16, 16])
       await capture('workspace-light')
-      expect(await settingsControlFill(button('新分支名称前缀'))).toBe(lightFill)
+      expect(await settingsControlFill(button('分支名前缀'))).toBe(lightFill)
       expect(await settingsControlFill(button('选择文件'))).toBe(lightFill)
       await pane('用户界面')
       await capture('canvas-light')
@@ -500,10 +506,10 @@ describe('application preferences in the desktop runtime', () => {
       expect(await settingsControlFill(button('重新检测'))).toBe(darkFill)
       expect(await segmentStyle(permissions)).toEqual(cursorStyle)
       await pane('工作区')
-      await button('新分支名称前缀').waitFor()
+      await button('分支名前缀').waitFor()
       expect(await current.getByRole('textbox').count()).toBe(0)
       expect(await current.getByRole('switch', { name: '预览新工作区' }).count()).toBe(0)
-      await button('新分支名称前缀').click()
+      await button('分支名前缀').click()
       await page.getByRole('menuitemradio', { name: '自定义' }).click()
       await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
       const custom = current.getByRole('textbox', { name: '自定义前缀' })
@@ -517,7 +523,7 @@ describe('application preferences in the desktop runtime', () => {
       await noOverflow()
       await capture('workspace-custom')
       await button('放弃无效修改').click()
-      await button('新分支名称前缀').click()
+      await button('分支名前缀').click()
       await page.getByRole('menuitemradio', { name: 'feat/' }).click()
       await page.locator('.choice-select-menu').waitFor({ state: 'detached' })
       await page.keyboard.press('Tab')
@@ -549,7 +555,7 @@ describe('application preferences in the desktop runtime', () => {
       await pane('工作区')
       await button('移除 local.ini').waitFor()
       await capture('workspace')
-      expect(await button('新分支名称前缀').textContent()).toContain('feat/')
+      expect(await button('分支名前缀').textContent()).toContain('feat/')
       expect(await current.getByRole('region', { name: '新工作区预览' }).count()).toBe(0)
       await button('返回工作区').click()
       await page.locator('#application-settings-dialog').waitFor({ state: 'hidden' })

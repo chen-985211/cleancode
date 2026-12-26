@@ -54,96 +54,95 @@ export function WorkspaceCreationFields({
   const baseLabel = t('settings.creation.base')
   const prefixLabel = t('settings.creation.prefix')
   return (
-    <>
-      <section className="workspace-creation">
-        <h3 className="settings-group-title">{t('settings.creation.options')}</h3>
-        <div className="settings-group-surface">
-          <div className="pref-row">
-            <div>
-              <strong>{locationLabel}</strong>
-              <p>
-                {t(
-                  creation.location === 'home'
-                    ? 'settings.creation.homeHelp'
-                    : 'settings.creation.nearHelp'
-                )}
-              </p>
-            </div>
-            <ChoiceSelect
-              label={locationLabel}
-              value={creation.location}
-              pointerPolicy="passthrough"
-              options={[
-                { value: 'nearby', label: t('settings.creation.near') },
-                { value: 'home', label: t('settings.creation.home') }
-              ]}
-              onChange={(value) => save({ location: value === 'home' ? 'home' : 'nearby' })}
-            />
-          </div>
-          <div className="pref-row">
-            <div>
-              <strong>{baseLabel}</strong>
-            </div>
-            <ChoiceSelect
-              label={baseLabel}
-              value={creation.base}
-              pointerPolicy="passthrough"
-              options={[
-                { value: 'remote', label: t('settings.creation.remote') },
-                { value: 'local', label: t('settings.creation.local') }
-              ]}
-              onChange={(value) => save({ base: value === 'local' ? 'local' : 'remote' })}
-            />
-          </div>
-          <div className="pref-row">
-            <div>
-              <strong>{prefixLabel}</strong>
-              {invalid && (
-                <p className="workspace-defaults-error" id={prefixError} role="alert">
-                  {t('settings.creation.invalidPrefix')}
-                </p>
-              )}
-            </div>
-            <div className="workspace-prefix">
-              <ChoiceSelect
-                label={prefixLabel}
-                value={custom ? 'custom' : creation.prefix}
-                pointerPolicy="passthrough"
-                options={[
-                  ...prefixes.map((value) => ({
-                    value,
-                    label: value || t('settings.creation.noPrefix')
-                  })),
-                  { value: 'custom', label: t('settings.creation.custom') }
-                ]}
-                onChange={(value) => {
-                  setEditingPrefix(value === 'custom')
-                  if (value !== 'custom') editPrefix(value)
-                }}
-              />
-              {custom && (
-                <input
-                  autoFocus={editingPrefix}
-                  onFocus={(event) => event.currentTarget.select()}
-                  aria-label={t('settings.creation.customPrefix')}
-                  aria-invalid={invalid}
-                  aria-describedby={invalid ? prefixError : undefined}
-                  value={prefix}
-                  maxLength={128}
-                  placeholder={t('settings.creation.prefixExample')}
-                  spellCheck={false}
-                  onChange={(event) => editPrefix(event.currentTarget.value)}
-                />
-              )}
-            </div>
-          </div>
+    <div
+      className="workspace-creation settings-group-surface"
+      role="group"
+      aria-label={t('settings.creation.options')}
+    >
+      <div className="pref-row">
+        <div>
+          <strong>{locationLabel}</strong>
+          <p>
+            {t(
+              creation.location === 'home'
+                ? 'settings.creation.homeHelp'
+                : 'settings.creation.nearHelp'
+            )}
+          </p>
         </div>
-      </section>
+        <ChoiceSelect
+          label={locationLabel}
+          value={creation.location}
+          pointerPolicy="passthrough"
+          options={[
+            { value: 'nearby', label: t('settings.creation.near') },
+            { value: 'home', label: t('settings.creation.home') }
+          ]}
+          onChange={(value) => save({ location: value === 'home' ? 'home' : 'nearby' })}
+        />
+      </div>
+      <div className="pref-row">
+        <div>
+          <strong>{baseLabel}</strong>
+        </div>
+        <ChoiceSelect
+          label={baseLabel}
+          value={creation.base}
+          pointerPolicy="passthrough"
+          options={[
+            { value: 'remote', label: t('settings.creation.remote') },
+            { value: 'local', label: t('settings.creation.local') }
+          ]}
+          onChange={(value) => save({ base: value === 'local' ? 'local' : 'remote' })}
+        />
+      </div>
+      <div className="pref-row">
+        <div>
+          <strong>{prefixLabel}</strong>
+          {invalid && (
+            <p className="workspace-defaults-error" id={prefixError} role="alert">
+              {t('settings.creation.invalidPrefix')}
+            </p>
+          )}
+        </div>
+        <div className="workspace-prefix">
+          <ChoiceSelect
+            label={prefixLabel}
+            value={custom ? 'custom' : creation.prefix}
+            pointerPolicy="passthrough"
+            options={[
+              ...prefixes.map((value) => ({
+                value,
+                label: value || t('settings.creation.noPrefix')
+              })),
+              { value: 'custom', label: t('settings.creation.custom') }
+            ]}
+            onChange={(value) => {
+              setEditingPrefix(value === 'custom')
+              if (value !== 'custom') editPrefix(value)
+            }}
+          />
+          {custom && (
+            <input
+              autoFocus={editingPrefix}
+              onFocus={(event) => event.currentTarget.select()}
+              aria-label={t('settings.creation.customPrefix')}
+              aria-invalid={invalid}
+              aria-describedby={invalid ? prefixError : undefined}
+              value={prefix}
+              maxLength={128}
+              placeholder={t('settings.creation.prefixExample')}
+              spellCheck={false}
+              onChange={(event) => editPrefix(event.currentTarget.value)}
+            />
+          )}
+        </div>
+      </div>
       <WorkspaceCopyFiles
         projectDirectory={projectDirectory}
         files={creation.files}
         onSave={(files) => save({ files })}
       />
-    </>
+    </div>
   )
 }

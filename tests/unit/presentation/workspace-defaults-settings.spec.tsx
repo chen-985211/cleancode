@@ -51,7 +51,7 @@ describe('workspace defaults in application settings', () => {
     const files = screen.getByRole('textbox', { name: '文件路径' })
     fireEvent.change(files, { target: { value: '../secrets' } })
     expect(files).toHaveAttribute('aria-invalid', 'true')
-    const choosePrefix = screen.getByRole('button', { name: '新分支名称前缀' })
+    const choosePrefix = screen.getByRole('button', { name: '分支名前缀' })
     expect(choosePrefix).toHaveTextContent('不添加前缀')
     fireEvent.click(choosePrefix)
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'feat/' }))
@@ -117,10 +117,8 @@ describe('workspace defaults in application settings', () => {
       )
       const pick = await screen.findByRole('button', { name: '选择文件' })
       expect(screen.getByRole('textbox', { name: '自定义前缀' })).not.toHaveFocus()
-      expect(screen.getByRole('button', { name: '新工作区的保存位置' })).toHaveTextContent(
-        '个人目录'
-      )
-      expect(screen.getByRole('button', { name: '新分支默认基于哪个分支' })).toHaveTextContent(
+      expect(screen.getByRole('button', { name: '工作区保存位置' })).toHaveTextContent('个人目录')
+      expect(screen.getByRole('button', { name: '默认基准分支' })).toHaveTextContent(
         '优先当前本地分支'
       )
       expect(screen.getByRole('textbox', { name: '自定义前缀' })).toHaveValue('team/')
@@ -211,10 +209,8 @@ describe('workspace defaults in application settings', () => {
       />
     )
     const switcher = screen.getByRole('button', { name: '切换项目：Second' })
-    const projectContext = screen.getByText('项目', {
-      selector: '.workspace-defaults-project-context-label'
-    })
-    expect(projectContext.parentElement).toContainElement(switcher)
+    expect(switcher).toHaveAccessibleDescription('仅对所选项目的新工作区生效。')
+    expect(screen.getByText('项目').closest('.pref-row')).toContainElement(switcher)
     expect(switcher).toHaveTextContent('/second')
     fireEvent.click(switcher)
     expect(screen.getByRole('menuitemradio', { name: 'Second' })).toHaveAttribute(
@@ -237,9 +233,9 @@ describe('workspace defaults in application settings', () => {
       })
     )
     for (const [label, choice] of [
-      ['新工作区的保存位置', '个人目录'],
-      ['新分支默认基于哪个分支', '优先当前本地分支'],
-      ['新分支名称前缀', 'fix/']
+      ['工作区保存位置', '个人目录'],
+      ['默认基准分支', '优先当前本地分支'],
+      ['分支名前缀', 'fix/']
     ]) {
       fireEvent.click(screen.getByRole('button', { name: label }))
       fireEvent.click(screen.getByRole('menuitemradio', { name: choice }))
@@ -255,7 +251,7 @@ describe('workspace defaults in application settings', () => {
     fireEvent.click(switcher)
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'First' }))
     expect(screen.getByRole('button', { name: '切换项目：First' })).toHaveFocus()
-    expect(await screen.findByRole('button', { name: '新分支名称前缀' })).toHaveTextContent(
+    expect(await screen.findByRole('button', { name: '分支名前缀' })).toHaveTextContent(
       '不添加前缀'
     )
     fireEvent.click(await screen.findByRole('button', { name: '添加 Agent' }))
@@ -271,7 +267,7 @@ describe('workspace defaults in application settings', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Second' })).toHaveFocus()
     fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(1)
-    expect(screen.getByRole('button', { name: '新分支名称前缀' })).toHaveTextContent('fix/')
+    expect(screen.getByRole('button', { name: '分支名前缀' })).toHaveTextContent('fix/')
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
     expect(apply).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

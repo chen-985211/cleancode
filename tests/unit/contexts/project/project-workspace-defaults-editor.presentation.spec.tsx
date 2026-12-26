@@ -75,12 +75,16 @@ describe('workspace defaults editor', () => {
       )
     }
     render(<SettingsEditor />)
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Agent',
+      '模板'
+    ])
+    const creation = screen.getByRole('group', { name: '目录、分支与文件' })
+    expect(within(creation).getByRole('button', { name: '手动输入路径' })).toBeEnabled()
+    expect(within(creation).getByRole('button', { name: '分支名前缀' })).toBeEnabled()
     expect(screen.getByRole('region', { name: 'Agent' }).querySelector('header p')).toBeNull()
     expect(
-      screen
-        .getByRole('button', { name: '新分支默认基于哪个分支' })
-        .closest('.pref-row')
-        ?.querySelector('p')
+      screen.getByRole('button', { name: '默认基准分支' }).closest('.pref-row')?.querySelector('p')
     ).toBeNull()
     expect(screen.getByText('复制 .env 前请检查其中的密钥。')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '添加 Agent' }))
@@ -126,10 +130,14 @@ describe('workspace defaults editor', () => {
     }
     render(<Editor />)
     const toggle = (id: string) => screen.getByRole('switch', { name: `将 ${id} 加入快捷执行栏` })
+    const limit = '最多可将 5 个模板加入快捷执行栏。'
+    expect(screen.queryByText(limit)).toBeNull()
     expect(toggle('0')).not.toBeChecked()
     for (const { id } of templates.slice(0, 5)) fireEvent.click(toggle(id))
+    expect(screen.getByText(limit)).toBeVisible()
     expect(toggle('5')).toBeDisabled()
     fireEvent.click(toggle('0'))
+    expect(screen.queryByText(limit)).toBeNull()
     expect(toggle('5')).toBeEnabled()
     fireEvent.click(toggle('5'))
     expect(toggle('5')).toBeChecked()

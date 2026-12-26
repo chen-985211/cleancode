@@ -30,17 +30,17 @@
 
 Agent 页的文案与布局以改版前的 `a24a66f4` 为准。页头、分组标题、普通操作按钮和智能体权限的分段控件沿用设置页的统一样式。以下是还原时的对照记录。使用 macOS 上的 Electron 分别检查中文浅色、中文深色、英文浅色、英文窄窗和展开启动配置的状态。五组截图中，Agent 正文与旧版逐像素一致，设置页共用导航保留现状。`pnpm build` 和 `pnpm verify:quick` 通过，覆盖 70 个单元用例和 1 个设置桌面用例，包括权限切换、重新检测和草稿保留。
 
-| 页面     | 操作与通过条件                                                                                                                | 回归证据                                                                                                           |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 通用     | 语言、后台运行、防休眠和浏览器依次排在同一张卡片内，行间用细线分隔，无分组标题。切换中英文仍能切回，不出现默认外部编辑器。    | `general.png`、`english.png`                                                                                       |
-| 用户界面 | 外观、画布和 TODO 同页显示。主题使用图标和文字，只有当前选项高亮。增减字号同步生效。窄窗最大字号下，英文主题选项完整显示。    | `appearance.png`、`compact.png`、`english-compact.png`                                                             |
-| 快捷键   | 打开查找后直接按组合键，只显示对应操作。清空、退出查找和离开页面后返回时，焦点和筛选状态符合 UI 契约。                        | `shortcuts.png`、`application-settings-preferences.spec.tsx`                                                       |
-| 通知     | 六类事件各有三个独立复选框。勾选等待输入的声音，切走再返回，仍保留选择。                                                      | `notifications.png`                                                                                                |
-| 画布分组 | 浅色和深色下，主画布和画布预览均为同一纯色，无点阵。拖动对比度只改变底色明暗。切换节点定位方式时，预览中的目标随之移动。      | `canvas-light.png`、`canvas.png`、`workbench-dark.png`                                                             |
-| 终端     | 顶部始终显示只读预览，无预览开关。调整字号、光标形状和闪烁后重新进入，预览反映已保存的设置。                                  | `terminal.png`、`terminal-settings-interaction.spec.tsx`                                                           |
-| 工作区   | 不显示预览与开关。默认内容、Git 与目录、文件各自成组。切换项目后显示对应配置。选择前缀后按 Tab 可选文件，路径和前缀独立校验。 | `workspace-full.png`、`workspace-files.png`、`workspace-english-large.png`、`workspace-defaults-settings.spec.tsx` |
-| Agent    | 智能体权限显示 Yolo 和手动（Manual）。宽窗单行，窄窗可换行。下方直接列出工具。重新检测保留草稿，旧结果不覆盖新结果。          | `agents-light.png`、`agents.png`、`agents-english-compact.png`、`agent.settings-pane.presentation.spec.tsx`        |
-| 分类导航 | 宽窗侧栏与窄窗菜单顺序一致，CleanCode MCP 后依次为问题反馈、关于。                                                            | `general.png`、`application-settings.spec.tsx`、`settings-preferences.e2e.spec.ts`                                 |
+| 页面     | 操作与通过条件                                                                                                             | 回归证据                                                                                                           |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 通用     | 语言、后台运行、防休眠和浏览器依次排在同一张卡片内，行间用细线分隔，无分组标题。切换中英文仍能切回，不出现默认外部编辑器。 | `general.png`、`english.png`                                                                                       |
+| 用户界面 | 外观、画布和 TODO 同页显示。主题使用图标和文字，只有当前选项高亮。增减字号同步生效。窄窗最大字号下，英文主题选项完整显示。 | `appearance.png`、`compact.png`、`english-compact.png`                                                             |
+| 快捷键   | 打开查找后直接按组合键，只显示对应操作。清空、退出查找和离开页面后返回时，焦点和筛选状态符合 UI 契约。                     | `shortcuts.png`、`application-settings-preferences.spec.tsx`                                                       |
+| 通知     | 六类事件各有三个独立复选框。勾选等待输入的声音，切走再返回，仍保留选择。                                                   | `notifications.png`                                                                                                |
+| 画布分组 | 浅色和深色下，主画布和画布预览均为同一纯色，无点阵。拖动对比度只改变底色明暗。切换节点定位方式时，预览中的目标随之移动。   | `canvas-light.png`、`canvas.png`、`workbench-dark.png`                                                             |
+| 终端     | 顶部始终显示只读预览，无预览开关。调整字号、光标形状和闪烁后重新进入，预览反映已保存的设置。                               | `terminal.png`、`terminal-settings-interaction.spec.tsx`                                                           |
+| 工作区   | 项目、默认内容和创建选项各用一张卡片。切换项目后显示对应配置。选择前缀后按 Tab 可选文件，路径和前缀独立校验。              | `workspace-full.png`、`workspace-files.png`、`workspace-english-large.png`、`workspace-defaults-settings.spec.tsx` |
+| Agent    | 智能体权限显示 Yolo 和手动（Manual）。宽窗单行，窄窗可换行。下方直接列出工具。重新检测保留草稿，旧结果不覆盖新结果。       | `agents-light.png`、`agents.png`、`agents-english-compact.png`、`agent.settings-pane.presentation.spec.tsx`        |
+| 分类导航 | 宽窗侧栏与窄窗菜单顺序一致，CleanCode MCP 后依次为问题反馈、关于。                                                         | `general.png`、`application-settings.spec.tsx`、`settings-preferences.e2e.spec.ts`                                 |
 
 ## 共用检查
 
@@ -90,6 +90,7 @@ Agent 页的文案与布局以改版前的 `a24a66f4` 为准。页头、分组�
 
 ## 7 · 工作区
 
+- 项目名称、路径与适用范围放在首张卡片。第二张卡片只显示 Agent 与模板两个同级标题，选满五个快捷执行模板时才提示上限。第三张卡片依次显示保存位置、基准分支、分支名前缀和文件复制。卡片之间留 16 px，不再重复显示分组标题。
 - 在 600 像素宽的英文界面中将字号调到最大，文件操作按钮文字仍在边框内，下拉框与文件操作对齐。
 - 在两个项目中分别设置目录、基准分支和前缀。切换项目后配置互不影响。创建时可更改分支与名称，已有目录不移动，Agent 数量和模板选项仍按项目生效。
 - 打开工作区设置时没有预览图、预览开关或空白文本框。选择不加前缀、`feat/`、`fix/` 或自定义，重新进入后仍能查看并编辑。非法前缀不妨碍文件保存，非法文件路径也不妨碍前缀保存。

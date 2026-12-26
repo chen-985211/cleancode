@@ -22,10 +22,12 @@ type ProjectMenuInitialFocus = 'container' | 'first' | 'last'
 export function WorkspaceDefaultsProjectPicker({
   projects,
   selected,
+  descriptionId,
   onSelect
 }: {
   readonly projects: readonly ProjectChoice[]
   readonly selected: ProjectChoice
+  readonly descriptionId?: string
   readonly onSelect: (id: string) => void
 }) {
   const { t } = useI18n()
@@ -83,6 +85,7 @@ export function WorkspaceDefaultsProjectPicker({
         type="button"
         className="workspace-defaults-project-trigger directional-menu-trigger settings-action"
         aria-label={t('workspaceDefaults.switchProject', { name: selected.name })}
+        aria-describedby={descriptionId}
         title={selected.directory}
         aria-haspopup="menu"
         aria-expanded={open}

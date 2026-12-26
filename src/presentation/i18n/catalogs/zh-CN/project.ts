@@ -136,7 +136,7 @@ export const zhCNProjectMessages = {
   'workspaceDefaults.noProjects': '添加项目后，可以在这里配置工作区默认内容。',
   'workspaceDefaults.retry': '重试',
   'workspaceDefaults.title': '工作区默认内容',
-  'workspaceDefaults.description': '只对这个项目新建的工作区生效。',
+  'workspaceDefaults.description': '仅对所选项目的新工作区生效。',
   'workspaceDefaults.templates': '模板',
   'workspaceDefaults.noTemplates': '还没有模板。先在画布中选中终端，保存为模板。',
   'workspaceDefaults.run': '自动运行 {name}',
