@@ -8,6 +8,7 @@ import {
   displayOptions,
   fonts,
   subscribeDisplay,
+  terminalTypographyDefaults,
   updateDisplay,
   watchTerminalDisplay
 } from '../../../../contexts/run/presentation/terminal-surface/terminalDisplay'
@@ -16,7 +17,7 @@ import {
   readTerminalSourceTheme
 } from '../../../../contexts/run/presentation/terminal-surface/terminalTheme'
 import {
-  PreferenceRow,
+  ResettableNumberRow,
   PreferenceSelect,
   PreferenceSegments,
   PreferenceGroup,
@@ -52,6 +53,7 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
           min={11}
           max={22}
           value={data.size}
+          defaultValue={terminalTypographyDefaults.size}
           change={(size) => updateDisplay({ size })}
         />
         {(
@@ -61,24 +63,36 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
           ] as const
         ).map(([key, min, max, step]) => {
           const title = t(`settings.term.${key}`)
+          const unit = key === 'spacing' ? t('settings.unit.pixels') : undefined
+          const change = (value: number) => updateDisplay({ [key]: value })
           return (
-            <PreferenceRow title={title} key={key}>
-              <label className="pref-range">
-                <input
-                  aria-label={title}
-                  type="range"
-                  min={min}
-                  max={max}
-                  step={step}
-                  value={data[key]}
-                  onChange={(e) => updateDisplay({ [key]: e.currentTarget.valueAsNumber })}
-                />
-                <output>
-                  {data[key]}
-                  {key === 'spacing' ? ' ' + t('settings.unit.pixels') : ''}
-                </output>
-              </label>
-            </PreferenceRow>
+            <ResettableNumberRow
+              key={key}
+              title={title}
+              value={data[key]}
+              defaultValue={terminalTypographyDefaults[key]}
+              unit={unit}
+              change={change}
+            >
+              {(inputRef) => (
+                <label className="pref-range">
+                  <input
+                    aria-label={title}
+                    ref={inputRef}
+                    type="range"
+                    min={min}
+                    max={max}
+                    step={step}
+                    value={data[key]}
+                    onChange={(e) => change(e.currentTarget.valueAsNumber)}
+                  />
+                  <output>
+                    {data[key]}
+                    {unit && ' ' + unit}
+                  </output>
+                </label>
+              )}
+            </ResettableNumberRow>
           )
         })}
         <PreferenceToggle
@@ -106,6 +120,9 @@ export function TerminalDisplayPreferences({ shell }: { shell: string }) {
     </>
   )
 }
+
+const previewRows = 5
+
 function Preview() {
   const ref = useRef<HTMLDivElement>(null)
   const { t } = useI18n()
@@ -120,13 +137,16 @@ function Preview() {
       disableStdin: true,
       allowProposedApi: true,
       scrollback: 0,
+      rows: previewRows,
       cursorInactiveStyle: 'none'
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(el)
     const adjust = () => {
-      fit.fit()
+      // A new font can be measured before the preview grows. Fitting rows then drops the first lines.
+      const cols = fit.proposeDimensions()?.cols
+      if (cols && cols !== term.cols) term.resize(cols, previewRows)
       term.options.cursorInactiveStyle = display().cursor
     }
     const stop = watchTerminalDisplay(term, adjust)
@@ -153,7 +173,9 @@ function Preview() {
   return (
     <div
       className="pref-xterm"
-      style={{ height: Math.max(136, Math.ceil(display().size * display().height * 1.3) * 5 + 28) }}
+      style={{
+        height: Math.max(136, Math.ceil(display().size * display().height * 1.3) * previewRows + 28)
+      }}
       data-blink={display().blink}
       ref={ref}
       aria-label={message}

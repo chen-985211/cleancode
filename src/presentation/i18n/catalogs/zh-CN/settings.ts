@@ -5,6 +5,7 @@ export const zhCNSettingsMessages = {
   'settings.unit.pixels': 'px',
 
   'settings.look.system': '跟随系统',
+  'settings.resetValue': '将{name}恢复为默认值 {value}',
   'settings.increase': '增大{name}',
   'settings.decrease': '减小{name}',
   'settings.canvas.preview': '画布预览',

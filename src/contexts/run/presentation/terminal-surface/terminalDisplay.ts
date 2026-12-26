@@ -9,6 +9,7 @@ export const fonts = [
   'JetBrains Mono',
   'Cascadia Code'
 ] as const
+export const terminalTypographyDefaults = { size: 13, height: 1.32, spacing: 0 } as const
 const cursors = ['bar', 'underline', 'block'] as const
 const storageKey = 'cleancode.terminal-display.v1'
 const family = 'SFMono-Regular, Cascadia Mono, Consolas, Liberation Mono, Menlo, monospace'
@@ -23,9 +24,9 @@ function load() {
   }
   return {
     font: fonts.find((f) => f === d.font) ?? fonts[0],
-    size: Math.round(limit(d.size, 11, 22, 13)),
-    height: limit(d.height, 1, 2, 1.32),
-    spacing: limit(d.spacing, -1, 3, 0),
+    size: Math.round(limit(d.size, 11, 22, terminalTypographyDefaults.size)),
+    height: limit(d.height, 1, 2, terminalTypographyDefaults.height),
+    spacing: limit(d.spacing, -1, 3, terminalTypographyDefaults.spacing),
     cursor: cursors.find((c) => c === d.cursor) ?? 'block',
     blink: d.blink !== false,
     ligature: d.ligature === true,

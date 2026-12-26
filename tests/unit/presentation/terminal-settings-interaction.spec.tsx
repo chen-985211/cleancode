@@ -2,6 +2,13 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import { TerminalSettingsPane } from '../../../src/presentation/app-shell/app-features/settings/TerminalSettingsPane'
 import type { TerminalScrollbackRows } from '../../../src/contexts/run/application/dto/TerminalRuntimeSettings'
+import {
+  display,
+  updateDisplay
+} from '../../../src/contexts/run/presentation/terminal-surface/terminalDisplay'
+
+const initialDisplay = display()
+beforeEach(() => updateDisplay(initialDisplay))
 
 function Harness() {
   const [rows, setRows] = useState<TerminalScrollbackRows>(1000)
@@ -59,6 +66,33 @@ it('lets Escape reach the settings surface when no drag is active', () => {
   )
   fireEvent.keyDown(screen.getAllByRole('radio')[0], { key: 'Escape' })
   expect(escape).toHaveBeenCalledOnce()
+})
+
+it('restores only the changed terminal metric and returns focus to its control', () => {
+  render(<Harness />)
+  const size = screen.getByRole('spinbutton', { name: '终端字号' })
+  const height = screen.getByRole('slider', { name: '行高' })
+  const spacing = screen.getByRole('slider', { name: '字间距' })
+  const resets = () => screen.queryAllByRole('button', { name: /恢复为默认值/ })
+  expect(resets()).toHaveLength(0)
+
+  fireEvent.change(size, { target: { value: '16' } })
+  fireEvent.change(height, { target: { value: '1.5' } })
+  fireEvent.change(spacing, { target: { value: '-0.5' } })
+  fireEvent.click(screen.getByRole('button', { name: '将终端字号恢复为默认值 13 px' }))
+  expect(size).toHaveFocus()
+  expect(size).toHaveValue(13)
+  expect(height).toHaveValue('1.5')
+  expect(spacing).toHaveValue('-0.5')
+  expect(resets()).toHaveLength(2)
+
+  fireEvent.click(screen.getByRole('button', { name: '将行高恢复为默认值 1.32' }))
+  expect(height).toHaveFocus()
+  expect(height).toHaveValue('1.32')
+  fireEvent.click(screen.getByRole('button', { name: '将字间距恢复为默认值 0 px' }))
+  expect(spacing).toHaveFocus()
+  expect(spacing).toHaveValue('0')
+  expect(resets()).toHaveLength(0)
 })
 
 it('keeps the live preview visible while editing and reopening terminal settings', () => {

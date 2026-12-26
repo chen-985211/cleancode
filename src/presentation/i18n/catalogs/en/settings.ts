@@ -7,6 +7,7 @@ export const enSettingsMessages = {
   'settings.unit.pixels': 'px',
 
   'settings.look.system': 'Match system',
+  'settings.resetValue': 'Reset {name} to {value}',
   'settings.increase': 'Increase {name}',
   'settings.decrease': 'Decrease {name}',
   'settings.canvas.preview': 'Canvas preview',
