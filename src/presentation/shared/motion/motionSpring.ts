@@ -1,4 +1,3 @@
-import { motionScale } from './motionPreference'
 export interface SpringAxis {
   readonly value: number
   readonly velocity: number
@@ -35,9 +34,6 @@ export function advanceSpringAxis(
     return axis
   }
 
-  const scale = motionScale()
-  if (scale === 0) return { value: target, velocity: 0 }
-  elapsedSeconds /= scale
   const stepCount = Math.max(1, Math.ceil(elapsedSeconds / maximumSpringStepSeconds))
   const stepSeconds = elapsedSeconds / stepCount
   let nextAxis = axis

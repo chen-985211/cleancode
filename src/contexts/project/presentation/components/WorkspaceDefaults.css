@@ -32,7 +32,7 @@
   border-top: 1px solid var(--cc-border);
 }
 .workspace-defaults-sections header {
-  padding-block: var(--ui-gap, 13px);
+  padding-block: 13px;
 }
 .workspace-defaults-sections h4 {
   margin: 0;

@@ -128,7 +128,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .application-settings-navigation
   :is(
-    [data-selection-motion-option='canvas'],
+    [data-selection-motion-option='workspace'],
     [data-selection-motion-option='agents'],
     [data-selection-motion-option='storage']
   ) {
@@ -137,7 +137,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 
 .application-settings-navigation
   :is(
-    [data-selection-motion-option='canvas'],
+    [data-selection-motion-option='workspace'],
     [data-selection-motion-option='agents'],
     [data-selection-motion-option='storage']
   )::after {
@@ -154,7 +154,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: calc(20px + var(--ui-gap, 13px));
+  min-height: 33px;
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
@@ -641,9 +641,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 @media (max-width: 850px) {
-  :is(.canvas-settings-pane, .terminal-settings-pane)
-    .elastic-segment
-    :is(button, .elastic-segment__material span) {
+  .terminal-settings-pane .elastic-segment :is(button, .elastic-segment__material span) {
     padding-inline: 9px;
     font-size: 12px;
   }

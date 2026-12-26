@@ -96,7 +96,7 @@ describe('application preferences in the desktop runtime', () => {
         expect(await current.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       await button('设置').click()
       await page.getByRole('heading', { name: '通用', exact: true }).waitFor()
-      expect(await nav.getByRole('button').count()).toBe(13)
+      expect(await nav.getByRole('button').count()).toBe(11)
       expect(await page.getByText('默认外部编辑器').count()).toBe(0)
       await capture('general')
       const sideColor = await nav.evaluate((el) => getComputedStyle(el).backgroundColor)
@@ -147,9 +147,9 @@ describe('application preferences in the desktop runtime', () => {
       await page.setViewportSize(wide)
       await page
         .locator('.application-settings-navigation')
-        .getByRole('button', { name: 'Appearance', exact: true })
+        .getByRole('button', { name: 'User interface', exact: true })
         .click()
-      await page.getByRole('heading', { name: 'Appearance', exact: true }).waitFor()
+      await page.getByRole('heading', { name: 'User interface', exact: true }).waitFor()
       const englishTheme = current.getByRole('radiogroup', { name: 'Theme', exact: true })
       expect(await englishTheme.getByRole('radio', { name: 'Match system' }).isChecked()).toBe(true)
       const font = current.getByRole('spinbutton', { name: 'Interface font size' })
@@ -168,8 +168,17 @@ describe('application preferences in the desktop runtime', () => {
       await page.setViewportSize(wide)
       await page
         .locator('.application-settings-navigation')
-        .getByRole('button', { name: 'Appearance', exact: true })
+        .getByRole('button', { name: 'User interface', exact: true })
         .click()
+      await page.setViewportSize({ width: 390, height: 720 })
+      await page.locator('.application-settings-picker').waitFor()
+      expect(
+        await englishTheme.evaluate((el) =>
+          [el, ...el.querySelectorAll('button')].every(
+            (item) => item.scrollWidth <= item.clientWidth + 1
+          )
+        )
+      ).toBe(true)
       await font.fill('14')
       await page.setViewportSize({ width: 600, height: 730 })
       await page.locator('.application-settings-picker').waitFor()
@@ -183,45 +192,35 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('heading', { name: 'General', exact: true }).waitFor()
       await button('Language').click()
       await page.getByRole('menuitemradio', { name: '简体中文' }).click()
-      await pane('外观')
+      await pane('用户界面')
       await capture('appearance')
       const themes = current.getByRole('radiogroup', { name: '主题' })
-      const previews = themes.locator('.theme-option__preview')
-      const previewSizes = await previews.evaluateAll((cards) =>
-        cards.map((card) => {
-          const style = getComputedStyle(card)
-          return [style.width, style.height]
-        })
-      )
-      expect(previewSizes).toEqual(Array(3).fill(['144px', '90px']))
+      const themeOptions = themes.getByRole('radio')
+      expect(await themeOptions.allTextContents()).toEqual(['浅色', '深色', '跟随系统'])
+      expect(await themeOptions.locator('svg').count()).toBe(3)
+      expect(await themes.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(36)
+      expect(await current.getByRole('heading', { level: 3 }).allTextContents()).toEqual([
+        '外观',
+        '画布',
+        'TODO'
+      ])
       const fontSize = () =>
         nav
-          .getByRole('button', { name: '外观' })
+          .getByRole('button', { name: '用户界面' })
           .evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
       const initialSize = await fontSize()
       await button('增大界面字号').click()
       expect(await fontSize()).toBe(initialSize + 1)
       await button('减小界面字号').click()
-      const spacing = () =>
-        nav
-          .getByRole('button', { name: '外观' })
-          .evaluate((el) => el.getBoundingClientRect().height)
-      const standard = await spacing()
-      await page.getByRole('radio', { name: '紧凑', exact: true }).click()
-      expect(await spacing()).toBeLessThan(standard)
-      await page
-        .getByRole('radiogroup', { name: '界面间距' })
-        .getByRole('radio', { name: '标准', exact: true })
-        .click()
+      expect(await current.getByText(/界面间距|界面动画/).count()).toBe(0)
       const canvas = page.locator('.canvas-surface .react-flow').first()
       const contrast = page.getByRole('slider', { name: '背景对比度' })
       const previewColor = async () => {
         const color = await solidCanvasColor(canvas)
         expect(await solidCanvasColor(page.getByRole('img', { name: '画布预览' }))).toBe(color)
-        expect(await solidCanvasColor(current.locator('.canvas-focus-preview'))).toBe(color)
         return color
       }
-      await page.getByText('浅色', { exact: true }).click()
+      await themes.getByRole('radio', { name: '浅色' }).click()
       await page.locator('html[data-theme="light"]').waitFor()
       await pane('Agent')
       await button('重新检测').waitFor()
@@ -248,7 +247,7 @@ describe('application preferences in the desktop runtime', () => {
         '文件'
       ])
       await capture('workspace-light')
-      await pane('画布')
+      await pane('用户界面')
       await capture('canvas-light')
       const initialLight = await previewColor()
       await contrast.press('Home')
@@ -256,17 +255,17 @@ describe('application preferences in the desktop runtime', () => {
       await contrast.press('End')
       expect(new Set([initialLight, lowLight, await previewColor()]).size).toBe(3)
       await contrast.press('Home')
-      await pane('外观')
-      await page.getByText('深色', { exact: true }).click()
+      await themes.getByRole('radio', { name: '深色' }).click()
       await page.locator('html[data-theme="dark"]').waitFor()
       await page.setViewportSize({ width: 620, height: 740 })
       await button('设置导航').waitFor()
       await noOverflow()
-      expect(await current.locator('.theme-option__check:visible').count()).toBe(1)
+      expect(await themes.getByRole('radio', { name: '深色' }).isChecked()).toBe(true)
       await capture('compact')
       await button('设置导航').click()
-      await page.getByRole('menuitemradio', { name: '画布', exact: true }).click()
-      await page.getByRole('heading', { name: '画布', exact: true }).waitFor()
+      expect(await page.getByRole('menuitemradio').count()).toBe(11)
+      await page.getByRole('menuitemradio', { name: '用户界面', exact: true }).click()
+      await current.getByRole('heading', { name: '画布' }).waitFor()
       await noOverflow()
       await page.setViewportSize(wide)
       await capture('canvas')

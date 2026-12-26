@@ -59,12 +59,18 @@ it('leaves shortcut search and recording behind when switching pages', () => {
   )
 })
 
-it('groups general options and previews theme, density and canvas changes directly', () => {
+it('groups appearance, canvas and TODO controls on one user interface page', () => {
   render(<SettingsHarness initiallyOpen />)
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
   click('通用')
   expect(screen.getByRole('heading', { name: '使用偏好' })).toBeVisible()
-  click('外观')
+  click('用户界面')
+  expect(
+    screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+  ).toEqual(['外观', '画布', 'TODO'])
+  expect(screen.queryByText('界面间距')).not.toBeInTheDocument()
+  expect(screen.queryByText('界面动画')).not.toBeInTheDocument()
+  expect(screen.getByRole('radiogroup', { name: '将待办拖到 Agent 后' })).toBeVisible()
   const theme = within(screen.getByRole('radiogroup', { name: '主题' }))
   const system = theme.getByRole('radio', { name: '跟随系统' })
   const dark = theme.getByRole('radio', { name: '深色' })
@@ -74,11 +80,8 @@ it('groups general options and previews theme, density and canvas changes direct
   fireEvent.click(system)
   expect(system).toBeChecked()
   expect(dark).not.toBeChecked()
-  fireEvent.click(screen.getByRole('radio', { name: '紧凑' }))
-  expect(screen.getByRole('radio', { name: '紧凑' })).toBeChecked()
   click('增大界面字号')
   expect(screen.getByRole('spinbutton', { name: '界面字号' })).toHaveValue(15)
-  click('画布')
   const preview = screen.getByRole('img', { name: '画布预览' })
   const contrast = screen.getByRole('slider', { name: '背景对比度' })
   fireEvent.change(contrast, { target: { value: '75' } })

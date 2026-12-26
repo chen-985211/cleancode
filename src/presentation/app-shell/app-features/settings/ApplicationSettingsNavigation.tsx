@@ -1,6 +1,6 @@
 import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives'
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
-import { CircleHalfIcon } from '@phosphor-icons/react/dist/csr/CircleHalf'
+import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import {
   useCallback,
@@ -11,9 +11,7 @@ import {
   type RefObject
 } from 'react'
 import { KeyboardIcon } from '@phosphor-icons/react/dist/csr/Keyboard'
-import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
 import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { NotepadIcon } from '@phosphor-icons/react/dist/csr/Notepad'
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
 import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
 import { PlugsConnectedIcon } from '@phosphor-icons/react/dist/csr/PlugsConnected'
@@ -29,12 +27,10 @@ import {
 
 const panes = {
   general: { icon: GearSixIcon, titleKey: 'settings.general.title' },
-  appearance: { icon: CircleHalfIcon, titleKey: 'settings.appearance.title' },
+  appearance: { icon: PaletteIcon, titleKey: 'settings.interface.title' },
   shortcuts: { icon: KeyboardIcon, titleKey: 'settings.shortcuts.title' },
   notify: { icon: BellIcon, titleKey: 'settings.notify.title' },
-  canvas: { icon: SquaresFourIcon, titleKey: 'settings.canvas.title' },
   workspace: { icon: GitBranchIcon, titleKey: 'settings.workspace.title' },
-  todo: { icon: NotepadIcon, titleKey: 'todo.settings' },
   terminal: { icon: TerminalCommandIcon, titleKey: 'settings.terminal.title' },
   agents: { icon: RobotIcon, titleKey: 'settings.agents.title' },
   mcp: { icon: PlugsConnectedIcon, titleKey: 'settings.mcp.title' },
