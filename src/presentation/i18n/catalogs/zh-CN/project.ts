@@ -124,7 +124,6 @@ export const zhCNProjectMessages = {
   'workspaceDefaults.projectSource': '当前项目',
   'workspaceDefaults.globalSource': '全局',
   'workspaceDefaults.remove': '移除 {name}',
-  'workspaceDefaults.agentSummary': '{name} × {count}',
   'workspaceDefaults.quantity': '{name} 数量',
   'workspaceDefaults.increase': '增加 {name} 数量',
   'workspaceDefaults.decrease': '减少 {name} 数量',

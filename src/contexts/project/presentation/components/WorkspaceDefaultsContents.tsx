@@ -1,5 +1,4 @@
-import { useId, useState, type ComponentProps, type ReactNode, type MouseEvent } from 'react'
-import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight'
+import { useState, type ComponentProps, type ReactNode, type MouseEvent } from 'react'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe'
 import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
@@ -101,8 +100,6 @@ export function WorkspaceDefaultsContents({
             provider?.name ?? t('workspaceDefaults.unavailable', { name: agent.providerId })
           return {
             id: agent.providerId,
-            summary: t('workspaceDefaults.agentSummary', { name, count: agent.count }),
-            unavailable: !provider,
             content: (
               <div className="workspace-defaults-row">
                 <span className="workspace-defaults-glyph">
@@ -179,8 +176,6 @@ export function WorkspaceDefaultsContents({
           const source = template?.source
           return {
             id: selected.templateId,
-            summary: name,
-            unavailable: !template,
             content: (
               <div className="workspace-defaults-row">
                 <span className="workspace-defaults-glyph">
@@ -258,59 +253,18 @@ function DefaultsSection({
   hint
 }: {
   readonly title: string
-  readonly rows: readonly {
-    id: string
-    summary: string
-    unavailable: boolean
-    content: ReactNode
-  }[]
+  readonly rows: ComponentProps<typeof WorkspaceDefaultsRows>['rows']
   readonly picker: ComponentProps<typeof WorkspaceDefaultsPicker>
   readonly hint?: string
 }) {
-  const { locale } = useI18n()
-  const summaryId = useId()
-  const [expanded, setExpanded] = useState(() => rows.some((row) => row.unavailable))
-  const collapsed = rows.length > 0 && !expanded
-  const summary = collapsed
-    ? new Intl.ListFormat(locale, { style: 'narrow' }).format(rows.map((row) => row.summary))
-    : undefined
   return (
     <section aria-label={title}>
       <header>
-        <h3>
-          {rows.length ? (
-            <button
-              type="button"
-              className="workspace-defaults-disclosure"
-              aria-label={title}
-              aria-expanded={expanded}
-              aria-describedby={collapsed ? summaryId : undefined}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {title}
-              <CaretRightIcon size={13} aria-hidden="true" />
-              {collapsed && (
-                <span id={summaryId} title={summary}>
-                  {summary}
-                </span>
-              )}
-            </button>
-          ) : (
-            title
-          )}
-        </h3>
-        {!collapsed && (
-          <WorkspaceDefaultsPicker
-            {...picker}
-            onAdd={(id) => {
-              setExpanded(true)
-              picker.onAdd(id)
-            }}
-          />
-        )}
+        <h3>{title}</h3>
+        <WorkspaceDefaultsPicker {...picker} />
       </header>
       {hint && <p className="workspace-defaults-limit">{hint}</p>}
-      <WorkspaceDefaultsRows rows={collapsed ? [] : rows} />
+      <WorkspaceDefaultsRows rows={rows} />
     </section>
   )
 }
