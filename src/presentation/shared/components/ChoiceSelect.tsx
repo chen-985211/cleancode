@@ -1,6 +1,6 @@
 import '../styles/choice-select.css'
 import { focusChoiceMenu, navigateChoiceMenu } from '../menus/choiceMenuNavigation'
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
@@ -34,7 +34,11 @@ export function ChoiceSelect({
     readonly loading?: string
     readonly onOpen: () => void
   }
-  readonly action?: { readonly label: string; readonly onSelect: () => void }
+  readonly action?: {
+    readonly label: string
+    readonly icon?: ReactNode
+    readonly onSelect: () => void
+  }
   readonly options: readonly {
     readonly value: string
     readonly label: string
@@ -52,6 +56,7 @@ export function ChoiceSelect({
   const searchInput = useRef<HTMLInputElement>(null)
   const results = useRef<HTMLDivElement>(null)
   const searchable = Boolean(search)
+  const menuWidth = searchable ? 272 : action ? 224 : 200
   const filter = query.trim().toLowerCase()
   const visible =
     searchable && filter
@@ -78,11 +83,7 @@ export function ChoiceSelect({
     const positionMenu = () => {
       if (!anchor.current) return
       const rect = anchor.current.getBoundingClientRect()
-      const width = Math.min(
-        300,
-        Math.max(searchable ? 272 : 200, rect.width),
-        window.innerWidth - 32
-      )
+      const width = Math.min(300, Math.max(menuWidth, rect.width), window.innerWidth - 32)
       const left = align === 'end' ? rect.right - width : rect.left
       const below = window.innerHeight - rect.bottom - 22
       const upward = below < 180 && rect.top > below
@@ -140,15 +141,14 @@ export function ChoiceSelect({
       window.removeEventListener('resize', positionMenu)
       document.removeEventListener('scroll', scroll, true)
     }
-  }, [open, align, searchable])
+  }, [open, align, menuWidth])
   useLayoutEffect(() => {
     const menu = results.current ?? popup.current
     if (!open || !menu || !position.maxHeight || initialFocus.current !== 'container') return
     if (searchable) menu.scrollTop = 0
     if (query) return
     const selected = menu.querySelector<HTMLElement>('[aria-checked="true"]')
-    const footer = menu.querySelector<HTMLElement>('.choice-select-action')?.offsetHeight ?? 0
-    if (selected && selected.offsetTop + selected.offsetHeight > menu.clientHeight - footer) {
+    if (selected && selected.offsetTop + selected.offsetHeight > menu.clientHeight) {
       menu.scrollTop = selected.offsetTop - (menu.clientHeight - selected.offsetHeight) / 2
     }
   }, [open, position.maxHeight, searchable, query, visible.length])
@@ -284,14 +284,14 @@ export function ChoiceSelect({
             />
           </div>
         )}
-        {search ? (
+        {search || action ? (
           <div
             ref={results}
-            data-loading={search.loading ? '' : undefined}
+            data-loading={search?.loading ? '' : undefined}
             className="choice-select-results menu-option-highlight-container"
           >
             {items}
-            {(search.loading || !visible.length) && (
+            {search && (search.loading || !visible.length) && (
               <div role="status" className="choice-select-empty">
                 {search.loading ?? search.empty}
               </div>
@@ -305,14 +305,13 @@ export function ChoiceSelect({
             <button
               type="button"
               role="menuitem"
-              className="menu-option-highlight-target"
-              data-menu-option-highlight
               onClick={() => {
                 close(true)
                 action.onSelect()
               }}
             >
-              {action.label}
+              {action.icon}
+              <span>{action.label}</span>
             </button>
           </div>
         )}
