@@ -69,12 +69,6 @@
 .shortcut-settings-pane > section {
   margin-bottom: 24px;
 }
-.pref-page-hint {
-  color: var(--cc-muted-strong);
-  font-size: calc(12px + var(--ui-step, 0px));
-  margin: 0;
-  line-height: 1.5;
-}
 .pref-range input {
   accent-color: var(--cc-muted-strong);
   width: 144px;

@@ -18,7 +18,6 @@ export function NotificationSettingsPane() {
   }
   return (
     <div className="prefs-pane">
-      <p className="pref-page-hint">{t('settings.notify.hint')}</p>
       <PreferenceGroup title={t('settings.notify.channels')} className="alerts-grid">
         <div>
           {t('settings.event.title')}

@@ -2,17 +2,13 @@ import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
   'settings.shortcuts.manage': 'Manage shortcuts',
-  'settings.shortcuts.changedHint': 'Show only shortcuts that differ from the defaults.',
-  'settings.shortcuts.findHint': 'Turn this on and press a shortcut to find its action.',
   'settings.shortcuts.pressHint': 'Press a shortcut to search',
-  'settings.notify.hint': 'Choose how to be notified about each event.',
 
   'settings.unit.pixels': 'px',
 
   'settings.general.usage': 'Preferences',
   'settings.general.window': 'Window and startup',
   'settings.general.links': 'Links',
-  'settings.general.languageHint': 'Choose the language used throughout cleancode.',
   'settings.look.system': 'Match system',
   'settings.increase': 'Increase {name}',
   'settings.decrease': 'Decrease {name}',
@@ -168,7 +164,6 @@ export const enSettingsMessages = {
   'update.checkError': 'The update could not be completed. Please try again.',
   'update.unavailable': 'In-app updates are unavailable in this build.',
   'theme.settings': 'Theme settings',
-  'theme.description': 'Choose the appearance of cleancode.',
   'theme.close': 'Close theme settings',
   'theme.section': 'Theme',
   'theme.system': 'System',

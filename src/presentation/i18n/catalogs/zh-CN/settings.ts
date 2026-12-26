@@ -1,16 +1,12 @@
 export const zhCNSettingsMessages = {
   'settings.shortcuts.manage': '管理',
-  'settings.shortcuts.changedHint': '只显示和默认快捷键不同的操作。',
-  'settings.shortcuts.findHint': '开启后，按下组合键就能看到它对应的操作。',
   'settings.shortcuts.pressHint': '按下要查找的组合键',
-  'settings.notify.hint': '选择每种情况下如何提醒你。',
 
   'settings.unit.pixels': 'px',
 
   'settings.general.usage': '使用偏好',
   'settings.general.window': '窗口与启动',
   'settings.general.links': '链接',
-  'settings.general.languageHint': '切换 cleancode 界面使用的语言。',
   'settings.look.system': '跟随系统',
   'settings.increase': '增大{name}',
   'settings.decrease': '减小{name}',
@@ -162,7 +158,6 @@ export const zhCNSettingsMessages = {
   'update.checkError': '暂时无法完成更新，请重试。',
   'update.unavailable': '此版本暂不支持应用内更新。',
   'theme.settings': '主题设置',
-  'theme.description': '选择 cleancode 的界面外观。',
   'theme.close': '关闭主题设置',
   'theme.section': '主题',
   'theme.system': '系统',
