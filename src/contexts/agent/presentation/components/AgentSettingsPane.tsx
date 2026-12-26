@@ -137,7 +137,7 @@ export function AgentSettingsPane({
         <h2>{t('settings.agents.title')}</h2>
       </header>
 
-      <h3 id="agent-defaults-heading" className="agent-settings-defaults-title">
+      <h3 id="agent-defaults-heading" className="settings-group-title">
         {t('settings.agents.preferences')}
       </h3>
       <section
@@ -146,12 +146,12 @@ export function AgentSettingsPane({
       >
         <div className="agent-settings-preference-row">
           <span>
-            <strong id="agent-operation-approval">{t('settings.agents.permission')}</strong>
+            <strong id="agent-permissions-label">{t('settings.agents.permission')}</strong>
           </span>
           <div
             ref={permissionSelectionContainerRef}
             className="agent-settings-segmented"
-            aria-labelledby="agent-operation-approval"
+            aria-labelledby="agent-permissions-label"
             role="group"
           >
             <span
