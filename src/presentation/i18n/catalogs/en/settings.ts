@@ -6,9 +6,6 @@ export const enSettingsMessages = {
 
   'settings.unit.pixels': 'px',
 
-  'settings.general.usage': 'Preferences',
-  'settings.general.window': 'Window and startup',
-  'settings.general.links': 'Links',
   'settings.look.system': 'Match system',
   'settings.increase': 'Increase {name}',
   'settings.decrease': 'Decrease {name}',

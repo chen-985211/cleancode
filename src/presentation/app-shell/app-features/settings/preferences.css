@@ -94,7 +94,8 @@
   font-size: calc(12px + var(--ui-step, 0px));
   line-height: 1.4;
 }
-.pref-row + .pref-row {
+.pref-row + .pref-row,
+.pref-row + .prefs-fields > .pref-row:first-child {
   border-top: 1px solid var(--cc-border);
 }
 .pref-row input,

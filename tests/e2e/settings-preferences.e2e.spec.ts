@@ -139,20 +139,26 @@ describe('application preferences in the desktop runtime', () => {
       expect(categories).not.toContain('数据与存储')
       expect(await page.getByText('默认外部编辑器').count()).toBe(0)
       await capture('general')
-      const rowLayout = await current.evaluate((layer) => {
-        const [first, second] = layer.querySelectorAll('.prefs-pane > section')
-        const card = first.querySelector('.settings-group-surface')!
-        const row = card.querySelector('.pref-row')!
-        return {
+      const generalCard = current.locator('.settings-group-surface')
+      expect(await generalCard.count()).toBe(1)
+      expect(await current.getByRole('heading', { level: 3 }).count()).toBe(0)
+      const rowLayout = await generalCard.evaluate((card) =>
+        Array.from(card.querySelectorAll('.pref-row'), (row) => ({
+          name: row.querySelector('strong')!.textContent,
           height: row.getBoundingClientRect().height,
           inset:
             row.firstElementChild!.getBoundingClientRect().left -
             card.getBoundingClientRect().left -
             card.clientLeft,
-          gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
-        }
-      })
-      expect(rowLayout).toEqual({ height: 48, inset: 14, gap: 16 })
+          divider: getComputedStyle(row).borderTopWidth
+        }))
+      )
+      expect(rowLayout).toEqual([
+        { name: '语言', height: 48, inset: 14, divider: '0px' },
+        { name: '关闭窗口后继续在后台运行', height: 48, inset: 14, divider: '1px' },
+        { name: 'Agent 工作时防止电脑休眠', height: 48, inset: 14, divider: '1px' },
+        { name: '打开链接时使用的浏览器', height: 48, inset: 14, divider: '1px' }
+      ])
       const lightFill = await settingsControlFill(button('语言'))
       const dividers = await nav
         .getByRole('button')
@@ -168,11 +174,6 @@ describe('application preferences in the desktop runtime', () => {
           .locator('.application-settings-header')
           .evaluate((el) => getComputedStyle(el).backgroundColor)
       ).toBe(sideColor)
-      expect(await current.getByRole('heading', { level: 3 }).allTextContents()).toEqual([
-        '使用偏好',
-        '窗口与启动',
-        '链接'
-      ])
 
       await button('语言').click()
       await page.getByRole('menuitemradio', { name: 'English' }).click()
@@ -257,6 +258,11 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('menuitemradio', { name: '简体中文' }).click()
       await pane('用户界面')
       await capture('appearance')
+      const groupGap = await current.evaluate((layer) => {
+        const [first, second] = layer.querySelectorAll('.prefs-pane > section')
+        return second.getBoundingClientRect().top - first.getBoundingClientRect().bottom
+      })
+      expect(groupGap).toBe(16)
       expect(await settingsControlFill(current.locator('.pref-size'))).toBe(lightFill)
       const path = page.locator('.application-settings-breadcrumb')
       expect(await path.count()).toBe(1)
