@@ -141,6 +141,9 @@ describe('application preferences in the desktop runtime', () => {
       await capture('general')
       const generalCard = current.locator('.settings-group-surface')
       expect(await generalCard.count()).toBe(1)
+      const generalNav = nav.getByRole('button', { name: '通用', exact: true })
+      const navTop = await generalNav.evaluate((el) => el.getBoundingClientRect().top)
+      expect(await generalCard.evaluate((el) => el.getBoundingClientRect().top)).toBe(navTop)
       expect(await current.getByRole('heading', { level: 3 }).count()).toBe(0)
       const rowLayout = await generalCard.evaluate((card) =>
         Array.from(card.querySelectorAll('.pref-row'), (row) => ({
@@ -179,6 +182,15 @@ describe('application preferences in the desktop runtime', () => {
       await page.getByRole('menuitemradio', { name: 'English' }).click()
       await page.getByRole('heading', { name: 'General', exact: true }).waitFor()
       await capture('english')
+      await page.setViewportSize({ width: 600, height: 730 })
+      await page.locator('.application-settings-picker').waitFor()
+      const compactGap = await generalCard.evaluate(
+        (el) =>
+          el.getBoundingClientRect().top -
+          document.querySelector('.application-settings-breadcrumb')!.getBoundingClientRect().bottom
+      )
+      expect(compactGap).toBe(20)
+      await page.setViewportSize(wide)
       await page
         .locator('.application-settings-navigation')
         .getByRole('button', { name: 'Agents', exact: true })
