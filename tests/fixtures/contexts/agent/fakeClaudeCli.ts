@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { installIsolatedTerminalShell } from '../../e2eTerminalShell'
+
 export interface FakeClaudeCliFixture {
   readonly binDirectory: string
   readonly reportPath: string
@@ -26,17 +28,13 @@ export async function installFakeClaudeCli(
   const reportPath = join(fixtureDirectory, 'reports.jsonl')
   const executablePath = join(binDirectory, process.platform === 'win32' ? 'claude.cmd' : 'claude')
   const programPath = join(fixtureDirectory, 'claude.mjs')
-  const shellPath = process.platform === 'win32' ? 'powershell.exe' : join(fixtureDirectory, 'sh')
   const switchSessionId = randomUUID()
 
   await mkdir(binDirectory, { recursive: true })
+  const shellPath = await installIsolatedTerminalShell(fixtureDirectory)
   await writeFile(programPath, createFakeClaudeProgram(), 'utf8')
   await writeFile(executablePath, createNodeCliLauncher(programPath), 'utf8')
-  if (process.platform !== 'win32') {
-    await writeFile(shellPath, createDeterministicShellProgram(), 'utf8')
-    await chmod(executablePath, 0o755)
-    await chmod(shellPath, 0o755)
-  }
+  if (process.platform !== 'win32') await chmod(executablePath, 0o755)
 
   return { binDirectory, reportPath, shellPath, switchSessionId }
 }
@@ -169,21 +167,4 @@ function createNodeCliLauncher(programPath: string): string {
 
 function quotePosixWord(value: string): string {
   return `'${value.replaceAll("'", "'\"'\"'")}'`
-}
-
-function createDeterministicShellProgram(): string {
-  return `#!/bin/sh
-if [ "$1" = "-ilc" ]; then
-  case "$2" in
-    *"__CLEANCODE_AGENT_SHELL_PATH__"*)
-      printf '%s' '__CLEANCODE_AGENT_SHELL_PATH__'
-      printf '%s' "$PATH"
-      printf '%s' '__CLEANCODE_AGENT_SHELL_PATH__'
-      exit 0
-      ;;
-  esac
-fi
-
-exec /bin/sh "$@"
-`
 }

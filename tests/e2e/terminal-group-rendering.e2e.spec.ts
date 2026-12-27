@@ -44,7 +44,7 @@ describe('terminal group rendering', () => {
     agentReportPath = fakeCodex.reportPath
     app = await launchApp(workbench, {
       environment: {
-        ...createE2eTerminalEnvironment(),
+        ...createE2eTerminalEnvironment({ SHELL: fakeCodex.shellPath }),
         CLEANCODE_TEST_DISABLE_AGENT_AUTOSTART: '0',
         CLEANCODE_FAKE_CODEX_REPORT_PATH: fakeCodex.reportPath,
         CLEANCODE_FAKE_CODEX_RASTER: '1',

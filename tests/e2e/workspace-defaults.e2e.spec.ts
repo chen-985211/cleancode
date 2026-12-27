@@ -83,7 +83,7 @@ describe('workspace default contents e2e', () => {
     const claude = await installFakeClaudeCli(workbench.appStateDirectory)
     resources.electronApp = await launchApp(workbench, {
       environment: {
-        ...createE2eTerminalEnvironment(),
+        ...createE2eTerminalEnvironment({ SHELL: fake.shellPath }),
         PATH: prependE2ePath(fake.binDirectory, claude.binDirectory),
         CLEANCODE_FAKE_CLAUDE_REPORT_PATH: claude.reportPath,
         CLEANCODE_FAKE_CODEX_REPORT_PATH: fake.reportPath

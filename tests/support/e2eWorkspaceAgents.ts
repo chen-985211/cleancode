@@ -23,7 +23,7 @@ export async function launchWorkspaceAgentsE2e(
   const fakeCodex = await installFakeCodexCli(workbench.appStateDirectory)
   const electronApp = await launchApp(workbench, {
     environment: {
-      ...createE2eTerminalEnvironment(),
+      ...createE2eTerminalEnvironment({ SHELL: fakeCodex.shellPath }),
       CLEANCODE_FAKE_CODEX_REPORT_PATH: fakeCodex.reportPath,
       ...(options.capturePrompt ? { CLEANCODE_FAKE_CODEX_CAPTURE_PROMPT: 'text' } : {}),
       ...(options.showFilePaths ? { CLEANCODE_FAKE_CODEX_FILE_PATHS: '1' } : {}),
