@@ -14,7 +14,11 @@ import {
   type AgentPackageTarget
 } from '../../../application/ports/AgentPackages'
 import { providerVersion } from '../../../application/services/AgentProviderVersion'
-import { agentPathEntries, findExecutableOnPath } from '../shared/NodeAgentProviderCommandDetector'
+import {
+  agentPathEntries,
+  findExecutableOnPath,
+  windowsPathExt
+} from '../shared/NodeAgentProviderCommandDetector'
 import { npmCmdShim, npmPowerShellShim } from '../shared/windowsNpmShims'
 import {
   fetchHermesReleaseTag,
@@ -137,9 +141,13 @@ export class NodeAgentPackages implements AgentPackages {
     const env = { ...(this.options.environment ?? process.env) }
     const paths = agentPathEntries(env, this.platform).filter(isAbsolute)
     if (this.platform === 'win32') {
+      // PowerShell needs the same executable extensions used during discovery
+      // to wait for .cmd launchers and collect their exit code and output.
+      const extensions = windowsPathExt(env)
       for (const key of Object.keys(env)) {
-        if (key.toUpperCase() === 'PATH') delete env[key]
+        if (key.toUpperCase() === 'PATH' || key.toUpperCase() === 'PATHEXT') delete env[key]
       }
+      env.PATHEXT = extensions
     }
     return {
       ...env,
