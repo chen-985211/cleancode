@@ -37,15 +37,33 @@ const browserIcons = [
   [/^(?:mozilla )?firefox\b/iu, 'firefox']
 ] as const
 
-const shellIcons = [
+const commonShells = [
   [/^zsh(?:\.exe)?$/iu, 'zsh'],
   [/^bash(?:\.exe)?$/iu, 'bash'],
   [/^fish(?:\.exe)?$/iu, 'fish'],
   [/^(?:pwsh|powershell)(?:\.exe)?$/iu, 'powershell']
 ] as const
 
+function listedShells(
+  options: readonly { name: string; path: string }[],
+  systemName: string | undefined,
+  selected: string
+) {
+  const saved = options.find((option) => option.path === selected)
+  const visible = []
+  for (const [pattern] of commonShells) {
+    if (systemName && pattern.test(systemName)) continue
+    const match =
+      saved && pattern.test(saved.name) ? saved : options.find(({ name }) => pattern.test(name))
+    if (match) visible.push(match)
+  }
+  // A fixed path remains distinct from following the system, even when both point to the same shell.
+  if (saved && !visible.includes(saved)) visible.push(saved)
+  return visible
+}
+
 function ExecutableIcon({ kind, name = '' }: { kind: keyof typeof labels; name?: string }) {
-  const icons = kind === 'browser' ? browserIcons : shellIcons
+  const icons = kind === 'browser' ? browserIcons : commonShells
   const icon = icons.find(([pattern]) => pattern.test(name))?.[1]
   if (!icon) {
     const Fallback = kind === 'browser' ? GlobeIcon : TerminalWindowIcon
@@ -113,7 +131,10 @@ export function ExecutablePreference({
       disabled
     }
   }
-  const installed = (menu?.options ?? []).map(({ name, path }) => option(name, path))
+  const available = menu?.options ?? []
+  const listed =
+    kind === 'shell' ? listedShells(available, menu?.system?.name, selected) : available
+  const installed = listed.map(({ name, path }) => option(name, path))
   const missing = menu?.unavailable ? option(missingName, selected, true) : undefined
   const options = [
     {
