@@ -3,10 +3,9 @@ import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/i
 import { ClaudeCodeAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/claude-code/ClaudeCodeAgentProviderContribution'
 
 import { OpenCodeAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/opencode/OpenCodeAgentProviderContribution'
-import { GeminiAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/gemini/GeminiAgentProviderContribution'
 
 describe('Native CLI initial prompt', () => {
-  it.each(['codex', 'claude-code', 'opencode', 'gemini'] as const)(
+  it.each(['codex', 'claude-code', 'opencode'] as const)(
     'passes a single literal interactive prompt to %s',
     async (providerId) => {
       const contribution =
@@ -20,9 +19,7 @@ describe('Native CLI initial prompt', () => {
             })
           : providerId === 'claude-code'
             ? new ClaudeCodeAgentProviderContribution()
-            : providerId === 'opencode'
-              ? new OpenCodeAgentProviderContribution()
-              : new GeminiAgentProviderContribution()
+            : new OpenCodeAgentProviderContribution()
       const artifacts = new AgentLaunchArtifactScope()
       const initialPrompt = '--literal "quoted" $HOME `text`\nCall wait_agent_message.'
       try {
@@ -32,12 +29,7 @@ describe('Native CLI initial prompt', () => {
           onProviderSessionIdentified: () => undefined,
           workspaceDirectory: '/repo'
         })
-        const flag =
-          providerId === 'opencode'
-            ? '--prompt'
-            : providerId === 'gemini'
-              ? '--prompt-interactive'
-              : '--'
+        const flag = providerId === 'opencode' ? '--prompt' : '--'
         expect(plan.args[plan.args.indexOf(flag) + 1]).toBe(initialPrompt)
         expect(plan.args).not.toContain('--print')
         expect(plan.args).not.toContain('exec')

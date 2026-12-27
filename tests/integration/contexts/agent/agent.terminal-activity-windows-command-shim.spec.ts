@@ -63,7 +63,9 @@ describe('ordinary terminal Windows command Agent activity integration', () => {
 
         expect(result.stderr).toBe('')
         expect(result).toMatchObject({ exitCode: 0, signal: null })
-        expect(JSON.parse(await readFile(planPath, 'utf8'))).toMatchObject({
+        const plan = JSON.parse(await readFile(planPath, 'utf8'))
+        expect(plan).not.toHaveProperty('temporaryDirectory')
+        expect(plan).toMatchObject({
           arguments: providerArgs,
           environment: {
             CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID: expect.any(String),
@@ -72,8 +74,7 @@ describe('ordinary terminal Windows command Agent activity integration', () => {
           },
           executable: join(providerDirectory, `opencode${extension}`),
           invocationId: expect.any(String),
-          providerId: 'opencode',
-          temporaryDirectory: null
+          providerId: 'opencode'
         })
       } finally {
         await rm(root, { force: true, recursive: true })

@@ -145,7 +145,7 @@ describe('Codex Agent Provider contribution', () => {
         },
         icon: {
           paths: expect.arrayContaining([expect.objectContaining({ d: expect.any(String) })]),
-          viewBox: '0 0 24 24'
+          viewBox: '2 2 20 20'
         },
         id: 'codex'
       })

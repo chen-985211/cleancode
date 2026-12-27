@@ -11,14 +11,14 @@ describe('terminal Agent activity environment', () => {
     const service = new TerminalAgentActivityEnvironmentService({
       assets: {
         ensure: async () => ({
-          bashRcPath: '/state/agent-activity/assets-v1/shell/bashrc',
+          bashRcPath: '/state/agent-activity/assets-v2/shell/bashrc',
           gatewayManifestPath: '/state/agent-activity/gateway.json',
-          hookRelayPath: '/state/agent-activity/assets-v1/hook-relay.mjs',
-          launchSpecsPath: '/state/agent-activity/assets-v1/launch-specs.json',
+          hookRelayPath: '/state/agent-activity/assets-v2/hook-relay.mjs',
+          launchSpecsPath: '/state/agent-activity/assets-v2/launch-specs.json',
           rootDirectory: '/state/agent-activity',
-          shimDirectory: '/state/agent-activity/assets-v1/bin',
-          shellLauncherPath: '/state/agent-activity/assets-v1/shell/launch',
-          zshDotDirectory: '/state/agent-activity/assets-v1/shell/zsh'
+          shimDirectory: '/state/agent-activity/assets-v2/bin',
+          shellLauncherPath: '/state/agent-activity/assets-v2/shell/launch',
+          zshDotDirectory: '/state/agent-activity/assets-v2/shell/zsh'
         }),
         publishGateway: vi.fn(async () => undefined)
       },
@@ -36,14 +36,14 @@ describe('terminal Agent activity environment', () => {
     })
 
     expect(prepared.launchCommand).toBeUndefined()
-    expect(prepared.shell).toBe('/state/agent-activity/assets-v1/shell/launch')
+    expect(prepared.shell).toBe('/state/agent-activity/assets-v2/shell/launch')
     expect(prepared.environment).toMatchObject({
       CLEANCODE_AGENT_ACTIVITY_REAL_SHELL: '/bin/zsh',
-      CLEANCODE_AGENT_ACTIVITY_SHIM_DIRECTORY: '/state/agent-activity/assets-v1/bin',
+      CLEANCODE_AGENT_ACTIVITY_SHIM_DIRECTORY: '/state/agent-activity/assets-v2/bin',
       CLEANCODE_AGENT_ACTIVITY_ORIGINAL_ZDOTDIR: '/user/zsh',
       CLEANCODE_AGENT_ACTIVITY_MANIFEST: '/state/agent-activity/gateway.json',
       EXISTING: 'value',
-      PATH: `/state/agent-activity/assets-v1/bin${posix.delimiter}/custom/bin:/usr/bin`
+      PATH: `/state/agent-activity/assets-v2/bin${posix.delimiter}/custom/bin:/usr/bin`
     })
     expect(prepared.environment?.ELECTRON_RUN_AS_NODE).toBeUndefined()
     expect(prepared.privateOutputControl).toBeUndefined()
@@ -89,14 +89,14 @@ describe('terminal Agent activity environment', () => {
       const service = new TerminalAgentActivityEnvironmentService({
         assets: {
           ensure: async () => ({
-            bashRcPath: 'C:\\state\\agent-activity\\assets-v1\\shell\\bashrc',
+            bashRcPath: 'C:\\state\\agent-activity\\assets-v2\\shell\\bashrc',
             gatewayManifestPath: 'C:\\state\\agent-activity\\gateway.json',
-            hookRelayPath: 'C:\\state\\agent-activity\\assets-v1\\hook-relay.mjs',
-            launchSpecsPath: 'C:\\state\\agent-activity\\assets-v1\\launch-specs.json',
+            hookRelayPath: 'C:\\state\\agent-activity\\assets-v2\\hook-relay.mjs',
+            launchSpecsPath: 'C:\\state\\agent-activity\\assets-v2\\launch-specs.json',
             rootDirectory: 'C:\\state\\agent-activity',
-            shimDirectory: 'C:\\state\\agent-activity\\assets-v1\\bin',
-            shellLauncherPath: 'C:\\state\\agent-activity\\assets-v1\\shell\\launch',
-            zshDotDirectory: 'C:\\state\\agent-activity\\assets-v1\\shell\\zsh'
+            shimDirectory: 'C:\\state\\agent-activity\\assets-v2\\bin',
+            shellLauncherPath: 'C:\\state\\agent-activity\\assets-v2\\shell\\launch',
+            zshDotDirectory: 'C:\\state\\agent-activity\\assets-v2\\shell\\zsh'
           }),
           publishGateway: vi.fn(async () => undefined)
         },
@@ -113,7 +113,7 @@ describe('terminal Agent activity environment', () => {
       })
 
       expect(prepared.environment.PATH).toBe(
-        'C:\\state\\agent-activity\\assets-v1\\bin;C:\\custom;C:\\Windows\\System32'
+        'C:\\state\\agent-activity\\assets-v2\\bin;C:\\custom;C:\\Windows\\System32'
       )
       expect(
         Object.keys(prepared.environment).filter((key) => key.toLowerCase() === 'path')

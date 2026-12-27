@@ -229,7 +229,7 @@ Plugin 是规划中的候选上下文，预期负责积木能力声明、自定�
 
 运行期 Agent 是产品运行时的外部参与者，不属于领域层。
 
-运行期 Agent 工具调用进入系统的唯一入口是应用层用例。运行期 Agent 桥接层属于基础设施层入站适配器，负责把 Codex、Claude Code、Gemini CLI 或其他本地 CLI Agent 的输入转换为应用层命令。
+运行期 Agent 工具调用进入系统的唯一入口是应用层用例。运行期 Agent 桥接层属于基础设施层入站适配器，负责把 Codex、Claude Code、OpenCode 或其他本地 CLI Agent 的输入转换为应用层命令。
 
 Agent 会话必须按项目、稳定 `workspaceId` 和 `agentId` 隔离。Provider 在 Agent 创建时确定且不可切换；一个工作区允许同时拥有多个相同或不同 Provider Agent。每个 Agent 通过应用层端口取得独立 agent-owned Run terminal、Provider launch、MCP 与审批，但共享工作目录，应用不得把这种共享误表示为文件级隔离。默认物理工作区执行普通 Git checkout 时，分支只更新 launch 与显示元数据，不得替换 Agent 身份、terminal、PTY 或 Provider session ref。非 Git 状态、普通分支和 detached HEAD 都不创造新的工作区或 Agent 身份。
 

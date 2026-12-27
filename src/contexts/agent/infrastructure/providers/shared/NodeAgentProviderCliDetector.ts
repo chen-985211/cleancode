@@ -133,7 +133,7 @@ export function resolveAgentProviderInspectionTimeout(
 
 type SemanticVersion = readonly [major: number, minor: number, patch: number]
 
-export function matchesMinimumProviderVersion(
+function matchesMinimumProviderVersion(
   version: string | undefined,
   minimum: string
 ): boolean | undefined {

@@ -6,7 +6,6 @@ import type {
 } from '../../../application/ports/AgentProviderContribution'
 import { ClaudeCodeAgentProviderContribution } from '../claude-code/ClaudeCodeAgentProviderContribution'
 import { CodexAgentProviderContribution } from '../codex/CodexAgentProviderContribution'
-import { GeminiAgentProviderContribution } from '../gemini/GeminiAgentProviderContribution'
 import { HermesAgentProviderContribution } from '../hermes/HermesAgentProviderContribution'
 import { OpenClawAgentProviderContribution } from '../openclaw/OpenClawAgentProviderContribution'
 import { OpenCodeAgentProviderContribution } from '../opencode/OpenCodeAgentProviderContribution'
@@ -18,16 +17,23 @@ import {
 import { createCatalogProviderIcon } from './CatalogProviderIcons'
 import type { DeclarativeTerminalCliSession } from '../terminal-cli/DeclarativeTerminalCliSession'
 
-export const builtinAgentProviderIds = [
+const primaryProviderIds = [
   'claude-code',
   'codex',
   'opencode',
-  'gemini',
-  'cursor',
-  'copilot',
-  'openclaw',
-  'hermes',
   'pi',
+  'hermes',
+  'openclaw',
+  'copilot',
+  'antigravity',
+  'grok',
+  'amp',
+  'omp'
+] as const
+const primaryProviders = new Set<string>(primaryProviderIds)
+
+export const builtinAgentProviderIds = [
+  ...primaryProviderIds,
   'cline',
   'goose',
   'aider',
@@ -36,18 +42,13 @@ export const builtinAgentProviderIds = [
   'kilo',
   'qwen-code',
   'kimi',
-  'amp',
-  'grok',
   'droid',
-  'antigravity',
   'kiro',
   'mistral-vibe',
   'mimo-code',
   'openclaude',
-  'omp',
   'devin',
   'aug',
-  'codebuff',
   'autohand',
   'command-code',
   'ante',
@@ -75,7 +76,7 @@ const genericCatalogEntries: readonly CatalogEntry[] = [
   entry('openclaude', 'OpenClaude', 'openclaude', 'https://openclaude.gitlawb.com/', {
     permission: { arguments: ['--dangerously-skip-permissions'] }
   }),
-  entry('grok', 'Grok', 'grok', 'https://x.ai/cli', {
+  entry('grok', 'Grok Build', 'grok', 'https://grok.com/product/build', {
     permission: { arguments: ['--permission-mode', 'bypassPermissions'] }
   }),
   entry(
@@ -115,16 +116,12 @@ const genericCatalogEntries: readonly CatalogEntry[] = [
   entry('cline', 'Cline', 'cline', 'https://docs.cline.bot/cline-cli/overview', {
     permission: { arguments: ['--auto-approve', 'true'] }
   }),
-  entry('codebuff', 'Codebuff', 'codebuff', 'https://www.codebuff.com/docs/help/quick-start'),
   entry('command-code', 'Command Code', 'cmd', 'https://commandcode.ai/docs/quickstart', {
     defaultArguments: ['--trust'],
     permission: { arguments: ['--yolo'] }
   }),
   entry('continue', 'Continue', 'cn', 'https://docs.continue.dev/guides/cli', {
     permission: { arguments: ['--auto'] }
-  }),
-  entry('cursor', 'Cursor', 'cursor-agent', 'https://cursor.com/cli', {
-    permission: { arguments: ['--yolo'] }
   }),
   entry('droid', 'Droid', 'droid', 'https://docs.factory.ai/cli/getting-started/quickstart', {
     permission: { arguments: ['--skip-permissions-unsafe'] }
@@ -162,7 +159,6 @@ export function createBuiltinAgentProviderContributions(): readonly AgentProvide
   const formal = new Map<string, AgentProviderContribution>([
     ['claude-code', new ClaudeCodeAgentProviderContribution()],
     ['codex', new CodexAgentProviderContribution()],
-    ['gemini', new GeminiAgentProviderContribution()],
     ['opencode', new OpenCodeAgentProviderContribution()],
     ['pi', new PiAgentProviderContribution()],
     ['hermes', new HermesAgentProviderContribution()],
@@ -201,6 +197,7 @@ function toContributionConfig(catalogEntry: CatalogEntry): CatalogTerminalCliPro
     ...(catalogEntry.permission ? { permission: catalogEntry.permission } : {})
   }
   return {
+    catalogGroup: primaryProviders.has(catalogEntry.id) ? 'primary' : 'additional',
     detectionExecutable: catalogEntry.detectionExecutable,
     displayName: catalogEntry.displayName,
     documentationUrl: catalogEntry.documentationUrl,

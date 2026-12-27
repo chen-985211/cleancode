@@ -234,20 +234,20 @@ describe('agent session service', () => {
     const repository = new RecordingAgentSessionRepository()
     const save = vi.spyOn(repository, 'save')
     const processPort = new DeferredStartedAgentTerminalRuntime()
-    const providers = new RecordingAgentProviderRegistry('gemini')
+    const providers = new RecordingAgentProviderRegistry('example')
     vi.spyOn(providers.contribution.launcher, 'createLaunchPlan').mockResolvedValue({
       args: ['--session-id', '550e8400-e29b-41d4-a716-446655440000'],
       env: {},
-      executable: 'gemini',
+      executable: 'example',
       providerSessionRefOnStarted: {
         formatVersion: 1,
-        kind: 'gemini-session',
+        kind: 'example-session',
         value: '550e8400-e29b-41d4-a716-446655440000'
       }
     })
     const service = createSessionService({ processPort, providers, repository })
 
-    await attachMainSession(service, { providerId: 'gemini' })
+    await attachMainSession(service, { providerId: 'example' })
 
     expect(repository.sessions.size).toBe(0)
     processPort.startLatestLaunch()
@@ -257,7 +257,7 @@ describe('agent session service', () => {
     const persisted = await repository.findAgent('project-1', 'main', 'agent-1')
     expect(persisted?.providerSessionRef?.toSnapshot()).toEqual({
       formatVersion: 1,
-      kind: 'gemini-session',
+      kind: 'example-session',
       value: '550e8400-e29b-41d4-a716-446655440000'
     })
     expect(save).toHaveBeenCalledTimes(1)

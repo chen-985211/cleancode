@@ -1,4 +1,4 @@
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -19,16 +19,22 @@ describe('terminal Agent telemetry assets', { timeout: 15_000 }, () => {
       await store.publishGateway('http://127.0.0.1:43121/agent-activity')
 
       expect(assets.rootDirectory).toBe(join(stateDirectory, 'agent-activity'))
-      expect(assets.shimDirectory).toBe(join(assets.rootDirectory, 'assets-v1', 'bin'))
+      expect(assets.shimDirectory).toBe(join(assets.rootDirectory, 'assets-v2', 'bin'))
       expect(JSON.parse(await readFile(assets.gatewayManifestPath, 'utf8'))).toEqual({
         url: 'http://127.0.0.1:43121/agent-activity'
       })
-      for (const commandName of ['claude', 'codex', 'gemini', 'opencode', 'pi', 'hermes']) {
+      const commands = ['claude', 'codex', 'hermes', 'opencode', 'pi']
+      expect((await readdir(assets.shimDirectory)).sort()).toEqual(commands)
+      for (const commandName of commands) {
         const shimPath = join(assets.shimDirectory, commandName)
         await access(shimPath, constants.X_OK)
         expect(await readFile(shimPath, 'utf8')).toContain('shim-launcher.mjs')
       }
       const launchSpecs = JSON.parse(await readFile(assets.launchSpecsPath, 'utf8'))
+      expect(Object.keys(launchSpecs.providers).sort()).toEqual([
+        'claude-code',
+        ...commands.slice(1)
+      ])
       expect(launchSpecs).toMatchObject({
         providers: {
           'claude-code': { commandName: 'claude', statusTracking: 'full' },
@@ -37,7 +43,6 @@ describe('terminal Agent telemetry assets', { timeout: 15_000 }, () => {
             statusTracking: 'completion_only',
             windowsConsoleThemeProbe: true
           },
-          gemini: { commandName: 'gemini', statusTracking: 'full' },
           opencode: { commandName: 'opencode', statusTracking: 'full' },
           pi: {
             commandName: 'pi',
@@ -51,19 +56,19 @@ describe('terminal Agent telemetry assets', { timeout: 15_000 }, () => {
           }
         }
       })
-      for (const providerId of ['claude-code', 'gemini', 'opencode']) {
+      for (const providerId of ['claude-code', 'opencode']) {
         expect(launchSpecs.providers[providerId].windowsConsoleThemeProbe).toBeUndefined()
       }
       expect(
         JSON.parse(
-          await readFile(join(assets.rootDirectory, 'assets-v1', 'claude-settings.json'), 'utf8')
+          await readFile(join(assets.rootDirectory, 'assets-v2', 'claude-settings.json'), 'utf8')
         )
       ).toMatchObject({ hooks: { PreToolUse: expect.any(Array) } })
       const hookRelay = await readFile(assets.hookRelayPath, 'utf8')
       expect(hookRelay).not.toContain('CLEANCODE_CLAUDE_HOOK_TOKEN')
       expect(hookRelay).toContain('signal: timeout.signal')
       expect(
-        await readFile(join(assets.rootDirectory, 'assets-v1', 'opencode-plugin.mjs'), 'utf8')
+        await readFile(join(assets.rootDirectory, 'assets-v2', 'opencode-plugin.mjs'), 'utf8')
       ).toContain('signal: timeout.signal')
       expect(await readFile(assets.shellLauncherPath, 'utf8')).toContain(
         'CLEANCODE_AGENT_ACTIVITY_BASH_RC'
@@ -195,7 +200,7 @@ describe('terminal Agent telemetry assets', { timeout: 15_000 }, () => {
       )
       expect(powerShellShim).toContain('Remove-Item Env:ELECTRON_RUN_AS_NODE')
       const shimLauncher = await readFile(
-        join(assets.rootDirectory, 'assets-v1', 'shim-launcher.mjs'),
+        join(assets.rootDirectory, 'assets-v2', 'shim-launcher.mjs'),
         'utf8'
       )
       expect(shimLauncher).not.toContain('shell: true')
@@ -216,7 +221,7 @@ describe('terminal Agent telemetry assets', { timeout: 15_000 }, () => {
       expect(shimLauncher).toContain("['.PS1', ...String(process.env.PATHEXT")
       expect(shimLauncher).not.toContain("openSync('CONIN$', 'r')")
       expect(
-        await readFile(join(assets.rootDirectory, 'assets-v1', 'hook-relay.cmd'), 'utf8')
+        await readFile(join(assets.rootDirectory, 'assets-v2', 'hook-relay.cmd'), 'utf8')
       ).toContain('hook-relay.mjs')
       expect(process.env.ELECTRON_RUN_AS_NODE).toBe(previousElectronRunAsNode)
     } finally {

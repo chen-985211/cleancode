@@ -12,7 +12,6 @@ export interface TerminalAgentTelemetryScriptPaths {
 export function createTerminalAgentLaunchSpecs(paths: TerminalAgentTelemetryScriptPaths) {
   const relay = [paths.hookRelayLauncherPath]
   const claudeSettingsPath = join(paths.assetDirectory, 'claude-settings.json')
-  const geminiSettingsPath = join(paths.assetDirectory, 'gemini-settings.json')
   return {
     providers: {
       pi: {
@@ -38,14 +37,6 @@ export function createTerminalAgentLaunchSpecs(paths: TerminalAgentTelemetryScri
         statusTracking: 'completion_only',
         windowsConsoleThemeProbe: true
       },
-      gemini: {
-        commandName: 'gemini',
-        mergeJsonFileEnvironment: {
-          basePath: geminiSettingsPath,
-          variable: 'GEMINI_CLI_SYSTEM_SETTINGS_PATH'
-        },
-        statusTracking: 'full'
-      },
       opencode: {
         commandName: 'opencode',
         mergeJsonEnvironment: {
@@ -69,18 +60,6 @@ export function createClaudeSettings(hookRelayLauncherPath: string) {
       SessionStart: [handler],
       Stop: [handler],
       UserPromptSubmit: [handler]
-    }
-  }
-}
-
-export function createGeminiSettings(hookRelayLauncherPath: string) {
-  const handler = createHookHandler(hookRelayLauncherPath, 'gemini')
-  return {
-    hooks: {
-      AfterAgent: [handler],
-      BeforeAgent: [handler],
-      SessionEnd: [handler],
-      SessionStart: [handler]
     }
   }
 }
@@ -239,8 +218,7 @@ function quotePosix(value: string): string {
 
 export const terminalAgentShimLauncherScript = String.raw`
 import { randomUUID } from 'node:crypto';
-import { accessSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { accessSync, constants, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -271,19 +249,17 @@ async function prepareWindowsLaunch([planPath]) {
     executable: launch.executable,
     invocationId: launch.environment.CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID,
     providerId,
-    temporaryDirectory: launch.temporaryDirectory,
     ...(launch.spec.windowsConsoleThemeProbe === true ? { windowsConsoleThemeProbe: true } : {})
   }), { mode: 0o600 });
 }
 
 async function completeWindowsLaunch([planPath]) {
-  const { invocationId, providerId, temporaryDirectory } = JSON.parse(readFileSync(planPath, 'utf8'));
+  const { invocationId, providerId } = JSON.parse(readFileSync(planPath, 'utf8'));
   const environment = { ...process.env };
   delete environment.ELECTRON_RUN_AS_NODE;
   environment.CLEANCODE_AGENT_ACTIVITY_PROVIDER_ID = providerId;
   environment.CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID = invocationId;
   await reportAgentActivity(providerId, environment, { type: 'invocation_exited' }, 500);
-  if (temporaryDirectory) rmSync(temporaryDirectory, { force: true, recursive: true });
 }
 
 async function runProvider([providerId, commandName, ...originalArgs]) {
@@ -306,7 +282,6 @@ async function runProvider([providerId, commandName, ...originalArgs]) {
   } finally {
     await reportAgentActivity(providerId, launch.environment, { type: 'invocation_exited' }, 500);
     signalForwarder.dispose();
-    if (launch.temporaryDirectory) rmSync(launch.temporaryDirectory, { force: true, recursive: true });
   }
   if (result.error) {
     process.stderr.write(String(result.error.message || result.error) + '\n');
@@ -325,8 +300,7 @@ function createLaunch(providerId, commandName, originalArgs) {
   environment.CLEANCODE_AGENT_ACTIVITY_PROVIDER_ID = providerId;
   environment.CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID = randomUUID();
   let args = [...originalArgs];
-  let temporaryDirectory = null;
-  if (environment.CLEANCODE_PROVIDER_ACTIVITY_PROVIDER === providerId) return { args, environment, executable, spec, temporaryDirectory };
+  if (environment.CLEANCODE_PROVIDER_ACTIVITY_PROVIDER === providerId) return { args, environment, executable, spec };
   try {
     if (spec.nodePreload) environment.NODE_OPTIONS = ((environment.NODE_OPTIONS || '') + ' --import=' + JSON.stringify(spec.nodePreload)).trim();
     if (Array.isArray(spec.appendArgs) && !spec.skipAppendArgsForSubcommands?.includes(originalArgs[0])) {
@@ -337,24 +311,10 @@ function createLaunch(providerId, commandName, originalArgs) {
       const inherited = parseObject(environment[variable]);
       environment[variable] = JSON.stringify(mergeConfig(inherited, spec.mergeJsonEnvironment.append));
     }
-    if (spec.mergeJsonFileEnvironment) {
-      const { basePath, variable } = spec.mergeJsonFileEnvironment;
-      const base = parseObject(readFileSync(basePath, 'utf8'));
-      const inheritedPath = environment[variable];
-      if (inheritedPath && resolve(inheritedPath) !== resolve(basePath)) {
-        const inherited = parseObject(readFileSync(inheritedPath, 'utf8'));
-        temporaryDirectory = mkdtempSync(join(tmpdir(), 'cleancode-gemini-hooks-'));
-        const mergedPath = join(temporaryDirectory, 'settings.json');
-        writeFileSync(mergedPath, JSON.stringify(mergeConfig(inherited, base)), { mode: 0o600 });
-        environment[variable] = mergedPath;
-      } else {
-        environment[variable] = basePath;
-      }
-    }
   } catch {
     args = [...originalArgs];
   }
-  return { args, environment, executable, spec, temporaryDirectory };
+  return { args, environment, executable, spec };
 }
 
 function providerEnvironment(spec, environment) {
@@ -362,7 +322,6 @@ function providerEnvironment(spec, environment) {
     'CLEANCODE_AGENT_ACTIVITY_PROVIDER_ID',
     'CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID',
     spec.mergeJsonEnvironment?.variable,
-    spec.mergeJsonFileEnvironment?.variable,
     ...(spec.nodePreload ? ['NODE_OPTIONS'] : [])
   ].filter(Boolean);
   return Object.fromEntries(names.map((name) => [name, environment[name]]));
@@ -565,7 +524,6 @@ if (!body) for await (const chunk of process.stdin) body += chunk;
 const payload = parseObject(body);
 const signal = normalize(providerId, payload);
 if (signal) await report(providerId, signal);
-if (providerId === 'gemini') process.stdout.write('{}');
 
 async function report(provider, signal) {
   const timeout = new AbortController();
@@ -591,12 +549,6 @@ function normalize(provider, payload) {
   if (!payload) return null;
   if (provider === 'codex') return payload.type === 'agent-turn-complete' ? { type: 'turn_completed' } : null;
   const event = payload.hook_event_name;
-  if (provider === 'gemini') {
-    if (event === 'BeforeAgent') return status('working');
-    if (event === 'AfterAgent' || event === 'SessionStart') return status('idle');
-    if (event === 'SessionEnd') return status('unavailable');
-    return null;
-  }
   if (provider !== 'claude-code') return null;
   if (event === 'UserPromptSubmit') return status('working');
   if (event === 'PreToolUse') return status('working');

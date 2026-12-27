@@ -2,6 +2,9 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { AgentProviderRegistry } from '../../../../src/contexts/agent/application/services/AgentProviderRegistry'
+import { UpdateAgentProviderPreferencesUseCase } from '../../../../src/contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
+import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
 import { FileSystemAgentProviderPreferencesRepository } from '../../../../src/contexts/agent/infrastructure/persistence/FileSystemAgentProviderPreferencesRepository'
 
 describe('Agent Provider preferences persistence', () => {
@@ -13,6 +16,51 @@ describe('Agent Provider preferences persistence', () => {
 
   afterEach(async () => {
     await rm(directory, { force: true, recursive: true })
+  })
+
+  it('keeps retired overrides inert across full and partial preference edits', async () => {
+    const repository = new FileSystemAgentProviderPreferencesRepository(
+      join(directory, 'prefs.json')
+    )
+    const registry = new AgentProviderRegistry([new CodexAgentProviderContribution()])
+    const update = new UpdateAgentProviderPreferencesUseCase(repository, registry)
+    const retired = { argumentsText: '--legacy', environment: {}, executable: '/opt/legacy' }
+    await repository.save({
+      ...(await repository.load()),
+      defaultProviderId: 'retired-cli',
+      disabledProviderIds: ['other-retired'],
+      providerOverrides: { 'retired-cli': retired }
+    })
+    const current = await repository.load()
+    const active = { argumentsText: '--active', environment: {} }
+    await update.execute({
+      disabledProviderIds: [...current.disabledProviderIds, 'codex'],
+      providerOverrides: { ...current.providerOverrides, codex: active }
+    })
+    expect(await repository.load()).toMatchObject({
+      defaultProviderId: 'retired-cli',
+      disabledProviderIds: ['other-retired', 'codex'],
+      providerOverrides: { 'retired-cli': retired, codex: active }
+    })
+    await update.execute({
+      defaultProviderId: 'codex',
+      disabledProviderIds: [],
+      providerOverrides: {}
+    })
+    expect(await repository.load()).toMatchObject({
+      defaultProviderId: 'codex',
+      disabledProviderIds: ['other-retired'],
+      providerOverrides: { 'retired-cli': retired }
+    })
+    for (const command of [
+      { defaultProviderId: 'retired-cli' },
+      { disabledProviderIds: ['unknown'] },
+      { providerOverrides: { unknown: active } }
+    ]) {
+      await expect(update.execute(command)).rejects.toMatchObject({
+        code: 'AGENT_PROVIDER_NOT_FOUND'
+      })
+    }
   })
 
   it('defaults a missing file to Yolo and atomically persists normalized settings', async () => {

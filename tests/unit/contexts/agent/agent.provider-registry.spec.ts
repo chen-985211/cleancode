@@ -123,16 +123,31 @@ describe('Agent Provider registry', () => {
     ])
 
     expect(registry.listDescriptors().map(({ icon, id }) => ({ icon, id }))).toEqual([
-      expect.objectContaining({ icon: expect.objectContaining({ viewBox: '0 0 24 24' }) }),
-      expect.objectContaining({ icon: expect.objectContaining({ viewBox: '0 0 24 24' }) }),
-      expect.objectContaining({ icon: expect.objectContaining({ viewBox: '0 0 800 800' }) }),
       expect.objectContaining({
-        icon: expect.objectContaining({ imageDataUrl: expect.stringMatching(/^data:image\/png/) })
+        id: 'codex',
+        icon: expect.objectContaining({
+          linearGradients: [expect.objectContaining({ id: 'brand' })]
+        })
+      }),
+      expect.objectContaining({ icon: expect.objectContaining({ viewBox: '0 0 24 24' }) }),
+      expect.objectContaining({
+        id: 'pi',
+        icon: expect.objectContaining({
+          paths: expect.arrayContaining([expect.objectContaining({ fill: expect.any(String) })])
+        })
       }),
       expect.objectContaining({
         icon: expect.objectContaining({ imageDataUrl: expect.stringMatching(/^data:image\/png/) })
       }),
-      expect.objectContaining({ icon: expect.objectContaining({ viewBox: '0 0 512 512' }) })
+      expect.objectContaining({
+        icon: expect.objectContaining({ imageDataUrl: expect.stringMatching(/^data:image\/png/) })
+      }),
+      expect.objectContaining({
+        id: 'opencode',
+        icon: expect.objectContaining({
+          paths: expect.arrayContaining([expect.objectContaining({ fill: 'currentColor' })])
+        })
+      })
     ])
     expect(() => structuredClone(registry.listDescriptors())).not.toThrow()
   })
