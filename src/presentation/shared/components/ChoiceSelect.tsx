@@ -38,12 +38,14 @@ export function ChoiceSelect({
   onOpen,
   search,
   action,
+  menuWidth = options.some((option) => option.detail) ? 300 : search ? 272 : action ? 224 : 200,
   className = '',
   menuClassName = '',
   pointerPolicy = 'consume'
 }: {
   readonly active?: boolean
   readonly align?: 'start' | 'end'
+  readonly menuWidth?: number
   readonly menuClassName?: string
   readonly className?: string
   readonly pointerPolicy?: 'consume' | 'passthrough'
@@ -80,13 +82,6 @@ export function ChoiceSelect({
   const searchInput = useRef<HTMLInputElement>(null)
   const results = useRef<HTMLDivElement>(null)
   const searchable = Boolean(search)
-  const menuWidth = options.some((option) => option.detail)
-    ? 300
-    : searchable
-      ? 272
-      : action
-        ? 224
-        : 200
   const filter = query.trim().toLowerCase()
   const selected = options.find((option) => option.value === value)
   const visible =

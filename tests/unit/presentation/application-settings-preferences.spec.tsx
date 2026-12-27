@@ -32,7 +32,11 @@ it('shows independent tray switches without repeated hints and explains a custom
         selected: defaults.browser,
         system: null,
         unavailable: false,
-        options: [{ name: 'Firefox', path: '/Applications/Firefox.app' }]
+        options: [
+          { name: 'Firefox', path: '/Applications/Firefox.app' },
+          { name: 'Microsoft Edge', path: '/Applications/Microsoft Edge.app' },
+          { name: 'Arc', path: '/Applications/Arc.app' }
+        ]
       }),
       selectBrowser: async (path: string) => {
         defaults.browser = path
@@ -63,15 +67,29 @@ it('shows independent tray switches without repeated hints and explains a custom
   await waitFor(() => expect(background).toBeChecked())
   expect(minimize).toBeChecked()
   expect(pane.querySelector('.pref-row p')).toBeNull()
+  expect(browser.querySelector('.choice-select-identity svg')).toHaveAttribute(
+    'aria-hidden',
+    'true'
+  )
   fireEvent.click(browser)
-  fireEvent.click(screen.getByRole('menuitemradio', { name: /Firefox/ }))
+  const edge = screen.getByRole('menuitemradio', { name: 'Microsoft Edge' })
+  expect(edge.querySelector('img')).toHaveAttribute('src', expect.stringContaining('edge.png'))
+  const arc = screen.getByRole('menuitemradio', { name: 'Arc' })
+  expect(arc.querySelector('.choice-select-identity svg')).toHaveAttribute('aria-hidden', 'true')
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Firefox' }))
+  await waitFor(() =>
+    expect(browser.querySelector('img')).toHaveAttribute(
+      'src',
+      expect.stringContaining('firefox.png')
+    )
+  )
   expect(await screen.findByText('不可用时改用系统默认浏览器。')).toBeVisible()
   fireEvent.click(browser)
   fireEvent.click(screen.getByRole('menuitemradio', { name: '系统默认' }))
   await waitFor(() => expect(pane.querySelector('.pref-row p')).toBeNull())
 })
 
-it('shows installed browsers by path and preserves custom choices through cancellation, removal and recovery', async ({
+it('shows browser icons without paths and keeps the selected installation through removal and recovery', async ({
   onTestFinished
 }) => {
   onTestFinished(() => {
@@ -82,7 +100,7 @@ it('shows installed browsers by path and preserves custom choices through cancel
   let selected = 'system'
   let unavailable = false
   const listBrowsers = vi.fn(async () => ({
-    system: { name: 'Safari' },
+    system: { name: 'Safari浏览器' },
     selected,
     unavailable,
     options: unavailable ? [app] : [app, other]
@@ -108,20 +126,36 @@ it('shows installed browsers by path and preserves custom choices through cancel
   render(<SettingsHarness initiallyOpen />)
   fireEvent.click(screen.getByRole('button', { name: '通用' }))
   const trigger = screen.getByRole('button', { name: '默认浏览器' })
-  await waitFor(() => expect(trigger).toHaveTextContent('系统默认（Safari）'))
+  await waitFor(() => expect(trigger).toHaveTextContent('系统默认（Safari浏览器）'))
   fireEvent.keyDown(trigger, { key: 'ArrowDown' })
   const menu = screen.getByRole('menu', { name: '默认浏览器' })
-  expect(within(menu).getByRole('menuitemradio', { name: /系统默认/ })).toHaveFocus()
+  expect(menu).toHaveStyle({ width: '300px' })
+  const automatic = within(menu).getByRole('menuitemradio', { name: /系统默认/ })
+  expect(automatic).toHaveFocus()
+  const logo = (element: HTMLElement) => element.querySelector('img')
+  expect(logo(trigger)).toHaveAttribute('src', expect.stringContaining('safari.png'))
+  expect(logo(automatic)).toHaveAttribute('src', logo(trigger)!.getAttribute('src'))
+  for (const [option, icon] of [
+    [app, 'safari.png'],
+    [other, 'chrome.png']
+  ] as const) {
+    const row = within(menu).getByRole('menuitemradio', { name: option.name })
+    expect(logo(row)).toHaveAttribute('src', expect.stringContaining(icon))
+    expect(logo(row)).toHaveAttribute('alt', '')
+    expect(menu).not.toHaveTextContent(option.path)
+  }
   expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(3)
   expect(screen.queryByText('Firefox')).toBeNull()
   fireEvent.keyDown(menu, { key: 'Escape' })
   expect(trigger).toHaveFocus()
   fireEvent.click(trigger)
-  fireEvent.click(screen.getByText(other.path))
+  const chrome = () => screen.getByRole('menuitemradio', { name: other.name })
+  fireEvent.click(chrome())
   await waitFor(() => expect(trigger).toHaveTextContent('Google Chrome'))
   expect(selectBrowser).toHaveBeenCalledWith(other.path)
   fireEvent.click(trigger)
-  expect(screen.getByText(other.path).closest('button')).toHaveAttribute('aria-checked', 'true')
+  expect(chrome()).toHaveAttribute('aria-checked', 'true')
+  expect(logo(trigger)).toHaveAttribute('src', logo(chrome())!.getAttribute('src'))
   fireEvent.click(screen.getByRole('menuitem', { name: '自定义浏览器…' }))
   await waitFor(() => expect(selectBrowser).toHaveBeenLastCalledWith(null))
   expect(trigger).toHaveTextContent('Google Chrome')
@@ -135,13 +169,15 @@ it('shows installed browsers by path and preserves custom choices through cancel
   fireEvent.focus(window)
   const status = await screen.findByText(/暂时使用系统默认浏览器/)
   expect(status).toHaveAttribute('role', 'status')
-  expect(status).toHaveTextContent(other.path)
+  expect(status).toHaveTextContent(other.name)
+  expect(status).not.toHaveTextContent(other.path)
   expect(trigger).toHaveTextContent(/^Google Chrome$/)
   fireEvent.click(trigger)
-  expect(screen.getByText(other.path).closest('button')).toBeDisabled()
+  expect(chrome()).toBeDisabled()
+  expect(logo(chrome())).toHaveAttribute('src', expect.stringContaining('chrome.png'))
   unavailable = false
   fireEvent.focus(window)
-  await waitFor(() => expect(screen.getByText(other.path).closest('button')).toBeEnabled())
+  await waitFor(() => expect(chrome()).toBeEnabled())
   expect(trigger).toHaveTextContent('Google Chrome')
   expect(screen.queryByText(/暂时使用系统默认浏览器/)).toBeNull()
   expect(selectBrowser).toHaveBeenCalledTimes(3)

@@ -130,7 +130,7 @@ export const enSettingsMessages = {
   'settings.browser.systemNamed': 'System default ({name})',
   'settings.browser.custom': 'Custom browser…',
   'settings.browser.missing':
-    '“{path}” is unavailable. Links will open in your system browser until it returns. Your choice is saved.',
+    '“{name}” is unavailable. Links will open in your system browser until it returns. Your choice is saved.',
   'settings.browser.invalid': 'This file is unavailable. Choose a browser application.',
   'settings.browser.fallback':
     'The selected browser was unavailable. The link opened in your system browser.',
