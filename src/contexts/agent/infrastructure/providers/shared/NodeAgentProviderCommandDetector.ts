@@ -73,7 +73,7 @@ export class NodeAgentProviderCommandDetector implements AgentProviderDetector {
   }
 }
 
-async function findExecutableOnPath(
+export async function findExecutableOnPath(
   executable: string,
   environment: NodeJS.ProcessEnv = process.env,
   runtimePlatform: NodeJS.Platform = process.platform

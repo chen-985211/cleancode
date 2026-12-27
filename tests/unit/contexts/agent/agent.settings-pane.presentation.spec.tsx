@@ -1,3 +1,10 @@
+import { ManageAgentProvidersUseCase } from '../../../../src/contexts/agent/application/use-cases/ManageAgentProvidersUseCase'
+import { defaultAgentProviderPreferences } from '../../../../src/contexts/agent/application/dto/AgentProviderPreferencesDefaults'
+import type {
+  AgentMaintenanceCommand,
+  AgentMaintenanceSnapshot
+} from '../../../../src/contexts/agent/application/dto/AgentMaintenance'
+import type { AgentPackageLocal } from '../../../../src/contexts/agent/application/ports/AgentPackages'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 
@@ -15,7 +22,13 @@ const claude = createProvider('claude-code', 'Claude Code')
 const openCode = createProvider('opencode', 'OpenCode', 'https://opencode.ai/docs/cli/')
 
 describe('Agent settings pane', () => {
+  let service: ManageAgentProvidersUseCase
+  const local = vi.fn(async (): Promise<AgentPackageLocal> => ({ source: 'manual', version: null }))
+  const apply = vi.fn<(id: string) => Promise<void>>(async () => {})
+  const listeners = new Set<(s: AgentMaintenanceSnapshot) => void>()
   beforeEach(() => {
+    local.mockReset()
+    apply.mockReset()
     Object.defineProperty(window, 'cleancode', {
       configurable: true,
       value: createRuntimeApi({
@@ -36,9 +49,94 @@ describe('Agent settings pane', () => {
         listAgentProviders: vi.fn(async () => [codex, claude, openCode])
       })
     })
+    service = new ManageAgentProvidersUseCase({
+      providers: [codex, claude, openCode].map(({ id }) => ({ id, executable: id })),
+      inspect: (providerId) => window.cleancode!.inspectAgentProvider({ providerId }),
+      preferences: async () => defaultAgentProviderPreferences,
+      packages: { local, apply, latest: async () => '2.0.0' },
+      publish: (snapshot) => listeners.forEach((listener) => listener(snapshot))
+    })
+    Object.assign(window.cleancode!, {
+      manageAgentProviders: vi.fn(async (command: AgentMaintenanceCommand) =>
+        service.execute(command)
+      ),
+      onAgentMaintenanceChanged: (listener: (s: AgentMaintenanceSnapshot) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      }
+    })
   })
 
-  afterEach(() => Reflect.deleteProperty(window, 'cleancode'))
+  afterEach(async () => {
+    listeners.clear()
+    await service.dispose()
+    Reflect.deleteProperty(window, 'cleancode')
+  })
+
+  it('shows versions, queues only installed updates, and keeps progress across a remount', async () => {
+    local.mockResolvedValue({ source: 'npm', version: '1.0.0' })
+    let finish!: () => void
+    apply.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        })
+    )
+    const view = render(<AgentSettingsHarness />)
+    const all = await screen.findByRole('button', { name: '全部更新' })
+    expect(screen.getByRole('button', { name: '更新 Codex' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '安装 OpenCode' })).toBeEnabled()
+    expect(screen.getAllByText('1.0.0')).toHaveLength(2)
+    fireEvent.click(all)
+    await waitFor(() => expect(apply).toHaveBeenCalledTimes(1))
+    expect(screen.getByText('排队中')).toBeVisible()
+    view.unmount()
+    expect(listeners.size).toBe(0)
+    render(<AgentSettingsHarness />)
+    expect(await screen.findByText('更新中')).toBeVisible()
+    local.mockResolvedValueOnce({ source: 'npm', version: '2.0.0' })
+    apply.mockImplementationOnce(async () => {
+      local.mockResolvedValueOnce({ source: 'npm', version: '2.0.0' })
+    })
+    await act(async () => finish())
+    await waitFor(() => expect(screen.getAllByLabelText('已是最新版本')).toHaveLength(2))
+    expect(apply.mock.calls.map(([id]) => id)).toEqual(['codex', 'claude-code'])
+    expect(screen.queryByText('全部更新')).toBeNull()
+  })
+
+  it('keeps the missing group on failure and moves the row only after successful verification', async () => {
+    local.mockResolvedValue({ source: 'npm', version: null })
+    apply.mockRejectedValueOnce(new Error('private')).mockImplementationOnce(async () => {
+      vi.mocked(window.cleancode!.inspectAgentProvider).mockImplementation(
+        async ({ providerId }) => ({ providerId, status: 'installed', version: '2.0.0' })
+      )
+    })
+    render(<AgentSettingsHarness />)
+    fireEvent.click(await screen.findByRole('button', { name: '安装 OpenCode' }))
+    const retry = await screen.findByRole('button', { name: '重试安装 OpenCode' })
+    expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+    expect(screen.queryByText('private')).toBeNull()
+    fireEvent.click(retry)
+    expect(await screen.findByRole('heading', { name: /已安装\s*3/ })).toBeVisible()
+  })
+
+  it('ignores an older IPC response if a newer event has already arrived', async () => {
+    let finish!: () => void
+    vi.mocked(window.cleancode!.manageAgentProviders).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ revision: 0, items: [] })
+        })
+    )
+    render(<AgentSettingsHarness />)
+    await waitFor(() => expect(listeners.size).toBe(1))
+    await act(async () => {
+      service.execute({ type: 'refresh' })
+    })
+    expect(await screen.findByText('OpenCode')).toBeVisible()
+    await act(async () => finish())
+    expect(screen.getByText('OpenCode')).toBeVisible()
+  })
 
   it('keeps the original permission labels and switches between the two saved modes', async () => {
     render(<AgentSettingsHarness />)

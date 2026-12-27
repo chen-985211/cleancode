@@ -36,7 +36,11 @@ export function useCreatableAgentProviders() {
 
   useEffect(() => {
     void refresh(false)
+    const unsubscribe = window.cleancode?.onAgentMaintenanceChanged?.((snapshot) => {
+      if (snapshot.changedProviderId) void refresh(false)
+    })
     return () => {
+      unsubscribe?.()
       generationRef.current += 1
     }
   }, [refresh])

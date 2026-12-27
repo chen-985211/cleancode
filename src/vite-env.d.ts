@@ -1,4 +1,8 @@
 /// <reference types="vite/client" />
+import type {
+  AgentMaintenanceSnapshot,
+  AgentMaintenanceCommand
+} from './contexts/agent/application/dto/AgentMaintenance'
 import type { DesktopPreferencesApi, StorageApi } from './platform/ipc/desktopPreferences'
 import type {
   PreviewTerminalFileCommand,
@@ -237,6 +241,8 @@ declare global {
         readonly target: WorkspaceExternalOpenTarget
         readonly workspaceId: string
       }): Promise<void>
+      manageAgentProviders(command: AgentMaintenanceCommand): Promise<AgentMaintenanceSnapshot>
+      onAgentMaintenanceChanged(listener: (snapshot: AgentMaintenanceSnapshot) => void): () => void
       inspectAgentProvider(command: {
         readonly providerId: string
       }): Promise<AgentProviderAvailability>

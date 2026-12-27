@@ -1,0 +1,75 @@
+// @vitest-environment node
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { delimiter, join } from 'node:path'
+import {
+  createE2eWorkbench,
+  electronScenarioTimeoutMs,
+  launchApp,
+  teardownE2eScenario,
+  type E2eScenarioResources
+} from '../support/e2eWorkbench'
+
+describe.skipIf(process.platform === 'win32')('Agent maintenance in the desktop runtime', () => {
+  let resources: E2eScenarioResources
+  afterEach(async ({ task }) => {
+    await teardownE2eScenario({
+      resources,
+      taskName: task.name,
+      taskFailed: task.result?.state === 'fail'
+    })
+  })
+  it(
+    'installs through the isolated manager and makes the CLI selectable without a manual refresh',
+    async () => {
+      resources = {}
+      const workbench = await createE2eWorkbench('cleancode-packages')
+      resources.workbench = workbench
+      const home = workbench.appStateDirectory
+      const bin = join(home, 'fake-bin')
+      await mkdir(bin)
+      const shell = join(bin, 'shell')
+      // Do not read the user's login PATH. The fixture manager writes only inside fake-bin.
+      await writeFile(shell, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      await writeFile(
+        join(bin, 'npm'),
+        [
+          '#!/bin/sh',
+          'set -eu',
+          'cd "$(dirname "$0")"',
+          'printf "%s\\n" "$*" >> calls',
+          'printf "#!/bin/sh\\nexit 0\\n" > copilot',
+          'chmod +x copilot'
+        ].join('\n'),
+        { mode: 0o755 }
+      )
+      const environment = {
+        PATH: [bin, '/usr/bin', '/bin'].join(delimiter),
+        HOME: home,
+        SHELL: shell
+      }
+      const app = await launchApp(workbench, { environment })
+      resources.electronApp = app
+      const page = await app.firstWindow()
+      resources.page = page
+      const button = (name: string) => page.getByRole('button', { name, exact: true })
+      await button('添加项目').click()
+      await button('设置').click()
+      await page
+        .getByRole('navigation', { name: '设置导航' })
+        .getByRole('button', { name: 'Agent', exact: true })
+        .click()
+      const install = button('安装 GitHub Copilot')
+      await install.waitFor()
+      expect(await app.evaluate(() => process.env.PATH)).toBe(environment.PATH)
+      await install.click()
+      await page.getByRole('switch', { name: '启用或禁用 GitHub Copilot' }).waitFor()
+      expect((await readFile(join(bin, 'calls'), 'utf8')).trim().split('\n')).toEqual([
+        expect.stringContaining('@github/copilot@latest')
+      ])
+      await button('返回工作区').click()
+      await button('选择默认 Agent').click()
+      await page.getByRole('menuitemradio', { name: 'GitHub Copilot', exact: true }).waitFor()
+    },
+    electronScenarioTimeoutMs
+  )
+})
