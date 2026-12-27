@@ -1,3 +1,5 @@
+import { npmCmdShim, npmPowerShellShim } from '../shared/windowsNpmShims'
+
 // Embedded in the relay so discovery uses the actual PTY environment, including PATH.
 export const codexWindowsInvocation = String.raw`
 import { readFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
@@ -28,28 +30,12 @@ export function resolveCodexWindowsInvocation(executable, cwd, environment) {
     if (!target) return null;
     // Match the entire npm cmd-shim template, not a substring of a custom wrapper.
     // https://github.com/npm/cmd-shim/blob/main/lib/index.js
-    const expected = ['@ECHO off','GOTO start',':find_dp0','SET dp0=%~dp0','EXIT /b',':start',
-      'SETLOCAL','CALL :find_dp0','','IF EXIST "%dp0%\\node.exe" (','  SET "_prog=%dp0%\\node.exe"',
-      ') ELSE (','  SET "_prog=node"',')','',
-      'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\' + target + '" %*',''].join('\n');
+    const expected = ${JSON.stringify(npmCmdShim)}.replace('{entry}', target);
     if (text !== expected) return null;
     const companion = shim.replace(/\.cmd$/i, '.ps1');
     if (existsSync(companion)) {
       const psTarget = target.replaceAll('\\', '/');
-      const expectedPowerShell = ['#!/usr/bin/env pwsh',
-        '$basedir=Split-Path $MyInvocation.MyCommand.Definition -Parent','',
-        '$exe=""','if ($PSVersionTable.PSVersion -lt "6.0" -or $IsWindows) {',
-        '  # Fix case when both the Windows and Linux builds of Node',
-        '  # are installed in the same directory','  $exe=".exe"','}','$ret=0',
-        'if (Test-Path "$basedir/node$exe") {','  # Support pipeline input',
-        '  if ($MyInvocation.ExpectingInput) {',
-        '    $input | & "$basedir/node$exe"  "$basedir/' + psTarget + '" $args',
-        '  } else {','    & "$basedir/node$exe"  "$basedir/' + psTarget + '" $args','  }',
-        '  $ret=$LASTEXITCODE','} else {','  # Support pipeline input',
-        '  if ($MyInvocation.ExpectingInput) {',
-        '    $input | & "node$exe"  "$basedir/' + psTarget + '" $args',
-        '  } else {','    & "node$exe"  "$basedir/' + psTarget + '" $args','  }',
-        '  $ret=$LASTEXITCODE','}','exit $ret',''].join('\n');
+      const expectedPowerShell = ${JSON.stringify(npmPowerShellShim)}.replaceAll('{entry}', psTarget);
       if (readFileSync(companion, 'utf8').replaceAll('\r\n', '\n') !== expectedPowerShell) return null;
     }
     const entry = path.resolve(path.dirname(shim), ...target.split('\\'));

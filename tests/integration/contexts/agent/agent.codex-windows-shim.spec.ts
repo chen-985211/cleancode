@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, sep } from 'node:path'
+import { join, sep, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { codexWindowsInvocation } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexWindowsInvocation'
+import { NodeAgentPackages } from '../../../../src/contexts/agent/infrastructure/providers/maintenance/NodeAgentPackages'
 
 // An actual npm cmd-shim output. Changing wrapper semantics must defeat recognition.
 const npmShim = String.raw`@ECHO off
@@ -202,3 +203,71 @@ exit 0
     }
   })
 })
+
+it('only updates the Windows npm installation that owns the active, unmodified shims', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'agent npm-'))
+  try {
+    const root = join(home, 'node_modules')
+    const pkg = join(root, '@openai', 'codex')
+    const cmd = join(home, 'codex.cmd')
+    const ps = join(home, 'codex.ps1')
+    const manager = join(home, 'npm.cmd')
+    const marker = join(home, 'updated')
+    const windows = process.platform === 'win32'
+    const system = join(process.env.SystemRoot ?? home, 'System32')
+    const PATH = (
+      windows ? [home, system, join(system, 'WindowsPowerShell', 'v1.0')] : [home]
+    ).join(win32.delimiter)
+    const environment = { PATH, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec }
+    const api = new NodeAgentPackages({ home, environment, platform: 'win32' })
+    const target = { id: 'codex', executable: 'codex' }
+    const signal = new AbortController().signal
+    const local = () => api.local(target, true, null, signal)
+    await mkdir(join(pkg, 'bin'), { recursive: true })
+    await writeFile(join(pkg, 'bin', 'codex.js'), '#!/usr/bin/env node\n')
+    const metadata = { name: '@openai/codex', version: '1.2.3', bin: { codex: 'bin/codex.js' } }
+    await writeFile(join(pkg, 'package.json'), JSON.stringify(metadata))
+    await writeFile(cmd, npmShim.replaceAll('\n', '\r\n'))
+    await writeFile(ps, npmPowerShellShim)
+    async function fakeManager(directory: string) {
+      const body = windows
+        ? '@echo off\r\nif "%1"=="root" (echo %~dp0' + directory + ') else (>updated echo %*)\r\n'
+        : '#!' +
+          process.execPath +
+          '\n' +
+          'if (process.argv[2]==="root") console.log(require("node:path").resolve("' +
+          directory +
+          '"));' +
+          'else require("node:fs").writeFileSync("updated", process.argv.slice(2).join(" "))'
+      await writeFile(manager, body, { mode: 0o755 })
+    }
+    await fakeManager('other')
+    const installed = await local()
+    expect(installed).toMatchObject({ source: 'npm', version: '1.2.3', location: cmd })
+    const update = () => api.apply(target.id, installed, 'update', signal)
+    await expect(update()).rejects.toMatchObject({ reason: 'runtime' })
+    await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' })
+    await fakeManager('node_modules')
+    await update()
+    expect(await readFile(marker, 'utf8')).toContain('@openai/codex@latest')
+
+    await writeFile(ps, '$env:MODEL="custom"\n' + npmPowerShellShim)
+    expect((await local()).source).toBe('manual')
+    await expect(update()).rejects.toMatchObject({ reason: 'runtime' })
+    await rm(ps)
+    await writeFile(
+      cmd,
+      npmShim
+        .replace('set PATHEXT=%PATHEXT:;.JS;=;% & ', '')
+        .replace('  SET "_prog=node"\n', '  SET "_prog=node"\n  SET PATHEXT=%PATHEXT:;.JS;=;%\n')
+    )
+    expect(await local()).toMatchObject({ source: 'npm', version: '1.2.3' })
+    await writeFile(cmd, npmShim.replace('SETLOCAL', 'SETLOCAL\nSET MODEL=custom'))
+    expect((await local()).source).toBe('manual')
+    await writeFile(cmd, npmShim)
+    await writeFile(join(pkg, 'package.json'), JSON.stringify({ ...metadata, name: 'another' }))
+    expect((await local()).source).toBe('manual')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+}, 30000)

@@ -1,6 +1,8 @@
 // @vitest-environment node
 
-import type { ElectronApplication, Locator, Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
+
+import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 
 import {
   createE2eWorkbench,
@@ -49,7 +51,7 @@ describe('canvas menu motion e2e', () => {
       const pane = page.locator('.react-flow__pane')
       const viewport = page.locator('.react-flow__viewport')
       await pane.waitFor({ state: 'visible' })
-      const point = await findVisibleBlankCanvasPoint(pane)
+      const point = await findVisibleBlankCanvasPoint(page)
       const menu = page.locator('[role="menu"][aria-label="画布操作"]')
       const interactiveMenu = page.locator(
         '[role="menu"][aria-label="画布操作"][data-interactive="true"]'
@@ -75,23 +77,3 @@ describe('canvas menu motion e2e', () => {
     electronScenarioTimeoutMs
   )
 })
-
-async function findVisibleBlankCanvasPoint(
-  pane: Locator
-): Promise<{ readonly x: number; readonly y: number }> {
-  return pane.evaluate((element) => {
-    const bounds = element.getBoundingClientRect()
-    const xRatios = [0.54, 0.7, 0.38, 0.86, 0.22]
-    const yRatios = [0.18, 0.32, 0.48, 0.64, 0.8]
-    for (const yRatio of yRatios) {
-      for (const xRatio of xRatios) {
-        const point = {
-          x: bounds.left + bounds.width * xRatio,
-          y: bounds.top + bounds.height * yRatio
-        }
-        if (document.elementFromPoint(point.x, point.y) === element) return point
-      }
-    }
-    throw new Error('No visible blank React Flow pane point is available.')
-  })
-}

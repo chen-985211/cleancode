@@ -73,16 +73,17 @@ export async function findVisibleBlankCanvasPoint(
 ): Promise<{ readonly x: number; readonly y: number }> {
   return page.locator('.react-flow__pane').evaluate((element) => {
     const bounds = element.getBoundingClientRect()
-    const xRatios = [0.54, 0.7, 0.38, 0.86, 0.22]
-    const yRatios = [0.18, 0.32, 0.48, 0.64, 0.8]
-
-    for (const yRatio of yRatios) {
-      for (const xRatio of xRatios) {
-        const point = {
-          x: bounds.left + bounds.width * xRatio,
-          y: bounds.top + bounds.height * yRatio
+    const columns = [0.54, 0.7, 0.38, 0.86, 0.22].map((ratio) => bounds.left + bounds.width * ratio)
+    const rows = [0.18, 0.32, 0.48, 0.64, 0.8, 0.1, 0.9].map(
+      (ratio) => bounds.top + bounds.height * ratio
+    )
+    // A focused terminal can cover the entire interior grid in compact windows.
+    // Prefer the interior for dragging, then check the narrow side margins.
+    for (const xs of [columns, [bounds.right - 12, bounds.left + 12]]) {
+      for (const y of rows) {
+        for (const x of xs) {
+          if (document.elementFromPoint(x, y) === element) return { x, y }
         }
-        if (document.elementFromPoint(point.x, point.y) === element) return point
       }
     }
 

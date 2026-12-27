@@ -1,6 +1,7 @@
 // @vitest-environment node
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import {
   createE2eWorkbench,
   electronScenarioTimeoutMs,
@@ -9,7 +10,7 @@ import {
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
 
-describe.skipIf(process.platform === 'win32')('Agent maintenance in the desktop runtime', () => {
+describe('Agent maintenance in the desktop runtime', () => {
   let resources: E2eScenarioResources
   afterEach(async ({ task }) => {
     await teardownE2eScenario({
@@ -27,26 +28,7 @@ describe.skipIf(process.platform === 'win32')('Agent maintenance in the desktop 
       const home = workbench.appStateDirectory
       const bin = join(home, 'fake-bin')
       await mkdir(bin)
-      const shell = join(bin, 'shell')
-      // Do not read the user's login PATH. The fixture manager writes only inside fake-bin.
-      await writeFile(shell, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-      await writeFile(
-        join(bin, 'npm'),
-        [
-          '#!/bin/sh',
-          'set -eu',
-          'cd "$(dirname "$0")"',
-          'printf "%s\\n" "$*" >> calls',
-          'printf "#!/bin/sh\\nexit 0\\n" > copilot',
-          'chmod +x copilot'
-        ].join('\n'),
-        { mode: 0o755 }
-      )
-      const environment = {
-        PATH: [bin, '/usr/bin', '/bin'].join(delimiter),
-        HOME: home,
-        SHELL: shell
-      }
+      const environment = await createManagerEnvironment(home, bin)
       const app = await launchApp(workbench, { environment })
       resources.electronApp = app
       const page = await app.firstWindow()
@@ -97,3 +79,52 @@ describe.skipIf(process.platform === 'win32')('Agent maintenance in the desktop 
     electronScenarioTimeoutMs
   )
 })
+
+async function createManagerEnvironment(home: string, bin: string) {
+  if (process.platform === 'win32') {
+    // npm installs both launchers. The POSIX one must never win on Windows.
+    await writeFile(join(bin, 'npm'), '#!/bin/sh\nexit 1')
+    await writeFile(
+      join(bin, 'npm.cmd'),
+      [
+        '@echo off',
+        '>>"%~dp0calls" echo %*',
+        '>"%~dp0copilot.cmd" echo @exit /b 0',
+        'exit /b 0',
+        ''
+      ].join('\r\n')
+    )
+    const system = join(process.env.SystemRoot!, 'System32')
+    // Registering the project calls Git. Do not inherit other CLI or npm locations.
+    const gitBin = (process.env.PATH ?? '')
+      .split(delimiter)
+      .map((dir) => dir.trim().replace(/^"|"$/g, ''))
+      .find((dir) => isAbsolute(dir) && existsSync(join(dir, 'git.exe')))
+    if (!gitBin) throw new Error('Git is required for the test workspace')
+    return {
+      PATH: [bin, system, join(system, 'WindowsPowerShell', 'v1.0'), gitBin].join(delimiter),
+      HOME: home,
+      USERPROFILE: home
+    }
+  }
+  const shell = join(bin, 'shell')
+  // Do not read the user's login PATH. The fixture manager writes only inside fake-bin.
+  await writeFile(shell, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  await writeFile(
+    join(bin, 'npm'),
+    [
+      '#!/bin/sh',
+      'set -eu',
+      'cd "$(dirname "$0")"',
+      'printf "%s\\n" "$*" >> calls',
+      'printf "#!/bin/sh\\nexit 0\\n" > copilot',
+      'chmod +x copilot'
+    ].join('\n'),
+    { mode: 0o755 }
+  )
+  return {
+    PATH: [bin, '/usr/bin', '/bin'].join(delimiter),
+    HOME: home,
+    SHELL: shell
+  }
+}
