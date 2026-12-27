@@ -21,8 +21,12 @@ export function AgentMcpToolCategory({
 }) {
   const { t } = useI18n()
   const id = useId()
-  const [expanded, setExpanded] = useState(false)
-  const presence = useSurfaceMotionPresence(expanded)
+  const [disclosure, setDisclosure] = useState<'initial' | 'expanded' | 'collapsed'>('initial')
+  const expanded = disclosure !== 'collapsed'
+  const presence = useSurfaceMotionPresence(
+    expanded,
+    disclosure === 'initial' ? { motionPreference: true } : {}
+  )
   const rootRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const controller = useMemo(
@@ -76,7 +80,7 @@ export function AgentMcpToolCategory({
     <section
       data-setting={`settings.mcp.${category.id}`}
       ref={rootRef}
-      className="mcp-settings-category"
+      className="mcp-settings-category settings-group-surface"
       aria-labelledby={`${id}-heading`}
     >
       <header>
@@ -86,7 +90,7 @@ export function AgentMcpToolCategory({
             type="button"
             aria-expanded={expanded}
             aria-controls={`${id}-tools`}
-            onClick={() => setExpanded((current) => !current)}
+            onClick={() => setDisclosure(expanded ? 'collapsed' : 'expanded')}
           >
             <CaretRightIcon size={14} weight="bold" aria-hidden="true" />
             <span>{t(`settings.mcp.${category.id}`)}</span>
