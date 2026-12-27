@@ -101,7 +101,8 @@ it(
     await opener.click()
     const drawer = page.locator('#project-todo-drawer[data-surface-motion-state="open"]')
     const canvas = page.locator('.react-flow').first()
-    await drawer.getByRole('separator').press('ArrowLeft')
+    const resize = drawer.getByRole('separator')
+    await resize.press('ArrowLeft')
     const oldWidth = (await drawer.boundingBox())!.width
     expect(oldWidth).toBe(444)
     const leftEdge = (el: HTMLElement) => el.getBoundingClientRect().left
@@ -138,7 +139,20 @@ it(
     await files.getByRole('button', { name: '收起文件侧栏' }).click()
     await files.waitFor({ state: 'detached' })
     expect.soft(await fileToggle.evaluate((el) => el === document.activeElement)).toBe(true)
-    expect((await drawer.boundingBox())!.width).toBe(oldWidth)
+    // The status bar still needs space after the files panel closes. Its controls vary by platform.
+    const narrowLimit = Number(await resize.getAttribute('aria-valuemax'))
+    expect((await drawer.boundingBox())!.width).toBe(Math.min(oldWidth, narrowLimit))
+    expect(await drawer.evaluate(leftEdge)).toBe(await canvas.evaluate(rightEdge))
+    await fileToggle.click({ trial: true })
+    await page.getByRole('button', { name: '收藏模板', exact: true }).click({ trial: true })
+
+    await setElectronContentSize(app, { width: 1440, height: 820 })
+    await pollUntilState({
+      description: 'the preferred drawer width once the canvas has room again',
+      observe: async () => (await drawer.boundingBox())?.width,
+      accept: (width) => width === oldWidth,
+      timeoutMs: 5000
+    })
     expect(await drawer.evaluate(leftEdge)).toBe(await canvas.evaluate(rightEdge))
     expect(await originalTitle!.evaluate((el) => el.isConnected)).toBe(true)
     expect(await title.inputValue()).toBe('Keep this to-do open')
