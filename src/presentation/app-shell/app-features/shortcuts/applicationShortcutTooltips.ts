@@ -1,6 +1,7 @@
 import {
   applicationShortcutCommands,
   formatShortcutBinding,
+  type ApplicationShortcutBinding,
   type ApplicationShortcutBindings,
   type ApplicationShortcutCommand,
   type ShortcutPlatform
@@ -37,19 +38,26 @@ export const applicationShortcutCommandMessageKeys: Readonly<
 
 export type ApplicationShortcutTooltipLabels = Readonly<Record<ApplicationShortcutCommand, string>>
 
+export function applicationShortcutTooltip(
+  command: ApplicationShortcutCommand,
+  binding: ApplicationShortcutBinding | null,
+  platform: ShortcutPlatform,
+  t: Translate
+) {
+  const action = t(applicationShortcutCommandMessageKeys[command])
+  const shortcut = formatShortcutBinding(binding, platform).join(platform === 'mac' ? '' : '+')
+  return shortcut ? t('settings.shortcuts.tooltip', { action, shortcut }) : action
+}
+
 export function createApplicationShortcutTooltipLabels(
   bindings: ApplicationShortcutBindings,
   platform: ShortcutPlatform,
   t: Translate
 ): ApplicationShortcutTooltipLabels {
   return Object.fromEntries(
-    applicationShortcutCommands.map((command) => {
-      const action = t(applicationShortcutCommandMessageKeys[command])
-      const shortcut = formatShortcutBinding(bindings[command], platform).join(
-        platform === 'mac' ? '' : '+'
-      )
-
-      return [command, shortcut ? t('settings.shortcuts.tooltip', { action, shortcut }) : action]
-    })
+    applicationShortcutCommands.map((command) => [
+      command,
+      applicationShortcutTooltip(command, bindings[command], platform, t)
+    ])
   ) as unknown as ApplicationShortcutTooltipLabels
 }

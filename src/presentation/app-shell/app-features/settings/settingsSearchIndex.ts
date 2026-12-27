@@ -109,12 +109,9 @@ const aliases: Partial<Record<MessageKey, readonly MessageKey[]>> = {
   'settings.term.cursor': ['settings.term.block', 'settings.term.bar', 'settings.term.underline']
 }
 
-export function matchSearch(query: string) {
+export function matchNormalizedSearch(query: string) {
   const terms = query.trim().toLowerCase().split(/\s+/)
-  return (text: string) => {
-    const normalized = text.toLowerCase()
-    return terms.every((term) => normalized.includes(term))
-  }
+  return (normalized: string) => terms.every((term) => normalized.includes(term))
 }
 
 export interface SearchDestination {
@@ -122,24 +119,50 @@ export interface SearchDestination {
   readonly item?: MessageKey
 }
 
-export function searchSettings(query: string, t: Translate) {
-  const matches = matchSearch(query)
-  const exact = query.trim().toLowerCase()
-  const panes = [...applicationSettingsPaneOrder]
-  const exactPane = panes.findIndex((pane) => t(paneTitles[pane]).toLowerCase() === exact)
-  if (exactPane > 0) panes.unshift(...panes.splice(exactPane, 1))
-  return panes.flatMap((pane) => {
+interface SearchResult extends SearchDestination {
+  readonly label: string
+  readonly category?: string
+}
+
+function buildIndex(t: Translate) {
+  return applicationSettingsPaneOrder.map((pane) => {
     const category = t(paneTitles[pane])
-    const results: (SearchDestination & { label: string })[] = []
-    const categoryMatches = matches(category)
-    if (categoryMatches) results.push({ pane, label: category })
-    for (const item of items[pane]) {
+    const title = category.toLowerCase()
+    const entries = items[pane].map((item) => {
       const label = t(item)
       const keywords = aliases[item]?.map((key) => t(key)) ?? []
-      const text = [label, ...keywords].join(' ')
-      if (matches(text) || (!categoryMatches && matches(category + ' ' + text)))
-        results.push({ pane, item, label })
-    }
-    return results
+      const text = [label, ...keywords].join(' ').toLowerCase()
+      return { result: { pane, item, label, category }, text, scoped: title + ' ' + text }
+    })
+    return { result: { pane, label: category }, title, entries }
   })
+}
+
+// The provider owns one translator per language. Keep labels across settings visits,
+// without retaining old providers, search terms or user values.
+const indexes = new WeakMap<Translate, ReturnType<typeof buildIndex>>()
+
+export function prepareSettingsSearch(t: Translate) {
+  let index = indexes.get(t)
+  if (!index) {
+    index = buildIndex(t)
+    indexes.set(t, index)
+  }
+  return index
+}
+
+export function searchSettings(query: string, t: Translate) {
+  const matches = matchNormalizedSearch(query)
+  const exact = query.trim().toLowerCase()
+  const first: SearchResult[] = []
+  const rest: SearchResult[] = []
+  for (const { result, title, entries } of prepareSettingsSearch(t)) {
+    const results = title === exact ? first : rest
+    const categoryMatches = matches(title)
+    if (categoryMatches) results.push(result)
+    for (const entry of entries) {
+      if (matches(categoryMatches ? entry.text : entry.scoped)) results.push(entry.result)
+    }
+  }
+  return first.concat(rest)
 }

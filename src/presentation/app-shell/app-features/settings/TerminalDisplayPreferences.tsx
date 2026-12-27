@@ -1,20 +1,14 @@
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
-import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { Terminal } from '@xterm/xterm'
+import { useSyncExternalStore } from 'react'
+import { SettingsTerminalPreview } from './SettingsTerminalPreview'
 import { useI18n } from '../../../i18n/useI18n'
 import {
   display,
-  displayOptions,
   subscribeDisplay,
   terminalTypographyDefaults,
-  updateDisplay,
-  watchTerminalDisplay
+  updateDisplay
 } from '../../../../contexts/run/presentation/terminal-surface/terminalDisplay'
 import { FontPreference } from './FontPreference'
-import {
-  readCanonicalTerminalTheme,
-  readTerminalSourceTheme
-} from '../../../../contexts/run/presentation/terminal-surface/terminalTheme'
 import {
   ResettableNumberRow,
   PreferenceSegments,
@@ -36,7 +30,7 @@ export function TerminalDisplayPreferences() {
           <TerminalCommandIcon size={16} aria-hidden="true" />
           <strong>{t('settings.term.previewTitle')}</strong>
         </div>
-        <Preview />
+        <SettingsTerminalPreview blink={data.blink} />
       </section>
       <PreferenceGroup titleKey="settings.term.type">
         <FontPreference terminal value={data.font} change={(font) => updateDisplay({ font })} />
@@ -111,52 +105,4 @@ export function TerminalDisplayPreferences() {
       </PreferenceGroup>
     </>
   )
-}
-
-function Preview() {
-  const ref = useRef<HTMLDivElement>(null)
-  const { t } = useI18n()
-  const message = t('settings.term.sample')
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !document.fonts) return
-    const term = new Terminal({
-      ...displayOptions(),
-      theme: readCanonicalTerminalTheme(readTerminalSourceTheme()),
-      fontWeight: 600,
-      disableStdin: true,
-      allowProposedApi: true,
-      scrollback: 0,
-      // Fit the path and leave room for extra tracking on joined operators in xterm's DOM renderer.
-      cols: 17,
-      rows: 5,
-      cursorInactiveStyle: 'none'
-    })
-    // Leave wheel events to the preview scroller instead of sending alternate-screen arrow keys.
-    term.attachCustomWheelEventHandler(() => false)
-    term.open(el)
-    const syncCursor = () => {
-      // The preview owns the blink cycle so focusing it doesn't change the caret.
-      term.options.cursorBlink = false
-      term.options.cursorInactiveStyle = display().cursor
-    }
-    const stop = watchTerminalDisplay(term, syncCursor)
-    syncCursor()
-    const theme = new MutationObserver(() => {
-      term.options.theme = readCanonicalTerminalTheme(readTerminalSourceTheme())
-    })
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    // An alternate screen initializes the sample cursor without stealing keyboard focus.
-    term.write(
-      '\x1b[?1049h\x1b[36m~/cleancode\x1b[0m  \x1b[32mmain\x1b[0m\r\n$ pnpm test\r\n\x1b[32m✓ ' +
-        message +
-        '\x1b[0m\r\na=>b -> c!==d\r\n$ '
-    )
-    return () => {
-      theme.disconnect()
-      stop()
-      term.dispose()
-    }
-  }, [message])
-  return <div className="pref-xterm" data-blink={display().blink} ref={ref} aria-label={message} />
 }
