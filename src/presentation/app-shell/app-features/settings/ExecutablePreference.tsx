@@ -2,7 +2,10 @@ import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindow'
 import { useExecutablePreference } from './useDesktopPreferences'
-import type { DesktopPreferencesApi } from '../../../../platform/ipc/desktopPreferences'
+import type {
+  BrowserOption,
+  DesktopPreferencesApi
+} from '../../../../platform/ipc/desktopPreferences'
 import { useI18n } from '../../../i18n/useI18n'
 import { ChoiceSelect } from '../../../shared/components/ChoiceSelect'
 import { PreferenceRow } from './PreferenceRow'
@@ -30,7 +33,7 @@ const labels = {
 } as const
 
 // Local 64px artwork from https://github.com/alrra/browser-logos/tree/main/src
-const browserIcons = [
+const browserBrands = [
   [/^safari\b/iu, 'safari'],
   [/^(?:google[ -])?chrome\b/iu, 'chrome'],
   [/^(?:microsoft[ -]?|ms)?edge\b/iu, 'edge'],
@@ -43,6 +46,25 @@ const commonShells = [
   [/^fish(?:\.exe)?$/iu, 'fish'],
   [/^(?:pwsh|powershell)(?:\.exe)?$/iu, 'powershell']
 ] as const
+
+function browserKey(name: string) {
+  const label = name.trim().replace(/\s*(?:浏览器|瀏覽器|browser)$/iu, '')
+  // Icons can match a prefix, but Chrome Canary and Chrome are separate installations.
+  for (const [pattern, brand] of browserBrands) {
+    if (pattern.exec(label)?.[0] === label) return brand
+  }
+  return name.trim().toLowerCase()
+}
+
+function listedBrowsers(
+  options: readonly BrowserOption[],
+  systemName: string | undefined,
+  selected: string
+) {
+  if (!systemName) return options
+  const system = browserKey(systemName)
+  return options.filter(({ name, path }) => path === selected || browserKey(name) !== system)
+}
 
 function listedShells(
   options: readonly { name: string; path: string }[],
@@ -63,7 +85,7 @@ function listedShells(
 }
 
 function ExecutableIcon({ kind, name = '' }: { kind: keyof typeof labels; name?: string }) {
-  const icons = kind === 'browser' ? browserIcons : commonShells
+  const icons = kind === 'browser' ? browserBrands : commonShells
   const icon = icons.find(([pattern]) => pattern.test(name))?.[1]
   if (!icon) {
     const Fallback = kind === 'browser' ? GlobeIcon : TerminalWindowIcon
@@ -133,7 +155,9 @@ export function ExecutablePreference({
   }
   const available = menu?.options ?? []
   const listed =
-    kind === 'shell' ? listedShells(available, menu?.system?.name, selected) : available
+    kind === 'shell'
+      ? listedShells(available, menu?.system?.name, selected)
+      : listedBrowsers(available, menu?.system?.name, selected)
   const installed = listed.map(({ name, path }) => option(name, path))
   const missing = menu?.unavailable ? option(missingName, selected, true) : undefined
   const options = [
