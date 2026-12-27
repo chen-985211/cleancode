@@ -1,3 +1,4 @@
+import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { useExecutablePreference } from './useDesktopPreferences'
 import type { DesktopPreferencesApi } from '../../../../platform/ipc/desktopPreferences'
@@ -12,7 +13,6 @@ const labels = {
     system: 'settings.term.systemShell',
     fallback: 'settings.term.auto',
     custom: 'settings.term.customShell',
-    missing: 'settings.term.shellMissing',
     invalid: 'settings.term.shellInvalid',
     loadFailed: 'settings.term.shellLoadFailed'
   },
@@ -21,11 +21,33 @@ const labels = {
     system: 'settings.browser.systemNamed',
     fallback: 'settings.defaultBrowser',
     custom: 'settings.browser.custom',
-    missing: 'settings.browser.missing',
     invalid: 'settings.browser.invalid',
     loadFailed: 'settings.browser.loadFailed'
   }
 } as const
+
+// Local 64px artwork from https://github.com/alrra/browser-logos/tree/main/src
+const browserIcons = [
+  [/^safari\b/iu, 'safari'],
+  [/^(?:google[ -])?chrome\b/iu, 'chrome'],
+  [/^(?:microsoft[ -]?|ms)?edge\b/iu, 'edge'],
+  [/^(?:mozilla )?firefox\b/iu, 'firefox']
+] as const
+
+function BrowserIcon({ name = '' }: { name?: string }) {
+  const icon = browserIcons.find(([pattern]) => pattern.test(name))?.[1]
+  if (!icon) return <GlobeIcon className="browser-icon" size={16} aria-hidden="true" />
+  return (
+    <img
+      className="browser-icon"
+      src={import.meta.env.BASE_URL + 'browser-icons/' + icon + '.png'}
+      width={16}
+      height={16}
+      alt=""
+      draggable={false}
+    />
+  )
+}
 
 export function ExecutablePreference({
   api,
@@ -63,19 +85,25 @@ export function ExecutablePreference({
   const fileName = selected.split(/[/\\]/u).pop() || selected
   const missingName =
     kind === 'browser' ? (legacyBrowser ?? fileName.replace(/\.(app|exe)$/iu, '')) : fileName
+  const appearance = (option?: { name: string; path?: string } | null) =>
+    kind === 'browser' ? { icon: <BrowserIcon name={option?.name} /> } : { detail: option?.path }
   const options = [
     {
       value: automatic,
       label: menu?.system ? t(copy.system, { name: menu.system.name }) : t(copy.fallback),
-      detail: menu?.system && 'path' in menu.system ? menu.system.path : undefined
+      ...appearance(menu?.system)
     },
-    ...(menu?.options ?? []).map(({ name, path }) => ({ value: path, label: name, detail: path })),
+    ...(menu?.options ?? []).map((option) => ({
+      value: option.path,
+      label: option.name,
+      ...appearance(option)
+    })),
     ...(menu?.unavailable
       ? [
           {
             value: selected,
             label: missingName,
-            detail: legacyBrowser ? undefined : selected,
+            ...appearance({ name: missingName, path: selected }),
             disabled: true
           }
         ]
@@ -94,6 +122,7 @@ export function ExecutablePreference({
         <ChoiceSelect
           label={t(copy.titleKey)}
           align="end"
+          menuWidth={kind === 'browser' ? 300 : undefined}
           menuClassName={kind === 'browser' ? 'browser-menu' : 'terminal-shell-menu'}
           active={!loading && !pending.size}
           value={loading ? t('settings.reading') : selected}
@@ -109,7 +138,9 @@ export function ExecutablePreference({
       </PreferenceRow>
       {menu?.unavailable && (
         <p className="executable-message" role="status">
-          {t(copy.missing, { path: legacyBrowser ?? selected })}
+          {kind === 'browser'
+            ? t('settings.browser.missing', { name: missingName })
+            : t('settings.term.shellMissing', { path: selected })}
         </p>
       )}
       {error && (

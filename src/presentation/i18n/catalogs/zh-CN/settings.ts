@@ -124,7 +124,7 @@ export const zhCNSettingsMessages = {
   'settings.browserHint': '不可用时改用系统默认浏览器。',
   'settings.browser.systemNamed': '系统默认（{name}）',
   'settings.browser.custom': '自定义浏览器…',
-  'settings.browser.missing': '找不到或无法打开「{path}」，暂时使用系统默认浏览器。原选择已保留。',
+  'settings.browser.missing': '找不到或无法打开「{name}」，暂时使用系统默认浏览器。原选择已保留。',
   'settings.browser.invalid': '所选文件不可用，请选择浏览器应用。',
   'settings.browser.fallback': '所选浏览器不可用，已用系统默认浏览器打开链接。',
   'settings.browser.loadFailed': '无法获取可用的浏览器，请重新打开菜单。',
