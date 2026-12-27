@@ -4,9 +4,10 @@ import { delimiter } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect } from 'vitest'
 
+import { e2eShellReadyMarker } from '../fixtures/e2eTerminalShell'
 import { pollUntilState } from './e2ePolling'
 
-export const e2eShellReadyMarker = '__CLEANCODE_E2E_SHELL_READY__'
+export { e2eShellReadyMarker }
 
 export function createE2eTerminalEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return process.platform === 'win32'

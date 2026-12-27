@@ -77,7 +77,7 @@ describe('Agent terminal theme across workspaces e2e', () => {
     fakeCodex = await installFakeCodexCli(workbench.appStateDirectory)
     electronApp = await launchApp(workbench, {
       environment: {
-        ...createE2eTerminalEnvironment(),
+        ...createE2eTerminalEnvironment({ SHELL: fakeCodex.shellPath }),
         CLEANCODE_FAKE_CODEX_REPORT_PATH: fakeCodex.reportPath,
         CLEANCODE_TEST_DISABLE_AGENT_AUTOSTART: '0',
         PATH: prependE2ePath(fakeCodex.binDirectory)

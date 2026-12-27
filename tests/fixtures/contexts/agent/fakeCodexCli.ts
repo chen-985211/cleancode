@@ -4,6 +4,8 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 
+import { installIsolatedTerminalShell } from '../../e2eTerminalShell'
+
 const execFileAsync = promisify(execFile)
 
 export interface FakeCodexCliFixture {
@@ -12,6 +14,7 @@ export interface FakeCodexCliFixture {
   readonly reportPath: string
   readonly savedThreadsPath: string
   readonly sessionId: string
+  readonly shellPath: string
   readonly switchSessionId: string
 }
 
@@ -61,6 +64,7 @@ export async function installFakeCodexCli(appStateDirectory: string): Promise<Fa
   const switchSessionId = randomUUID()
 
   await mkdir(binDirectory, { recursive: true })
+  const shellPath = await installIsolatedTerminalShell(fixtureDirectory)
   await writeFile(savedThreadsPath, JSON.stringify([sessionId, switchSessionId]), 'utf8')
   if (process.platform === 'win32') {
     await mkdir(join(packageDirectory, 'bin'), { recursive: true })
@@ -105,7 +109,15 @@ export async function installFakeCodexCli(appStateDirectory: string): Promise<Fa
     throw new Error(`Fake Codex CLI returned an unexpected version: ${JSON.stringify(stdout)}`)
   }
 
-  return { binDirectory, executablePath, reportPath, savedThreadsPath, sessionId, switchSessionId }
+  return {
+    binDirectory,
+    executablePath,
+    reportPath,
+    savedThreadsPath,
+    sessionId,
+    shellPath,
+    switchSessionId
+  }
 }
 
 export async function readFakeCodexCliReports(

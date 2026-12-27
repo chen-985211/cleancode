@@ -537,7 +537,7 @@ function inputFor(pid: number, reports: readonly FakeCodexCliReport[]) {
 
 function createAgentProviderEnvironment(fakeCodex: FakeCodexCliFixture): NodeJS.ProcessEnv {
   return {
-    ...createE2eTerminalEnvironment(),
+    ...createE2eTerminalEnvironment({ SHELL: fakeCodex.shellPath }),
     CLEANCODE_FAKE_CODEX_REPORT_PATH: fakeCodex.reportPath,
     CLEANCODE_FAKE_CODEX_SESSION_ID: fakeCodex.sessionId,
     CLEANCODE_FAKE_CODEX_SWITCH_SESSION_ID: fakeCodex.switchSessionId,
