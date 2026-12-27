@@ -355,3 +355,31 @@
   white-space: nowrap;
   line-height: 1.5;
 }
+
+.settings-save-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px var(--settings-gutter);
+  border-top: 1px solid var(--cc-border);
+  color: var(--cc-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.agent-preferences-retry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-save-notice button,
+.agent-preferences-retry .settings-action {
+  flex: none;
+  height: var(--settings-control-height);
+  padding-inline: 10px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+}

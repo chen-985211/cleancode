@@ -10,6 +10,7 @@ interface FontCatalog {
 
 // The app shell stays mounted while settings and the individual menus close.
 let catalog: FontCatalog = {}
+let validUntil = 0
 let permission: PermissionStatus | undefined
 const listeners = new Set<() => void>()
 
@@ -26,21 +27,22 @@ function publish(next: FontCatalog) {
 async function loadFonts() {
   if (
     catalog.loading ||
-    catalog.families ||
+    (catalog.families && Date.now() < validUntil) ||
     permission?.state === 'denied' ||
     !('queryLocalFonts' in window)
   )
     return
-  const request = { loading: true }
+  const previous = catalog
+  const request = { ...previous, loading: true }
   publish(request)
   const families = await localFontFamilies()
   // A revoked permission or a disposed shell invalidates outstanding work.
   if (catalog !== request) return
-  if (!families.length) return publish({})
+  if (!families) return publish(previous)
 
   // Make interface fonts available before the slower monospace checks finish.
   const interfaceFonts = families.filter((name) => name !== 'Geist' && name !== 'system')
-  const matching = { families: interfaceFonts, loading: true }
+  const matching = { ...previous, families: interfaceFonts, loading: true }
   publish(matching)
   const probe = fontProbe()
   const monospace: string[] = []
@@ -50,6 +52,7 @@ async function loadFonts() {
     if (catalog !== matching) return
     monospace.push(...families.slice(start, start + batchSize).filter(probe.monospace))
   }
+  validUntil = Date.now() + 60_000
   publish({ families: interfaceFonts, terminalMenu: terminalFontMenu(probe.installed, monospace) })
 }
 
@@ -66,10 +69,18 @@ function disposeFonts() {
 export function useSettingsFontPreload(open: boolean) {
   useEffect(() => disposeFonts, [])
   useEffect(() => {
+    function onFocus() {
+      validUntil = 0
+      if (open && permission?.state === 'granted') void loadFonts()
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [open])
+  useEffect(() => {
     if (
       !open ||
       catalog.loading ||
-      catalog.families ||
+      (catalog.families && Date.now() < validUntil) ||
       !('queryLocalFonts' in window) ||
       !navigator.permissions
     )

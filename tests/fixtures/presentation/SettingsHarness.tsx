@@ -1,3 +1,4 @@
+import type { useAgentProviderPreferences } from '../../../src/contexts/agent/presentation/view-models/useAgentProviderPreferences'
 import { useState, type ReactNode } from 'react'
 import { ApplicationSettingsRoot } from '../../../src/presentation/app-shell/app-features/settings/ApplicationSettingsRoot'
 import {
@@ -8,10 +9,12 @@ import {
 } from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
 
 export function SettingsHarness({
+  agentPreferences,
   initiallyOpen = false,
   platform = 'mac',
   workspaceDefaultsSettings
 }: {
+  readonly agentPreferences?: ReturnType<typeof useAgentProviderPreferences>
   readonly initiallyOpen?: boolean
   readonly platform?: 'mac' | 'other'
   readonly workspaceDefaultsSettings?: ReactNode
@@ -38,6 +41,10 @@ export function SettingsHarness({
 
   return (
     <ApplicationSettingsRoot
+      agentProviderPreferences={agentPreferences?.state.preferences}
+      agentProviderPreferencesStatus={agentPreferences?.state.status}
+      onAgentPreferencesRetry={agentPreferences?.refresh}
+      onAgentProviderPreferencesChange={agentPreferences?.update}
       initialPane="shortcuts"
       nodeFocusMode={nodeFocusMode}
       onNodeFocusModeChange={setNodeFocusMode}

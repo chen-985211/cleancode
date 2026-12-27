@@ -2,7 +2,7 @@ import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOu
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy'
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple'
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck'
-import { useState } from 'react'
+import { useSyncExternalStore } from 'react'
 
 import { useI18n } from '../../../i18n/useI18n'
 import { formatApplicationDiagnosticsSummary } from './applicationDiagnosticsSummary'
@@ -10,59 +10,89 @@ import { formatApplicationDiagnosticsSummary } from './applicationDiagnosticsSum
 const cleancodeBugReportUrl =
   'https://github.com/chen-985211/cleancode/issues/new?template=bug_report.yml'
 
-type DiagnosticsOperation = 'copying' | 'exporting' | 'idle'
-type DiagnosticsFeedback =
-  | { readonly kind: 'error'; readonly message: string }
-  | { readonly kind: 'success'; readonly message: string }
-  | null
+type DiagnosticsState =
+  | { operation: 'idle' | 'copying' | 'exporting' }
+  | { operation: 'copied' | 'copyFailed' | 'exportFailed' }
+  | { operation: 'exported'; fileName: string }
+
+// A task outlives the pane. Only progress and the result label belong to the window.
+class DiagnosticsTask {
+  private state: DiagnosticsState = { operation: 'idle' }
+  private readonly listeners = new Set<() => void>()
+  readonly snapshot = () => this.state
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  get busy() {
+    return this.state.operation === 'copying' || this.state.operation === 'exporting'
+  }
+  set(state: DiagnosticsState) {
+    this.state = state
+    for (const listener of this.listeners) listener()
+  }
+}
+const tasks = new WeakMap<NonNullable<Window['cleancode']>, DiagnosticsTask>()
+const unavailable = new DiagnosticsTask()
+
+function taskFor(api: Window['cleancode']) {
+  if (!api) return unavailable
+  let task = tasks.get(api)
+  if (!task) {
+    task = new DiagnosticsTask()
+    tasks.set(api, task)
+  }
+  return task
+}
 
 export function ApplicationDiagnosticsPane() {
   const { t } = useI18n()
-  const [operation, setOperation] = useState<DiagnosticsOperation>('idle')
-  const [feedback, setFeedback] = useState<DiagnosticsFeedback>(null)
   const diagnosticsApi = window.cleancode
+  const task = taskFor(diagnosticsApi)
+  const state = useSyncExternalStore(task.subscribe, task.snapshot)
+  const { operation } = state
+  const failed = operation === 'copyFailed' || operation === 'exportFailed'
+  const feedback =
+    state.operation === 'exported'
+      ? t('settings.diagnostics.exported', { fileName: state.fileName })
+      : operation === 'copied' || operation === 'copyFailed' || operation === 'exportFailed'
+        ? t(`settings.diagnostics.${operation}`)
+        : null
   const isAvailable =
     typeof diagnosticsApi?.getApplicationDiagnosticsSummary === 'function' &&
     typeof diagnosticsApi.exportApplicationDiagnostics === 'function'
-  const isBusy = operation !== 'idle'
+  const isBusy = task.busy
 
   const copySummary = async (): Promise<void> => {
-    if (!isAvailable) return
-    setOperation('copying')
-    setFeedback(null)
+    if (!isAvailable || task.busy) return
+    task.set({ operation: 'copying' })
     try {
       const summary = await diagnosticsApi.getApplicationDiagnosticsSummary()
       if (typeof window.navigator.clipboard?.writeText !== 'function') {
         throw new Error('Clipboard API unavailable')
       }
       await window.navigator.clipboard.writeText(formatApplicationDiagnosticsSummary(summary, t))
-      setFeedback({ kind: 'success', message: t('settings.diagnostics.copied') })
+      task.set({ operation: 'copied' })
     } catch {
-      setFeedback({ kind: 'error', message: t('settings.diagnostics.copyFailed') })
-    } finally {
-      setOperation('idle')
+      task.set({ operation: 'copyFailed' })
     }
   }
 
   const exportDiagnostics = async (): Promise<void> => {
-    if (!isAvailable) return
-    setOperation('exporting')
-    setFeedback(null)
+    if (!isAvailable || task.busy) return
+    task.set({ operation: 'exporting' })
     try {
       const result = await diagnosticsApi.exportApplicationDiagnostics({
         buttonLabel: t('settings.diagnostics.dialogButton'),
         dialogTitle: t('settings.diagnostics.dialogTitle')
       })
-      if (result.status === 'saved') {
-        setFeedback({
-          kind: 'success',
-          message: t('settings.diagnostics.exported', { fileName: result.fileName })
-        })
-      }
+      task.set(
+        result.status === 'saved'
+          ? { operation: 'exported', fileName: result.fileName }
+          : { operation: 'idle' }
+      )
     } catch {
-      setFeedback({ kind: 'error', message: t('settings.diagnostics.exportFailed') })
-    } finally {
-      setOperation('idle')
+      task.set({ operation: 'exportFailed' })
     }
   }
 
@@ -141,10 +171,10 @@ export function ApplicationDiagnosticsPane() {
         </p>
       ) : feedback ? (
         <p
-          className={`application-diagnostics-pane__feedback application-diagnostics-pane__feedback--${feedback.kind}`}
-          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          className={`application-diagnostics-pane__feedback application-diagnostics-pane__feedback--${failed ? 'error' : 'success'}`}
+          role={failed ? 'alert' : 'status'}
         >
-          {feedback.message}
+          {feedback}
         </p>
       ) : null}
     </div>

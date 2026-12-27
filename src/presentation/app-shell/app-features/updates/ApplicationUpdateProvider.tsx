@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ApplicationUpdateSnapshot } from '../../../../platform/ipc/applicationUpdateChannels'
-import { ApplicationUpdateContext, unavailableUpdate } from './useApplicationUpdate'
+import {
+  type ApplicationUpdateView,
+  ApplicationUpdateContext,
+  unavailableUpdate
+} from './useApplicationUpdate'
 import { ApplicationUpdateRestartDialog } from './ApplicationUpdateRestartDialog'
 import './application-update.css'
 
 export function ApplicationUpdateProvider({ children }: { readonly children: ReactNode }) {
+  const [manualCheck, setManualCheck] = useState<ApplicationUpdateView['manualCheck']>(null)
+  useEffect(() => {
+    if (manualCheck !== 'current') return
+    const timer = window.setTimeout(() => setManualCheck(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [manualCheck])
   const [snapshot, setSnapshot] = useState(unavailableUpdate)
   const snapshotRef = useRef(snapshot)
   const receiveResponse = useRef<(response: Promise<ApplicationUpdateSnapshot>) => void>(null)
@@ -40,6 +50,12 @@ export function ApplicationUpdateProvider({ children }: { readonly children: Rea
         return
       snapshotRef.current = next
       setSnapshot(next)
+      // Events and command replies share revisions. Only a user-initiated check can acknowledge idle.
+      setManualCheck((previous) => {
+        if (previous !== 'checking') return null
+        if (next.status === 'checking') return 'checking'
+        return next.status === 'idle' ? 'current' : null
+      })
       setActionFailed(false)
       if (next.status === 'ready' && next.version && !requestedVersions.has(next.version)) {
         const version = next.version
@@ -66,9 +82,18 @@ export function ApplicationUpdateProvider({ children }: { readonly children: Rea
     receiveResponse.current = (response) => {
       const revision = snapshotRef.current.revision
       setActionFailed(false)
-      void response.then(accept, () => {
-        if (active && snapshotRef.current.revision === revision) setActionFailed(true)
-      })
+      void response.then(
+        (next) => {
+          accept(next)
+          if (active && snapshotRef.current.revision === revision) setManualCheck(null)
+        },
+        () => {
+          if (active && snapshotRef.current.revision === revision) {
+            setManualCheck(null)
+            setActionFailed(true)
+          }
+        }
+      )
     }
     const unsubscribe = api.onApplicationUpdateChanged(accept)
     receiveResponse.current(api.getApplicationUpdate())
@@ -80,7 +105,10 @@ export function ApplicationUpdateProvider({ children }: { readonly children: Rea
   }, [api, showRestart])
 
   const check = () => {
-    if (api?.checkApplicationUpdate) receiveResponse.current?.(api.checkApplicationUpdate())
+    if (!api?.checkApplicationUpdate || !receiveResponse.current || manualCheck === 'checking')
+      return
+    setManualCheck('checking')
+    receiveResponse.current(api.checkApplicationUpdate())
   }
   const download = (version: string) => {
     if (api?.downloadApplicationUpdate)
@@ -101,7 +129,9 @@ export function ApplicationUpdateProvider({ children }: { readonly children: Rea
     }
   }
   return (
-    <ApplicationUpdateContext value={{ snapshot, actionFailed, check, download, showRestart }}>
+    <ApplicationUpdateContext
+      value={{ snapshot, actionFailed, manualCheck, check, download, showRestart }}
+    >
       {children}
       <ApplicationUpdateRestartDialog
         open={open}

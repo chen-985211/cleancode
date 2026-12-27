@@ -45,6 +45,29 @@ describe('application diagnostics settings', () => {
     expect(screen.getByRole('status')).toHaveTextContent('诊断摘要已复制。')
   })
 
+  it('keeps export progress and its result across visits, without collecting another report', async () => {
+    let finish!: () => void
+    const exportApplicationDiagnostics = vi.fn(
+      () =>
+        new Promise<{ status: 'saved'; fileName: string }>((resolve) => {
+          finish = () => resolve({ status: 'saved', fileName: 'report.json' })
+        })
+    )
+    installRuntime({ exportApplicationDiagnostics })
+    const first = render(<ApplicationDiagnosticsPane />)
+    fireEvent.click(screen.getByRole('button', { name: '导出诊断文件' }))
+    first.unmount()
+    const second = render(<ApplicationDiagnosticsPane />)
+    expect(screen.getByRole('button', { name: '复制诊断摘要' })).toBeDisabled()
+    expect(screen.getByText(/正在导出/)).toBeDisabled()
+    second.unmount()
+    await act(async () => finish())
+    render(<ApplicationDiagnosticsPane />)
+    expect(screen.getByRole('status')).toHaveTextContent('已导出 report.json。')
+    expect(screen.getByRole('button', { name: '复制诊断摘要' })).toBeEnabled()
+    expect(exportApplicationDiagnostics).toHaveBeenCalledOnce()
+  })
+
   it('uses localized native-dialog labels and reports a saved file without revealing its path', async () => {
     const exportDiagnostics = vi.fn().mockResolvedValue({
       fileName: 'cleancode-diagnostics-20260905-120000.json',

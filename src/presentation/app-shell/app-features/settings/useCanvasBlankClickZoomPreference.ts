@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { useCallback, useState } from 'react'
 
 import {
@@ -8,11 +9,7 @@ import {
 export function useCanvasBlankClickZoomPreference() {
   const [zoomOnBlankClick, setZoomOnBlankClick] = useState(readCanvasBlankClickZoomPreference)
   const changeZoomOnBlankClick = useCallback((enabled: boolean) => {
-    try {
-      writeCanvasBlankClickZoomPreference(enabled)
-    } catch {
-      // Like other canvas preferences, storage is best effort for this session.
-    }
+    saveLocalPreference('blankZoom', () => writeCanvasBlankClickZoomPreference(enabled))
     setZoomOnBlankClick(enabled)
   }, [])
   return { zoomOnBlankClick, changeZoomOnBlankClick }

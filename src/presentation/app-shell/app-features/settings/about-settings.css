@@ -33,6 +33,7 @@
 }
 
 .about-settings-version {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(26px, 1fr) auto minmax(26px, 1fr);
   align-items: center;
@@ -42,6 +43,13 @@
   color: var(--cc-muted-strong);
   font-size: 13px;
   line-height: 1.5;
+}
+
+.about-settings-current {
+  position: absolute;
+  inset: 100% 0 auto;
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .about-settings-version dl {

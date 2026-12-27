@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { useCallback, useState } from 'react'
 
 import {
@@ -11,11 +12,7 @@ export function useTerminalWorkflowBuildPreference() {
 
   const changeTerminalWorkflowBuildMode = useCallback((mode: TerminalWorkflowBuildMode): void => {
     const next = { mode }
-    try {
-      writeTerminalWorkflowBuildPreference(next)
-    } catch {
-      // Storage is best effort; subsequent workflow builds still use the selected mode.
-    }
+    saveLocalPreference('workflow', () => writeTerminalWorkflowBuildPreference(next))
     setPreference(next)
   }, [])
 

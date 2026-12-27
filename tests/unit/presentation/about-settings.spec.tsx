@@ -76,6 +76,57 @@ describe('about repository stars', () => {
     expect(link).toHaveAttribute('aria-busy', 'false')
   })
 
+  it('reuses a pending Star count and its last confirmed value across pane remounts', async ({
+    onTestFinished
+  }) => {
+    const now = vi.spyOn(Date, 'now')
+    onTestFinished(() => now.mockRestore())
+    let finish!: (count: number) => void
+    const query = vi.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          finish = resolve
+        })
+    )
+    installQuery(query)
+    render(<AboutSettingsPane />).unmount()
+    const first = render(<AboutSettingsPane />)
+    expect(query).toHaveBeenCalledOnce()
+    await act(async () => finish(0))
+    first.unmount()
+    const second = render(<AboutSettingsPane />)
+    expect(screen.getByRole('link')).toHaveAccessibleName(/0 Stars/)
+    expect(query).toHaveBeenCalledOnce()
+    second.unmount()
+    now.mockReturnValue(Date.now() + 11 * 60_000)
+    render(<AboutSettingsPane />)
+    expect(screen.getByRole('link')).toHaveAccessibleName(/0 Stars/)
+    expect(query).toHaveBeenCalledTimes(2)
+    await act(async () => finish(41))
+    expect(screen.getByRole('link')).toHaveAccessibleName(/41 Stars/)
+  })
+
+  it('drops an expired Star count on refresh failure and retries on re-entry', async () => {
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce(8)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(9)
+    installQuery(query)
+    const first = render(<AboutSettingsPane />)
+    await screen.findByRole('link', { name: /8 Stars/ })
+    first.unmount()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60_000)
+    const second = render(<AboutSettingsPane />)
+    expect(
+      await screen.findByRole('link', { name: '在 GitHub 上为 CleanCode 点 Star' })
+    ).toHaveTextContent('Star on GitHub')
+    second.unmount()
+    render(<AboutSettingsPane />)
+    await screen.findByRole('link', { name: /9 Stars/ })
+    expect(query).toHaveBeenCalledTimes(3)
+  })
+
   it('ignores a late result from an unmounted pane', async () => {
     let resolveQuery: (count: number) => void = () => undefined
     const query = vi.fn(

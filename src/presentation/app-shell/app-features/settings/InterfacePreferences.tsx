@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { ExecutablePreference } from './ExecutablePreference'
 import { FontPreference } from './FontPreference'
 import { isFontFamily } from '../../../shared/fonts/localFonts'
@@ -52,14 +53,12 @@ function subscribe(fn: () => void) {
 }
 function change(update: Partial<typeof state>) {
   state = { ...state, ...update }
-  try {
+  saveLocalPreference('interface', () =>
     localStorage.setItem(
       'cleancode.interface.v1',
       JSON.stringify({ ...state, contrast: state.contrast + contrastOffset })
     )
-  } catch {
-    /* Session-only preferences. */
-  }
+  )
   listeners.forEach((fn) => fn())
 }
 const read = () => state

@@ -1,3 +1,4 @@
+import { AgentPreferencesRetry } from './AgentPreferencesRetry'
 import { useRef, useState } from 'react'
 import { agentMcpToolCatalog } from '../../application/dto/AgentMcpToolCatalog'
 import { defaultAgentProviderPreferences } from '../../application/dto/AgentProviderPreferencesDefaults'
@@ -10,9 +11,11 @@ import { AgentMcpToolCategory } from './AgentMcpToolCategory'
 export function AgentMcpSettingsPane({
   preferences = defaultAgentProviderPreferences,
   preferencesStatus = 'ready',
+  onRetry,
   onPreferencesChange
 }: {
   readonly preferences?: AgentProviderPreferencesSnapshot
+  readonly onRetry?: () => Promise<void>
   readonly preferencesStatus?: 'loading' | 'ready' | 'unavailable'
   readonly onPreferencesChange: (
     command: UpdateAgentProviderPreferencesCommand
@@ -59,11 +62,12 @@ export function AgentMcpSettingsPane({
           />
         </div>
       </div>
-      {preferencesStatus !== 'ready' ? (
+      {preferencesStatus === 'loading' && (
         <p className="mcp-settings-hint" role="status">
-          {t(preferencesStatus === 'loading' ? 'settings.mcp.loading' : 'settings.mcp.unavailable')}
+          {t('settings.mcp.loading')}
         </p>
-      ) : null}
+      )}
+      {preferencesStatus === 'unavailable' && <AgentPreferencesRetry onRetry={onRetry} />}
       {failed ? (
         <p className="mcp-settings-error" role="alert">
           {t('settings.mcp.saveFailed')}

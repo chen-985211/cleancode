@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../presentation/shared/localPreferenceWrites'
 export type TodoDropMode = 'fill' | 'send'
 
 const key = 'cleancode.todo.agent-drop-mode'
@@ -13,10 +14,9 @@ export function readTodoDropMode(): TodoDropMode {
 }
 
 export function writeTodoDropMode(mode: TodoDropMode) {
-  try {
+  unsavedMode = mode
+  saveLocalPreference('todo', () => {
     window.localStorage.setItem(key, mode)
     unsavedMode = undefined
-  } catch {
-    unsavedMode = mode
-  }
+  })
 }

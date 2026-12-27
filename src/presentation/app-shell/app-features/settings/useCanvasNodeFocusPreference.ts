@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { useCallback, useState } from 'react'
 import {
   readCanvasNodeFocusPreference,
@@ -8,11 +9,7 @@ import {
 export function useCanvasNodeFocusPreference() {
   const [nodeFocusMode, setNodeFocusMode] = useState(readCanvasNodeFocusPreference)
   const changeNodeFocusMode = useCallback((mode: CanvasNodeFocusMode) => {
-    try {
-      writeCanvasNodeFocusPreference(mode)
-    } catch {
-      // Like other canvas preferences, storage is best effort for this session.
-    }
+    saveLocalPreference('nodeFocus', () => writeCanvasNodeFocusPreference(mode))
     setNodeFocusMode(mode)
   }, [])
   return { nodeFocusMode, changeNodeFocusMode }
