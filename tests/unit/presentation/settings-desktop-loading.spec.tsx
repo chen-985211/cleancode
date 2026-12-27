@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import {
   desktopDefaults,
+  type BrowserMenu,
   type DesktopPreferenceSnapshot
 } from '../../../src/platform/ipc/desktopPreferences'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
@@ -25,7 +26,7 @@ function setup() {
   const preferences = {
     read: vi.fn(async () => initial),
     update: vi.fn(async () => initial),
-    listBrowsers: vi.fn(async () => menu(browser)),
+    listBrowsers: vi.fn<() => Promise<BrowserMenu>>(async () => menu(browser)),
     listShells: vi.fn(async () => menu(shell)),
     selectBrowser: vi.fn(async () => 'saved'),
     selectShell: vi.fn(async () => 'saved')
@@ -102,6 +103,35 @@ it('retains confirmed values during stale scans and coalesces menu entry with th
   expect(api.listBrowsers).toHaveBeenCalledTimes(2)
   await act(async () => next.resolve(menu({ name: 'Safari', path: '/Applications/Safari.app' })))
   expect(button('默认浏览器')).toHaveTextContent('Safari')
+})
+
+it('refreshes browser suggestions when the system default changes and keeps a pinned choice', async () => {
+  const api = setup()
+  const chrome = { name: 'Google Chrome', path: '/Applications/Google Chrome.app' }
+  let system = 'Chrome'
+  api.listBrowsers.mockImplementation(async () => ({
+    ...menu(browser),
+    system: { name: system },
+    options: [browser, chrome]
+  }))
+  render(<SettingsHarness initiallyOpen />)
+  click('通用')
+  await waitFor(() => expect(button('默认浏览器')).toHaveTextContent(browser.name))
+  click('默认浏览器')
+  const option = (name: string) => screen.queryByRole('menuitemradio', { name })
+  expect(option('系统默认（Chrome）')).toBeVisible()
+  expect(option(chrome.name)).toBeNull()
+
+  system = 'Google Chrome Canary'
+  fireEvent.focus(window)
+  await waitFor(() => expect(option(chrome.name)).toBeVisible())
+
+  system = 'Firefox'
+  fireEvent.focus(window)
+  await waitFor(() => expect(option('系统默认（Firefox）')).toBeVisible())
+  expect(option(browser.name)).toHaveAttribute('aria-checked', 'true')
+  expect(option(chrome.name)).toBeVisible()
+  expect(api.selectBrowser).not.toHaveBeenCalled()
 })
 
 it('keeps unrelated controls usable and ignores stale reads and full snapshots of other switches', async () => {

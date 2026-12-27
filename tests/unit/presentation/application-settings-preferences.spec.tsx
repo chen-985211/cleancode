@@ -135,16 +135,12 @@ it('shows browser icons without paths and keeps the selected installation throug
   const logo = (element: HTMLElement) => element.querySelector('img')
   expect(logo(trigger)).toHaveAttribute('src', expect.stringContaining('safari.png'))
   expect(logo(automatic)).toHaveAttribute('src', logo(trigger)!.getAttribute('src'))
-  for (const [option, icon] of [
-    [app, 'safari.png'],
-    [other, 'chrome.png']
-  ] as const) {
-    const row = within(menu).getByRole('menuitemradio', { name: option.name })
-    expect(logo(row)).toHaveAttribute('src', expect.stringContaining(icon))
-    expect(logo(row)).toHaveAttribute('alt', '')
-    expect(menu).not.toHaveTextContent(option.path)
-  }
-  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(3)
+  expect(within(menu).queryByRole('menuitemradio', { name: app.name })).toBeNull()
+  const row = within(menu).getByRole('menuitemradio', { name: other.name })
+  expect(logo(row)).toHaveAttribute('src', expect.stringContaining('chrome.png'))
+  expect(logo(row)).toHaveAttribute('alt', '')
+  expect(menu).not.toHaveTextContent(other.path)
+  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(2)
   expect(screen.queryByText('Firefox')).toBeNull()
   fireEvent.keyDown(menu, { key: 'Escape' })
   expect(trigger).toHaveFocus()
@@ -155,6 +151,7 @@ it('shows browser icons without paths and keeps the selected installation throug
   expect(selectBrowser).toHaveBeenCalledWith(other.path)
   fireEvent.click(trigger)
   expect(chrome()).toHaveAttribute('aria-checked', 'true')
+  expect(screen.queryByRole('menuitemradio', { name: app.name })).toBeNull()
   expect(logo(trigger)).toHaveAttribute('src', logo(chrome())!.getAttribute('src'))
   fireEvent.click(screen.getByRole('menuitem', { name: '自定义浏览器…' }))
   await waitFor(() => expect(selectBrowser).toHaveBeenLastCalledWith(null))
