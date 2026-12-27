@@ -546,6 +546,7 @@ declare global {
         readonly generation: number
       }): Promise<void>
       previewTerminalFile(command: PreviewTerminalFileCommand): Promise<TerminalFilePreview | null>
+      requestTerminalPaste(): Promise<void>
       openTerminalLink(command: {
         readonly projectId: string
         readonly workspaceId: string

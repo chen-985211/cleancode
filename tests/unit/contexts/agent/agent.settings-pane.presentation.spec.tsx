@@ -310,6 +310,7 @@ describe('Agent settings pane', () => {
     fireEvent.click(manual)
     await waitFor(() => expect(manual).toHaveAttribute('aria-pressed', 'true'))
     const indicator = permissions.querySelector('.agent-settings-segmented__selection')
+    expect(indicator).toHaveClass('selection-motion-indicator')
     expect(indicator).toHaveAttribute('data-selection-motion-target', 'manual')
     fireEvent.click(within(permissions).getByRole('button', { name: 'Yolo' }))
     await waitFor(() => expect(indicator).toHaveAttribute('data-selection-motion-target', 'yolo'))

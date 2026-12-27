@@ -1,3 +1,4 @@
+import type { IpcMainInvokeEvent } from 'electron'
 import { createIpcError } from '../ipc/IpcError'
 import { createRunError } from '../../contexts/run/application/errors/RunErrors'
 import type { TerminalSessionSnapshot } from '../../contexts/run/application/dto/TerminalSessionSnapshot'
@@ -299,6 +300,26 @@ export function registerTerminalIpcHandlers(
     logger: input.logger,
     operation: 'previewTerminalFile',
     scope: 'run.terminal-link'
+  })
+
+  registerIpcHandler<void, void>({
+    channel: 'cleancode:request-terminal-paste',
+    handler: (command, event) => {
+      const { sender, senderFrame } = event as IpcMainInvokeEvent
+      if (
+        command !== undefined ||
+        sender.isDestroyed() ||
+        !senderFrame ||
+        senderFrame !== sender.mainFrame ||
+        sender.focusedFrame !== senderFrame
+      )
+        throw createIpcError('INVALID_IPC_COMMAND', 'Invalid terminal paste request.')
+      sender.paste()
+    },
+    ipcMain: input.ipcMain,
+    logger: input.logger,
+    operation: 'requestTerminalPaste',
+    scope: 'run.terminal-input'
   })
 
   registerIpcHandler<OpenTerminalLinkCommand, TerminalLinkOpenResult>({

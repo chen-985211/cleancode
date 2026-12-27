@@ -67,7 +67,7 @@ describe('selection motion styles', () => {
     )
   })
 
-  it('drives settings switches and stateful choices from shared spring progress', () => {
+  it('uses spring progress for switches and the shared moving indicator for Agent permissions', () => {
     expect(appShellStyles).toContain(
       "@import '../../shared/styles/application-settings-switch.css';"
     )
@@ -75,8 +75,10 @@ describe('selection motion styles', () => {
 
     expect(switchThumbRule).toContain('var(--cc-selection-motion-progress, 0)')
     expect(switchThumbRule).not.toContain('transition: transform')
-    expect(agentSettingsStyles).toContain('.agent-settings-segmented__selection')
-    expect(agentSettingsStyles).toContain('var(--cc-selection-motion-progress, 0)')
+    const indicator = readRule(agentSettingsStyles, '.agent-settings-segmented__selection')
+    expect(indicator).toContain('background: var(--cc-segment-thumb)')
+    expect(indicator).not.toContain('transform:')
+    expect(indicator).not.toContain('transition:')
   })
 
   it('shares both track and thumb colors between settings and the compact MCP switch', () => {

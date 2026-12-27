@@ -400,6 +400,7 @@ const cleancodeApi = {
     invokeCleancode('cleancode:open-terminal-service-endpoint', command),
   previewTerminalFile: (command: unknown) =>
     invokeCleancode('cleancode:preview-terminal-file', command),
+  requestTerminalPaste: () => invokeCleancode<void>('cleancode:request-terminal-paste'),
   openTerminalLink: (command: unknown) => invokeCleancode('cleancode:open-terminal-link', command),
   writeTerminal: (command: unknown) => invokeCleancode('cleancode:write-terminal', command),
   resizeTerminal: (command: unknown) => invokeCleancode('cleancode:resize-terminal', command),

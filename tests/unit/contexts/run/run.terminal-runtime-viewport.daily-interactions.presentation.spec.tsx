@@ -1,5 +1,6 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
 
+import { setInputPreference } from '../../../../src/contexts/run/presentation/terminal-surface/inputPreferences'
 import { TerminalRuntimeViewport } from '../../../../src/contexts/run/presentation/components/TerminalRuntimeViewport'
 import { TerminalSurfaceRegistryProvider } from '../../../../src/contexts/run/presentation/components/TerminalSurfaceRegistryProvider'
 import { TerminalSurfaceRegistry } from '../../../../src/contexts/run/presentation/terminal-surface/terminalSurfaceRegistry'
@@ -16,6 +17,7 @@ interface FakeWebLinksAddon {
 }
 
 interface FakeTerminal {
+  selectText(text: string): void
   buffer: { active: { getLine(index: number): FakeBufferLine | undefined } }
   customKeyEventHandler: ((event: KeyboardEvent) => boolean) | null
   focus: ReturnType<typeof vi.fn>
@@ -91,12 +93,29 @@ vi.mock('@xterm/xterm', () => ({
       return { dispose: vi.fn() }
     }
 
+    private selection = ''
+    private listener?: () => void
+    onSelectionChange(listener: () => void) {
+      this.listener = listener
+      return {
+        dispose: () => {
+          this.listener = undefined
+        }
+      }
+    }
+    selectText(text: string) {
+      this.selection = text
+      this.listener?.()
+    }
+    clearSelection() {
+      this.selectText('')
+    }
     hasSelection(): boolean {
-      return false
+      return Boolean(this.selection)
     }
 
     getSelection(): string {
-      return ''
+      return this.selection
     }
 
     write(_output: string, callback?: () => void): void {
@@ -270,6 +289,110 @@ describe('terminal viewport daily interactions', () => {
         'true'
       )
     )
+  })
+
+  it('copies manual selections but not search hits or automatic search refreshes', async () => {
+    const view = renderViewport()
+    const terminal = await installedTerminal()
+    const search = phaseTwoMockState.searchAddons[0]!
+    const writeText = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    setInputPreference({ copy: true })
+    vi.useFakeTimers()
+    try {
+      act(() => {
+        terminal.customKeyEventHandler?.(new KeyboardEvent('keydown', { key: 'f', metaKey: true }))
+      })
+      const input = view.getByRole('searchbox')
+      const match = () => {
+        terminal.selectText('match')
+        search.emit(0, 1)
+      }
+      search.findNext.mockImplementation(match)
+      search.findPrevious.mockImplementation(match)
+      fireEvent.change(input, { target: { value: 'match' } })
+      act(() => {
+        vi.advanceTimersByTime(150)
+      })
+      fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+      act(() => {
+        vi.advanceTimersByTime(150)
+      })
+      act(match)
+      act(() => {
+        vi.advanceTimersByTime(150)
+      })
+      expect(writeText).not.toHaveBeenCalled()
+      terminal.selectText('manual')
+      act(() => {
+        vi.advanceTimersByTime(150)
+      })
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('manual')
+    } finally {
+      vi.useRealTimers()
+      setInputPreference({ copy: false })
+      Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it.each(['keyboard', 'context menu'])(
+    'confirms and quotes files before text via %s',
+    async (entry) => {
+      const onPaste = vi.fn(async () => undefined)
+      const view = renderViewport(onPaste)
+      await installedTerminal()
+      const target = view.container.querySelector('textarea')!
+      const file = new File(['data'], 'file name.txt', { type: 'text/plain' })
+      const paste = () =>
+        fireEvent.paste(target, {
+          clipboardData: {
+            files: [file],
+            getData: () => 'plain text'
+          }
+        })
+      Object.assign(window.cleancode!, {
+        getPathForFile: () => '/folder/file name.txt',
+        requestTerminalPaste: async () => {
+          paste()
+        }
+      })
+      setInputPreference({ paste: true, confirm: false })
+      try {
+        if (entry === 'keyboard') paste()
+        else fireEvent.contextMenu(target)
+        expect(view.getByRole('alertdialog')).toHaveTextContent('文件')
+        expect(onPaste).not.toHaveBeenCalled()
+        fireEvent.click(view.getByRole('button', { name: '继续粘贴' }))
+        await waitFor(() =>
+          expect(onPaste).toHaveBeenCalledExactlyOnceWith("'/folder/file name.txt'")
+        )
+      } finally {
+        setInputPreference({ paste: false, confirm: true })
+      }
+    }
+  )
+
+  it('blocks a delayed context paste after focus moves to another control', async () => {
+    const view = renderViewport()
+    await installedTerminal()
+    const other = document.createElement('textarea')
+    document.body.append(other)
+    const receive = vi.fn()
+    other.onpaste = receive
+    const request = vi.fn(async () => {
+      other.focus()
+      fireEvent.paste(other, { clipboardData: { files: [], getData: () => 'unexpected' } })
+    })
+    Object.assign(window.cleancode!, { requestTerminalPaste: request })
+    setInputPreference({ paste: true })
+    try {
+      fireEvent.contextMenu(view.container.querySelector('textarea')!)
+      expect(request).toHaveBeenCalledOnce()
+      expect(receive).not.toHaveBeenCalled()
+    } finally {
+      other.remove()
+      setInputPreference({ paste: false })
+    }
   })
 
   it('confirms risky text and file paths while refusing image bytes', async () => {

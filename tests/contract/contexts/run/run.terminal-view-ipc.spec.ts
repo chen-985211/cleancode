@@ -9,6 +9,23 @@ import type { IpcInvokeResult, IpcMainLike } from '../../../../src/platform/ipc/
 import type { Logger } from '../../../../src/platform/logging/Logger'
 
 describe('terminal view IPC contract', () => {
+  it('dispatches native paste only to the requesting main frame without a payload', async () => {
+    const ipcMain = new FakeIpcMain()
+    const sender = new FakeSender()
+    registerTerminalIpcHandlers(createInput({ ipcMain }))
+    const channel = 'cleancode:request-terminal-paste'
+    await expect(ipcMain.invoke(channel, undefined, sender)).resolves.toEqual({
+      ok: true,
+      value: undefined
+    })
+    expect(sender.paste).toHaveBeenCalledOnce()
+    await expect(ipcMain.invoke(channel, 'text', sender)).resolves.toMatchObject({ ok: false })
+    await expect(ipcMain.invoke(channel, undefined, sender, {})).resolves.toMatchObject({
+      ok: false
+    })
+    expect(sender.paste).toHaveBeenCalledOnce()
+  })
+
   it('attaches an exact view identity, returns its snapshot and targets live output', async () => {
     const ipcMain = new FakeIpcMain()
     const sender = new FakeSender()
@@ -365,15 +382,19 @@ class FakeIpcMain implements IpcMainLike {
   invoke<TResult>(
     channel: string,
     command: unknown,
-    sender: FakeSender
+    sender: FakeSender,
+    senderFrame = sender.mainFrame
   ): Promise<IpcInvokeResult<TResult>> {
     const handler = this.handlers.get(channel)
     if (!handler) throw new Error(`No handler registered for ${channel}`)
-    return handler({ sender }, command) as Promise<IpcInvokeResult<TResult>>
+    return handler({ sender, senderFrame }, command) as Promise<IpcInvokeResult<TResult>>
   }
 }
 
 class FakeSender {
+  readonly paste = vi.fn()
+  readonly mainFrame = {}
+  readonly focusedFrame = this.mainFrame
   readonly send = vi.fn()
   private readonly destroyedListeners = new Set<() => void>()
 

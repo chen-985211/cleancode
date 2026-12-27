@@ -27,3 +27,10 @@ it('exposes shell discovery, explicit picker intent, and removable fallback noti
   stop()
   expect(bridge.removeListener).toHaveBeenCalledWith(channel, handler)
 })
+
+it('requests a native terminal paste without passing clipboard contents through IPC', async () => {
+  const api = bridge.exposeInMainWorld.mock.calls[0][1] as NonNullable<Window['cleancode']>
+  bridge.invoke.mockResolvedValueOnce({ ok: true, value: undefined })
+  await api.requestTerminalPaste()
+  expect(bridge.invoke).toHaveBeenLastCalledWith('cleancode:request-terminal-paste', undefined)
+})

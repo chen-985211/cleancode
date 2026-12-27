@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { copyWorkspaceFiles } from './copyWorkspaceFiles'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -14,12 +15,17 @@ export class FileSystemBranchWorkspaceDirectoryResolver implements BranchWorkspa
   resolveBranchWorkspaceDirectory(input: ResolveBranchWorkspaceDirectoryInput): string {
     const projectDirectory = resolve(input.projectDirectory)
 
-    return join(
-      input.location === 'home' ? join(homedir(), '.cleancode') : dirname(projectDirectory),
-      worktreesDirectoryName,
-      basename(projectDirectory),
-      ...createBranchPathSegments(input.branchName)
-    )
+    const name = basename(projectDirectory)
+    const branch = createBranchPathSegments(input.branchName)
+    if (input.location !== 'home')
+      return join(dirname(projectDirectory), worktreesDirectoryName, name, ...branch)
+
+    const root = join(homedir(), '.cleancode', worktreesDirectoryName)
+    // Only an already frozen request may reuse the old, unqualified directory.
+    const legacy = join(root, name, ...branch)
+    if (input.reservedDirectory === legacy) return legacy
+    const projectKey = createHash('sha256').update(projectDirectory).digest('hex').slice(0, 16)
+    return join(root, `${name}-${projectKey}`, ...branch)
   }
 }
 

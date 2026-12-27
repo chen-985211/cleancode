@@ -25,16 +25,20 @@ export function setInputPreference(patch: Partial<typeof defaults>) {
 }
 export function watchSelection(term: Terminal) {
   let timer: number | undefined
+  const cancel = () => window.clearTimeout(timer)
   const listener = term.onSelectionChange?.(() => {
-    window.clearTimeout(timer)
+    cancel()
     if (!preferences.copy || !term.hasSelection()) return
     timer = window.setTimeout(() => {
       if (preferences.copy && term.hasSelection())
         void navigator.clipboard?.writeText(term.getSelection()).catch(() => undefined)
     }, 120)
   })
-  return () => {
-    window.clearTimeout(timer)
-    listener?.dispose()
+  return {
+    cancel,
+    dispose() {
+      cancel()
+      listener?.dispose()
+    }
   }
 }

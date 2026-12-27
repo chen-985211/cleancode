@@ -1,4 +1,5 @@
 export interface ResolveBranchWorkspaceDirectoryInput {
+  readonly reservedDirectory?: string
   readonly location?: 'home' | 'nearby'
   readonly projectDirectory: string
   readonly branchName: string

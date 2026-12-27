@@ -7,6 +7,7 @@ import type {
   WorkspaceInitializationScope
 } from '../ports/WorkspaceInitializationContentPort'
 import { getAppErrorCode } from '../../../../shared-kernel/application/errors/AppError'
+import type { PrepareWorkspaceInitializationUseCase } from './PrepareWorkspaceInitializationUseCase'
 
 export interface InitializeWorkspaceContentCommand {
   readonly initializationId: string
@@ -23,7 +24,10 @@ export class InitializeWorkspaceContentUseCase {
     private readonly repository: WorkspaceInitializationRepository,
     private readonly content: WorkspaceInitializationContentPort,
     private readonly validate: (scope: WorkspaceInitializationScope) => Promise<boolean>,
-    private readonly reconcileDefaults: (projectDirectory: string) => Promise<void>
+    private readonly preparation: Pick<
+      PrepareWorkspaceInitializationUseCase,
+      'getDefaults' | 'resumePreparedWorkspace'
+    >
   ) {}
 
   async execute(
@@ -46,7 +50,7 @@ export class InitializeWorkspaceContentUseCase {
   private async apply(
     command: InitializeWorkspaceContentCommand
   ): Promise<WorkspaceInitializationSnapshot> {
-    const snapshot = await this.repository.find(command.initializationId)
+    let snapshot = await this.repository.find(command.initializationId)
     if (!snapshot)
       throw createProjectError(
         'WORKSPACE_INITIALIZATION_NOT_FOUND',
@@ -54,9 +58,14 @@ export class InitializeWorkspaceContentUseCase {
       )
     if (snapshot.projectId !== command.projectId || snapshot.workspaceId !== command.workspaceId)
       stale()
-    const operation = WorkspaceInitialization.restore(snapshot)
-    await this.requireScope(operation)
     if (snapshot.stage === 'cancelled') stale()
+    let operation = WorkspaceInitialization.restore(snapshot)
+    await this.requireScope(operation)
+    if (snapshot.mode === 'new-workspace' && snapshot.stage === 'prepared') {
+      snapshot = await this.preparation.resumePreparedWorkspace(snapshot)
+      operation = WorkspaceInitialization.restore(snapshot)
+      await this.requireScope(operation)
+    }
     await this.reconcileUnavailableTemplates(operation)
     operation.interrupt()
     if (
@@ -198,7 +207,7 @@ export class InitializeWorkspaceContentUseCase {
     const available = new Set(await this.content.listTemplateIds(snapshot.projectId))
     const missing = unfrozen.filter((item) => !available.has(item.templateId!))
     if (!missing.length) return
-    await this.reconcileDefaults(snapshot.projectDirectory)
+    await this.preparation.getDefaults(snapshot.projectDirectory)
     missing.forEach((item) =>
       operation.discardUnavailableTemplate(item.id, 'BLOCK_TEMPLATE_NOT_FOUND')
     )
