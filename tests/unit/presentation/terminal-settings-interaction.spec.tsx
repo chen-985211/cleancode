@@ -291,7 +291,7 @@ it('restores custom monospace families without admitting a proportional font fro
   expect(restoreTerminalFont(1, probe)).toBe('system')
 })
 
-it('distinguishes installed shells by path, handles cancellation and explains a missing selection', async ({
+it('keeps same-name shells selectable without displaying paths, including after a fallback', async ({
   onTestFinished
 }) => {
   onTestFinished(() => {
@@ -317,19 +317,81 @@ it('distinguishes installed shells by path, handles cancellation and explains a 
   render(<Harness />)
   const trigger = await screen.findByRole('button', { name: '默认 Shell' })
   await waitFor(() => expect(trigger).toHaveTextContent('系统默认（zsh）'))
-  fireEvent.click(trigger)
+  const icon = (el: HTMLElement) => el.querySelector('img')
+  expect(icon(trigger)).toHaveAttribute('src', expect.stringContaining('zsh.svg'))
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+  const menu = screen.getByRole('menu', { name: '默认 Shell' })
+  const automatic = within(menu).getByRole('menuitemradio', { name: '系统默认（zsh）' })
+  expect(automatic).toHaveFocus()
+  expect(icon(automatic)).toHaveAttribute('src', icon(trigger)!.getAttribute('src'))
+  expect(within(menu).getByRole('menuitemradio', { name: 'zsh' })).toBeEnabled()
+  expect(menu).not.toHaveTextContent(system.path)
+  expect(menu).not.toHaveTextContent(alt.path)
   expect(screen.queryByText('fish')).toBeNull()
-  expect(screen.getByText('/usr/local/bin/zsh')).toBeVisible()
   fireEvent.click(screen.getByRole('menuitem', { name: '自定义 Shell…' }))
   await waitFor(() => expect(selectShell).toHaveBeenCalledWith(null))
   expect(trigger).toHaveTextContent('系统默认（zsh）')
   await waitFor(() => expect(trigger).toBeEnabled())
   fireEvent.click(trigger)
-  fireEvent.click(screen.getByText(alt.path))
+  const second = () => screen.getByRole('menuitemradio', { name: 'zsh（2）' })
+  fireEvent.click(second())
   await waitFor(() => expect(selectShell).toHaveBeenCalledWith(alt.path))
-  expect(await screen.findByText(/暂时使用系统默认/)).toHaveAttribute('role', 'status')
+  const status = await screen.findByText(/暂时使用系统默认/)
+  expect(status).toHaveAttribute('role', 'status')
+  expect(status).toHaveTextContent('zsh（2）')
+  expect(status).not.toHaveTextContent(alt.path)
+  expect(trigger).toHaveTextContent('zsh（2）')
   fireEvent.click(trigger)
+  expect(second()).toBeDisabled()
+  expect(second()).toHaveAttribute('aria-checked', 'true')
+  expect(icon(second())).toHaveAttribute('src', expect.stringContaining('zsh.svg'))
   fireEvent.click(screen.getByRole('menuitemradio', { name: /系统默认/ }))
   await waitFor(() => expect(trigger).toHaveTextContent('系统默认（zsh）'))
   expect(screen.queryByText(/暂时使用系统默认/)).toBeNull()
+})
+
+it('pairs shell names with local icons and uses a terminal icon for custom executables', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const custom = { name: 'custom', path: '/opt/tools/custom' }
+  const options = [
+    custom,
+    { name: 'bash', path: '/bin/bash' },
+    { name: 'fish', path: '/opt/bin/fish' },
+    { name: 'pwsh.exe', path: 'C:\\PowerShell\\pwsh.exe' },
+    { name: 'PowerShell.exe', path: 'C:\\Windows\\PowerShell.exe' }
+  ]
+  vi.stubGlobal('cleancode', {
+    preferences: {
+      listShells: async () => ({ system: null, selected: custom.path, unavailable: false, options })
+    }
+  })
+  render(<Harness />)
+  const trigger = screen.getByRole('button', { name: '默认 Shell' })
+  await waitFor(() => expect(trigger).toHaveTextContent('custom'))
+  expect(trigger.querySelector('.choice-select-identity svg')).toHaveAttribute(
+    'aria-hidden',
+    'true'
+  )
+  fireEvent.click(trigger)
+  const menu = screen.getByRole('menu', { name: '默认 Shell' })
+  const item = (name: string) => within(menu).getByRole('menuitemradio', { name })
+  for (const [name, icon] of [
+    ['bash', 'bash.svg'],
+    ['fish', 'fish.svg'],
+    ['pwsh.exe', 'powershell.svg'],
+    ['PowerShell.exe', 'powershell.svg']
+  ] as const) {
+    const image = item(name).querySelector('img')
+    expect(image).toHaveAttribute('src', expect.stringContaining(icon))
+    expect(image).toHaveAttribute('alt', '')
+  }
+  expect(item('custom')).toHaveAttribute('aria-checked', 'true')
+  expect(item('系统默认').querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  for (const option of options) expect(menu).not.toHaveTextContent(option.path)
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  expect(trigger).toHaveFocus()
 })
