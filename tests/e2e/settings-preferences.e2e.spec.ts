@@ -120,10 +120,10 @@ describe('application preferences in the desktop runtime', () => {
       const settingsBounds = (await gear.boundingBox())!
       const favoritesBounds = (await star.boundingBox())!
       const bar = (await page.locator('.app-shell__statusbar').boundingBox())!
-      expect(settingsBounds.x).toBeLessThan(24)
+      expect(settingsBounds.x + settingsBounds.width / 2).toBeCloseTo(28)
       expect(settingsBounds.y + settingsBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
-      expect(settingsBounds.height).toBeGreaterThanOrEqual(36)
-      expect(settingsBounds.width).toBeGreaterThan(settingsBounds.height * 2)
+      expect(settingsBounds.width).toBe(32)
+      expect(settingsBounds.height).toBe(settingsBounds.width)
       expect(favoritesBounds.x - (bar.x + bar.width)).toBeGreaterThanOrEqual(6)
       expect(favoritesBounds.y + favoritesBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
       expect(favoritesBounds.width).toBeGreaterThanOrEqual(30)

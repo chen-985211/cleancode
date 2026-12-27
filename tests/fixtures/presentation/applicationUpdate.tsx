@@ -14,6 +14,7 @@ import { useApplicationShortcuts } from '../../../src/presentation/app-shell/app
 import { getDefaultApplicationShortcutBindings } from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
 import { ProjectRegistry } from '../../../src/contexts/project/domain/aggregates/ProjectRegistry'
 import { createWorkbenchSnapshot } from './appShellFixtures'
+import { SettingsHarness } from './SettingsHarness'
 
 const query = new URLSearchParams(location.search)
 document.documentElement.dataset.theme = query.get('theme') ?? 'light'
@@ -96,6 +97,7 @@ function Fixture() {
         <ApplicationUpdateProvider>
           <div className={`app-shell${collapsed ? ' app-shell--sidebar-collapsed' : ''}`}>
             <AppShellProjectArea
+              settings={<SettingsHarness platform={platform} />}
               workbenches={workbenches}
               currentWorkbench={currentWorkbench}
               isDesktopRuntime

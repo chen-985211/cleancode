@@ -96,7 +96,10 @@ describe('application update Electron UI', () => {
             BrowserWindow.getAllWindows()[0]!.setContentSize(720, 760)
           )
         }
-        await page.emulateMedia({ reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference' })
+        await page.emulateMedia({
+          colorScheme: theme,
+          reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference'
+        })
         const fixtureUrl = `${baseUrl}tests/fixtures/presentation/applicationUpdate.html?theme=${theme}&locale=${theme === 'dark' ? 'en' : 'zh-CN'}&shortcutPlatform=${platform}`
         readUpdate.mockResolvedValueOnce({
           revision: 0,
@@ -107,6 +110,25 @@ describe('application update Electron UI', () => {
         })
         await page.goto(fixtureUrl + '&about')
         await page.locator('.application-update-footer').waitFor()
+        const gear = page.getByRole('button', {
+          name: theme === 'dark' ? 'Settings' : '设置',
+          exact: true
+        })
+        const gearBounds = (await gear.boundingBox())!
+        const row = page.locator('.project-sidebar-footer')
+        const rowBounds = (await row.boundingBox())!
+        const centerY = gearBounds.y + gearBounds.height / 2
+        expect(rowBounds.y + rowBounds.height - centerY).toBe(28)
+        await row.click({ position: { x: rowBounds.width / 2, y: rowBounds.height / 2 } })
+        expect(await gear.getAttribute('aria-expanded')).toBe('false')
+        await gear.hover()
+        const hover = await gear.evaluate(async (button) => {
+          await Promise.all(button.getAnimations().map((animation) => animation.finished))
+          const style = getComputedStyle(button)
+          return [style.backgroundColor, style.boxShadow]
+        })
+        expect(hover).toEqual(['rgba(0, 0, 0, 0)', 'none'])
+        await page.mouse.move(0, 0)
         expect(await page.locator('.application-update-control').count()).toBe(0)
         expect(
           await page.evaluate(() => {
@@ -185,10 +207,13 @@ describe('application update Electron UI', () => {
         await download.waitFor()
         expect(await spinning()).toBe(false)
         expect(updater.downloadUpdate).not.toHaveBeenCalled()
-        expect(await download.boundingBox()).toMatchObject({
-          width: 26,
-          height: 26
-        })
+        const downloadBounds = (await download.boundingBox())!
+        expect(downloadBounds).toMatchObject({ width: 26, height: 26 })
+        expect(downloadBounds.y + downloadBounds.height / 2).toBe(centerY)
+        const right = downloadBounds.x + downloadBounds.width
+        expect(rowBounds.x + rowBounds.width - right).toBe(4)
+        expect(await gear.boundingBox()).toEqual(gearBounds)
+        await row.screenshot({ path: join(output, `${theme}-available.png`) })
         await download.focus()
         await page.keyboard.press('Enter')
         const retry = page.getByRole('button', {
@@ -222,6 +247,7 @@ describe('application update Electron UI', () => {
             listBottom: list.getBoundingClientRect().bottom,
             footerTop: footer.getBoundingClientRect().top,
             controlTop: control.getBoundingClientRect().top,
+            controlRight: control.getBoundingClientRect().right,
             controlHeight: control.getBoundingClientRect().height,
             reservedHeight: innerHeight - list.getBoundingClientRect().bottom,
             listPaddingBottom: parseFloat(getComputedStyle(list).paddingBottom),
@@ -233,6 +259,8 @@ describe('application update Electron UI', () => {
           }
         })
         expect(geometry.scrolls).toBe(true)
+        expect(geometry.controlRight).toBe(right)
+        expect(await gear.boundingBox()).toEqual(gearBounds)
         expect(geometry.listBottom).toBeLessThanOrEqual(geometry.footerTop)
         expect(geometry.controlTop - geometry.listBottom).toBeGreaterThanOrEqual(12)
         expect(geometry.reservedHeight).toBeGreaterThanOrEqual(48)

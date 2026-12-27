@@ -191,6 +191,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
           ref={triggerRef}
           className="application-settings-trigger"
           type="button"
+          aria-label={t('settings.open')}
           aria-controls="application-settings-dialog"
           aria-expanded={props.isOpen}
           aria-haspopup="dialog"
@@ -201,10 +202,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             props.onOpen()
           }}
         >
-          <span className="toolbar-utility-button">
-            <GearSixIcon size={17} aria-hidden="true" />
-            {t('settings.open')}
-          </span>
+          <GearSixIcon className="toolbar-utility-button" size={18} aria-hidden="true" />
         </button>
       </TooltipLabel>
       <InterfacePreferences />
