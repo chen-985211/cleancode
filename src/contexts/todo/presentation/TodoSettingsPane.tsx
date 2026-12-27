@@ -9,7 +9,7 @@ export function TodoSettingsPane() {
   const titleId = useId()
   const descriptionId = useId()
   return (
-    <div className="pref-row">
+    <div className="pref-row" data-setting="todo.dropAction">
       <div>
         <strong id={titleId}>{t('todo.dropAction')}</strong>
         {mode === 'send' && <p id={descriptionId}>{t('todo.dropAction.sendDescription')}</p>}

@@ -15,7 +15,11 @@ export function TerminalScrollbackSettingsSection({
   const { t } = useI18n()
 
   return (
-    <section className="terminal-settings-group" aria-labelledby="terminal-scrollback-title">
+    <section
+      data-setting="settings.terminal.scrollback"
+      className="terminal-settings-group"
+      aria-labelledby="terminal-scrollback-title"
+    >
       <h3 id="terminal-scrollback-title">{t('settings.terminal.scrollback')}</h3>
       <ElasticSegmentedControl
         labelledBy="terminal-scrollback-title"

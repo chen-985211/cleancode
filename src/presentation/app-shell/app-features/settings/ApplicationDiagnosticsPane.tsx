@@ -76,7 +76,10 @@ export function ApplicationDiagnosticsPane() {
         <span>{t('settings.diagnostics.privacy')}</span>
       </div>
       <div className="application-diagnostics-actions">
-        <section className="application-diagnostics-action">
+        <section
+          className="application-diagnostics-action"
+          data-setting="settings.diagnostics.copySummary"
+        >
           <div>
             <h3>{t('settings.diagnostics.copySummary')}</h3>
             <p>{t('settings.diagnostics.copyDescription')}</p>
@@ -93,7 +96,10 @@ export function ApplicationDiagnosticsPane() {
               : t('settings.diagnostics.copySummary')}
           </button>
         </section>
-        <section className="application-diagnostics-action">
+        <section
+          className="application-diagnostics-action"
+          data-setting="settings.diagnostics.export"
+        >
           <div>
             <h3>{t('settings.diagnostics.export')}</h3>
             <p>{t('settings.diagnostics.exportDescription')}</p>
@@ -110,7 +116,10 @@ export function ApplicationDiagnosticsPane() {
               : t('settings.diagnostics.export')}
           </button>
         </section>
-        <section className="application-diagnostics-action">
+        <section
+          className="application-diagnostics-action"
+          data-setting="settings.diagnostics.report"
+        >
           <div>
             <h3>{t('settings.diagnostics.report')}</h3>
             <p>{t('settings.diagnostics.reportDescription')}</p>

@@ -56,7 +56,7 @@ export function WorkspaceCopyFiles({
 
   return (
     <>
-      <div className="pref-row">
+      <div className="pref-row" data-setting="settings.creation.files">
         <div>
           <strong>{t('settings.creation.files')}</strong>
           {draft === null && <p>{t('settings.creation.fileHelp')}</p>}

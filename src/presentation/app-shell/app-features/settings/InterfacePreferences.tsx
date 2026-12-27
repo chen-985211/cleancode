@@ -94,7 +94,7 @@ function LoginItemToggle({
   } satisfies Record<LoginItemState, string | undefined>
   const note = state && reason[state]
   return (
-    <PreferenceRow title={title}>
+    <PreferenceRow titleKey="settings.launchAtLogin">
       {note && (
         <small className="pref-login-note" id={id}>
           {note}
@@ -117,9 +117,9 @@ export function GeneralSettingsPane() {
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
-      <PreferenceGroup title={t('settings.general.system')} className="prefs-general">
+      <PreferenceGroup titleKey="settings.general.system" className="prefs-general">
         <PreferenceSelect
-          title={t('settings.language')}
+          titleKey="settings.language"
           value={locale}
           change={selectLocale}
           choices={supportedLocales.map((id) => [id, t(localeDefinitions[id].labelKey)] as const)}
@@ -131,22 +131,22 @@ export function GeneralSettingsPane() {
               change={(openAtLogin) => void update({ openAtLogin })}
             />
             <PreferenceToggle
-              title={t('settings.minimizeToTray')}
+              titleKey="settings.minimizeToTray"
               checked={data.minimizeToTray}
               change={(minimizeToTray) => void update({ minimizeToTray })}
             />
             <PreferenceToggle
-              title={t('settings.background')}
+              titleKey="settings.background"
               checked={data.background}
               change={(background) => void update({ background })}
             />
             <PreferenceToggle
-              title={t('settings.awake')}
+              titleKey="settings.awake"
               checked={data.awake}
               change={(awake) => void update({ awake })}
             />
             <PreferenceSelect
-              title={t('settings.browser')}
+              titleKey="settings.browser"
               description={data.browser !== 'system' ? t('settings.browserHint') : undefined}
               value={data.browser}
               change={(browser) => void update({ browser })}
@@ -181,8 +181,8 @@ export function InterfaceSettingsPane({
   const value = useSyncExternalStore(subscribe, read)
   return (
     <div className="prefs-pane interface-settings">
-      <PreferenceGroup title={t('settings.appearance.title')} className="interface-appearance">
-        <PreferenceRow title={t('theme.section')} titleId={themeTitleId}>
+      <PreferenceGroup titleKey="settings.appearance.title" className="interface-appearance">
+        <PreferenceRow titleKey="theme.section" titleId={themeTitleId}>
           <ElasticSegmentedControl
             labelledBy={themeTitleId}
             value={preference}
@@ -208,7 +208,7 @@ export function InterfaceSettingsPane({
         </PreferenceRow>
         <FontPreference value={value.font} change={(font) => change({ font })} />
         <FontSizeControl
-          title={t('settings.size')}
+          titleKey="settings.size"
           min={12}
           max={17}
           defaultValue={Number(defaults.size)}
@@ -225,7 +225,7 @@ export function ContrastRow() {
   const { t } = useI18n()
   const { contrast } = useSyncExternalStore(subscribe, read)
   return (
-    <PreferenceRow title={t('settings.contrast')}>
+    <PreferenceRow titleKey="settings.contrast">
       <label className="pref-range">
         <input
           aria-label={t('settings.contrast')}

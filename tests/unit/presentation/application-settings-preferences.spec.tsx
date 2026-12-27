@@ -116,14 +116,12 @@ it('shows the confirmed login state, handles rejection and refreshes on focus', 
 
 it('filters shortcuts by keystroke and changes without editing them', () => {
   render(<SettingsHarness initiallyOpen />)
-  const finder = screen.getByRole('switch', { name: '按快捷键搜索' })
-  expect(finder).not.toBeChecked()
-  expect(screen.getByRole('region', { name: '管理' }).querySelector('p')).toBeNull()
-  expect(screen.getByRole('switch', { name: '仅显示已修改的快捷键' })).not.toHaveAttribute(
-    'aria-describedby'
-  )
+  const finder = screen.getByRole('button', { name: '按快捷键搜索' })
+  expect(finder).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.queryByRole('region', { name: '管理' })).toBeNull()
+  expect(screen.getByRole('button', { name: '仅看已修改' })).not.toHaveAttribute('aria-describedby')
   fireEvent.click(finder)
-  const keys = screen.getByRole('textbox', { name: '按快捷键搜索' })
+  const keys = screen.getByRole('searchbox', { name: '按快捷键搜索' })
   expect(keys).toHaveFocus()
   expect(keys).toHaveAttribute('placeholder', '按下要查找的组合键')
   fireEvent.keyDown(keys, {
@@ -134,10 +132,10 @@ it('filters shortcuts by keystroke and changes without editing them', () => {
   fireEvent.click(screen.getByRole('button', { name: '清除搜索' }))
   expect(keys).toHaveFocus()
   fireEvent.keyDown(keys, { key: 'Escape' })
-  expect(finder).not.toBeChecked()
+  expect(finder).toHaveAttribute('aria-pressed', 'false')
   expect(finder).toHaveFocus()
   fireEvent.click(screen.getByRole('button', { name: '清除“新建终端”的快捷键' }))
-  fireEvent.click(screen.getByRole('switch', { name: '仅显示已修改的快捷键' }))
+  fireEvent.click(screen.getByRole('button', { name: '仅看已修改' }))
   expect(screen.getByRole('button', { name: '修改“新建终端”快捷键' })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '修改“新建 Agent”快捷键' })).toBeNull()
 })
@@ -169,15 +167,21 @@ it('preserves independent event channels and do not disturb across navigation', 
 it('leaves shortcut search and recording behind when switching pages', () => {
   render(<SettingsHarness initiallyOpen />)
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-  const lookup = () => screen.getByRole('textbox', { name: '按快捷键搜索' })
-  fireEvent.click(screen.getByRole('switch', { name: '按快捷键搜索' }))
+  const lookup = () => screen.getByRole('searchbox', { name: '按快捷键搜索' })
+  fireEvent.click(screen.getByRole('button', { name: '按快捷键搜索' }))
   fireEvent.keyDown(lookup(), { key: 't', metaKey: true })
-  fireEvent.click(screen.getByRole('switch', { name: '仅显示已修改的快捷键' }))
+  fireEvent.click(screen.getByRole('button', { name: '仅看已修改' }))
   click('通用')
   click('快捷键')
-  expect(screen.getByRole('switch', { name: '按快捷键搜索' })).not.toBeChecked()
-  expect(screen.queryByRole('textbox', { name: '按快捷键搜索' })).toBeNull()
-  expect(screen.getByRole('switch', { name: '仅显示已修改的快捷键' })).not.toBeChecked()
+  expect(screen.getByRole('button', { name: '按快捷键搜索' })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
+  expect(screen.getByRole('searchbox', { name: '搜索快捷键' })).toHaveValue('')
+  expect(screen.getByRole('button', { name: '仅看已修改' })).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  )
   click('修改“新建终端”快捷键')
   click('通用')
   click('快捷键')

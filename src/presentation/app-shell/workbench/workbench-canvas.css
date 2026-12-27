@@ -1,4 +1,6 @@
 .app-shell__workspace {
+  --favorites-size: 32px;
+  --favorites-inset: 10px;
   position: relative;
   display: flex;
   min-width: 0;
@@ -536,6 +538,21 @@
   font-size: 11px;
 }
 
+/* Keep the gap outside both hit targets. The measured right inset also reserves space in narrow layouts. */
+.app-shell__statusbar:has(+ .app-shell__favorites) {
+  right: calc(var(--favorites-inset) + var(--favorites-size) + 8px);
+}
+
+.app-shell__favorites {
+  position: absolute;
+  z-index: 7;
+  right: var(--favorites-inset);
+  bottom: calc((var(--cc-workbench-footer-height) - var(--favorites-size)) / 2);
+  display: flex;
+  width: var(--favorites-size);
+  height: var(--favorites-size);
+}
+
 /* The status bar isolates its children. Its menus must clear the minimap and TODO button. */
 .app-shell__statusbar:has(.quick-execution__popover) {
   z-index: 13;
@@ -595,20 +612,12 @@
   white-space: nowrap;
 }
 
-.app-shell__statusbar-actions,
 .app-shell__statusbar-quick-execution {
   display: flex;
   flex: none;
   height: 100%;
   align-items: center;
-}
-
-.app-shell__statusbar-actions {
   margin-left: auto;
-  gap: 4px;
-}
-
-.app-shell__statusbar-quick-execution {
   padding-left: 8px;
 }
 

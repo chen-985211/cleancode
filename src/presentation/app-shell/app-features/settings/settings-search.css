@@ -1,0 +1,255 @@
+.application-settings-surface .application-settings-header {
+  gap: 8px;
+  padding-inline: 12px;
+  min-width: 0;
+}
+.application-settings-back {
+  flex: none;
+}
+.settings-search-field {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 4px;
+  position: relative;
+  border: 1px solid var(--cc-border);
+  border-radius: calc(9px * var(--cc-corner-radius-scale));
+  background: var(--cc-surface);
+  color: var(--cc-muted);
+  font-size: var(--settings-nav-size);
+  transition: border-color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+  -webkit-app-region: no-drag;
+  cursor: text;
+}
+.settings-search-field:focus-within {
+  border-color: var(--cc-ring);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--cc-ring) 26%, transparent);
+}
+.settings-search-field input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0 0 0 30px;
+  font: inherit;
+  background: transparent;
+  color: var(--cc-foreground);
+  outline: none;
+  border: none;
+  appearance: none;
+}
+.settings-search-field input::placeholder {
+  color: var(--cc-muted);
+}
+.settings-search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+.settings-search-field > svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+.settings-search-global {
+  flex: 1;
+  height: 32px;
+}
+.settings-search-field button,
+.settings-search-toggle {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--cc-muted);
+  background: transparent;
+  -webkit-app-region: no-drag;
+}
+.settings-search-toggle {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  color: var(--cc-foreground);
+}
+.settings-search-field button:hover,
+.settings-search-toggle:hover {
+  color: var(--cc-foreground);
+  background: var(--cc-surface-hover);
+}
+.settings-search-field button[aria-pressed='true'] {
+  background: var(--cc-foreground);
+  color: var(--cc-surface);
+}
+:is(
+  .settings-search-field button,
+  .settings-search-toggle,
+  .shortcut-filter-options button
+):focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: 1px;
+}
+.settings-search-results {
+  grid-area: navigation;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-scrollbar) transparent;
+  min-width: 0;
+  padding: var(--settings-nav-top) 12px 18px;
+  color: var(--cc-foreground);
+  font-size: var(--settings-nav-size);
+  overflow-wrap: anywhere;
+}
+.settings-search-results [role='option'] {
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  margin-bottom: 2px;
+  font-weight: 510;
+}
+.settings-search-results :is(small, [role='status']) {
+  font-size: calc(12px + var(--ui-step, 0px));
+  font-weight: 400;
+  color: var(--cc-muted-strong);
+}
+.settings-search-results [role='status'] {
+  padding: 8px;
+}
+.settings-search-results [role='option']:hover {
+  background: var(--cc-surface-hover);
+}
+.settings-search-results [aria-selected='true'] {
+  background: color-mix(in srgb, var(--cc-foreground) 10%, transparent);
+  color: var(--cc-foreground);
+}
+.application-settings-surface:has(.application-settings-picker) {
+  .application-settings-header {
+    gap: 4px;
+    padding-inline: 10px 6px;
+  }
+  .settings-search-global {
+    position: absolute;
+    z-index: 2;
+    inset-inline: 46px 12px;
+    box-shadow: 0 0 0 4px var(--settings-page);
+  }
+  &:has(.settings-search-global) .application-settings-breadcrumb {
+    visibility: hidden;
+  }
+  .settings-search-results {
+    grid-area: content;
+    position: absolute;
+    z-index: 3;
+    inset: 0 12px auto;
+    max-height: min(360px, 100%);
+    background: var(--cc-surface);
+    border: 1px solid var(--cc-border);
+    border-radius: 12px;
+    box-shadow: var(--cc-shadow-xs);
+    padding: 5px;
+  }
+}
+.shortcut-filters {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.shortcut-search-field {
+  height: 36px;
+  gap: 8px;
+  padding-right: 5px;
+  border-radius: 18px;
+  font-size: calc(14px + var(--ui-step, 0px));
+}
+.shortcut-search-field > svg {
+  left: 11px;
+}
+.shortcut-search-field input {
+  padding-left: 35px;
+}
+.shortcut-search-field button {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.shortcut-search-field input:read-only:not(:placeholder-shown) {
+  font-weight: 600;
+}
+.shortcut-filter-bar,
+.shortcut-filter-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.shortcut-filter-bar {
+  justify-content: space-between;
+  gap: 8px;
+}
+.shortcut-filter-bar .shortcut-settings-reset-all {
+  margin-inline-start: auto;
+}
+.shortcut-filter-options button {
+  min-height: var(--settings-control-height);
+  padding: 3px 11px;
+  border: 1px solid var(--cc-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cc-muted-strong);
+  font: inherit;
+  font-size: var(--settings-nav-size);
+  font-weight: 500;
+}
+.shortcut-filter-options button:hover {
+  background: var(--settings-control-hover);
+}
+.shortcut-filter-options button[aria-pressed='true'] {
+  color: var(--cc-surface);
+  border-color: var(--cc-foreground);
+  background: var(--cc-foreground);
+}
+.shortcut-filter-options .shortcut-filter-modified {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: 4px;
+  border-color: transparent;
+}
+@media (max-width: 860px) {
+  .shortcut-filter-options {
+    display: contents;
+  }
+  .shortcut-filter-bar {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+}
+.shortcut-settings-pane > [role='status'] {
+  text-align: center;
+  color: var(--cc-muted);
+  font-size: var(--settings-nav-size);
+  margin: 24px 0;
+}
+.application-settings-pane-transition__layer:focus {
+  outline: none;
+}
+[data-setting][data-search-match] {
+  outline: none;
+  animation: setting-highlight calc(5 * var(--cc-motion-duration-surface)) var(--cc-easing-standard);
+}
+[data-setting][data-search-match]:focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: -2px;
+}
+@keyframes setting-highlight {
+  0%,
+  35% {
+    background-color: color-mix(in srgb, var(--cc-ring) 13%, var(--cc-surface));
+  }
+}

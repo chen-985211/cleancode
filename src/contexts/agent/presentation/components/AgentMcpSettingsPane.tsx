@@ -43,7 +43,10 @@ export function AgentMcpSettingsPane({
         <h3 className="settings-group-title" id="mcp-defaults-heading">
           {t('settings.mcp.defaults')}
         </h3>
-        <div className="mcp-settings-default settings-group-surface">
+        <div
+          className="mcp-settings-default settings-group-surface"
+          data-setting="settings.agents.defaultMcp"
+        >
           <strong>{t('settings.agents.defaultMcp')}</strong>
           <ApplicationSettingsSwitch
             checked={preferences.defaultCleancodeMcpEnabled}

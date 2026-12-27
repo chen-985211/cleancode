@@ -110,15 +110,9 @@ describe('application preferences in the desktop runtime', () => {
       const nav = page.getByRole('navigation', { name: '设置导航' })
       const capture = async (name: string) => {
         await page.locator('[data-application-settings-pane-direction="none"]').waitFor()
-        await pollUntilState({
-          description: 'settings overlay fully visible',
-          timeoutMs: 5000,
-          observe: () =>
-            page
-              .locator('#application-settings-dialog')
-              .evaluate((el) => getComputedStyle(el).opacity),
-          accept: (opacity) => opacity === '1'
-        })
+        await page
+          .locator('#application-settings-dialog[data-surface-motion-state="open"]')
+          .waitFor()
         await page.screenshot({ path: 'test-results/settings/' + name + '.png', scale: 'css' })
       }
       const gear = button('设置')
@@ -128,7 +122,15 @@ describe('application preferences in the desktop runtime', () => {
       const bar = (await page.locator('.app-shell__statusbar').boundingBox())!
       expect(settingsBounds.x).toBeLessThan(24)
       expect(settingsBounds.y + settingsBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
-      expect(bar.x + bar.width - favoritesBounds.x - favoritesBounds.width).toBeLessThan(12)
+      expect(settingsBounds.height).toBeGreaterThanOrEqual(36)
+      expect(settingsBounds.width).toBeGreaterThan(settingsBounds.height * 2)
+      expect(favoritesBounds.x - (bar.x + bar.width)).toBeGreaterThanOrEqual(6)
+      expect(favoritesBounds.y + favoritesBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
+      expect(favoritesBounds.width).toBeGreaterThanOrEqual(30)
+      const canvasBounds = (await page.locator('.app-shell__workspace').boundingBox())!
+      expect(
+        canvasBounds.x + canvasBounds.width - favoritesBounds.x - favoritesBounds.width
+      ).toBeLessThanOrEqual(12)
       await button('收起侧边栏').click()
       await gear.waitFor({ state: 'hidden' })
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
@@ -144,7 +146,15 @@ describe('application preferences in the desktop runtime', () => {
       const current = page.locator('[data-application-settings-pane-role="current"]')
       const noOverflow = async () =>
         expect(await current.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-      await button('设置').click()
+      // The press animation should never move the hit target away from a click near the edge.
+      await gear.hover({ position: { x: 6, y: 18 } })
+      const beforePress = await gear.boundingBox()
+      await page.mouse.down()
+      try {
+        expect(await gear.boundingBox()).toEqual(beforePress)
+      } finally {
+        await page.mouse.up()
+      }
       await page.getByRole('heading', { name: '通用', exact: true }).waitFor()
       const categories = await nav.getByRole('button').allTextContents()
       expect(categories).toHaveLength(10)
@@ -479,9 +489,17 @@ describe('application preferences in the desktop runtime', () => {
       await capture('shortcuts')
       const darkFill = await settingsControlFill(button('全部恢复默认'))
       expect(darkFill).not.toBe(lightFill)
-      const lookup = page.getByRole('switch', { name: '按快捷键搜索' })
+      const lookup = button('按快捷键搜索')
+      const globalSearch = page.getByRole('combobox', { name: '搜索设置' })
+      await globalSearch.fill('光标闪烁')
+      await globalSearch.press('Enter')
+      await current.getByRole('switch', { name: '光标闪烁' }).waitFor()
+      expect(await current.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+      await pane('快捷键')
+      await page.getByRole('searchbox', { name: '搜索快捷键' }).fill('新建终端')
+      expect(await button('修改“新建 Agent”快捷键').count()).toBe(0)
       await lookup.click()
-      const shortcutInput = page.getByRole('textbox', { name: '按快捷键搜索' })
+      const shortcutInput = page.getByRole('searchbox', { name: '按快捷键搜索' })
       await shortcutInput.press(process.platform === 'darwin' ? 'Meta+t' : 'Control+t')
       expect(await shortcutInput.inputValue()).not.toBe('')
       await button('修改“新建终端”快捷键').waitFor()
@@ -491,7 +509,7 @@ describe('application preferences in the desktop runtime', () => {
       const notificationChoice = page.getByRole('checkbox', { name: 'Agent 等待输入 · 声音' })
       await notificationChoice.check()
       await pane('快捷键')
-      expect(await lookup.isChecked()).toBe(false)
+      expect(await lookup.getAttribute('aria-pressed')).toBe('false')
       await button('修改“新建 Agent”快捷键').waitFor()
       await pane('通知')
       expect(await notificationChoice.isChecked()).toBe(true)

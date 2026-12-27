@@ -1,5 +1,14 @@
 export const zhCNSettingsMessages = {
-  'settings.shortcuts.manage': '管理',
+  'settings.search': '搜索设置',
+  'settings.search.empty': '未找到相关设置',
+  'settings.search.startup': '自启动 登录时启动 开机自启',
+  'settings.search.background': '后台运行 关闭窗口',
+  'settings.search.theme': '浅色 深色 外观 跟随系统',
+  'settings.search.quiet': '勿打扰 免打扰 静音',
+  'settings.shortcuts.search': '搜索快捷键',
+  'settings.shortcuts.all': '全部',
+  'settings.shortcuts.categories': '快捷键分类',
+  'settings.changed': '仅看已修改',
   'settings.shortcuts.pressHint': '按下要查找的组合键',
 
   'settings.unit.pixels': 'px',
@@ -123,7 +132,6 @@ export const zhCNSettingsMessages = {
   'settings.noFonts': '未找到字体',
   'settings.size': '界面字号',
   'settings.contrast': '背景对比度',
-  'settings.changed': '仅显示已修改的快捷键',
   'settings.findKey': '按快捷键搜索',
   'settings.clearFind': '清除搜索',
   'settings.noKeys': '没有匹配的快捷键',

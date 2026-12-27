@@ -70,7 +70,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .pref-row,
-.prefs-tools,
 .pref-range {
   display: flex;
   align-items: center;
@@ -116,8 +115,7 @@
 .pref-row + .prefs-fields > .pref-row:first-child {
   border-top: 1px solid var(--cc-border);
 }
-.pref-row input,
-.prefs-tools input {
+.pref-row input {
   height: var(--settings-control-height);
   padding: 0 10px;
   border: 1px solid var(--cc-border);
@@ -127,23 +125,6 @@
   color: var(--cc-foreground);
   max-width: 100%;
   font: inherit;
-}
-.prefs-tools button {
-  height: var(--settings-control-height);
-  padding: 0 10px;
-  border-radius: calc(7px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  font: inherit;
-  font-weight: 600;
-}
-.prefs-tools {
-  margin: 0 var(--settings-card-inset);
-  padding-bottom: 12px;
-  font-size: calc(13px + var(--ui-step, 0px));
-}
-.prefs-tools input {
-  flex: 1 1 160px;
-  min-width: 0;
 }
 .pref-range input {
   accent-color: var(--cc-muted-strong);

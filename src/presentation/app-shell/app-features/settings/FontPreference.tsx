@@ -23,7 +23,7 @@ export function FontPreference({
 }) {
   const { t } = useI18n()
   const { families, terminalMenu, loading, loadFonts } = useSettingsFonts(terminal)
-  const title = t(terminal ? 'settings.term.font' : 'settings.interfaceFont')
+  const titleKey = terminal ? 'settings.term.font' : 'settings.interfaceFont'
   const probe = useMemo(() => (document.fonts ? fontProbe() : undefined), [])
   const menu = useMemo(
     () =>
@@ -62,9 +62,9 @@ export function FontPreference({
     return entries
   }, [menu, families, probe, value, t])
   return (
-    <PreferenceRow title={title}>
+    <PreferenceRow titleKey={titleKey}>
       <ChoiceSelect
-        label={title}
+        label={t(titleKey)}
         value={value}
         options={options}
         onChange={change}

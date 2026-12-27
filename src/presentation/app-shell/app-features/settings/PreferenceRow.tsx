@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../../i18n/messages'
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
@@ -10,22 +11,23 @@ import { ChoiceSelect } from '../../../shared/components/ChoiceSelect'
 
 import './preferences.css'
 export function PreferenceRow({
-  title,
+  titleKey,
   titleId,
   descriptionId,
   description,
   children
 }: {
-  title: string
+  titleKey: MessageKey
   titleId?: string
   descriptionId?: string
   description?: string
   children: ReactNode
 }) {
+  const { t } = useI18n()
   return (
-    <div className="pref-row">
+    <div className="pref-row" data-setting={titleKey}>
       <div>
-        <strong id={titleId}>{title}</strong>
+        <strong id={titleId}>{t(titleKey)}</strong>
         {description && <p id={descriptionId}>{description}</p>}
       </div>
       {children}
@@ -33,24 +35,25 @@ export function PreferenceRow({
   )
 }
 export function PreferenceSelect<V extends string>({
-  title,
+  titleKey,
   value,
   choices,
   menuAlign,
   change,
   description
 }: {
-  title: string
+  titleKey: MessageKey
   value: V
   choices: readonly (readonly [V, string])[]
   menuAlign?: 'start' | 'end'
   change: (value: V) => void
   description?: string
 }) {
+  const { t } = useI18n()
   return (
-    <PreferenceRow title={title} description={description}>
+    <PreferenceRow titleKey={titleKey} description={description}>
       <ChoiceSelect
-        label={title}
+        label={t(titleKey)}
         align={menuAlign}
         menuClassName="pref-choice-menu"
         value={value}
@@ -65,22 +68,23 @@ export function PreferenceSelect<V extends string>({
 }
 
 export function PreferenceToggle({
-  title,
+  titleKey,
   checked,
   change,
   description
 }: {
-  title: string
+  titleKey: MessageKey
   checked: boolean
   change: (value: boolean) => void
   description?: string
 }) {
+  const { t } = useI18n()
   const id = useId()
   const descriptionId = description ? id : undefined
   return (
-    <PreferenceRow title={title} description={description} descriptionId={descriptionId}>
+    <PreferenceRow titleKey={titleKey} description={description} descriptionId={descriptionId}>
       <ApplicationSettingsSwitch
-        label={title}
+        label={t(titleKey)}
         aria-describedby={descriptionId}
         checked={checked}
         onClick={() => change(!checked)}
@@ -90,24 +94,25 @@ export function PreferenceToggle({
 }
 
 export function PreferenceGroup({
-  title,
+  titleKey,
   action,
   children,
   className = ''
 }: {
-  title: string
+  titleKey: MessageKey
   action?: ReactNode
   children: ReactNode
   className?: string
 }) {
+  const { t } = useI18n()
   const id = useId()
   const caption = (
     <h3 id={id} className="settings-group-title">
-      {title}
+      {t(titleKey)}
     </h3>
   )
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={id} data-setting={titleKey}>
       {action ? (
         <header className="settings-group-header">
           {caption}
@@ -122,13 +127,13 @@ export function PreferenceGroup({
 }
 
 export function PreferenceSegments<V extends string>({
-  title,
+  titleKey,
   description,
   choices,
   value,
   change
 }: {
-  title: string
+  titleKey: MessageKey
   description?: string
   choices: readonly (readonly [V, string])[]
   value: V
@@ -136,7 +141,7 @@ export function PreferenceSegments<V extends string>({
 }) {
   const id = useId()
   return (
-    <PreferenceRow title={title} titleId={id} description={description}>
+    <PreferenceRow titleKey={titleKey} titleId={id} description={description}>
       <ElasticSegmentedControl
         labelledBy={id}
         options={choices.map(([value, label]) => ({ value, label }))}
@@ -148,14 +153,14 @@ export function PreferenceSegments<V extends string>({
 }
 
 export function ResettableNumberRow({
-  title,
+  titleKey,
   value,
   defaultValue,
   unit,
   change,
   children
 }: {
-  title: string
+  titleKey: MessageKey
   value: number
   defaultValue: number
   unit?: string
@@ -163,13 +168,14 @@ export function ResettableNumberRow({
   children: (inputRef: Ref<HTMLInputElement>) => ReactNode
 }) {
   const { t } = useI18n()
+  const title = t(titleKey)
   const input = useRef<HTMLInputElement>(null)
   const resetLabel = t('settings.resetValue', {
     name: title,
     value: unit ? `${defaultValue} ${unit}` : String(defaultValue)
   })
   return (
-    <PreferenceRow title={title}>
+    <PreferenceRow titleKey={titleKey}>
       <div className="pref-number">
         {value !== defaultValue && (
           <TooltipLabel content={resetLabel}>
@@ -193,14 +199,14 @@ export function ResettableNumberRow({
 }
 
 export function FontSizeControl({
-  title,
+  titleKey,
   min,
   max,
   value,
   defaultValue,
   change
 }: {
-  title: string
+  titleKey: MessageKey
   min: number
   max: number
   value: number
@@ -208,6 +214,7 @@ export function FontSizeControl({
   change: (size: number) => void
 }) {
   const { t } = useI18n()
+  const title = t(titleKey)
   const [draft, setDraft] = useState<string>()
   const unit = t('settings.unit.pixels')
   const commit = (size: number) => {
@@ -216,7 +223,7 @@ export function FontSizeControl({
   }
   return (
     <ResettableNumberRow
-      title={title}
+      titleKey={titleKey}
       value={value}
       defaultValue={defaultValue}
       unit={unit}
@@ -233,7 +240,7 @@ export function FontSizeControl({
             <MinusIcon aria-hidden size={14} />
           </button>
           <input
-            aria-label={title}
+            aria-label={t(titleKey)}
             ref={inputRef}
             type="number"
             min={min}

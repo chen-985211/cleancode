@@ -98,7 +98,7 @@ export function WorkspaceDefaultsDialogLoader({
       />
     )
   return (
-    <div className="workspace-defaults-dialog">
+    <div className="workspace-defaults-dialog" aria-busy={!error}>
       <p role={error ? 'alert' : 'status'}>
         {error
           ? resolveUserFacingErrorMessage(error, 'workspaceDefaults.failed', t)

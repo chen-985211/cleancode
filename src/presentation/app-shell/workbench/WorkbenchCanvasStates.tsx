@@ -174,49 +174,53 @@ export function CanvasStatusbar({
               : t('canvas.statusWaiting')
 
   return (
-    <footer ref={motionRef} className="app-shell__statusbar" data-workbench-canvas-obstruction>
-      {isDesktopRuntime && currentWorkbench && currentWorkspace ? (
-        <WorkspaceExternalOpenControl
-          key={`${currentWorkbench.project.id}:${currentWorkspace.workspaceId}`}
-          capabilities={workspaceExternalOpen.capabilities}
-          isPending={workspaceExternalOpen.isPending}
-          onOpen={workspaceExternalOpen.openWorkspace}
-        />
-      ) : null}
-      {statusLabel ? (
-        <>
-          <span
-            className={`status-dot${terminalRuntimeAvailability.phase === 'ready' ? ' status-dot--running' : ''}`}
+    <>
+      <footer ref={motionRef} className="app-shell__statusbar" data-workbench-canvas-obstruction>
+        {isDesktopRuntime && currentWorkbench && currentWorkspace ? (
+          <WorkspaceExternalOpenControl
+            key={`${currentWorkbench.project.id}:${currentWorkspace.workspaceId}`}
+            capabilities={workspaceExternalOpen.capabilities}
+            isPending={workspaceExternalOpen.isPending}
+            onOpen={workspaceExternalOpen.openWorkspace}
           />
-          <span>{statusLabel}</span>
-        </>
-      ) : null}
-      {isDesktopRuntime &&
-        currentWorkbench &&
-        currentWorkspace &&
-        window.cleancode?.workspaceFiles && (
-          <WorkspaceFilesControl
-            ref={fileTarget}
-            api={window.cleancode.workspaceFiles}
-            gitApi={window.cleancode.workspaceGit}
-            minimumCanvasWidth={minimumCanvasWidth}
-            project={currentWorkbench.project}
-            workspace={currentWorkspace}
-            onPanelLayoutChange={onFilesPanelLayoutChange}
-          />
-        )}
-      {currentWorkspace ? <span className="status-path">{currentWorkspace.directory}</span> : null}
-      <div className="app-shell__statusbar-actions">
+        ) : null}
+        {statusLabel ? (
+          <>
+            <span
+              className={`status-dot${terminalRuntimeAvailability.phase === 'ready' ? ' status-dot--running' : ''}`}
+            />
+            <span>{statusLabel}</span>
+          </>
+        ) : null}
+        {isDesktopRuntime &&
+          currentWorkbench &&
+          currentWorkspace &&
+          window.cleancode?.workspaceFiles && (
+            <WorkspaceFilesControl
+              ref={fileTarget}
+              api={window.cleancode.workspaceFiles}
+              gitApi={window.cleancode.workspaceGit}
+              minimumCanvasWidth={minimumCanvasWidth}
+              project={currentWorkbench.project}
+              workspace={currentWorkspace}
+              onPanelLayoutChange={onFilesPanelLayoutChange}
+            />
+          )}
+        {currentWorkspace ? (
+          <span className="status-path">{currentWorkspace.directory}</span>
+        ) : null}
         <div ref={quickExecutionRef} className="app-shell__statusbar-quick-execution" />
-        {blockTemplates && (
+        <CanvasStatusbarGlass />
+      </footer>
+      {blockTemplates && (
+        <div className="app-shell__favorites" data-workbench-canvas-obstruction>
           <BlockTemplateSurfaces
             actions={blockTemplates}
             currentWorkbench={currentWorkbench}
             isDesktopRuntime={isDesktopRuntime}
           />
-        )}
-      </div>
-      <CanvasStatusbarGlass />
-    </footer>
+        </div>
+      )}
+    </>
   )
 }
