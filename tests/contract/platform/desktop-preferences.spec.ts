@@ -1,3 +1,5 @@
+import { TerminalShellPreferences } from '../../../src/contexts/run/application/services/TerminalShellPreferences'
+import { basename, isAbsolute } from 'node:path'
 import { registerStorageHandlers } from '../../../src/platform/electron-main/storageHandlers'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -159,4 +161,64 @@ it('rejects renderer paths and needs explicit cache confirmation', async () => {
     value: 0
   })
   expect(clear).toHaveBeenCalledTimes(1)
+})
+
+it('only pins detected or natively chosen shell paths, retaining an unavailable choice after restart', async ({
+  onTestFinished
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'preferences-shell-'))
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }))
+  const ipc = new FakeIpcMain()
+  const path = join(dir, 'custom shell')
+  const installed = join(dir, 'bash')
+  const forbidden = join(dir, 'other')
+  const pick = vi
+    .fn<() => Promise<string | null>>()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(path)
+    .mockResolvedValueOnce(path)
+  const available = new Set([installed, forbidden])
+  const shells = {
+    pick,
+    service: new TerminalShellPreferences({
+      system: async () => ({ name: 'bash', path: installed }),
+      installed: async () => [{ name: 'bash', path: installed }],
+      isPath: (p) => isAbsolute(p),
+      check: async (p) => (available.has(p) ? { path: p, name: basename(p) } : null)
+    })
+  }
+  const register = () => registerDesktopPreferences(ipc, silentLogger, dir, undefined, shells)
+  register()
+  const select = (input: unknown) => ipc.invoke('cleancode:select-terminal-shell', {}, input)
+  const list = () => ipc.invoke('cleancode:list-terminal-shells', {})
+  expect(await list()).toMatchObject({
+    ok: true,
+    value: { selected: 'auto', system: { path: installed } }
+  })
+  expect(await select(installed)).toMatchObject({ ok: true, value: 'saved' })
+  expect(await select(forbidden)).toMatchObject({ ok: true, value: 'invalid' })
+  expect(await select({ path })).toMatchObject({ ok: false })
+  expect(await select('bash -c')).toMatchObject({ ok: true, value: 'invalid' })
+  expect(await ipc.invoke('cleancode:preferences-update', {}, { shell: forbidden })).toMatchObject({
+    ok: false
+  })
+  expect(await select(null)).toMatchObject({ ok: true, value: 'cancelled' })
+  expect(await select(null)).toMatchObject({ ok: true, value: 'invalid' })
+  expect(await list()).toMatchObject({ ok: true, value: { selected: installed } })
+  available.add(path)
+  expect(await select(null)).toMatchObject({ ok: true, value: 'saved' })
+  register()
+  expect(await list()).toMatchObject({
+    ok: true,
+    value: { selected: path, options: [{ path: installed }, { path }] }
+  })
+  expect(await select(path)).toMatchObject({ ok: true, value: 'saved' })
+  expect(await ipc.invoke('cleancode:preferences-update', {}, { shell: 'fish' })).toMatchObject({
+    ok: false
+  })
+  available.delete(path)
+  register()
+  expect(await list()).toMatchObject({ ok: true, value: { selected: path, unavailable: true } })
+  expect(await select('auto')).toMatchObject({ ok: true, value: 'saved' })
+  expect(await list()).toMatchObject({ ok: true, value: { selected: 'auto', unavailable: false } })
 })

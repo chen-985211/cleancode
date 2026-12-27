@@ -290,3 +290,46 @@ it('restores custom monospace families without admitting a proportional font fro
   expect(restoreTerminalFont('Fira Code', probe)).toBe('Fira Code')
   expect(restoreTerminalFont(1, probe)).toBe('system')
 })
+
+it('distinguishes installed shells by path, handles cancellation and explains a missing selection', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const system = { name: 'zsh', path: '/bin/zsh' }
+  const alt = { name: 'zsh', path: '/usr/local/bin/zsh' }
+  let selected = 'auto'
+  const selectShell = vi.fn(async (path: string | null) => {
+    if (path === null) return 'cancelled'
+    selected = path
+    return 'saved'
+  })
+  const listShells = vi.fn(async () => ({
+    system,
+    selected,
+    unavailable: selected === alt.path,
+    options: selected === alt.path ? [system] : [system, alt]
+  }))
+  vi.stubGlobal('cleancode', {
+    preferences: { read: async () => ({ shell: 'auto' }), listShells, selectShell }
+  })
+  render(<Harness />)
+  const trigger = await screen.findByRole('button', { name: '默认 Shell' })
+  await waitFor(() => expect(trigger).toHaveTextContent('系统默认（zsh）'))
+  fireEvent.click(trigger)
+  expect(screen.queryByText('fish')).toBeNull()
+  expect(screen.getByText('/usr/local/bin/zsh')).toBeVisible()
+  fireEvent.click(screen.getByRole('menuitem', { name: '自定义 Shell…' }))
+  await waitFor(() => expect(selectShell).toHaveBeenCalledWith(null))
+  expect(trigger).toHaveTextContent('系统默认（zsh）')
+  await waitFor(() => expect(trigger).toBeEnabled())
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByText(alt.path))
+  await waitFor(() => expect(selectShell).toHaveBeenCalledWith(alt.path))
+  expect(await screen.findByText(/暂时使用系统默认/)).toHaveAttribute('role', 'status')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /系统默认/ }))
+  await waitFor(() => expect(trigger).toHaveTextContent('系统默认（zsh）'))
+  expect(screen.queryByText(/暂时使用系统默认/)).toBeNull()
+})

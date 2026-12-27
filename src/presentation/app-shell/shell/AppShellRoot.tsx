@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useI18n } from '../../i18n/useI18n'
 
 import { AppShell } from './AppShell'
 import type {
@@ -54,6 +55,14 @@ function NotifiedAppShell({
   readonly onNavigationHandled: (requestId: number) => void
 }) {
   const notifications = useNotifications()
+  const { t } = useI18n()
+  useEffect(
+    () =>
+      window.cleancode?.preferences?.onShellFallback?.(() => {
+        notifications.notify({ kind: 'warning', title: t('settings.term.shellFallback') })
+      }),
+    [notifications, t]
+  )
   useWorkspaceFileExit(notifications.notify)
 
   return (
