@@ -140,7 +140,7 @@ export function AgentSettingsPane({
         className="agent-settings-preferences settings-group-surface"
         aria-labelledby="agent-defaults-heading"
       >
-        <div className="agent-settings-preference-row">
+        <div className="agent-settings-preference-row" data-setting="settings.agents.permission">
           <span>
             <strong id="agent-permissions-label">{t('settings.agents.permission')}</strong>
           </span>
@@ -173,7 +173,7 @@ export function AgentSettingsPane({
       </section>
 
       {catalog.status === 'loading' ? (
-        <div className="agent-settings-state" role="status">
+        <div className="agent-settings-state" role="status" aria-busy="true">
           <CircleNotchIcon
             className="agent-settings-spinner"
             size={18}
@@ -190,7 +190,7 @@ export function AgentSettingsPane({
         <div className="agent-settings-catalog">
           <AgentSettingsSectionHeader
             count={groups.installed.length}
-            title={t('settings.agents.installed')}
+            titleKey="settings.agents.installed"
           >
             <button
               className="agent-settings-refresh settings-action"
@@ -233,7 +233,7 @@ export function AgentSettingsPane({
 
           <AgentSettingsSectionHeader
             count={groups.available.length}
-            title={t('settings.agents.available')}
+            titleKey="settings.agents.available"
           />
           <div className="agent-settings-list agent-settings-list--available">
             {groups.available.map((provider) => (
@@ -253,14 +253,16 @@ export function AgentSettingsPane({
 function AgentSettingsSectionHeader({
   children,
   count,
-  title
+  titleKey
 }: {
   readonly children?: ReactNode
   readonly count: number
-  readonly title: string
+  readonly titleKey: 'settings.agents.installed' | 'settings.agents.available'
 }) {
+  const { t } = useI18n()
+  const title = t(titleKey)
   return (
-    <header className="agent-settings-section-header">
+    <header data-setting={titleKey} className="agent-settings-section-header">
       <h3>
         {title}
         <span>{count}</span>

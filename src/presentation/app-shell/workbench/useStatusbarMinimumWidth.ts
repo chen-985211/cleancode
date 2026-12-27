@@ -6,8 +6,6 @@ export function useStatusbarMinimumWidth(quickControls: HTMLElement | null): num
   useLayoutEffect(() => {
     const bar = quickControls?.closest<HTMLElement>('.app-shell__statusbar')
     if (!bar || !quickControls) return
-    const actions =
-      quickControls.closest<HTMLElement>('.app-shell__statusbar-actions') ?? quickControls
     const measure = () => {
       const path = bar.querySelector<HTMLElement>('.status-path')
       if (!path) {
@@ -23,7 +21,7 @@ export function useStatusbarMinimumWidth(quickControls: HTMLElement | null): num
         bar.offsetWidth - bar.clientWidth + px(row.left) + px(row.right) + px(row.paddingRight)
       setMinimumWidth(
         Math.ceil(
-          path.offsetLeft + pathChrome + px(row.columnGap) + actions.offsetWidth + rowChrome
+          path.offsetLeft + pathChrome + px(row.columnGap) + quickControls.offsetWidth + rowChrome
         )
       )
     }

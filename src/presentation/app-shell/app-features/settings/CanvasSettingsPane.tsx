@@ -34,12 +34,12 @@ export function CanvasSettingsPane({
     description: t(`settings.canvas.nodeFocus.${mode}Description`)
   }))
   return (
-    <PreferenceGroup title={t('settings.canvas.title')} className="canvas-settings">
+    <PreferenceGroup titleKey="settings.canvas.title" className="canvas-settings">
       <div className="canvas-settings-preview">
         <div className="canvas-settings-controls">
           <ContrastRow />
           <PreferenceRow
-            title={t('settings.canvas.nodeFocus')}
+            titleKey="settings.canvas.nodeFocus"
             titleId={titleId}
             description={t(`settings.canvas.nodeFocus.${nodeFocusMode}Description`)}
             descriptionId={descriptionId}
@@ -68,17 +68,17 @@ export function CanvasSettingsPane({
         </div>
       </div>
       <PreferenceToggle
-        title={t('settings.canvas.zoomOnBlankClick')}
+        titleKey="settings.canvas.zoomOnBlankClick"
         checked={zoomOnBlankClick}
         change={onZoomOnBlankClickChange}
       />
       <PreferenceToggle
-        title={t('settings.canvas.followQuickExecutionTarget')}
+        titleKey="settings.canvas.followQuickExecutionTarget"
         checked={followQuickExecutionTarget}
         change={onFollowQuickExecutionTargetChange}
       />
       <PreferenceToggle
-        title={t('settings.canvas.reduceVisualNoise')}
+        titleKey="settings.canvas.reduceVisualNoise"
         description={t('settings.canvas.reduceVisualNoiseDescription')}
         checked={reduceVisualNoise}
         change={onReduceVisualNoiseChange}

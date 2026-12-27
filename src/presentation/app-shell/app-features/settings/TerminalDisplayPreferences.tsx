@@ -38,10 +38,10 @@ export function TerminalDisplayPreferences() {
         </div>
         <Preview />
       </section>
-      <PreferenceGroup title={t('settings.term.type')}>
+      <PreferenceGroup titleKey="settings.term.type">
         <FontPreference terminal value={data.font} change={(font) => updateDisplay({ font })} />
         <FontSizeControl
-          title={t('settings.term.size')}
+          titleKey="settings.term.size"
           min={11}
           max={22}
           value={data.size}
@@ -60,7 +60,7 @@ export function TerminalDisplayPreferences() {
           return (
             <ResettableNumberRow
               key={key}
-              title={title}
+              titleKey={`settings.term.${key}`}
               value={data[key]}
               defaultValue={terminalTypographyDefaults[key]}
               unit={unit}
@@ -88,15 +88,15 @@ export function TerminalDisplayPreferences() {
           )
         })}
         <PreferenceToggle
-          title={t('settings.term.ligature')}
+          titleKey="settings.term.ligature"
           description={data.ligature ? t('settings.term.join') : undefined}
           checked={data.ligature}
           change={(ligature) => updateDisplay({ ligature })}
         />
       </PreferenceGroup>
-      <PreferenceGroup title={t('settings.term.pointer')}>
+      <PreferenceGroup titleKey="settings.term.pointer">
         <PreferenceSegments
-          title={t('settings.term.cursor')}
+          titleKey="settings.term.cursor"
           value={data.cursor}
           choices={(['block', 'bar', 'underline'] as const).map(
             (c) => [c, t(`settings.term.${c}`)] as const
@@ -104,7 +104,7 @@ export function TerminalDisplayPreferences() {
           change={(cursor) => updateDisplay({ cursor })}
         />
         <PreferenceToggle
-          title={t('settings.term.blink')}
+          titleKey="settings.term.blink"
           checked={data.blink}
           change={(blink) => updateDisplay({ blink })}
         />

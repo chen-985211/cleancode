@@ -14,11 +14,11 @@
 
 .project-sidebar-footer {
   display: flex;
-  height: var(--cc-statusbar-height);
+  height: var(--cc-workbench-footer-height);
   flex: none;
   align-items: center;
-  margin-bottom: calc(var(--cc-statusbar-bottom) - var(--cc-shell-control-inset));
-  padding-left: 4px;
+  margin-bottom: calc(-1 * var(--cc-shell-control-inset));
+  gap: 8px;
 }
 
 .project-sidebar-column .project-list {

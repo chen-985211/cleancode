@@ -29,7 +29,8 @@ describe('app shell', () => {
     const templateLibraryTrigger = screen.getByRole('button', { name: '收藏模板' })
     const applicationSettingsTrigger = screen.getByRole('button', { name: '设置' })
     expect(screen.getByLabelText('项目与分支工作区')).toContainElement(applicationSettingsTrigger)
-    expect(templateLibraryTrigger.closest('.app-shell__statusbar')).not.toBeNull()
+    expect(applicationSettingsTrigger).toHaveTextContent('设置')
+    expect(templateLibraryTrigger.closest('.app-shell__statusbar')).toBeNull()
     expect(screen.queryByRole('button', { name: '语言' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '主题设置' })).not.toBeInTheDocument()
     expect(applicationSettingsTrigger).toHaveAttribute('aria-haspopup', 'dialog')
@@ -137,7 +138,8 @@ describe('app shell', () => {
     const statusbar = document.querySelector<HTMLElement>('.app-shell__statusbar')!
 
     expect(statusbar).toContainElement(add)
-    const favorites = within(statusbar).getByRole('button', { name: '收藏模板' })
+    const favorites = screen.getByRole('button', { name: '收藏模板' })
+    expect(statusbar).not.toContainElement(favorites)
     expect(add.compareDocumentPosition(favorites) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(statusbar).getByText('/tmp/dock-project')).toBeInTheDocument()
     fireEvent.click(add)

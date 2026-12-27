@@ -1,7 +1,16 @@
 import type { zhCNSettingsMessages } from '../zh-CN/settings'
 
 export const enSettingsMessages = {
-  'settings.shortcuts.manage': 'Manage shortcuts',
+  'settings.search': 'Search settings',
+  'settings.search.empty': 'No matching settings',
+  'settings.search.startup': 'startup auto-start launch at login',
+  'settings.search.background': 'run in background close window',
+  'settings.search.theme': 'light dark appearance system',
+  'settings.search.quiet': 'mute silence',
+  'settings.shortcuts.search': 'Search shortcuts',
+  'settings.shortcuts.all': 'All',
+  'settings.shortcuts.categories': 'Shortcut categories',
+  'settings.changed': 'Modified only',
   'settings.shortcuts.pressHint': 'Press a shortcut to search',
 
   'settings.unit.pixels': 'px',
@@ -127,7 +136,6 @@ export const enSettingsMessages = {
   'settings.noFonts': 'No fonts found',
   'settings.size': 'Interface font size',
   'settings.contrast': 'Background contrast',
-  'settings.changed': 'Show only modified shortcuts',
   'settings.findKey': 'Search by shortcut',
   'settings.clearFind': 'Clear search',
   'settings.noKeys': 'No matching shortcuts',

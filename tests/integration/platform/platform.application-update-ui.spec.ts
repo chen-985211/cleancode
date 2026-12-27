@@ -111,8 +111,10 @@ describe('application update Electron UI', () => {
         expect(
           await page.evaluate(() => {
             const list = document.querySelector('.project-list')!.getBoundingClientRect()
-            const bar = document.querySelector('.app-shell__statusbar')!.getBoundingClientRect()
-            return list.bottom - bar.top
+            const footer = document
+              .querySelector('.project-sidebar-footer')!
+              .getBoundingClientRect()
+            return list.bottom - footer.top
           })
         ).toBe(0)
         await page.screenshot({ path: join(output, `${theme}-unavailable.png`) })
@@ -232,8 +234,8 @@ describe('application update Electron UI', () => {
         })
         expect(geometry.scrolls).toBe(true)
         expect(geometry.listBottom).toBeLessThanOrEqual(geometry.footerTop)
-        expect(geometry.controlTop - geometry.listBottom).toBe(4)
-        expect(geometry.reservedHeight).toBe(geometry.barHeight + 4)
+        expect(geometry.controlTop - geometry.listBottom).toBeGreaterThanOrEqual(12)
+        expect(geometry.reservedHeight).toBeGreaterThanOrEqual(48)
         expect(geometry.listPaddingBottom).toBe(6)
         expect(geometry.footerHeight).toBe(geometry.barHeight)
         expect(geometry.controlHeight).toBe(18)

@@ -1,3 +1,5 @@
+import { SettingsSearch } from './SettingsSearch'
+import { paneTitles, type SearchDestination } from './settingsSearchIndex'
 import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell'
 import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette'
 import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
@@ -7,6 +9,7 @@ import {
   useMemo,
   useRef,
   useSyncExternalStore,
+  type ReactNode,
   type RefObject
 } from 'react'
 import { KeyboardIcon } from '@phosphor-icons/react/dist/csr/Keyboard'
@@ -24,17 +27,17 @@ import {
   type ApplicationSettingsPane
 } from './applicationSettingsPaneMotion'
 
-const panes = {
-  general: { icon: GearSixIcon, titleKey: 'settings.general.title' },
-  appearance: { icon: PaletteIcon, titleKey: 'settings.interface.title' },
-  shortcuts: { icon: KeyboardIcon, titleKey: 'settings.shortcuts.title' },
-  notify: { icon: BellIcon, titleKey: 'settings.notify.title' },
-  workspace: { icon: GitBranchIcon, titleKey: 'settings.workspace.title' },
-  terminal: { icon: TerminalCommandIcon, titleKey: 'settings.terminal.title' },
-  agents: { icon: RobotIcon, titleKey: 'settings.agents.title' },
-  mcp: { icon: PlugsConnectedIcon, titleKey: 'settings.mcp.title' },
-  diagnostics: { icon: BugIcon, titleKey: 'settings.diagnostics.title' },
-  about: { icon: InfoIcon, titleKey: 'settings.about.title' }
+const icons = {
+  general: GearSixIcon,
+  appearance: PaletteIcon,
+  shortcuts: KeyboardIcon,
+  notify: BellIcon,
+  workspace: GitBranchIcon,
+  terminal: TerminalCommandIcon,
+  agents: RobotIcon,
+  mcp: PlugsConnectedIcon,
+  diagnostics: BugIcon,
+  about: InfoIcon
 } as const
 
 interface NavigationProps {
@@ -42,7 +45,17 @@ interface NavigationProps {
   readonly onSelect: (pane: ApplicationSettingsPane) => void
 }
 
-export function ApplicationSettingsNavigation({ activePane, onSelect }: NavigationProps) {
+export function ApplicationSettingsNavigation({
+  activePane,
+  onSelect,
+  backButton,
+  onChoose,
+  onSearch
+}: NavigationProps & {
+  backButton: ReactNode
+  onChoose: (result: SearchDestination) => void
+  onSearch: () => void
+}) {
   const { t } = useI18n()
   const navigationRef = useRef<HTMLElement>(null)
   const transferFocusRef = useRef(false)
@@ -75,11 +88,25 @@ export function ApplicationSettingsNavigation({ activePane, onSelect }: Navigati
   }, [compact])
 
   const label = t('settings.navigation')
-  const title = t(panes[activePane].titleKey)
+  const title = t(paneTitles[activePane])
   // About keeps the product name as its content heading.
   const Current = activePane === 'about' ? 'span' : 'h2'
   return (
     <>
+      <SettingsSearch
+        compact={compact}
+        onChoose={onChoose}
+        backButton={backButton}
+        onSearch={onSearch}
+      >
+        {!compact && (
+          <SettingsSidebar
+            activePane={activePane}
+            onSelect={onSelect}
+            navigationRef={navigationRef}
+          />
+        )}
+      </SettingsSearch>
       <div className="application-settings-breadcrumb">
         <h1 id="application-settings-title">{t('settings.title')}</h1>
         <span aria-hidden="true">/</span>
@@ -91,7 +118,7 @@ export function ApplicationSettingsNavigation({ activePane, onSelect }: Navigati
               value={activePane}
               options={applicationSettingsPaneOrder.map((value) => ({
                 value,
-                label: t(panes[value].titleKey)
+                label: t(paneTitles[value])
               }))}
               onChange={(value) => {
                 const pane = applicationSettingsPaneOrder.find((key) => key === value)
@@ -101,13 +128,6 @@ export function ApplicationSettingsNavigation({ activePane, onSelect }: Navigati
           </nav>
         )}
       </div>
-      {!compact && (
-        <SettingsSidebar
-          activePane={activePane}
-          onSelect={onSelect}
-          navigationRef={navigationRef}
-        />
-      )}
     </>
   )
 }
@@ -139,7 +159,7 @@ function SettingsSidebar({
         aria-hidden="true"
       />
       {applicationSettingsPaneOrder.map((pane) => {
-        const { icon: Icon, titleKey } = panes[pane]
+        const Icon = icons[pane]
         return (
           <button
             key={pane}
@@ -149,7 +169,7 @@ function SettingsSidebar({
             onClick={() => onSelect(pane)}
           >
             <Icon size={17} aria-hidden="true" />
-            <span>{t(titleKey)}</span>
+            <span>{t(paneTitles[pane])}</span>
           </button>
         )
       })}

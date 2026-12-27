@@ -49,7 +49,7 @@ export function WorkspaceCreationFields({
       role="group"
       aria-label={t('settings.creation.options')}
     >
-      <div className="pref-row">
+      <div className="pref-row" data-setting="settings.creation.location">
         <div>
           <strong>{locationLabel}</strong>
         </div>
@@ -64,7 +64,7 @@ export function WorkspaceCreationFields({
           onChange={(value) => save({ location: value === 'home' ? 'home' : 'nearby' })}
         />
       </div>
-      <div className="pref-row">
+      <div className="pref-row" data-setting="settings.creation.base">
         <div>
           <strong>{baseLabel}</strong>
         </div>
@@ -79,7 +79,7 @@ export function WorkspaceCreationFields({
           onChange={(value) => save({ base: value === 'local' ? 'local' : 'remote' })}
         />
       </div>
-      <div className="pref-row">
+      <div className="pref-row" data-setting="settings.creation.prefix">
         <div>
           <strong>{prefixLabel}</strong>
         </div>

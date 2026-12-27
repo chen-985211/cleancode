@@ -18,7 +18,7 @@ export function NotificationSettingsPane() {
   }
   return (
     <div className="prefs-pane">
-      <PreferenceGroup title={t('settings.notify.channels')} className="alerts-grid">
+      <PreferenceGroup titleKey="settings.notify.channels" className="alerts-grid">
         <div>
           {t('settings.event.title')}
           {channels.map((channel) => (
@@ -26,7 +26,7 @@ export function NotificationSettingsPane() {
           ))}
         </div>
         {events.map((event) => (
-          <div key={event}>
+          <div key={event} data-setting={`settings.event.${event}`}>
             <span>{t(`settings.event.${event}`)}</span>
             {channels.map((channel, index) => (
               <label key={channel}>
@@ -44,20 +44,20 @@ export function NotificationSettingsPane() {
           </div>
         ))}
       </PreferenceGroup>
-      <PreferenceGroup title={t('settings.notify.filter')}>
+      <PreferenceGroup titleKey="settings.notify.filter">
         <PreferenceToggle
-          title={t('settings.quiet')}
+          titleKey="settings.quiet"
           description={t('settings.quietHint')}
           checked={data.quiet}
           change={(quiet) => update({ quiet })}
         />
         <PreferenceToggle
-          title={t('settings.front')}
+          titleKey="settings.front"
           checked={data.front}
           change={(front) => update({ front })}
         />
         <PreferenceToggle
-          title={t('settings.other')}
+          titleKey="settings.other"
           checked={data.other}
           change={(other) => update({ other })}
         />

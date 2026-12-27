@@ -43,6 +43,7 @@ export function TerminalSettingsPane({
         <div className="settings-group-title">{t('settings.terminal.workflow')}</div>
         <section
           className="terminal-settings-group"
+          data-setting="settings.terminal.workflowBuild"
           aria-labelledby="terminal-workflow-build-title"
         >
           <h3 id="terminal-workflow-build-title">{t('settings.terminal.workflowBuild')}</h3>
@@ -79,11 +80,11 @@ function TerminalInputSettings({
     ? (['pwsh.exe', 'powershell.exe', 'cmd.exe'] as const)
     : (['zsh', 'bash', 'fish', 'sh'] as const)
   return (
-    <PreferenceGroup title={t('settings.term.input')}>
+    <PreferenceGroup titleKey="settings.term.input">
       {available && (
         <fieldset className="prefs-fields" disabled={pending}>
           <PreferenceSelect
-            title={t('settings.term.shell')}
+            titleKey="settings.term.shell"
             description={data.shell !== 'auto' ? t('settings.term.shellHint') : undefined}
             value={data.shell}
             change={(shell) => void update({ shell })}
@@ -95,7 +96,7 @@ function TerminalInputSettings({
       {(['copy', 'paste', 'confirm'] as const).map((key) => (
         <PreferenceToggle
           key={key}
-          title={t(`settings.term.${key}`)}
+          titleKey={`settings.term.${key}`}
           checked={value[key]}
           change={(enabled) => setValue(setInputPreference({ [key]: enabled }))}
         />

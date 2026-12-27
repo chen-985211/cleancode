@@ -71,7 +71,7 @@ export function WorkspaceDefaultsContents({
       className="workspace-defaults-sections"
     >
       <DefaultsSection
-        title={t('workspaceDefaults.agent')}
+        titleKey="workspaceDefaults.agent"
         hint={
           total >= MAX_WORKSPACE_DEFAULT_AGENTS
             ? t('workspaceDefaults.agentLimit', { count: MAX_WORKSPACE_DEFAULT_AGENTS })
@@ -138,7 +138,7 @@ export function WorkspaceDefaultsContents({
         })}
       />
       <DefaultsSection
-        title={t('workspaceDefaults.templates')}
+        titleKey="workspaceDefaults.templates"
         columns={
           <div className="workspace-defaults-template-options">
             <span>{t('workspaceDefaults.runHint')}</span>
@@ -245,20 +245,22 @@ export function WorkspaceDefaultsContents({
 }
 
 function DefaultsSection({
-  title,
+  titleKey,
   rows,
   picker,
   columns,
   hint
 }: {
-  readonly title: string
+  readonly titleKey: 'workspaceDefaults.agent' | 'workspaceDefaults.templates'
   readonly rows: ComponentProps<typeof WorkspaceDefaultsRows>['rows']
   readonly picker: ComponentProps<typeof WorkspaceDefaultsPicker>
   readonly columns?: ReactNode
   readonly hint?: string
 }) {
+  const { t } = useI18n()
+  const title = t(titleKey)
   return (
-    <section className="settings-group-surface" aria-label={title}>
+    <section className="settings-group-surface" aria-label={title} data-setting={titleKey}>
       <header>
         <h3>{title}</h3>
         {rows.length > 0 && columns}

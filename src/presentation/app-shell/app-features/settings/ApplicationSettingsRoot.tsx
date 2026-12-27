@@ -1,5 +1,7 @@
 import { NotificationSettingsPane } from './NotificationSettingsPane'
-import { ShortcutFilters } from './ShortcutFilters'
+import { matchSearch } from './settingsSearchIndex'
+import { useSettingsSearchTarget } from './useSettingsSearchTarget'
+import { ShortcutFilters, type ShortcutFilter } from './ShortcutFilters'
 import { useThemePreference } from './useThemePreference'
 import { useSettingsFontPreload } from './useSettingsFonts'
 import { PreferenceGroup } from './PreferenceRow'
@@ -62,6 +64,8 @@ import { useToolbarUtilityButtonMotion } from '../../../shared/hooks/useToolbarU
 
 export type { ApplicationSettingsPane } from './applicationSettingsPaneMotion'
 
+const defaultShortcutFilter: ShortcutFilter = { group: 'all', changedOnly: false, query: '' }
+
 interface ApplicationSettingsRootProps {
   readonly restoreFocusRef?: RefObject<HTMLButtonElement | null>
   readonly zoomOnBlankClick: boolean
@@ -113,17 +117,39 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   const [selectedPane, setSelectedPane] = useState<ApplicationSettingsPane | null>(null)
   const activePane = selectedPane ?? props.initialPane ?? 'general'
 
-  const [changedOnly, setChangedOnly] = useState(false)
-  const [query, setQuery] = useState<ApplicationShortcutBinding | null>(null)
-  const matches = (command: ApplicationShortcutCommand) =>
-    (!changedOnly ||
-      !applicationShortcutBindingsEqual(props.bindings[command], defaultBindings[command])) &&
-    (!query || applicationShortcutBindingsEqual(query, props.bindings[command]))
+  const { content, setDestination } = useSettingsSearchTarget(props.isOpen)
+  const [filter, setFilter] = useState(defaultShortcutFilter)
+  const { changedOnly, query } = filter
+  const matchesText = matchSearch(typeof query === 'string' ? query : '')
+  const groups = applicationShortcutGroups
+    .filter((group) => filter.group === 'all' || filter.group === group.id)
+    .map((group) => ({
+      ...group,
+      commands: group.commands.filter((command) => {
+        const binding = props.bindings[command]
+        if (changedOnly && applicationShortcutBindingsEqual(binding, defaultBindings[command]))
+          return false
+        if (!query) return true
+        return typeof query === 'string'
+          ? matchesText(t(applicationShortcutCommandMessageKeys[command]))
+          : applicationShortcutBindingsEqual(query, binding)
+      })
+    }))
+    .filter((group) => group.commands.length)
 
   const [captureError, setCaptureError] = useState<
     { readonly command: ApplicationShortcutCommand; readonly message: string } | undefined
   >()
 
+  function stopRecording() {
+    setRecordingCommand(null)
+    setCaptureError(undefined)
+  }
+  function selectPane(next: ApplicationSettingsPane) {
+    setSelectedPane(next)
+    stopRecording()
+    setFilter(defaultShortcutFilter)
+  }
   useSettingsFontPreload(props.isOpen)
 
   const closeSettings = useCallback((): void => {
@@ -131,10 +157,10 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
     setCaptureError(undefined)
     setSelectedPane(null)
     beginFocusRestore()
-    setQuery(null)
-    setChangedOnly(false)
+    setFilter(defaultShortcutFilter)
+    setDestination(null)
     onCloseRef.current()
-  }, [beginFocusRestore])
+  }, [beginFocusRestore, setDestination])
 
   useEffect(() => {
     onCloseRef.current = props.onClose
@@ -163,12 +189,11 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
       <TooltipLabel content={shortcutTooltips.openSettings} side="top">
         <button
           ref={triggerRef}
-          className="application-settings-trigger toolbar-utility-button"
+          className="application-settings-trigger"
           type="button"
           aria-controls="application-settings-dialog"
           aria-expanded={props.isOpen}
           aria-haspopup="dialog"
-          aria-label={t('settings.open')}
           {...triggerMotionProps}
           onClick={() => {
             cancelFocusRestore()
@@ -176,13 +201,16 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             props.onOpen()
           }}
         >
-          <GearSixIcon size={17} weight="bold" aria-hidden="true" />
+          <span className="toolbar-utility-button">
+            <GearSixIcon size={17} aria-hidden="true" />
+            {t('settings.open')}
+          </span>
         </button>
       </TooltipLabel>
       <InterfacePreferences />
       <OverlaySurfaceMotion
         open={props.isOpen}
-        springPreset="fullscreen-right"
+        springPreset="fullscreen-bottom"
         onExitComplete={completeFocusRestore}
         id="application-settings-dialog"
         ref={dialogRef}
@@ -192,31 +220,36 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
         aria-labelledby="application-settings-title"
         onKeyDown={(event) => trapSettingsFocus(event, dialogRef.current)}
       >
-        <header className="application-settings-header">
-          <TooltipLabel content={t('settings.back')} side="right">
-            <button
-              ref={backButtonRef}
-              className="application-settings-back"
-              type="button"
-              aria-label={t('settings.back')}
-              onClick={closeSettings}
-            >
-              <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
-            </button>
-          </TooltipLabel>
-        </header>
         <ApplicationSettingsNavigation
+          backButton={
+            <TooltipLabel content={t('settings.back')} side="right">
+              <button
+                ref={backButtonRef}
+                className="application-settings-back"
+                type="button"
+                aria-label={t('settings.back')}
+                onClick={closeSettings}
+              >
+                <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
+              </button>
+            </TooltipLabel>
+          }
           activePane={activePane}
+          onSearch={() => {
+            setDestination(null)
+            stopRecording()
+          }}
+          onChoose={(target) => {
+            selectPane(target.pane)
+            setDestination(target)
+          }}
           onSelect={(next) => {
             if (next === activePane) return
-            setSelectedPane(next)
-            setRecordingCommand(null)
-            setQuery(null)
-            setChangedOnly(false)
-            setCaptureError(undefined)
+            setDestination(null)
+            selectPane(next)
           }}
         />
-        <main className="application-settings-content">
+        <main ref={content} className="application-settings-content">
           <ApplicationSettingsPaneTransition activePane={activePane}>
             {activePane === 'general' ? (
               <GeneralSettingsPane />
@@ -232,7 +265,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
                   reduceVisualNoise={props.reduceVisualNoise}
                   onReduceVisualNoiseChange={props.onReduceVisualNoiseChange}
                 />
-                <PreferenceGroup title={t('todo.settings')}>
+                <PreferenceGroup titleKey="todo.settings">
                   <TodoSettingsPane />
                 </PreferenceGroup>
               </InterfaceSettingsPane>
@@ -269,134 +302,124 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               <div className="shortcut-settings-pane">
                 <ShortcutFilters
                   resetAll={() => {
-                    setRecordingCommand(null)
-                    setCaptureError(undefined)
+                    stopRecording()
                     props.onResetAll()
                   }}
-                  query={query}
-                  setQuery={setQuery}
-                  changedOnly={changedOnly}
-                  setChangedOnly={setChangedOnly}
+                  filter={filter}
+                  change={setFilter}
                   platform={props.platform}
-                  stopRecording={() => {
-                    setRecordingCommand(null)
-                    setCaptureError(undefined)
-                  }}
+                  stopRecording={stopRecording}
                 />
-                {!applicationShortcutGroups.some((g) => g.commands.some(matches)) && (
-                  <p role="status">{t('settings.noKeys')}</p>
-                )}
+                {!groups.length && <p role="status">{t('settings.noKeys')}</p>}
                 <div className="shortcut-settings-list">
-                  {applicationShortcutGroups
-                    .filter((group) => group.commands.some(matches))
-                    .map((group) => {
-                      const groupLabel = t(applicationShortcutGroupMessageKeys[group.id])
-                      return (
-                        <section
-                          className="shortcut-settings-group"
-                          role="group"
-                          aria-label={groupLabel}
-                          key={group.id}
-                        >
-                          <h3 className="shortcut-settings-group__title">{groupLabel}</h3>
-                          <div className="settings-group-surface">
-                            {group.commands.filter(matches).map((command) => {
-                              const action = t(applicationShortcutCommandMessageKeys[command])
-                              const binding = props.bindings[command]
-                              const isRecording = recordingCommand === command
-                              const error =
-                                captureError?.command === command ? captureError.message : undefined
-                              const errorId = `application-shortcut-${command}-error`
-                              return (
-                                <div className="shortcut-settings-row" key={command}>
-                                  <div className="shortcut-settings-row__label">{action}</div>
-                                  <div className="shortcut-settings-row__controls">
-                                    <ShortcutRecorder
-                                      describedBy={error ? errorId : undefined}
-                                      label={t('settings.shortcuts.edit', { action })}
-                                      selected={isRecording}
+                  {groups.map((group) => {
+                    const groupLabel = t(`settings.shortcuts.group.${group.id}`)
+                    return (
+                      <section
+                        className="shortcut-settings-group"
+                        role="group"
+                        aria-label={groupLabel}
+                        key={group.id}
+                      >
+                        <h3 className="shortcut-settings-group__title">{groupLabel}</h3>
+                        <div className="settings-group-surface">
+                          {group.commands.map((command) => {
+                            const action = t(applicationShortcutCommandMessageKeys[command])
+                            const binding = props.bindings[command]
+                            const isRecording = recordingCommand === command
+                            const error =
+                              captureError?.command === command ? captureError.message : undefined
+                            const errorId = `application-shortcut-${command}-error`
+                            return (
+                              <div
+                                className="shortcut-settings-row"
+                                data-setting={applicationShortcutCommandMessageKeys[command]}
+                                key={command}
+                              >
+                                <div className="shortcut-settings-row__label">{action}</div>
+                                <div className="shortcut-settings-row__controls">
+                                  <ShortcutRecorder
+                                    describedBy={error ? errorId : undefined}
+                                    label={t('settings.shortcuts.edit', { action })}
+                                    selected={isRecording}
+                                    onClick={() => {
+                                      setRecordingCommand(command)
+                                      setCaptureError(undefined)
+                                    }}
+                                    onKeyDown={(event) => captureShortcut(event, command)}
+                                  >
+                                    {isRecording ? (
+                                      <span className="shortcut-recorder__prompt">
+                                        {t('settings.shortcuts.recording')}
+                                      </span>
+                                    ) : binding === null ? (
+                                      <span className="shortcut-recorder__empty">
+                                        {t('settings.shortcuts.unassigned')}
+                                      </span>
+                                    ) : (
+                                      formatShortcutBinding(binding, props.platform).map(
+                                        (label) => <kbd key={label}>{label}</kbd>
+                                      )
+                                    )}
+                                  </ShortcutRecorder>
+                                  <TooltipLabel content={t('settings.shortcuts.clear', { action })}>
+                                    <button
+                                      className="shortcut-row-action"
+                                      type="button"
+                                      aria-label={t('settings.shortcuts.clear', { action })}
+                                      disabled={binding === null}
                                       onClick={() => {
-                                        setRecordingCommand(command)
+                                        props.onBindingChange(command, null)
+                                        setRecordingCommand(null)
                                         setCaptureError(undefined)
                                       }}
-                                      onKeyDown={(event) => captureShortcut(event, command)}
                                     >
-                                      {isRecording ? (
-                                        <span className="shortcut-recorder__prompt">
-                                          {t('settings.shortcuts.recording')}
-                                        </span>
-                                      ) : binding === null ? (
-                                        <span className="shortcut-recorder__empty">
-                                          {t('settings.shortcuts.unassigned')}
-                                        </span>
-                                      ) : (
-                                        formatShortcutBinding(binding, props.platform).map(
-                                          (label) => <kbd key={label}>{label}</kbd>
-                                        )
+                                      <EraserIcon size={15} weight="bold" aria-hidden="true" />
+                                    </button>
+                                  </TooltipLabel>
+                                  <TooltipLabel content={t('settings.shortcuts.reset', { action })}>
+                                    <button
+                                      className="shortcut-row-action"
+                                      type="button"
+                                      aria-label={t('settings.shortcuts.reset', { action })}
+                                      disabled={applicationShortcutBindingsEqual(
+                                        binding,
+                                        defaultBindings[command]
                                       )}
-                                    </ShortcutRecorder>
-                                    <TooltipLabel
-                                      content={t('settings.shortcuts.clear', { action })}
+                                      onClick={() => {
+                                        props.onBindingChange(command, defaultBindings[command])
+                                        setRecordingCommand(null)
+                                        setCaptureError(undefined)
+                                      }}
                                     >
-                                      <button
-                                        className="shortcut-row-action"
-                                        type="button"
-                                        aria-label={t('settings.shortcuts.clear', { action })}
-                                        disabled={binding === null}
-                                        onClick={() => {
-                                          props.onBindingChange(command, null)
-                                          setRecordingCommand(null)
-                                          setCaptureError(undefined)
-                                        }}
-                                      >
-                                        <EraserIcon size={15} weight="bold" aria-hidden="true" />
-                                      </button>
-                                    </TooltipLabel>
-                                    <TooltipLabel
-                                      content={t('settings.shortcuts.reset', { action })}
-                                    >
-                                      <button
-                                        className="shortcut-row-action"
-                                        type="button"
-                                        aria-label={t('settings.shortcuts.reset', { action })}
-                                        disabled={applicationShortcutBindingsEqual(
-                                          binding,
-                                          defaultBindings[command]
-                                        )}
-                                        onClick={() => {
-                                          props.onBindingChange(command, defaultBindings[command])
-                                          setRecordingCommand(null)
-                                          setCaptureError(undefined)
-                                        }}
-                                      >
-                                        <ArrowCounterClockwiseIcon
-                                          size={15}
-                                          weight="bold"
-                                          aria-hidden="true"
-                                        />
-                                      </button>
-                                    </TooltipLabel>
-                                  </div>
-                                  {error ? (
-                                    <p
-                                      id={errorId}
-                                      className="shortcut-settings-row__error"
-                                      role="alert"
-                                    >
-                                      {error}
-                                    </p>
-                                  ) : isRecording ? (
-                                    <p className="shortcut-settings-row__hint">
-                                      {t('settings.shortcuts.captureHint')}
-                                    </p>
-                                  ) : null}
+                                      <ArrowCounterClockwiseIcon
+                                        size={15}
+                                        weight="bold"
+                                        aria-hidden="true"
+                                      />
+                                    </button>
+                                  </TooltipLabel>
                                 </div>
-                              )
-                            })}
-                          </div>
-                        </section>
-                      )
-                    })}
+                                {error ? (
+                                  <p
+                                    id={errorId}
+                                    className="shortcut-settings-row__error"
+                                    role="alert"
+                                  >
+                                    {error}
+                                  </p>
+                                ) : isRecording ? (
+                                  <p className="shortcut-settings-row__hint">
+                                    {t('settings.shortcuts.captureHint')}
+                                  </p>
+                                ) : null}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </section>
+                    )
+                  })}
                 </div>
               </div>
             )}
@@ -485,12 +508,6 @@ function ShortcutRecorder({
 }
 
 function noop(): void {}
-
-const applicationShortcutGroupMessageKeys = {
-  application: 'settings.shortcuts.group.application',
-  workspace: 'settings.shortcuts.group.workspace',
-  canvas: 'settings.shortcuts.group.canvas'
-} as const
 
 function trapSettingsFocus(
   event: ReactKeyboardEvent<HTMLElement>,

@@ -9,7 +9,8 @@
   --cc-shell-control-row-gap: 8px;
   --cc-shell-toolbar-height: 40px;
   --cc-statusbar-height: 26px;
-  --cc-statusbar-bottom: 4px;
+  --cc-workbench-footer-height: 52px;
+  --cc-statusbar-bottom: calc((var(--cc-workbench-footer-height) - var(--cc-statusbar-height)) / 2);
   --cc-statusbar-radius: 22px;
 }
 

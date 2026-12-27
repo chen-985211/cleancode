@@ -73,7 +73,12 @@ export function AgentMcpToolCategory({
   useLayoutEffect(() => () => controller.dispose(), [controller])
 
   return (
-    <section ref={rootRef} className="mcp-settings-category" aria-labelledby={`${id}-heading`}>
+    <section
+      data-setting={`settings.mcp.${category.id}`}
+      ref={rootRef}
+      className="mcp-settings-category"
+      aria-labelledby={`${id}-heading`}
+    >
       <header>
         <h3 id={`${id}-heading`}>
           <button

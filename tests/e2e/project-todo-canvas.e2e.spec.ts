@@ -122,7 +122,7 @@ it(
     expect(await close.evaluate((el) => document.activeElement === el)).toBe(true)
     for (const control of await page
       .locator(
-        '.app-shell__statusbar .block-template-library-trigger, .canvas-minimap__navigation-row button, .todo-opener'
+        '.block-template-library-trigger, .canvas-minimap__navigation-row button, .todo-opener'
       )
       .all()) {
       await control.click({ trial: true })

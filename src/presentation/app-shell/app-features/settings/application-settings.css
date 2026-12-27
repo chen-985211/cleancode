@@ -18,12 +18,28 @@
 }
 
 .application-settings-trigger {
-  width: var(--cc-statusbar-height);
-  height: var(--cc-statusbar-height);
-  flex: none;
-  padding: 0;
-  border-radius: 50%;
-  corner-shape: round;
+  flex: 1;
+  justify-content: flex-start;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  color: var(--cc-sidebar-foreground);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.application-settings-trigger > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.application-settings-trigger:focus-visible {
+  outline: 2px solid var(--cc-ring);
+  outline-offset: 2px;
 }
 
 .application-settings-trigger:hover,
@@ -358,7 +374,7 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
 }
 
 /* Align both transition layers with the sidebar. About keeps its centered layout. */
-.application-settings-surface:has(.application-settings-navigation)
+.application-settings-surface:not(:has(.application-settings-picker))
   .application-settings-pane-transition__layer:not([data-application-settings-pane='about']) {
   padding-top: calc(
     var(--settings-header-height) + var(--settings-nav-top) - var(--settings-path-height)

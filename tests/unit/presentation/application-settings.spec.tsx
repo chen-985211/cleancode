@@ -150,7 +150,7 @@ describe('application settings', () => {
     }
   })
 
-  it('opens as a focused full-app surface while keeping the workbench mounted and inert', () => {
+  it('opens from the bottom as a focused full-app surface while keeping the workbench mounted and inert', () => {
     render(
       <>
         <aside className="project-sidebar" aria-label="项目区域" />
@@ -162,13 +162,13 @@ describe('application settings', () => {
     )
 
     const trigger = screen.getByRole('button', { name: '设置' })
-    expect(trigger).toHaveClass('toolbar-utility-button')
+    expect(trigger.querySelector('.toolbar-utility-button')).toHaveTextContent('设置')
     fireEvent.pointerDown(trigger, { pointerType: 'mouse' })
     fireEvent.click(trigger)
 
     const dialog = screen.getByRole('dialog', { name: '设置' })
     expect(dialog).toHaveClass('application-settings-surface')
-    expect(dialog).toHaveAttribute('data-surface-spring-preset', 'fullscreen-right')
+    expect(dialog).toHaveAttribute('data-surface-spring-preset', 'fullscreen-bottom')
     expect(screen.getByText('保留的终端状态')).toBeInTheDocument()
     expect(screen.getByLabelText('项目区域').inert).toBe(true)
     expect(screen.getByLabelText('工作区状态').inert).toBe(true)
