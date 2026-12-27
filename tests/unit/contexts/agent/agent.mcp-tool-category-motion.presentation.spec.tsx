@@ -58,6 +58,8 @@ describe('MCP tool category disclosure motion', () => {
   it.each([
     ['画布工具', false],
     ['画布工具', true],
+    ['TODO 工具', false],
+    ['TODO 工具', true],
     ['Agent 协作工具', false],
     ['Agent 协作工具', true]
   ] as const)(
@@ -70,9 +72,17 @@ describe('MCP tool category disclosure motion', () => {
       const root = trigger.closest('section') as HTMLElement
       const list = root.querySelector('ul') as HTMLUListElement
       const body = list.parentElement as HTMLElement
-      expect(trigger).toHaveAttribute('aria-expanded', 'false')
-      expect(body).toHaveAttribute('hidden')
+      expect(trigger).toHaveAttribute('aria-expanded', 'true')
+      expect(body).not.toHaveAttribute('hidden')
+      expect(root).toHaveAttribute('data-mcp-tools-motion', 'open')
+      expect(root.style.getPropertyValue('--mcp-tool-list-height')).toBe('auto')
       expect(frames.size).toBe(0)
+
+      fireEvent.click(trigger)
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      expect(root).toHaveAttribute('data-mcp-tools-motion', 'closing')
+      settle()
+      expect(body).toHaveAttribute('hidden')
 
       fireEvent.click(trigger)
       expect(root).toHaveAttribute('data-mcp-tools-motion', 'opening')
@@ -118,6 +128,8 @@ describe('MCP tool category disclosure motion', () => {
     const trigger = screen.getByRole('button', { name: /画布工具/ })
     const root = trigger.closest('section') as HTMLElement
     fireEvent.click(trigger)
+    settle()
+    fireEvent.click(trigger)
     advance(80)
     const progress = height(root) / contentHeight
     contentHeight = 960
@@ -138,12 +150,12 @@ describe('MCP tool category disclosure motion', () => {
     advance(80)
     vi.mocked(motionPreferenceStore.getSnapshot).mockReturnValue(true)
     rerender(<AgentMcpSettingsPane onPreferencesChange={vi.fn()} />)
-    expect(root).toHaveAttribute('data-mcp-tools-motion', 'open')
-    expect(root.style.getPropertyValue('--mcp-tool-list-height')).toBe('auto')
-    expect(frames.size).toBe(0)
-    fireEvent.click(trigger)
     expect(root).toHaveAttribute('data-mcp-tools-motion', 'closed')
     expect(root.querySelector('ul')?.parentElement).toHaveAttribute('hidden')
+    expect(frames.size).toBe(0)
+    fireEvent.click(trigger)
+    expect(root).toHaveAttribute('data-mcp-tools-motion', 'open')
+    expect(root.style.getPropertyValue('--mcp-tool-list-height')).toBe('auto')
     expect(frames.size).toBe(0)
     unmount()
   })

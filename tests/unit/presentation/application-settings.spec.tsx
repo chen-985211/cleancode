@@ -505,16 +505,23 @@ describe('application settings', () => {
     }
   })
 
-  it('separates defaults from tool categories without expanding MCP lists', () => {
+  it('keeps MCP defaults separate and expands all tool categories on each visit', () => {
     render(<SettingsHarness initiallyOpen />)
-    fireEvent.click(screen.getByRole('button', { name: 'CleanCode MCP' }))
+    const mcp = screen.getByRole('button', { name: 'CleanCode MCP' })
+    fireEvent.click(mcp)
     const defaults = within(screen.getByRole('group', { name: '默认设置' }))
     const tools = within(screen.getByRole('group', { name: '工具分类' }))
     expect(
       defaults.getByRole('switch', { name: '新 Agent 默认启用 CleanCode MCP' })
     ).toBeInTheDocument()
     expect(tools.getAllByRole('switch')).toHaveLength(3)
-    expect(tools.getAllByRole('button', { expanded: false })).toHaveLength(3)
+    expect(tools.getAllByRole('button', { expanded: true })).toHaveLength(3)
+    fireEvent.click(tools.getByRole('button', { name: /画布工具/ }))
+    expect(tools.getAllByRole('list')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
+    fireEvent.click(mcp)
+    const reopened = within(screen.getByRole('group', { name: '工具分类' }))
+    expect(reopened.getAllByRole('list')).toHaveLength(3)
   })
 
   it('lets the user control canvas visual noise with an accessible switch', () => {

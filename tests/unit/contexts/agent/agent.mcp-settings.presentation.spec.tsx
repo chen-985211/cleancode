@@ -5,6 +5,22 @@ import { AgentProviderPreferences } from '../../../../src/contexts/agent/domain/
 import { createAgentMcpConfiguration } from '../../../../src/contexts/agent/application/dto/AgentMcpConfiguration'
 
 describe('CleanCode MCP settings', () => {
+  it('shows the full catalog in three separate expanded cards on entry', () => {
+    render(<AgentMcpSettingsPane onPreferencesChange={vi.fn()} />)
+    const categories = within(screen.getByRole('group', { name: '工具分类' }))
+    const cards = categories.getAllByRole('region')
+    expect(cards).toHaveLength(3)
+    for (const card of cards) {
+      expect(card).toHaveClass('settings-group-surface')
+      expect(card.parentElement?.closest('.settings-group-surface')).toBeNull()
+      expect(within(card).getByRole('button')).toHaveAttribute('aria-expanded', 'true')
+      expect(within(card).getByRole('list')).toBeVisible()
+    }
+    expect(cards.map((card) => within(card).getAllByRole('listitem').length)).toEqual([6, 2, 5])
+    for (const tool of createAgentMcpConfiguration().catalog.tools)
+      expect(screen.getByText(tool.name)).toBeVisible()
+  })
+
   it('collapses each category independently and keeps its switch separate', async () => {
     function Harness() {
       const [preferences, setPreferences] = useState(AgentProviderPreferences.create().toSnapshot())
@@ -22,31 +38,15 @@ describe('CleanCode MCP settings', () => {
     render(<Harness />)
     const canvasDisclosure = screen.getByRole('button', { name: /画布工具/ })
     const collaborationDisclosure = screen.getByRole('button', { name: /Agent 协作工具/ })
-    expect(canvasDisclosure).toHaveAttribute('aria-expanded', 'false')
-    expect(collaborationDisclosure).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('list')).not.toBeInTheDocument()
-
-    fireEvent.click(canvasDisclosure)
-    expect(canvasDisclosure).toHaveAttribute('aria-expanded', 'true')
-    expect(collaborationDisclosure).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByText('canvas_inspect')).toBeVisible()
-    expect(screen.getByText('list_agents')).not.toBeVisible()
-    fireEvent.click(collaborationDisclosure)
-    fireEvent.click(screen.getByRole('button', { name: /TODO 工具/ }))
-    for (const tool of createAgentMcpConfiguration().catalog.tools)
-      expect(screen.getByText(tool.name)).toBeVisible()
-    expect(
-      within(screen.getByRole('region', { name: /画布工具/ })).getAllByRole('listitem')
-    ).toHaveLength(6)
-    expect(
-      within(screen.getByRole('region', { name: /Agent 协作工具/ })).getAllByRole('listitem')
-    ).toHaveLength(5)
+    const todoDisclosure = screen.getByRole('button', { name: /TODO 工具/ })
     const todo = screen.getByRole('switch', { name: 'TODO 工具' })
+    fireEvent.click(todoDisclosure)
+    expect(todoDisclosure).toHaveAttribute('aria-expanded', 'false')
     expect(todo).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('todo_inspect')).toBeVisible()
-    expect(screen.getByText('todo_edit')).toBeVisible()
     fireEvent.click(todo)
     await waitFor(() => expect(todo).toHaveAttribute('aria-checked', 'false'))
+    expect(todoDisclosure).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getAllByRole('list')).toHaveLength(2)
     const canvas = screen.getByRole('switch', { name: '画布工具' })
     const collaboration = screen.getByRole('switch', { name: 'Agent 协作工具' })
     fireEvent.click(canvas)
@@ -123,8 +123,10 @@ describe('CleanCode MCP settings', () => {
         <AgentMcpSettingsPane preferencesStatus={preferencesStatus} onPreferencesChange={vi.fn()} />
       )
       for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled()
-      fireEvent.click(screen.getByRole('button', { name: /画布工具/ }))
+      expect(screen.getAllByRole('list')).toHaveLength(3)
       expect(screen.getByText('canvas_inspect')).toBeVisible()
+      fireEvent.click(screen.getByRole('button', { name: /画布工具/ }))
+      expect(screen.getAllByRole('list')).toHaveLength(2)
     }
   )
 })

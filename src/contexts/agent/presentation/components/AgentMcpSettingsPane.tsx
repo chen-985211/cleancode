@@ -77,7 +77,7 @@ export function AgentMcpSettingsPane({
         <h3 className="settings-group-title" id="mcp-categories-heading">
           {t('settings.mcp.categories')}
         </h3>
-        <div className="settings-group-surface">
+        <div className="mcp-settings-categories">
           {agentMcpToolCatalog.map((category) => (
             <AgentMcpToolCategory
               key={category.id}
