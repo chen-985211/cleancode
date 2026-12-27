@@ -22,6 +22,14 @@
   font-weight: 600;
 }
 
+.agent-settings-portal.pref-choice-menu {
+  background: var(--cc-surface-raised);
+}
+
+.agent-settings-preferences .choice-select-trigger .agent-provider-icon {
+  color: var(--cc-foreground);
+}
+
 .agent-settings-segmented {
   grid-auto-flow: column;
   grid-auto-columns: minmax(54px, 1fr);

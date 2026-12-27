@@ -8,6 +8,26 @@ import { AnchoredSurfaceMotion } from '../components/SurfaceMotion'
 import { useMenuOptionHighlightMotion } from '../hooks/useMenuOptionHighlightMotion'
 import { useOutsidePointerDismiss } from '../hooks/useOutsidePointerDismiss'
 
+function ChoiceLabel({
+  label,
+  icon,
+  fontFamily
+}: {
+  readonly label: string
+  readonly icon?: ReactNode
+  readonly fontFamily?: string
+}) {
+  const text = <span style={fontFamily ? { fontFamily } : undefined}>{label}</span>
+  return icon ? (
+    <span className="choice-select-identity">
+      {icon}
+      {text}
+    </span>
+  ) : (
+    text
+  )
+}
+
 export function ChoiceSelect({
   active = true,
   align = 'start',
@@ -44,6 +64,7 @@ export function ChoiceSelect({
   readonly options: readonly {
     readonly value: string
     readonly label: string
+    readonly icon?: ReactNode
     readonly detail?: string
     readonly disabled?: boolean
     readonly fontFamily?: string
@@ -67,6 +88,7 @@ export function ChoiceSelect({
         ? 224
         : 200
   const filter = query.trim().toLowerCase()
+  const selected = options.find((option) => option.value === value)
   const visible =
     searchable && filter
       ? options.filter((option) => option.label.toLowerCase().includes(filter))
@@ -194,9 +216,7 @@ export function ChoiceSelect({
             close(true)
           }}
         >
-          <span style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}>
-            {option.label}
-          </span>
+          <ChoiceLabel icon={option.icon} label={option.label} fontFamily={option.fontFamily} />
           {option.detail && <small title={option.detail}>{option.detail}</small>}
           {option.value === value ? <CheckIcon size={15} aria-hidden="true" /> : null}
         </button>
@@ -227,7 +247,7 @@ export function ChoiceSelect({
           }
         }}
       >
-        <span>{options.find((option) => option.value === value)?.label ?? value}</span>
+        <ChoiceLabel icon={selected?.icon} label={selected?.label ?? value} />
         <CaretDownIcon size={12} aria-hidden="true" />
       </button>
       <AnchoredSurfaceMotion
