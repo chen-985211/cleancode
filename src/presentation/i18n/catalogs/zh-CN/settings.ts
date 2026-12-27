@@ -129,6 +129,8 @@ export const zhCNSettingsMessages = {
   'settings.browser.fallback': '所选浏览器不可用，已用系统默认浏览器打开链接。',
   'settings.browser.loadFailed': '无法获取可用的浏览器，请重新打开菜单。',
   'settings.defaultBrowser': '系统默认',
+  'settings.reading': '读取中…',
+  'settings.retry': '重试',
   'settings.saveError': '无法读取或保存偏好，请重试。',
   'settings.desktopOnly': '请在桌面应用中修改这些设置。',
 

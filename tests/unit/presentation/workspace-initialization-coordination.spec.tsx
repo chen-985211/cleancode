@@ -1,3 +1,4 @@
+import { WorkspaceSettingsHarness } from '../../fixtures/presentation/WorkspaceSettingsHarness'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { useWorkspaceInitialization } from '../../../src/presentation/app-shell/coordinators/useWorkspaceInitialization'
@@ -84,7 +85,9 @@ describe('workspace initialization coordination', () => {
         }
       })
       const { result } = renderController(f.workbench, create)
-      render(result.current.renderSettings([f.workbench], vi.fn()))
+      render(result.current.renderSettings([f.workbench], vi.fn()), {
+        wrapper: WorkspaceSettingsHarness
+      })
       fireEvent.click(await screen.findByRole('button', { name: '添加 Agent' }))
       fireEvent.click(screen.getByRole('menuitem', { name: 'Test Agent' }))
       await waitFor(() => expect(save).toHaveBeenCalledOnce())
@@ -149,7 +152,9 @@ describe('workspace initialization coordination', () => {
       })
       const { result } = renderController(f.workbench, create)
       const close = vi.fn()
-      render(result.current.renderSettings([f.workbench], close))
+      render(result.current.renderSettings([f.workbench], close), {
+        wrapper: WorkspaceSettingsHarness
+      })
       fireEvent.click(await screen.findByRole('button', { name: '重试 feature' }))
       await waitFor(() => expect(close).toHaveBeenCalledOnce())
       expect(create).toHaveBeenCalledWith(f.workbench, 'feature', {

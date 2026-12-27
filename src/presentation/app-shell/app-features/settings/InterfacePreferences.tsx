@@ -6,7 +6,10 @@ import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon'
 import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor'
 import { ElasticSegmentedControl } from '../../../shared/components/ElasticSegmentedControl'
 import { ApplicationSettingsSwitch } from '../../../shared/components/ApplicationSettingsSwitch'
-import type { LoginItemState } from '../../../../platform/ipc/desktopPreferences'
+import type {
+  DesktopPreferencesApi,
+  LoginItemState
+} from '../../../../platform/ipc/desktopPreferences'
 import { useDesktopPreferences } from './useDesktopPreferences'
 import { useId, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
@@ -77,8 +80,10 @@ export function InterfacePreferences() {
 }
 function LoginItemToggle({
   state,
+  disabled,
   change
 }: {
+  disabled: boolean
   state?: LoginItemState
   change: (enabled: boolean) => void
 }) {
@@ -104,7 +109,7 @@ function LoginItemToggle({
       <ApplicationSettingsSwitch
         label={title}
         checked={state === 'enabled'}
-        disabled={state !== 'enabled' && state !== 'disabled'}
+        disabled={disabled || (state !== 'enabled' && state !== 'disabled')}
         aria-describedby={note ? id : undefined}
         onClick={() => change(state === 'disabled')}
       />
@@ -113,9 +118,6 @@ function LoginItemToggle({
 }
 export function GeneralSettingsPane() {
   const api = window.cleancode?.preferences
-  const { data, update, failed, pending } = useDesktopPreferences({
-    refreshOnFocus: true
-  })
   const { locale, selectLocale, t } = useI18n()
   return (
     <div className="prefs-pane">
@@ -126,34 +128,44 @@ export function GeneralSettingsPane() {
           change={selectLocale}
           choices={supportedLocales.map((id) => [id, t(localeDefinitions[id].labelKey)] as const)}
         />
-        {api && (
-          <fieldset className="prefs-fields" disabled={pending}>
-            <LoginItemToggle
-              state={data.loginItem}
-              change={(openAtLogin) => void update({ openAtLogin })}
-            />
-            <PreferenceToggle
-              titleKey="settings.minimizeToTray"
-              checked={data.minimizeToTray}
-              change={(minimizeToTray) => void update({ minimizeToTray })}
-            />
-            <PreferenceToggle
-              titleKey="settings.background"
-              checked={data.background}
-              change={(background) => void update({ background })}
-            />
-            <PreferenceToggle
-              titleKey="settings.awake"
-              checked={data.awake}
-              change={(awake) => void update({ awake })}
-            />
-            <ExecutablePreference kind="browser" api={api} />
-          </fieldset>
-        )}
+        {api && <DesktopPreferences api={api} />}
       </PreferenceGroup>
       {!api && <small>{t('settings.desktopOnly')}</small>}
-      {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>
+  )
+}
+
+function DesktopPreferences({ api }: { api: DesktopPreferencesApi }) {
+  const { t } = useI18n()
+  const { data, update, pending, failures, readFailed, retry } = useDesktopPreferences(api)
+  return (
+    <fieldset className="prefs-fields">
+      <LoginItemToggle
+        state={data?.loginItem}
+        disabled={pending.has('openAtLogin')}
+        change={(enabled) => void update('openAtLogin', enabled)}
+      />
+      {(['minimizeToTray', 'background', 'awake'] as const).map((key) => (
+        <PreferenceToggle
+          key={key}
+          titleKey={`settings.${key}`}
+          checked={data?.[key] ?? false}
+          disabled={!data || pending.has(key)}
+          change={(enabled) => void update(key, enabled)}
+        />
+      ))}
+      {(readFailed || failures.size > 0) && (
+        <div role="alert" className="executable-message">
+          {t('settings.saveError')}
+          {readFailed && (
+            <button type="button" className="settings-action" onClick={retry}>
+              {t('settings.retry')}
+            </button>
+          )}
+        </div>
+      )}
+      <ExecutablePreference kind="browser" api={api} />
+    </fieldset>
   )
 }
 

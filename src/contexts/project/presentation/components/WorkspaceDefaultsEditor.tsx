@@ -26,6 +26,8 @@ export function WorkspaceDefaultsEditor({
   autosave,
   recovery,
   templates,
+  agentStatus,
+  templateStatus,
   providers
 }: WorkspaceDefaultsEditorProps) {
   const { t } = useI18n()
@@ -47,6 +49,8 @@ export function WorkspaceDefaultsEditor({
           value={defaults}
           templates={templates}
           providers={providers}
+          agentStatus={agentStatus}
+          templateStatus={templateStatus}
           onChange={autosave.onChange}
         />
       </fieldset>

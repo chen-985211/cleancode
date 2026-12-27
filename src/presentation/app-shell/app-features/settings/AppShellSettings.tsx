@@ -1,3 +1,7 @@
+import {
+  useWorkspaceSettingsScope,
+  WorkspaceSettingsContext
+} from '../../coordinators/useWorkspaceSettings'
 import type { ReactNode, RefObject } from 'react'
 import type {
   ApplicationShortcutBindings,
@@ -55,6 +59,7 @@ export function AppShellSettings({
   readonly terminalScrollbackRows: 1000 | 5000 | 10000
   readonly terminalWorkflowBuildMode: TerminalWorkflowBuildMode
 }) {
+  const workspace = useWorkspaceSettingsScope(agentCreation, applicationSettings.isOpen)
   return (
     <ApplicationSettingsRoot
       restoreFocusRef={restoreFocusRef}
@@ -62,7 +67,11 @@ export function AppShellSettings({
       onZoomOnBlankClickChange={changeZoomOnBlankClick}
       nodeFocusMode={nodeFocusMode}
       onNodeFocusModeChange={changeNodeFocusMode}
-      workspaceDefaultsSettings={workspaceDefaultsSettings}
+      workspaceDefaultsSettings={
+        <WorkspaceSettingsContext.Provider value={workspace}>
+          {workspaceDefaultsSettings}
+        </WorkspaceSettingsContext.Provider>
+      }
       agentProviderPreferences={agentCreation.agentProviderPreferences.state.preferences}
       agentProviderPreferencesStatus={agentCreation.agentProviderPreferences.state.status}
       bindings={bindings}

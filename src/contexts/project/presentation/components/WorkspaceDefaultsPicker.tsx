@@ -27,9 +27,11 @@ interface Choice {
 }
 export function WorkspaceDefaultsPicker({
   label,
+  disabled,
   groups,
   onAdd
 }: {
+  readonly disabled?: boolean
   readonly label: string
   readonly groups: readonly {
     readonly name: string
@@ -42,6 +44,7 @@ export function WorkspaceDefaultsPicker({
   const { highlightRef, interactionProps } = useMenuOptionHighlightMotion()
   const initialFocus = useRef<'container' | 'first' | 'last'>('container')
   const [open, setOpen] = useState(false)
+  if (disabled && open) setOpen(false)
   const anchor = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -85,6 +88,7 @@ export function WorkspaceDefaultsPicker({
     <>
       <WorkspaceDefaultsButton
         buttonRef={anchor}
+        disabled={disabled}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}

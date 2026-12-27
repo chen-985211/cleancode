@@ -27,28 +27,38 @@ const templateIconRoles = {
 } satisfies Record<BlockTemplateSnapshot['type'], WorkbenchIconRole>
 
 export interface WorkspaceDefaultsCatalog {
-  readonly templates: readonly {
-    readonly id: string
-    readonly name: string
-    readonly type: BlockTemplateSnapshot['type']
-    readonly source: 'project' | 'global'
-  }[]
-  readonly providers: readonly {
-    readonly id: string
-    readonly name: string
-    readonly icon: ReactNode
-  }[]
+  readonly agentStatus?: ReactNode
+  readonly templateStatus?: ReactNode
+  readonly templates:
+    | readonly {
+        readonly id: string
+        readonly name: string
+        readonly type: BlockTemplateSnapshot['type']
+        readonly source: 'project' | 'global'
+      }[]
+    | undefined
+  readonly providers:
+    | readonly {
+        readonly id: string
+        readonly name: string
+        readonly icon: ReactNode
+      }[]
+    | undefined
 }
 export function WorkspaceDefaultsContents({
   value,
-  templates,
-  providers,
+  agentStatus,
+  templateStatus,
+  templates: loadedTemplates,
+  providers: loadedProviders,
   onChange
 }: WorkspaceDefaultsCatalog & {
   readonly value: WorkspaceDefaults
   readonly onChange: (value: WorkspaceDefaults) => void
 }) {
   const { t } = useI18n()
+  const templates = loadedTemplates ?? []
+  const providers = loadedProviders ?? []
   const quickExecutionLimitReached =
     value.templates.filter((item) => item.addToQuickExecution).length >=
     MAX_WORKSPACE_QUICK_EXECUTION_TEMPLATES
@@ -72,6 +82,8 @@ export function WorkspaceDefaultsContents({
     >
       <DefaultsSection
         titleKey="workspaceDefaults.agent"
+        ready={loadedProviders !== undefined}
+        status={agentStatus}
         hint={
           total >= MAX_WORKSPACE_DEFAULT_AGENTS
             ? t('workspaceDefaults.agentLimit', { count: MAX_WORKSPACE_DEFAULT_AGENTS })
@@ -139,6 +151,8 @@ export function WorkspaceDefaultsContents({
       />
       <DefaultsSection
         titleKey="workspaceDefaults.templates"
+        ready={loadedTemplates !== undefined}
+        status={templateStatus}
         columns={
           <div className="workspace-defaults-template-options">
             <span>{t('workspaceDefaults.runHint')}</span>
@@ -246,11 +260,15 @@ export function WorkspaceDefaultsContents({
 
 function DefaultsSection({
   titleKey,
+  ready,
+  status,
   rows,
   picker,
   columns,
   hint
 }: {
+  readonly ready: boolean
+  readonly status?: ReactNode
   readonly titleKey: 'workspaceDefaults.agent' | 'workspaceDefaults.templates'
   readonly rows: ComponentProps<typeof WorkspaceDefaultsRows>['rows']
   readonly picker: ComponentProps<typeof WorkspaceDefaultsPicker>
@@ -263,11 +281,13 @@ function DefaultsSection({
     <section className="settings-group-surface" aria-label={title} data-setting={titleKey}>
       <header>
         <h3>{title}</h3>
-        {rows.length > 0 && columns}
-        <WorkspaceDefaultsPicker {...picker} />
+        {ready && rows.length > 0 && columns}
+        {!ready && status}
+        <WorkspaceDefaultsPicker {...picker} disabled={!ready || Boolean(status)} />
       </header>
-      {hint && <p className="workspace-defaults-limit">{hint}</p>}
-      <WorkspaceDefaultsRows rows={rows} />
+      {ready && status}
+      {ready && hint && <p className="workspace-defaults-limit">{hint}</p>}
+      {ready && <WorkspaceDefaultsRows rows={rows} />}
     </section>
   )
 }
