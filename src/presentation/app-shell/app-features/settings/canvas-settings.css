@@ -8,7 +8,6 @@
   gap: var(--settings-row-gap);
   align-items: center;
   padding-inline: var(--settings-card-inset);
-  border-bottom: 1px solid var(--cc-border);
 }
 
 .canvas-settings-controls .pref-row {

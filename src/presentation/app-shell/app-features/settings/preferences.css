@@ -111,10 +111,6 @@
   text-align: end;
   margin: 0;
 }
-.pref-row + .pref-row,
-.pref-row + .prefs-fields > .pref-row:first-child {
-  border-top: 1px solid var(--cc-border);
-}
 .pref-row input {
   height: var(--settings-control-height);
   padding: 0 10px;
@@ -161,9 +157,6 @@
   padding: var(--settings-row-padding) var(--settings-card-inset);
   overflow-wrap: anywhere;
 }
-.alerts-grid > div + div {
-  border-top: 1px solid var(--cc-border);
-}
 .alerts-grid > div:first-child {
   color: var(--cc-muted-strong);
   font-size: 12px;
@@ -206,7 +199,6 @@
   padding: var(--settings-row-padding) var(--settings-card-inset);
   font-size: 12px;
   color: var(--cc-muted-strong);
-  border-bottom: 1px solid var(--cc-border);
 }
 .pref-xterm {
   height: 192px;
@@ -226,9 +218,6 @@
 
 .settings-group-surface > fieldset.prefs-fields {
   border: 0;
-}
-.settings-group-surface > fieldset.prefs-fields + .pref-row {
-  border-top: 1px solid var(--cc-border);
 }
 
 /* Draw inside the cell so line spacing doesn't stretch the caret or lower the baseline. */

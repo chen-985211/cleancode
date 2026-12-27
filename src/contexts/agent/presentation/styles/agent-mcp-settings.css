@@ -27,10 +27,6 @@
   font-weight: 600;
 }
 
-.mcp-settings-category + .mcp-settings-category {
-  border-top: 1px solid var(--cc-divider);
-}
-
 .mcp-settings-category h3 {
   flex: 1;
   min-width: 0;
@@ -84,7 +80,6 @@
   margin: 0 var(--settings-card-inset);
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--cc-border);
   opacity: var(--mcp-tool-list-opacity, 0);
   transform: translateY(var(--mcp-tool-list-y, -6px));
 }
@@ -106,10 +101,6 @@
   padding: 10px 0;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.mcp-settings-category li + li {
-  border-top: 1px solid var(--cc-border);
 }
 
 .mcp-settings-category code {

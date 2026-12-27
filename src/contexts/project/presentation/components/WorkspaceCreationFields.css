@@ -40,7 +40,6 @@
   align-items: center;
   gap: 10px;
   padding-block: 7px;
-  border-top: 1px solid var(--cc-border);
   font-size: calc(13px + var(--ui-step, 0px));
 }
 .workspace-copy-list span {
@@ -184,9 +183,6 @@
 .prefix-manager li {
   min-height: 38px;
   padding: 4px;
-}
-.prefix-manager li + li {
-  border-top: 1px solid var(--cc-border);
 }
 .prefix-manager li span {
   flex: 1;
