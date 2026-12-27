@@ -22,8 +22,11 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 0;
-  border-radius: 50%;
+  /* Match the 26px update button while retaining the full 32px hit area. */
+  border-width: 3px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale) + 3px);
+  corner-shape: var(--cc-corner-shape);
+  background-clip: padding-box;
   color: var(--cc-sidebar-foreground);
 }
 
@@ -34,6 +37,7 @@
 
 .application-settings-trigger:hover,
 .application-settings-trigger[aria-expanded='true'] {
+  background-color: var(--cc-sidebar-hover);
   color: var(--cc-foreground);
 }
 

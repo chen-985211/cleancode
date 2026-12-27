@@ -1,7 +1,7 @@
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron } from 'playwright'
+import { _electron as electron, type Locator } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { EventEmitter } from 'node:events'
@@ -121,13 +121,6 @@ describe('application update Electron UI', () => {
         expect(rowBounds.y + rowBounds.height - centerY).toBe(28)
         await row.click({ position: { x: rowBounds.width / 2, y: rowBounds.height / 2 } })
         expect(await gear.getAttribute('aria-expanded')).toBe('false')
-        await gear.hover()
-        const hover = await gear.evaluate(async (button) => {
-          await Promise.all(button.getAnimations().map((animation) => animation.finished))
-          const style = getComputedStyle(button)
-          return [style.backgroundColor, style.boxShadow]
-        })
-        expect(hover).toEqual(['rgba(0, 0, 0, 0)', 'none'])
         await page.mouse.move(0, 0)
         expect(await page.locator('.application-update-control').count()).toBe(0)
         expect(
@@ -214,6 +207,33 @@ describe('application update Electron UI', () => {
         expect(rowBounds.x + rowBounds.width - right).toBe(4)
         expect(await gear.boundingBox()).toEqual(gearBounds)
         await row.screenshot({ path: join(output, `${theme}-available.png`) })
+        const clip = {
+          x: 0,
+          y: rowBounds.y - 48,
+          width: rowBounds.width + 2 * rowBounds.x,
+          height: rowBounds.height + 48
+        }
+        const surface = (control: Locator) =>
+          control.evaluate(async (button) => {
+            await Promise.all(button.getAnimations().map((animation) => animation.finished))
+            const style = getComputedStyle(button)
+            return { color: style.backgroundColor, shadow: style.boxShadow }
+          })
+        const idle = { color: 'rgba(0, 0, 0, 0)', shadow: 'none' }
+        expect(await surface(gear)).toEqual(idle)
+        // Aim outside the SVG to exercise the button's full hit area.
+        await gear.hover({ position: { x: 1, y: gearBounds.height / 2 } })
+        const highlight = await surface(gear)
+        expect(highlight.color).not.toBe(idle.color)
+        expect(highlight.shadow).toBe('none')
+        expect(await surface(download)).toEqual(idle)
+        await page.screenshot({ path: join(output, `${theme}-settings-hover.png`), clip })
+        await download.hover({ position: { x: 1, y: downloadBounds.height / 2 } })
+        expect(await surface(download)).toEqual(highlight)
+        expect(await surface(gear)).toEqual(idle)
+        await page.screenshot({ path: join(output, `${theme}-download-hover.png`), clip })
+        await row.hover({ position: { x: rowBounds.width / 2, y: rowBounds.height / 2 } })
+        expect(await surface(download)).toEqual(idle)
         await download.focus()
         await page.keyboard.press('Enter')
         const retry = page.getByRole('button', {
