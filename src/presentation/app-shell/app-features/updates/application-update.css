@@ -18,13 +18,15 @@
   justify-content: center;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 999px;
-  corner-shape: round;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
   padding: 0;
   background: transparent;
   color: var(--cc-muted-strong);
   cursor: pointer;
-  transition: background var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+  transition:
+    background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
+    color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 .application-update-control:hover:not([aria-disabled='true']) {
   background: var(--cc-sidebar-hover);
@@ -39,6 +41,8 @@
   height: 18px;
   max-width: 100%;
   border-color: var(--cc-border);
+  border-radius: 999px;
+  corner-shape: round;
   background: var(--cc-surface-subtle);
   color: var(--cc-foreground);
   cursor: default;
