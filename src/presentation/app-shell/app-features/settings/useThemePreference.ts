@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { useCallback, useEffect, useState } from 'react'
 
 import {
@@ -36,7 +37,9 @@ export function useThemePreference(): {
   const selectPreference = useCallback((nextPreference: ThemePreference): void => {
     const systemPrefersDark = window.matchMedia?.(systemDarkThemeQuery).matches ?? false
 
-    window.localStorage.setItem(themePreferenceStorageKey, nextPreference)
+    saveLocalPreference('theme', () =>
+      window.localStorage.setItem(themePreferenceStorageKey, nextPreference)
+    )
     setPreference(nextPreference)
     applyEffectiveTheme(resolveEffectiveTheme(nextPreference, systemPrefersDark))
   }, [])

@@ -11,7 +11,7 @@ export function isFontFamily(name: unknown): name is string {
   )
 }
 
-export async function localFontFamilies(): Promise<string[]> {
+export async function localFontFamilies(): Promise<string[] | undefined> {
   const host = window as Window & { queryLocalFonts?: () => Promise<readonly { family: string }[]> }
   if (!host.queryLocalFonts) return []
   try {
@@ -20,8 +20,8 @@ export async function localFontFamilies(): Promise<string[]> {
       a.localeCompare(b)
     )
   } catch {
-    // The user can deny font access. The built-in choices still work.
-    return []
+    // A failed scan does not confirm that the system has no local fonts.
+    return undefined
   }
 }
 

@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../../presentation/shared/localPreferenceWrites'
 import type { Terminal } from '@xterm/xterm'
 import { defaultFontFamily, restoreTerminalFont, fontDescriptor, fontReady } from './terminalFonts'
 
@@ -50,11 +51,9 @@ export function updateDisplay(patch: Partial<typeof state>) {
   const previous = state.font
   state = { ...state, ...patch }
   if (previous !== state.font) prepareFont(state.font)
-  try {
+  saveLocalPreference('terminalDisplay', () =>
     localStorage.setItem(storageKey, JSON.stringify(state))
-  } catch {
-    /* In-memory view stays available. */
-  }
+  )
   subscribers.forEach((fn) => fn())
 }
 export function displayOptions() {

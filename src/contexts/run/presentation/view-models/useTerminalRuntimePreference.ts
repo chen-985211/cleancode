@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../../presentation/shared/localPreferenceWrites'
 import { useCallback, useEffect, useState } from 'react'
 
 import type { TerminalScrollbackRows } from '../../application/dto/TerminalRuntimeSettings'
@@ -21,11 +22,7 @@ export function useTerminalRuntimePreference(surfaceRegistry: TerminalSurfaceReg
 
   const changeTerminalScrollback = useCallback((scrollbackRows: TerminalScrollbackRows): void => {
     const next = { scrollbackRows }
-    try {
-      writeTerminalRuntimePreference(next)
-    } catch {
-      // Storage is best effort; the active runtime still uses the new budget.
-    }
+    saveLocalPreference('scrollback', () => writeTerminalRuntimePreference(next))
     setPreference(next)
   }, [])
 

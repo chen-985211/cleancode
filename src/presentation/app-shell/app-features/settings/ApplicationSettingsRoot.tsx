@@ -5,6 +5,7 @@ import { ShortcutFilters, type ShortcutFilter } from './ShortcutFilters'
 import { useThemePreference } from './useThemePreference'
 import { useDesktopSettingsPreload } from './useDesktopPreferences'
 import { useSettingsFontPreload } from './useSettingsFonts'
+import { PreferenceSaveNotice } from './PreferenceSaveNotice'
 import { PreferenceGroup } from './PreferenceRow'
 import {
   InterfacePreferences,
@@ -19,6 +20,7 @@ import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -90,6 +92,7 @@ interface ApplicationSettingsRootProps {
   ) => void
   readonly onClose: () => void
   readonly onOpen: () => void
+  readonly onAgentPreferencesRetry?: () => Promise<void>
   readonly onAgentProviderPreferencesChange?: (
     command: UpdateAgentProviderPreferencesCommand
   ) => Promise<void> | void
@@ -157,6 +160,13 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   useDesktopSettingsPreload(props.isOpen)
   useSettingsFontPreload(props.isOpen)
   useAgentSettingsPreload(props.isOpen)
+  const recoverAgentPreferences = useEffectEvent(() => {
+    if (props.agentProviderPreferencesStatus === 'unavailable')
+      void props.onAgentPreferencesRetry?.()
+  })
+  useEffect(() => {
+    if (props.isOpen) recoverAgentPreferences()
+  }, [props.isOpen])
 
   const closeSettings = useCallback((): void => {
     setRecordingCommand(null)
@@ -294,6 +304,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
                 discoveredProviders={props.discoveredAgentProviders}
                 preferences={props.agentProviderPreferences}
                 preferencesStatus={props.agentProviderPreferencesStatus}
+                onRetry={props.onAgentPreferencesRetry}
                 onRefresh={props.onAgentProvidersRefresh ?? noop}
                 onPreferencesChange={props.onAgentProviderPreferencesChange ?? noop}
               />
@@ -301,6 +312,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               <AgentMcpSettingsPane
                 preferences={props.agentProviderPreferences}
                 preferencesStatus={props.agentProviderPreferencesStatus}
+                onRetry={props.onAgentPreferencesRetry}
                 onPreferencesChange={props.onAgentProviderPreferencesChange ?? noop}
               />
             ) : activePane === 'terminal' ? (
@@ -440,6 +452,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
               </div>
             )}
           </ApplicationSettingsPaneTransition>
+          <PreferenceSaveNotice pane={activePane} />
         </main>
       </OverlaySurfaceMotion>
     </>

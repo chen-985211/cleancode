@@ -9,47 +9,36 @@ import {
 import { ReducedMotionContext } from '@animate-ui/react/utils/motion'
 import { StarIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { useEffect, useState, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
+import { SettingsQuery, useSettingsQuery } from './SettingsQuery'
 
 import { applicationRepository } from '../../../../platform/ipc/applicationRepositoryChannels'
 import { useI18n } from '../../../i18n/useI18n'
 import { TooltipLabel } from '../../../shared/components/Tooltip'
 import { usePrefersReducedMotion } from '../../../shared/hooks/usePrefersReducedMotion'
 
-type StarsState =
-  | { readonly status: 'loading' | 'unavailable' }
-  | { readonly status: 'ready'; readonly count: number }
+const repositoryStars = new WeakMap<() => Promise<number>, SettingsQuery<number | null>>()
+const unavailable = new SettingsQuery<number | null>(async () => null)
+
+function starsFor(query: (() => Promise<number>) | undefined) {
+  if (!query) return unavailable
+  let stars = repositoryStars.get(query)
+  if (!stars) {
+    stars = new SettingsQuery(async () => {
+      const result = await query()
+      return Number.isSafeInteger(result) && result >= 0 ? result : null
+    })
+    repositoryStars.set(query, stars)
+  }
+  return stars
+}
 
 export function GitHubStarsButton() {
   const { t } = useI18n()
   const query = window.cleancode?.getApplicationRepositoryStars
-  const [state, setState] = useState<StarsState>(() => ({
-    status: query ? 'loading' : 'unavailable'
-  }))
+  const state = useSettingsQuery(starsFor(query), Boolean(query))
   const reducedMotion = usePrefersReducedMotion()
-  const count = state.status === 'ready' ? state.count : null
-
-  useEffect(() => {
-    if (!query) return
-    let active = true
-    const load = async (): Promise<void> => {
-      try {
-        const result = await query()
-        if (active)
-          setState(
-            Number.isSafeInteger(result) && result >= 0
-              ? { status: 'ready', count: result }
-              : { status: 'unavailable' }
-          )
-      } catch {
-        if (active) setState({ status: 'unavailable' })
-      }
-    }
-    void load()
-    return () => {
-      active = false
-    }
-  }, [query])
+  const count = state.status === 'ready' ? (state.data ?? null) : null
 
   const label =
     count === null ? t('settings.about.githubStar') : t('settings.about.githubStars', { count })
@@ -63,7 +52,7 @@ export function GitHubStarsButton() {
         target="_blank"
         rel="noreferrer"
         aria-label={label}
-        aria-busy={state.status === 'loading'}
+        aria-busy={Boolean(query) && state.status === 'loading'}
       >
         <GithubStarsLogo width={16} height={16} aria-hidden="true" />
         {count === null ? (

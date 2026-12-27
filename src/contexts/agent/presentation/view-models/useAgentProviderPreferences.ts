@@ -22,7 +22,10 @@ export function useAgentProviderPreferences() {
   }))
   const generationRef = useRef(0)
 
-  const refresh = useCallback(async (): Promise<void> => {
+  const confirmed = useRef(browserPreviewPreferences)
+  const pending = useRef<Promise<void> | null>(null)
+
+  const read = useCallback(async (): Promise<void> => {
     const api = window.cleancode
     const generation = ++generationRef.current
     if (!api) {
@@ -31,6 +34,7 @@ export function useAgentProviderPreferences() {
     }
     try {
       let preferences = await api.getAgentProviderPreferences()
+      if (generation !== generationRef.current) return
       const legacyDefault = readAgentProviderPreference()
       if (preferences.defaultProviderId === null && legacyDefault) {
         try {
@@ -49,20 +53,31 @@ export function useAgentProviderPreferences() {
         }
       }
       if (generation === generationRef.current) {
+        confirmed.current = preferences
         setState({ preferences, status: 'ready' })
       }
     } catch {
       if (generation === generationRef.current) {
-        setState({ preferences: browserPreviewPreferences, status: 'unavailable' })
+        setState({ preferences: confirmed.current, status: 'unavailable' })
       }
     }
   }, [])
+
+  const refresh = useCallback(() => {
+    if (pending.current) return pending.current
+    const request = read().finally(() => {
+      if (pending.current === request) pending.current = null
+    })
+    pending.current = request
+    return request
+  }, [read])
 
   const update = useCallback(
     async (command: UpdateAgentProviderPreferencesCommand): Promise<void> => {
       const api = window.cleancode
       if (!api) return
       const generation = ++generationRef.current
+      pending.current = null
       setState((current) => ({
         preferences: {
           ...current.preferences,
@@ -84,10 +99,11 @@ export function useAgentProviderPreferences() {
       try {
         const preferences = await api.updateAgentProviderPreferences(command)
         if (generation === generationRef.current) {
+          confirmed.current = preferences
           setState({ preferences, status: 'ready' })
         }
       } catch (error) {
-        await refresh()
+        if (generation === generationRef.current) await refresh()
         throw error
       }
     },
@@ -98,6 +114,7 @@ export function useAgentProviderPreferences() {
     void refresh()
     return () => {
       generationRef.current += 1
+      pending.current = null
     }
   }, [refresh])
 

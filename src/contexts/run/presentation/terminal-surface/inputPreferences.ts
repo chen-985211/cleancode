@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../../presentation/shared/localPreferenceWrites'
 import type { Terminal } from '@xterm/xterm'
 const key = 'cleancode.terminal-input.v1'
 const defaults = { copy: false, paste: false, confirm: true }
@@ -19,11 +20,7 @@ export function inputPreferences() {
 }
 export function setInputPreference(patch: Partial<typeof defaults>) {
   preferences = { ...preferences, ...patch }
-  try {
-    localStorage.setItem(key, JSON.stringify(preferences))
-  } catch {
-    /* Session-only. */
-  }
+  saveLocalPreference('terminalInput', () => localStorage.setItem(key, JSON.stringify(preferences)))
   return preferences
 }
 export function watchSelection(term: Terminal) {

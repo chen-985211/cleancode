@@ -600,3 +600,42 @@ it('discards an in-flight font list after the permission is revoked', async ({
   expect(screen.getByRole('menuitemradio', { name: '系统默认' })).toBeEnabled()
   expect(screen.queryByText('正在读取字体…')).toBeNull()
 })
+
+it('refreshes installed fonts on focus without replacing the open search or losing confirmed names on failure', async ({
+  onTestFinished
+}) => {
+  const permission = fontPermission('granted')
+  onTestFinished(permission.restore)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const next = pendingFontList()
+  const query = vi
+    .fn(async () => [{ family: 'Local Old' }])
+    .mockResolvedValueOnce([{ family: 'Local Old' }])
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(next.promise)
+  vi.stubGlobal('queryLocalFonts', query)
+  render(<SettingsHarness initiallyOpen />)
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  click('用户界面')
+  click('界面字体')
+  expect(await screen.findByRole('menuitemradio', { name: 'Local Old' })).toBeEnabled()
+  const box = screen.getByRole('searchbox')
+  fireEvent.change(box, { target: { value: 'Local' } })
+  await act(async () => {
+    fireEvent.focus(window)
+  })
+  expect(query).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('menuitemradio', { name: 'Local Old' })).toBeEnabled()
+  fireEvent.focus(window)
+  fireEvent.focus(window)
+  expect(query).toHaveBeenCalledTimes(3)
+  expect(screen.queryByText('正在读取字体…')).toBeNull()
+  expect(screen.getByRole('menuitemradio', { name: 'Local Old' })).toBeEnabled()
+  await act(async () => next.resolve([{ family: 'Local New' }]))
+  expect(await screen.findByRole('menuitemradio', { name: 'Local New' })).toBeEnabled()
+  expect(screen.queryByRole('menuitemradio', { name: 'Local Old' })).toBeNull()
+  expect(box).toHaveValue('Local')
+  expect(box).toHaveFocus()
+})

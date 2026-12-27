@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../shared/localPreferenceWrites'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import type { Locale } from './locale'
@@ -24,7 +25,9 @@ export function I18nProvider({
   useEffect(() => applyLocale(locale), [locale])
 
   const selectLocale = useCallback((nextLocale: Locale): void => {
-    window.localStorage.setItem(localePreferenceStorageKey, nextLocale)
+    saveLocalPreference('language', () =>
+      window.localStorage.setItem(localePreferenceStorageKey, nextLocale)
+    )
     applyLocale(nextLocale)
     setLocale(nextLocale)
   }, [])

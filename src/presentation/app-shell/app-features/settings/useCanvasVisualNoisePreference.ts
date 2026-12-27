@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { useCallback, useState } from 'react'
 
 import {
@@ -10,11 +11,7 @@ export function useCanvasVisualNoisePreference() {
 
   const changeReduceVisualNoise = useCallback((reduceVisualNoise: boolean): void => {
     const next = { reduceVisualNoise }
-    try {
-      writeCanvasVisualNoisePreference(next)
-    } catch {
-      // Storage is best effort; the current canvas still reflects the selected preference.
-    }
+    saveLocalPreference('visualNoise', () => writeCanvasVisualNoisePreference(next))
     setPreference(next)
   }, [])
 

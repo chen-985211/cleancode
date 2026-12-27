@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
 import { useCallback, useState } from 'react'
 
 import {
@@ -11,11 +12,7 @@ export function useCanvasQuickExecutionFollowPreference() {
   const changeFollowQuickExecutionTarget = useCallback(
     (followQuickExecutionTarget: boolean): void => {
       const next = { followQuickExecutionTarget }
-      try {
-        writeCanvasQuickExecutionFollowPreference(next)
-      } catch {
-        // Storage is best effort; the current canvas still reflects the selected preference.
-      }
+      saveLocalPreference('follow', () => writeCanvasQuickExecutionFollowPreference(next))
       setPreference(next)
     },
     []

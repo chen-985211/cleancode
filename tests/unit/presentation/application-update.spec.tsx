@@ -152,6 +152,44 @@ describe('application update UI', () => {
     api.publish({ revision: 3, status: 'idle', version: null, percent: null })
     fireEvent.click(check)
     expect(api.check).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(check).not.toHaveAttribute('aria-busy'))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('confirms only a completed manual check, including when returning to About', async ({
+    onTestFinished
+  }) => {
+    const idle = { revision: 1, status: 'idle', version: null, percent: null } as const
+    const api = harness(idle)
+    const pane = (visible: boolean) => (
+      <ApplicationUpdateProvider>{visible && <AboutSettingsPane />}</ApplicationUpdateProvider>
+    )
+    const { rerender } = render(pane(true))
+    const button = () => screen.getByRole('button', { name: '检查更新' })
+    await waitFor(() => expect(button()).not.toHaveAttribute('aria-disabled', 'true'))
+    api.publish({ ...idle, status: 'checking', revision: 2 })
+    api.publish({ ...idle, revision: 3 })
+    expect(screen.queryByRole('status')).toBeNull()
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    fireEvent.click(button())
+    fireEvent.click(button())
+    expect(api.check).toHaveBeenCalledOnce()
+    expect(button()).toHaveAttribute('aria-busy', 'true')
+    api.publish({ ...idle, status: 'checking', revision: 4 })
+    rerender(pane(false))
+    api.publish({ ...idle, revision: 5 })
+    rerender(pane(true))
+    expect(screen.getByRole('status')).toHaveTextContent('已是最新版本')
+    act(() => {
+      vi.advanceTimersByTime(4000)
+    })
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.click(button())
+    api.publish({ ...idle, revision: 6, status: 'available', version: '2.0' })
+    expect(screen.queryByText('已是最新版本')).toBeNull()
   })
 
   it('explains an unsupported build on focus without a permanent About message', async () => {

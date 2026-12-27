@@ -1,3 +1,4 @@
+import { saveLocalPreference } from '../localPreferenceWrites'
 import type { Translate } from '../../i18n/messages'
 export const events = ['done', 'input', 'approval', 'succeeded', 'failed', 'service'] as const
 export const channels = ['app', 'system', 'sound'] as const
@@ -14,7 +15,9 @@ const defaults = {
   other: false
 }
 const key = 'cleancode.alerts.v1'
+let unsaved: typeof defaults | undefined
 export function readAlerts() {
+  if (unsaved) return unsaved
   const value = { ...defaults }
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? '{}')
@@ -31,12 +34,11 @@ export function readAlerts() {
 let preferences = readAlerts()
 export function saveAlerts(data: typeof preferences) {
   preferences = data
-  try {
+  unsaved = data
+  saveLocalPreference('notifications', () => {
     localStorage.setItem(key, JSON.stringify(data))
-    return true
-  } catch {
-    return false
-  }
+    unsaved = undefined
+  })
 }
 type Scope = { readonly projectId: string; readonly workspaceId: string }
 let current: Scope | null = null

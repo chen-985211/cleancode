@@ -83,6 +83,7 @@ export function AppShellSettings({
       onBindingChange={changeBinding}
       onClose={applicationSettings.close}
       onOpen={applicationSettings.open}
+      onAgentPreferencesRetry={agentCreation.agentProviderPreferences.refresh}
       onAgentProviderPreferencesChange={agentCreation.agentProviderPreferences.update}
       onAgentProvidersRefresh={() => agentCreation.creatableAgentProviders.refresh(true)}
       onResetAll={resetAllBindings}

@@ -3,6 +3,7 @@ import type { ApplicationUpdateSnapshot } from '../../../../platform/ipc/applica
 
 export interface ApplicationUpdateView {
   readonly snapshot: ApplicationUpdateSnapshot
+  readonly manualCheck: 'checking' | 'current' | null
   readonly actionFailed: boolean
   readonly check: () => void
   readonly download: (version: string) => void
@@ -18,6 +19,7 @@ export const unavailableUpdate: ApplicationUpdateSnapshot = {
 }
 export const ApplicationUpdateContext = createContext<ApplicationUpdateView>({
   snapshot: unavailableUpdate,
+  manualCheck: null,
   actionFailed: false,
   check: () => undefined,
   download: () => undefined,

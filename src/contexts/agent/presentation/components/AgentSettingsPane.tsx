@@ -1,3 +1,4 @@
+import { AgentPreferencesRetry } from './AgentPreferencesRetry'
 import { defaultAgentProviderPreferences } from '../../application/dto/AgentProviderPreferencesDefaults'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
@@ -25,12 +26,14 @@ export function AgentSettingsPane({
   discoveredProviders,
   preferences = defaultPreferences,
   preferencesStatus = 'ready',
+  onRetry,
   onRefresh,
   onPreferencesChange
 }: {
   readonly defaultProviderId: string | null
   readonly discoveredProviders?: readonly CreatableAgentProviderSnapshot[]
   readonly preferences?: AgentProviderPreferencesSnapshot
+  readonly onRetry?: () => Promise<void>
   readonly preferencesStatus?: 'loading' | 'ready' | 'unavailable'
   readonly onRefresh: () => Promise<void> | void
   readonly onPreferencesChange: (
@@ -125,10 +128,9 @@ export function AgentSettingsPane({
       icon: <AgentProviderIcon icon={icon} />,
       disabled: saving
     }))
-  const selected =
-    preferencesStatus === 'ready'
-      ? defaultOptions.find(({ value }) => value === defaultProviderId)
-      : undefined
+  const selectedId =
+    preferencesStatus === 'ready' ? defaultProviderId : preferences.defaultProviderId
+  const selected = defaultOptions.find(({ value }) => value === selectedId)
 
   function defaultPlaceholder() {
     if (preferencesStatus === 'unavailable' || catalog.status === 'unavailable' || failed) {
@@ -247,6 +249,7 @@ export function AgentSettingsPane({
         </div>
       </section>
 
+      {preferencesStatus === 'unavailable' && <AgentPreferencesRetry onRetry={onRetry} />}
       {saveFailed && (
         <div className="agent-settings-error" role="alert">
           {t('settings.agents.saveFailed')}

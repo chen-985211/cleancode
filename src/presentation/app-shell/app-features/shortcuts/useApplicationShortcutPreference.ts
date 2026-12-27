@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { saveLocalPreference } from '../../../shared/localPreferenceWrites'
+import { useCallback, useRef, useState } from 'react'
 
 import {
   getDefaultApplicationShortcutBindings,
@@ -20,25 +21,22 @@ export function useApplicationShortcutPreference(
     readApplicationShortcutBindings(window.localStorage, platform)
   )
 
+  const latest = useRef(bindings)
+  const save = useCallback((next: ApplicationShortcutBindings) => {
+    latest.current = next
+    saveLocalPreference('shortcuts', () => writeApplicationShortcutBindings(next))
+    setBindings(next)
+  }, [])
   const changeBinding = useCallback(
     (command: ApplicationShortcutCommand, binding: ApplicationShortcutBinding | null): void => {
-      setBindings((current) => persistBindings({ ...current, [command]: binding }))
+      save({ ...latest.current, [command]: binding })
     },
-    []
+    [save]
   )
 
   const resetAllBindings = useCallback((): void => {
-    setBindings(persistBindings(getDefaultApplicationShortcutBindings(platform)))
-  }, [platform])
+    save(getDefaultApplicationShortcutBindings(platform))
+  }, [platform, save])
 
   return { bindings, changeBinding, resetAllBindings }
-}
-
-function persistBindings(bindings: ApplicationShortcutBindings): ApplicationShortcutBindings {
-  try {
-    writeApplicationShortcutBindings(bindings)
-  } catch {
-    // Storage is best effort; the active session still uses the new binding.
-  }
-  return bindings
 }

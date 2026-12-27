@@ -10,10 +10,9 @@ import { PreferenceToggle, PreferenceGroup } from './PreferenceRow'
 export function NotificationSettingsPane() {
   const { t } = useI18n()
   const [data, setData] = useState(readAlerts)
-  const [failed, setFailed] = useState(false)
   function update(next: Partial<typeof data>) {
     const value = { ...data, ...next }
-    setFailed(!saveAlerts(value))
+    saveAlerts(value)
     setData(value)
   }
   return (
@@ -62,7 +61,6 @@ export function NotificationSettingsPane() {
           change={(other) => update({ other })}
         />
       </PreferenceGroup>
-      {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>
   )
 }
