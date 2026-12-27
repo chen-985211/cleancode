@@ -533,6 +533,7 @@
   --cc-motion-duration-press: 100ms;
   --cc-motion-duration-feedback: 150ms;
   --cc-motion-duration-surface: 180ms;
+  --cc-motion-duration-settings-open: 240ms;
   --cc-motion-duration-settings-pane: 140ms;
   --cc-motion-duration-todo-disclosure: 260ms;
   --cc-motion-duration-todo-confirm: 360ms;

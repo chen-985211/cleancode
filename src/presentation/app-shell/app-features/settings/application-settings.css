@@ -79,6 +79,19 @@
   -webkit-app-region: no-drag;
 }
 
+.application-settings-surface[data-surface-motion-state='opening'] {
+  transition-duration: var(--cc-motion-duration-settings-open);
+
+  @starting-style {
+    transform: translateY(24px);
+  }
+}
+
+.application-settings-surface[data-surface-motion-state='closing'] {
+  transform: translateY(16px);
+  transition-duration: var(--cc-motion-duration-surface);
+}
+
 body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   .application-settings-surface,
 .application-settings-surface--mac {
