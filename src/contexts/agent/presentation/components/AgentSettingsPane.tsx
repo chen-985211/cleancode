@@ -1,23 +1,17 @@
 import { defaultAgentProviderPreferences } from '../../application/dto/AgentProviderPreferencesDefaults'
-import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 import type { AgentProviderDescriptor } from '../../application/ports/AgentProviderContribution'
 import type { UpdateAgentProviderPreferencesCommand } from '../../application/use-cases/UpdateAgentProviderPreferencesUseCase'
-import type {
-  AgentProviderOverrideSnapshot,
-  AgentProviderPreferencesSnapshot
-} from '../../domain/aggregates/AgentProviderPreferences'
+import type { AgentProviderPreferencesSnapshot } from '../../domain/aggregates/AgentProviderPreferences'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
-import {
-  useSelectionFeedbackMotion,
-  useSelectionIndicatorMotion
-} from '../../../../presentation/shared/hooks/useSelectionMotion'
+import { ChoiceSelect } from '../../../../presentation/shared/components/ChoiceSelect'
+import { useSelectionIndicatorMotion } from '../../../../presentation/shared/hooks/useSelectionMotion'
+import { AgentLaunchDialog } from './AgentLaunchDialog'
+import { AgentSettingsMenu } from './AgentSettingsMenu'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import type { AgentMaintenanceItem } from '../../application/dto/AgentMaintenance'
 import { useAgentMaintenance } from '../view-models/useAgentMaintenance'
@@ -48,21 +42,29 @@ export function AgentSettingsPane({
   )
   const [manualCheck, setManualCheck] = useState(false)
   const isRefreshing = refreshing || (manualCheck && checking)
-  const [pendingPreference, setPendingPreference] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [editor, setEditor] = useState<{
+    provider: AgentProviderDescriptor
+    trigger: HTMLButtonElement
+    revision: number
+  }>()
+  const settingsDisabled = preferencesStatus !== 'ready' || saving
   const [permissionSelectionContainerRef, permissionSelectionIndicatorRef] =
     useSelectionIndicatorMotion(preferences.permissionMode)
 
-  const updatePreferences = useCallback(
-    async (key: string, command: UpdateAgentProviderPreferencesCommand): Promise<void> => {
-      setPendingPreference(key)
-      try {
-        await onPreferencesChange(command)
-      } finally {
-        setPendingPreference(null)
-      }
-    },
-    [onPreferencesChange]
-  )
+  async function updatePreferences(command: UpdateAgentProviderPreferencesCommand): Promise<void> {
+    if (settingsDisabled) return
+    setSaving(true)
+    setSaveFailed(false)
+    try {
+      await onPreferencesChange(command)
+    } catch {
+      setSaveFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const groups = useMemo(() => {
     const installed: AgentProviderDescriptor[] = []
@@ -92,21 +94,70 @@ export function AgentSettingsPane({
     return { installed, missing, unconfirmed, checking }
   }, [catalog, items])
 
+  const defaultOptions = groups.installed
+    .filter(
+      ({ id }) =>
+        items.get(id)?.status === 'installed' && !preferences.disabledProviderIds.includes(id)
+    )
+    .map(({ id, displayName }) => ({ value: id, label: displayName, disabled: saving }))
+  const selected =
+    preferencesStatus === 'ready'
+      ? defaultOptions.find(({ value }) => value === defaultProviderId)
+      : undefined
+
+  function defaultPlaceholder() {
+    if (preferencesStatus === 'unavailable' || catalog.status === 'unavailable' || failed) {
+      return t('settings.agents.runtimeUnavailable')
+    }
+    if (
+      preferencesStatus === 'loading' ||
+      catalog.status === 'loading' ||
+      groups.checking ||
+      isRefreshing
+    ) {
+      return t('settings.agents.loading')
+    }
+    return t(
+      defaultOptions.length ? 'settings.agents.chooseDefault' : 'settings.agents.noneAvailable'
+    )
+  }
+
   const renderProvider = (provider: AgentProviderDescriptor) => {
     const item = items.get(provider.id)!
     const controls = (
       <AgentMaintenanceControls item={item} name={provider.displayName} send={send} />
     )
+    const disabled = preferences.disabledProviderIds.includes(provider.id)
     return item.status === 'installed' ? (
       <InstalledAgentSettingsRow
-        defaultProviderId={defaultProviderId}
+        isDefault={selected?.value === provider.id}
         key={provider.id}
         maintenance={controls}
-        pendingPreference={pendingPreference}
-        preferences={preferences}
+        disabled={disabled}
         provider={provider}
-        onPreferencesChange={updatePreferences}
-      />
+      >
+        <AgentSettingsMenu
+          provider={provider}
+          enabled={!disabled}
+          settingsDisabled={settingsDisabled}
+          onToggle={() =>
+            void updatePreferences({
+              disabledProviderIds: disabled
+                ? preferences.disabledProviderIds.filter((id) => id !== provider.id)
+                : [...preferences.disabledProviderIds, provider.id]
+            })
+          }
+          onEdit={(trigger) => {
+            setSaveFailed(false)
+            // Reopening during the exit transition must start from the saved values.
+            setEditor((previous) => ({
+              provider,
+              trigger,
+              revision: (previous?.revision ?? 0) + 1
+            }))
+          }}
+        />
+      </InstalledAgentSettingsRow>
     ) : (
       <AgentInspectionRow
         item={item}
@@ -117,8 +168,6 @@ export function AgentSettingsPane({
     )
   }
 
-  const settingsDisabled = preferencesStatus !== 'ready' || pendingPreference !== null
-
   return (
     <div className="agent-settings-pane">
       <h3 id="agent-defaults-heading" className="settings-group-title">
@@ -128,6 +177,18 @@ export function AgentSettingsPane({
         className="agent-settings-preferences settings-group-surface"
         aria-labelledby="agent-defaults-heading"
       >
+        <div className="agent-settings-preference-row" data-setting="settings.agents.defaultAgent">
+          <strong>{t('settings.agents.defaultAgent')}</strong>
+          <ChoiceSelect
+            label={t('settings.agents.defaultAgent')}
+            align="end"
+            menuClassName="pref-choice-menu agent-settings-portal"
+            active={preferencesStatus === 'ready' && defaultOptions.length > 0}
+            value={selected?.value ?? defaultPlaceholder()}
+            options={defaultOptions}
+            onChange={(id) => void updatePreferences({ defaultProviderId: id })}
+          />
+        </div>
         <div className="agent-settings-preference-row" data-setting="settings.agents.permission">
           <span>
             <strong id="agent-permissions-label">{t('settings.agents.permission')}</strong>
@@ -151,7 +212,7 @@ export function AgentSettingsPane({
                 disabled={settingsDisabled}
                 key={mode}
                 type="button"
-                onClick={() => void updatePreferences('permissionMode', { permissionMode: mode })}
+                onClick={() => void updatePreferences({ permissionMode: mode })}
               >
                 {t(`settings.agents.permission.${mode}`)}
               </button>
@@ -159,6 +220,23 @@ export function AgentSettingsPane({
           </div>
         </div>
       </section>
+
+      {saveFailed && (
+        <div className="agent-settings-error" role="alert">
+          {t('settings.agents.saveFailed')}
+        </div>
+      )}
+      {editor && (
+        <AgentLaunchDialog
+          key={editor.revision}
+          provider={editor.provider}
+          trigger={editor.trigger}
+          overrides={preferences.providerOverrides}
+          disabled={settingsDisabled}
+          onSave={(providerOverrides) => onPreferencesChange({ providerOverrides })}
+          onExitComplete={() => setEditor(undefined)}
+        />
+      )}
 
       {catalog.status === 'loading' ? (
         <div className="agent-settings-state" role="status" aria-busy="true">
@@ -182,7 +260,7 @@ export function AgentSettingsPane({
             </div>
           ) : null}
           {groups.unconfirmed.length > 0 ? (
-            <div className="agent-settings-list" role="status">
+            <div className="agent-settings-list settings-group-surface" role="status">
               {groups.unconfirmed.map(renderProvider)}
             </div>
           ) : null}
@@ -224,7 +302,9 @@ export function AgentSettingsPane({
             </button>
           </AgentSettingsSectionHeader>
           {groups.installed.length > 0 ? (
-            <div className="agent-settings-list">{groups.installed.map(renderProvider)}</div>
+            <div className="agent-settings-list settings-group-surface">
+              {groups.installed.map(renderProvider)}
+            </div>
           ) : !groups.checking ? (
             <div className="agent-settings-list__empty">{t('settings.agents.noneInstalled')}</div>
           ) : null}
@@ -233,7 +313,9 @@ export function AgentSettingsPane({
             titleKey="settings.agents.status.missing"
           />
           {groups.missing.length > 0 ? (
-            <div className="agent-settings-list">{groups.missing.map(renderProvider)}</div>
+            <div className="agent-settings-list settings-group-surface">
+              {groups.missing.map(renderProvider)}
+            </div>
           ) : !groups.checking && groups.unconfirmed.length === 0 && groups.installed.length > 0 ? (
             <div className="agent-settings-list__empty">{t('settings.agents.noneMissing')}</div>
           ) : null}
@@ -266,34 +348,22 @@ function AgentSettingsSectionHeader({
 }
 
 function InstalledAgentSettingsRow({
+  children,
   maintenance,
-  defaultProviderId,
-  pendingPreference,
-  preferences,
-  provider,
-  onPreferencesChange
+  disabled,
+  isDefault,
+  provider
 }: {
-  readonly defaultProviderId: string | null
+  readonly children: ReactNode
+  readonly disabled: boolean
+  readonly isDefault: boolean
   readonly maintenance: ReactNode
-  readonly pendingPreference: string | null
-  readonly preferences: AgentProviderPreferencesSnapshot
   readonly provider: AgentProviderDescriptor
-  readonly onPreferencesChange: (
-    key: string,
-    command: UpdateAgentProviderPreferencesCommand
-  ) => Promise<void>
 }) {
   const { t } = useI18n()
-  const [expanded, setExpanded] = useState(false)
-  const disabled = preferences.disabledProviderIds.includes(provider.id)
-  const isDefault = defaultProviderId === provider.id
-  const enabledSelectionMotionRef = useSelectionFeedbackMotion(!disabled)
-  const defaultSelectionMotionRef = useSelectionFeedbackMotion(isDefault)
-  const expandedSelectionMotionRef = useSelectionFeedbackMotion(expanded)
-
   return (
     <article
-      ref={defaultSelectionMotionRef}
+      aria-label={provider.displayName}
       className="agent-settings-row"
       data-default={isDefault || undefined}
       data-disabled={disabled || undefined}
@@ -304,67 +374,17 @@ function InstalledAgentSettingsRow({
         </span>
         <span className="agent-settings-row__identity">
           <strong>{provider.displayName}</strong>
+          {isDefault || disabled ? (
+            <span className="agent-settings-row__badge">
+              {t(disabled ? 'settings.agents.disabled' : 'settings.agents.default')}
+            </span>
+          ) : null}
         </span>
         <span className="agent-settings-row__actions">
           {maintenance}
-          <button
-            ref={enabledSelectionMotionRef}
-            aria-checked={!disabled}
-            aria-label={t('settings.agents.enableAgent', { agent: provider.displayName })}
-            className="agent-settings-enabled settings-action"
-            disabled={pendingPreference !== null}
-            role="switch"
-            type="button"
-            onClick={() =>
-              void onPreferencesChange(`enabled:${provider.id}`, {
-                disabledProviderIds: disabled
-                  ? preferences.disabledProviderIds.filter((id) => id !== provider.id)
-                  : [...preferences.disabledProviderIds, provider.id]
-              })
-            }
-          >
-            <span>{t(disabled ? 'settings.agents.disabled' : 'settings.agents.enabled')}</span>
-          </button>
-          <button
-            aria-pressed={isDefault}
-            className={
-              isDefault ? 'agent-settings-default' : 'agent-settings-default settings-action'
-            }
-            disabled={disabled || isDefault || pendingPreference !== null}
-            type="button"
-            onClick={() =>
-              void onPreferencesChange(`default:${provider.id}`, {
-                defaultProviderId: provider.id
-              })
-            }
-          >
-            {isDefault ? <CheckIcon size={12} weight="bold" aria-hidden="true" /> : null}
-            {t(isDefault ? 'settings.agents.default' : 'settings.agents.setDefault')}
-          </button>
-          {provider.launch ? (
-            <button
-              ref={expandedSelectionMotionRef}
-              aria-expanded={expanded}
-              aria-label={t('settings.agents.editLaunch', { agent: provider.displayName })}
-              className="agent-settings-expand settings-action"
-              type="button"
-              onClick={() => setExpanded((value) => !value)}
-            >
-              <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
-            </button>
-          ) : (
-            <ProviderDocumentationLink provider={provider} />
-          )}
+          {children}
         </span>
       </div>
-      {expanded && provider.launch ? (
-        <AgentLaunchConfigurationEditor
-          pendingPreference={pendingPreference}
-          preferences={preferences}
-          provider={provider}
-          onPreferencesChange={onPreferencesChange}
-        />
-      ) : null}
     </article>
   )
 }
@@ -402,134 +422,14 @@ function AgentInspectionRow({
             </span>
           ) : null}
           {maintenance}
-          {showGuide ? <ProviderDocumentationLink provider={provider} showLabel /> : null}
+          {showGuide ? <ProviderDocumentationLink provider={provider} /> : null}
         </span>
       </div>
     </article>
   )
 }
 
-function AgentLaunchConfigurationEditor({
-  pendingPreference,
-  preferences,
-  provider,
-  onPreferencesChange
-}: {
-  readonly pendingPreference: string | null
-  readonly preferences: AgentProviderPreferencesSnapshot
-  readonly provider: AgentProviderDescriptor
-  readonly onPreferencesChange: (
-    key: string,
-    command: UpdateAgentProviderPreferencesCommand
-  ) => Promise<void>
-}) {
-  const { t } = useI18n()
-  const launch = provider.launch!
-  const override = preferences.providerOverrides[provider.id]
-  const [executable, setExecutable] = useState(override?.executable ?? launch.executable)
-  const [argumentsText, setArgumentsText] = useState(override?.argumentsText ?? '')
-  const [environmentText, setEnvironmentText] = useState(
-    formatEnvironment(override?.environment ?? {})
-  )
-  const [error, setError] = useState<string | null>(null)
-
-  const save = async (): Promise<void> => {
-    const environment = parseEnvironment(environmentText)
-    if (!environment) {
-      setError(t('settings.agents.environmentInvalid'))
-      return
-    }
-    setError(null)
-    const nextOverride: AgentProviderOverrideSnapshot = {
-      argumentsText,
-      environment,
-      ...(executable.trim() && executable.trim() !== launch.executable
-        ? { executable: executable.trim() }
-        : {})
-    }
-    await onPreferencesChange(`override:${provider.id}`, {
-      providerOverrides: {
-        ...preferences.providerOverrides,
-        [provider.id]: nextOverride
-      }
-    })
-  }
-
-  const reset = async (): Promise<void> => {
-    const providerOverrides = { ...preferences.providerOverrides }
-    delete providerOverrides[provider.id]
-    setError(null)
-    await onPreferencesChange(`override:${provider.id}`, { providerOverrides })
-    setExecutable(launch.executable)
-    setArgumentsText('')
-    setEnvironmentText('')
-  }
-
-  return (
-    <div className="agent-settings-launch-editor">
-      <div className="agent-settings-launch-editor__summary">
-        <code>{formatLaunchSummary(provider, preferences)}</code>
-        <ProviderDocumentationLink provider={provider} />
-      </div>
-      <label>
-        <span>{t('settings.agents.executable')}</span>
-        <input
-          spellCheck={false}
-          value={executable}
-          onChange={(event) => setExecutable(event.target.value)}
-        />
-      </label>
-      <label>
-        <span>{t('settings.agents.arguments')}</span>
-        <input
-          placeholder={launch.defaultArguments.join(' ')}
-          spellCheck={false}
-          value={argumentsText}
-          onChange={(event) => setArgumentsText(event.target.value)}
-        />
-      </label>
-      <label>
-        <span>{t('settings.agents.environment')}</span>
-        <textarea
-          placeholder={formatEnvironment(launch.defaultEnvironment)}
-          rows={Math.max(2, Math.min(5, environmentText.split('\n').length))}
-          spellCheck={false}
-          value={environmentText}
-          onChange={(event) => setEnvironmentText(event.target.value)}
-        />
-      </label>
-      <p>{t('settings.agents.launchHint')}</p>
-      {error ? <div className="agent-settings-launch-editor__error">{error}</div> : null}
-      <div className="agent-settings-launch-editor__actions">
-        <button
-          className="settings-action"
-          disabled={pendingPreference !== null}
-          type="button"
-          onClick={() => void reset()}
-        >
-          <ArrowCounterClockwiseIcon size={12} weight="bold" aria-hidden="true" />
-          {t('settings.agents.resetLaunch')}
-        </button>
-        <button
-          className="agent-settings-launch-editor__save"
-          disabled={pendingPreference !== null}
-          type="button"
-          onClick={() => void save()}
-        >
-          {t('settings.agents.saveLaunch')}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function ProviderDocumentationLink({
-  provider,
-  showLabel = false
-}: {
-  readonly provider: AgentProviderDescriptor
-  readonly showLabel?: boolean
-}) {
+function ProviderDocumentationLink({ provider }: { readonly provider: AgentProviderDescriptor }) {
   const { t } = useI18n()
   if (!provider.documentationUrl) return null
   return (
@@ -540,46 +440,8 @@ function ProviderDocumentationLink({
       rel="noreferrer"
       target="_blank"
     >
-      {showLabel ? t('settings.agents.installGuide') : null}
+      {t('settings.agents.installGuide')}
       <ArrowSquareOutIcon size={13} weight="bold" aria-hidden="true" />
     </a>
   )
-}
-
-function formatLaunchSummary(
-  provider: AgentProviderDescriptor,
-  preferences: AgentProviderPreferencesSnapshot
-): string {
-  const launch = provider.launch
-  if (!launch) return provider.id
-  const override = preferences.providerOverrides[provider.id]
-  const permissionArguments =
-    preferences.permissionMode === 'yolo' ? (launch.permission?.arguments ?? []) : []
-  return [
-    override?.executable ?? launch.executable,
-    ...launch.defaultArguments,
-    ...permissionArguments,
-    override?.argumentsText ?? ''
-  ]
-    .filter(Boolean)
-    .join(' ')
-}
-
-function formatEnvironment(environment: Readonly<Record<string, string>>): string {
-  return Object.entries(environment)
-    .map(([name, value]) => `${name}=${value}`)
-    .join('\n')
-}
-
-function parseEnvironment(value: string): Record<string, string> | null {
-  const environment: Record<string, string> = {}
-  for (const rawLine of value.split('\n')) {
-    const line = rawLine.trim()
-    if (!line) continue
-    const separator = line.indexOf('=')
-    const name = separator < 0 ? '' : line.slice(0, separator).trim()
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return null
-    environment[name] = line.slice(separator + 1)
-  }
-  return environment
 }
