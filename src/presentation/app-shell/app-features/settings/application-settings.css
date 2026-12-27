@@ -362,11 +362,9 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   padding: var(--settings-gutter);
   /* The stable scrollbar occupies part of the end gutter. */
   padding-inline-end: calc(var(--settings-gutter) - var(--settings-scrollbar-width));
-  opacity: var(--application-settings-pane-motion-opacity, 1);
-  transform: translate3d(var(--application-settings-pane-motion-x, 0), 0, 0);
 }
 
-/* Align both transition layers with the sidebar. About keeps its centered layout. */
+/* Align the settings content with the sidebar. About keeps its centered layout. */
 .application-settings-surface:not(:has(.application-settings-picker))
   .application-settings-pane-transition__layer:not([data-application-settings-pane='about']) {
   padding-top: calc(
@@ -374,20 +372,15 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
   );
 }
 
-.application-settings-pane-transition__layer--overlay {
-  position: absolute;
-  inset: 0;
+.application-settings-pane-transition__layer[data-pane-enter] {
+  animation: settings-pane-enter var(--cc-motion-duration-settings-pane) var(--cc-easing-enter);
 }
 
-.application-settings-pane-transition[data-application-settings-pane-direction]:not(
-    [data-application-settings-pane-direction='none']
-  )
-  .application-settings-pane-transition__layer {
-  will-change: opacity, transform;
-}
-
-.application-settings-pane-transition__layer[data-application-settings-pane-role='outgoing'] {
-  pointer-events: none;
+@keyframes settings-pane-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
 .application-settings-pane-transition__layer > * {

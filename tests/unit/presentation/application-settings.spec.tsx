@@ -322,32 +322,38 @@ describe('application settings', () => {
     expect(within(scrollbackOptions).getByRole('radio', { name: '5,000 行' })).toBeChecked()
   })
 
-  it('moves settings panes along the navigation order and keeps outgoing content inert', () => {
+  it('keeps just the selected settings page when switching twice before an animation ends', () => {
     render(<SettingsHarness initiallyOpen />)
+    const indicator = document.querySelector('.application-settings-navigation__selection')
+    const content = screen.getByRole('main')
+    expect(indicator).toHaveAttribute('data-selection-motion-target', 'shortcuts')
 
-    const selectionIndicator = document.querySelector('.application-settings-navigation__selection')
-    expect(selectionIndicator).toHaveAttribute('data-selection-motion-target', 'shortcuts')
+    for (const [name, pane] of [
+      ['终端', 'terminal'],
+      ['用户界面', 'appearance']
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name }))
+      expect(screen.getByRole('heading', { name, level: 2 })).toBeInTheDocument()
+      expect(indicator).toHaveAttribute('data-selection-motion-target', pane)
+      const pages = content.querySelectorAll('[data-application-settings-pane]')
+      expect(pages).toHaveLength(1)
+      expect(pages[0]).toHaveAttribute('data-application-settings-pane', pane)
+    }
+  })
 
-    fireEvent.click(screen.getByRole('button', { name: '终端' }))
-
-    const transition = document.querySelector('.application-settings-pane-transition')
-    const currentPane = document.querySelector('[data-application-settings-pane-role="current"]')
-    const outgoingPane = document.querySelector('[data-application-settings-pane-role="outgoing"]')
-    expect(transition).toHaveAttribute('data-application-settings-pane-direction', 'forward')
-    expect(currentPane).toHaveAttribute('data-application-settings-pane', 'terminal')
-    expect(outgoingPane).toHaveAttribute('data-application-settings-pane', 'shortcuts')
-    expect(outgoingPane).toHaveClass('application-settings-pane-transition__layer--overlay')
-    expect(currentPane).not.toHaveClass('application-settings-pane-transition__layer--overlay')
-    expect(outgoingPane).toHaveAttribute('aria-hidden', 'true')
-    expect(outgoingPane).toHaveAttribute('inert')
-    expect(selectionIndicator).toHaveAttribute('data-selection-motion-target', 'terminal')
-
+  it('keeps the current page during dismissal and opens the initial page next time', () => {
+    render(<SettingsHarness initiallyOpen />)
+    const dialog = screen.getByRole('dialog', { name: '设置' })
     fireEvent.click(screen.getByRole('button', { name: '用户界面' }))
-
-    expect(transition).toHaveAttribute('data-application-settings-pane-direction', 'backward')
-    expect(
-      document.querySelector('[data-application-settings-pane-role="current"]')
-    ).toHaveAttribute('data-application-settings-pane', 'appearance')
+    const page = dialog.querySelector('[data-application-settings-pane="appearance"]')
+    expect(page).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'closing')
+    expect(page).toBeInTheDocument()
+    fireEvent.transitionEnd(dialog, { propertyName: 'opacity' })
+    fireEvent.click(screen.getByRole('button', { name: '设置' }))
+    expect(screen.getByRole('heading', { name: '快捷键', level: 2 })).toBeInTheDocument()
+    expect(document.querySelector('[data-pane-enter]')).toBeNull()
   })
 
   it('switches terminal construction between progressive and simultaneous presentation', () => {
@@ -362,7 +368,7 @@ describe('application settings', () => {
   })
 
   it.each(['用户界面', '终端'])(
-    'opens %s at the top without moving either exiting pane',
+    'opens %s at the top and retains scroll only within the same page',
     (page) => {
       render(<SettingsHarness initiallyOpen />)
       const current = () =>
@@ -373,16 +379,13 @@ describe('application settings', () => {
       shortcuts.scrollTop = 140
       fireEvent.click(screen.getByRole('button', { name: page }))
       const next = current()
-      expect(shortcuts).toHaveAttribute('inert')
-      expect(shortcuts.scrollTop).toBe(140)
+      expect(shortcuts).not.toBeInTheDocument()
       expect(next.scrollTop).toBe(0)
       next.scrollTop = 85
       fireEvent.click(screen.getAllByRole('radio').at(-1)!)
       expect(current().scrollTop).toBe(85)
       fireEvent.click(screen.getByRole('button', { name: '快捷键' }))
-      expect(next).toHaveAttribute('inert')
-      expect(next.scrollTop).toBe(85)
-      expect(shortcuts.scrollTop).toBe(140)
+      expect(next).not.toBeInTheDocument()
       expect(current().scrollTop).toBe(0)
     }
   )

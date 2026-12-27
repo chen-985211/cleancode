@@ -141,7 +141,9 @@ describe('desktop window controls and snap layout', () => {
         .click()
       await manage.waitFor()
       await page.getByRole('button', { name: '设置', exact: true }).click()
-      const settings = page.locator('.application-settings-surface')
+      const settings = page.locator(
+        '.application-settings-surface[data-surface-motion-state="open"]'
+      )
       const navigation = settings.getByRole('navigation')
       const content = settings.locator('.application-settings-content')
       await navigation.waitFor()
@@ -152,9 +154,10 @@ describe('desktop window controls and snap layout', () => {
         })
       ).toBe(true)
       await navigation.getByRole('button').last().click()
-      await content
-        .locator('[data-application-settings-pane-direction="none"] .about-settings-pane')
-        .waitFor()
+      await content.locator('.about-settings-pane').waitFor()
+      await content.locator('[data-application-settings-pane="about"]').evaluate(async (layer) => {
+        await Promise.all(layer.getAnimations().map((animation) => animation.finished))
+      })
       await content.getByRole('heading', { name: 'CleanCode' }).scrollIntoViewIfNeeded()
       await page.screenshot({
         path: 'test-results/window-controls/' + process.platform + '-minimum-settings.png'

@@ -1,6 +1,5 @@
 import { createProjectReorderSpringController } from '../../../src/contexts/project/presentation/motion/projectReorderMotion'
 import { createWorkspaceArchiveFillMotion } from '../../../src/contexts/project/presentation/motion/workspaceArchiveFillMotion'
-import { createApplicationSettingsPaneMotionController } from '../../../src/presentation/app-shell/app-features/settings/applicationSettingsPaneMotion'
 import { createProjectSidebarMotionController } from '../../../src/presentation/app-shell/shell/project-sidebar/projectSidebarMotion'
 import { createCanvasMenuMotionController } from '../../../src/presentation/app-shell/workbench/menus/canvasMenuMotion'
 import { createMinimapPanelMotionController } from '../../../src/presentation/app-shell/workbench/minimap/minimapPanelMotion'
@@ -110,29 +109,6 @@ const cases: ReadonlyArray<{ name: string; start: StartMotion }> = [
       controller.intentChanged(element, { expanded: true, reducedMotion: false, onSettled: noop })
       return {
         read: () => cssNumber(element, '--canvas-minimap-panel-height'),
-        dispose: controller.dispose
-      }
-    }
-  },
-  {
-    name: 'settings pane',
-    start(element) {
-      const controller = createApplicationSettingsPaneMotionController()
-      controller.layersChanged(
-        [
-          {
-            id: 'canvas',
-            root: element,
-            initialX: 30,
-            targetX: 0,
-            initialOpacity: 0,
-            targetOpacity: 1
-          }
-        ],
-        { reducedMotion: false, onSettled: noop }
-      )
-      return {
-        read: () => cssNumber(element, '--application-settings-pane-motion-x'),
         dispose: controller.dispose
       }
     }
@@ -297,38 +273,6 @@ it('starts a sidebar reversal at the time of the new intent, including between t
       }
     })
   expect(reverse(145)).toBeCloseTo(reverse(80), 4)
-})
-
-it('gives a new settings layer its own start time while the existing layer continues', () => {
-  const sampleLayers = (includeSecond: boolean, end: number) =>
-    withFrameClock((clock) => {
-      const controller = createApplicationSettingsPaneMotionController()
-      const layer = {
-        id: 'first',
-        root: document.createElement('div'),
-        initialX: 30,
-        targetX: 0,
-        initialOpacity: 0,
-        targetOpacity: 1
-      }
-      const second = { ...layer, id: 'second', root: document.createElement('div') }
-      const intent = { reducedMotion: false, onSettled: noop }
-      controller.layersChanged([layer], intent)
-      if (includeSecond) {
-        clock.paint(60)
-        clock.at(90)
-        controller.layersChanged([layer, second], intent)
-      }
-      clock.paint(end)
-      const result = [layer, second].map(({ root }) =>
-        cssNumber(root, '--application-settings-pane-motion-x')
-      )
-      controller.dispose()
-      return result
-    })
-  const [first, second] = sampleLayers(true, 100)
-  expect(first).toBeCloseTo(sampleLayers(false, 100)[0]!, 4)
-  expect(second).toBeCloseTo(sampleLayers(false, 10)[0]!, 4)
 })
 
 it('times a newly displaced project card independently from another card already moving', () => {
