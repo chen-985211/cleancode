@@ -222,3 +222,94 @@ it('only pins detected or natively chosen shell paths, retaining an unavailable 
   expect(await select('auto')).toMatchObject({ ok: true, value: 'saved' })
   expect(await list()).toMatchObject({ ok: true, value: { selected: 'auto', unavailable: false } })
 })
+
+it('stores only detected or picked browsers, retains missing paths and reads legacy choices', async ({
+  onTestFinished
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), 'desktop-browser-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const file = join(dir, 'desktop-preferences-v1.json')
+  writeFileSync(file, JSON.stringify({ browser: 'chrome', retention: '7' }))
+  const ipc = new FakeIpcMain()
+  const detected = join(dir, 'Google Chrome')
+  const custom = join(dir, 'My Browser')
+  const unexpected = join(dir, 'Another program')
+  const usable = new Set([detected, custom, unexpected])
+  const pick = vi
+    .fn<() => Promise<string | null>>()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(join(dir, 'gone'))
+    .mockResolvedValueOnce(custom)
+  const options = [{ name: 'Google Chrome', path: detected }]
+  const browsers = {
+    pick,
+    service: {
+      isPath: isAbsolute,
+      list: async (choice: string) => ({
+        system: { name: 'Firefox' },
+        options,
+        selected: choice === 'chrome' ? detected : choice,
+        unavailable: choice !== 'system' && choice !== 'chrome' && !usable.has(choice)
+      }),
+      check: async (path: string) => (usable.has(path) ? { name: basename(path), path } : null)
+    }
+  }
+  const register = () =>
+    registerDesktopPreferences(ipc, silentLogger, dir, undefined, undefined, browsers)
+  register()
+  const list = () => ipc.invoke('cleancode:list-browsers', {})
+  const select = (value: unknown) => ipc.invoke('cleancode:select-browser', {}, value)
+  expect(await list()).toMatchObject({
+    ok: true,
+    value: { selected: detected, system: { name: 'Firefox' } }
+  })
+  expect(await ipc.invoke('cleancode:list-browsers', {}, unexpected)).toMatchObject({ ok: false })
+  expect(await select({ path: unexpected })).toMatchObject({ ok: false })
+  expect(await select(unexpected)).toMatchObject({ ok: true, value: 'invalid' })
+  expect(
+    await ipc.invoke('cleancode:preferences-update', {}, { browser: unexpected })
+  ).toMatchObject({ ok: false })
+  expect(pick).not.toHaveBeenCalled()
+  expect(
+    await ipc.invoke('cleancode:preferences-update', {}, { browser: 'firefox' })
+  ).toMatchObject({ ok: false })
+  expect(await select(detected)).toMatchObject({ ok: true, value: 'saved' })
+  expect(await select(null)).toMatchObject({ ok: true, value: 'cancelled' })
+  expect(await select(null)).toMatchObject({ ok: true, value: 'invalid' })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({
+    browser: detected,
+    retention: '7'
+  })
+  expect(await select(null)).toMatchObject({ ok: true, value: 'saved' })
+  let finish!: (value: string | null) => void
+  pick.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+  )
+  const choosing = select(null)
+  await vi.waitFor(() => expect(pick).toHaveBeenCalledTimes(4))
+  expect(await select('system')).toMatchObject({ ok: false })
+  expect(await ipc.invoke('cleancode:preferences-update', {}, { browser: 'system' })).toMatchObject(
+    { ok: false }
+  )
+  expect(await ipc.invoke('cleancode:preferences-update', {}, { awake: true })).toMatchObject({
+    ok: true
+  })
+  finish(custom)
+  expect(await choosing).toMatchObject({ ok: true, value: 'saved' })
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ browser: custom, awake: true })
+  usable.delete(custom)
+  register()
+  expect(await list()).toMatchObject({ ok: true, value: { selected: custom, unavailable: true } })
+  usable.add(custom)
+  expect(await list()).toMatchObject({ ok: true, value: { selected: custom, unavailable: false } })
+  expect(await select(custom)).toMatchObject({ ok: true, value: 'saved' })
+  expect(await select('system')).toMatchObject({ ok: true, value: 'saved' })
+  register()
+  expect(await list()).toMatchObject({
+    ok: true,
+    value: { selected: 'system', unavailable: false }
+  })
+})

@@ -53,7 +53,7 @@ function readRendererDocumentAddress(rawTarget: string): string | null {
   }
 }
 
-function readExternalHttpAddress(rawTarget: string): string | null {
+export function readExternalHttpAddress(rawTarget: string): string | null {
   try {
     const address = new URL(rawTarget)
     return address.protocol === 'http:' || address.protocol === 'https:' ? address.toString() : null

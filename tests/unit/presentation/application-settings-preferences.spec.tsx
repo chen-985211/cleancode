@@ -1,3 +1,4 @@
+import type { DesktopPreferencesApi } from '../../../src/platform/ipc/desktopPreferences'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
 
@@ -27,6 +28,16 @@ it('shows independent tray switches without repeated hints and explains a custom
   vi.stubGlobal('cleancode', {
     preferences: {
       read: async () => defaults,
+      listBrowsers: async () => ({
+        selected: defaults.browser,
+        system: null,
+        unavailable: false,
+        options: [{ name: 'Firefox', path: '/Applications/Firefox.app' }]
+      }),
+      selectBrowser: async (path: string) => {
+        defaults.browser = path
+        return 'saved'
+      },
       update: async (patch: Partial<typeof defaults>) => (defaults = { ...defaults, ...patch })
     }
   })
@@ -53,11 +64,119 @@ it('shows independent tray switches without repeated hints and explains a custom
   expect(minimize).toBeChecked()
   expect(pane.querySelector('.pref-row p')).toBeNull()
   fireEvent.click(browser)
-  fireEvent.click(screen.getByRole('menuitemradio', { name: 'Firefox' }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Firefox/ }))
   expect(await screen.findByText('不可用时改用系统默认浏览器。')).toBeVisible()
   fireEvent.click(browser)
   fireEvent.click(screen.getByRole('menuitemradio', { name: '系统默认' }))
   await waitFor(() => expect(pane.querySelector('.pref-row p')).toBeNull())
+})
+
+it('shows installed browsers by path and preserves custom choices through cancellation, removal and recovery', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const app = { name: 'Safari', path: '/Applications/Safari.app' }
+  const other = { name: 'Google Chrome', path: '/Volumes/Work/Google Chrome.app' }
+  let selected = 'system'
+  let unavailable = false
+  const listBrowsers = vi.fn(async () => ({
+    system: { name: 'Safari' },
+    selected,
+    unavailable,
+    options: unavailable ? [app] : [app, other]
+  }))
+  const selectBrowser = vi.fn<DesktopPreferencesApi['selectBrowser']>(async (path) => {
+    if (!path) return 'cancelled'
+    selected = path
+    return 'saved'
+  })
+  vi.stubGlobal('cleancode', {
+    preferences: {
+      read: async () => ({
+        browser: selected,
+        background: false,
+        awake: false,
+        minimizeToTray: false,
+        loginItem: 'disabled'
+      }),
+      listBrowsers,
+      selectBrowser
+    }
+  })
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '通用' }))
+  const trigger = screen.getByRole('button', { name: '默认浏览器' })
+  await waitFor(() => expect(trigger).toHaveTextContent('系统默认（Safari）'))
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+  const menu = screen.getByRole('menu', { name: '默认浏览器' })
+  expect(within(menu).getByRole('menuitemradio', { name: /系统默认/ })).toHaveFocus()
+  expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(3)
+  expect(screen.queryByText('Firefox')).toBeNull()
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  expect(trigger).toHaveFocus()
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByText(other.path))
+  await waitFor(() => expect(trigger).toHaveTextContent('Google Chrome'))
+  expect(selectBrowser).toHaveBeenCalledWith(other.path)
+  fireEvent.click(trigger)
+  expect(screen.getByText(other.path).closest('button')).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(screen.getByRole('menuitem', { name: '自定义浏览器…' }))
+  await waitFor(() => expect(selectBrowser).toHaveBeenLastCalledWith(null))
+  expect(trigger).toHaveTextContent('Google Chrome')
+  expect(screen.queryByRole('alert')).toBeNull()
+  selectBrowser.mockResolvedValueOnce('invalid')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('menuitem', { name: '自定义浏览器…' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('请选择浏览器应用')
+  expect(trigger).toHaveTextContent('Google Chrome')
+  unavailable = true
+  fireEvent.focus(window)
+  const status = await screen.findByText(/暂时使用系统默认浏览器/)
+  expect(status).toHaveAttribute('role', 'status')
+  expect(status).toHaveTextContent(other.path)
+  expect(trigger).toHaveTextContent(/^Google Chrome$/)
+  fireEvent.click(trigger)
+  expect(screen.getByText(other.path).closest('button')).toBeDisabled()
+  unavailable = false
+  fireEvent.focus(window)
+  await waitFor(() => expect(screen.getByText(other.path).closest('button')).toBeEnabled())
+  expect(trigger).toHaveTextContent('Google Chrome')
+  expect(screen.queryByText(/暂时使用系统默认浏览器/)).toBeNull()
+  expect(selectBrowser).toHaveBeenCalledTimes(3)
+})
+
+it('retries a failed browser scan and identifies an unavailable legacy choice by name', async ({
+  onTestFinished
+}) => {
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const listBrowsers = vi
+    .fn(async () => ({ system: null, selected: 'chrome', options: [], unavailable: true }))
+    .mockRejectedValueOnce(new Error('scan'))
+  vi.stubGlobal('cleancode', {
+    preferences: {
+      read: async () => ({
+        browser: 'chrome',
+        background: false,
+        awake: false,
+        minimizeToTray: false,
+        loginItem: 'disabled'
+      }),
+      listBrowsers
+    }
+  })
+  render(<SettingsHarness initiallyOpen />)
+  fireEvent.click(screen.getByRole('button', { name: '通用' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('无法获取可用的浏览器')
+  const trigger = screen.getByRole('button', { name: '默认浏览器' })
+  fireEvent.click(trigger)
+  await waitFor(() => expect(trigger).toHaveTextContent('Google Chrome'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('menuitemradio', { name: 'Google Chrome' })).toBeDisabled()
+  expect(screen.getByRole('menuitemradio', { name: '系统默认' })).toBeEnabled()
 })
 
 it('shows the confirmed login state, handles rejection and refreshes on focus', async ({
@@ -74,7 +193,18 @@ it('shows the confirmed login state, handles rejection and refreshes on focus', 
     browser: 'system'
   }
   const update = vi.fn(async () => ({ ...preferences }))
-  vi.stubGlobal('cleancode', { preferences: { read: async () => ({ ...preferences }), update } })
+  vi.stubGlobal('cleancode', {
+    preferences: {
+      read: async () => ({ ...preferences }),
+      update,
+      listBrowsers: async () => ({
+        selected: 'system',
+        system: null,
+        options: [],
+        unavailable: false
+      })
+    }
+  })
   render(<SettingsHarness initiallyOpen />)
   fireEvent.click(screen.getByRole('button', { name: '通用' }))
   const launch = screen.getByRole('switch', { name: '开机启动' })

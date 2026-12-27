@@ -11,7 +11,10 @@ const desktopChoices = {
 type DesktopChoices = {
   [K in keyof typeof desktopChoices]: (typeof desktopChoices)[K][number]
 }
-export type DesktopPreferences = Omit<DesktopChoices, 'shell'> & { shell: string }
+export type DesktopPreferences = Omit<DesktopChoices, 'shell' | 'browser'> & {
+  shell: string
+  browser: string
+}
 export type LoginItemState =
   'enabled' | 'disabled' | 'requires-approval' | 'blocked' | 'development' | 'unavailable'
 export type DesktopPreferenceSnapshot = DesktopPreferences & { loginItem: LoginItemState }
@@ -43,7 +46,20 @@ export function isPreferencePatch(value: unknown): value is Partial<DesktopChoic
     )
   )
 }
+export interface BrowserOption {
+  readonly name: string
+  readonly path: string
+}
+export interface BrowserMenu {
+  readonly system: { readonly name: string } | null
+  readonly options: readonly BrowserOption[]
+  readonly selected: string
+  readonly unavailable: boolean
+}
 export interface DesktopPreferencesApi {
+  listBrowsers(): Promise<BrowserMenu>
+  selectBrowser(path: string | null): Promise<'saved' | 'cancelled' | 'invalid'>
+  onBrowserFallback(listener: () => void): () => void
   listShells(): Promise<TerminalShellMenu>
   selectShell(path: string | null): Promise<'saved' | 'cancelled' | 'invalid'>
   onShellFallback(listener: () => void): () => void
