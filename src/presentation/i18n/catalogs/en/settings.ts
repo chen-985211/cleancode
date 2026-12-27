@@ -136,6 +136,8 @@ export const enSettingsMessages = {
     'The selected browser was unavailable. The link opened in your system browser.',
   'settings.browser.loadFailed': 'Could not load available browsers. Reopen the menu to try again.',
   'settings.defaultBrowser': 'System default',
+  'settings.reading': 'Loading…',
+  'settings.retry': 'Retry',
   'settings.saveError': "Couldn't load or save preferences. Try again.",
   'settings.desktopOnly': 'Change these settings in the desktop app.',
 

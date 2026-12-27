@@ -1,3 +1,4 @@
+import { WorkspaceSettingsHarness } from '../../fixtures/presentation/WorkspaceSettingsHarness'
 import type { WorkspaceDefaults } from '../../../src/contexts/project/application/dto/WorkspaceInitializationDetails'
 import { WorkspaceDefaultsDialogLoader } from '../../../src/presentation/app-shell/coordinators/WorkspaceDefaultsControls'
 import { WorkspaceDefaultsAutosave } from '../../../src/presentation/app-shell/coordinators/WorkspaceDefaultsAutosave'
@@ -41,7 +42,8 @@ describe('workspace defaults in application settings', () => {
         autosaveStore={store}
         onResume={vi.fn()}
         onCancel={vi.fn()}
-      />
+      />,
+      { wrapper: WorkspaceSettingsHarness }
     )
     expect(await screen.findByRole('spinbutton', { name: 'Test Agent 数量' })).toHaveValue(2)
     expect(screen.queryByRole('region', { name: '新工作区预览' })).toBeNull()
@@ -154,7 +156,8 @@ describe('workspace defaults in application settings', () => {
           autosaveStore={store}
           onResume={vi.fn()}
           onCancel={vi.fn()}
-        />
+        />,
+        { wrapper: WorkspaceSettingsHarness }
       )
       const pick = await screen.findByRole('button', { name: '选择文件' })
       expect(screen.queryByRole('textbox', { name: '自定义前缀' })).toBeNull()
@@ -248,7 +251,8 @@ describe('workspace defaults in application settings', () => {
         currentProjectId={second.project.id}
         onResume={vi.fn()}
         onCancel={vi.fn()}
-      />
+      />,
+      { wrapper: WorkspaceSettingsHarness }
     )
     const switcher = screen.getByRole('button', { name: '切换项目：Second' })
     expect(switcher).toHaveAccessibleDescription('仅对所选项目的新工作区生效。')

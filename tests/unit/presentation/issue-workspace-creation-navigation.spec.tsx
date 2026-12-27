@@ -1,3 +1,4 @@
+import { WorkspaceSettingsHarness } from '../../fixtures/presentation/WorkspaceSettingsHarness'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { useProjectWorkspaceLifecycle } from '../../../src/presentation/app-shell/coordinators/useProjectWorkspaceLifecycle'
@@ -91,7 +92,9 @@ describe('issue creation while defaults are saving', () => {
         })
         return { ...controller, current, workbenches }
       })
-      render(result.current.workspaceInitialization.renderSettings([origin], vi.fn()))
+      render(result.current.workspaceInitialization.renderSettings([origin], vi.fn()), {
+        wrapper: WorkspaceSettingsHarness
+      })
       fireEvent.click(await screen.findByRole('button', { name: '添加 Agent' }))
       fireEvent.click(screen.getByRole('menuitem', { name: 'Test Agent' }))
       await waitFor(() => expect(save).toHaveBeenCalledOnce())

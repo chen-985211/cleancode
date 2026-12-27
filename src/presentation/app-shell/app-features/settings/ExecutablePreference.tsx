@@ -1,13 +1,11 @@
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { useReducer, useEffect, useRef, useState } from 'react'
+import { useExecutablePreference } from './useDesktopPreferences'
 import type { DesktopPreferencesApi } from '../../../../platform/ipc/desktopPreferences'
 import { useI18n } from '../../../i18n/useI18n'
 import { ChoiceSelect } from '../../../shared/components/ChoiceSelect'
 import { PreferenceRow } from './PreferenceRow'
-import type { MessageKey } from '../../../i18n/messages'
 import './executable-preference.css'
 
-type Menu = Awaited<ReturnType<DesktopPreferencesApi['listShells' | 'listBrowsers']>>
 const labels = {
   shell: {
     titleKey: 'settings.term.shell',
@@ -38,47 +36,24 @@ export function ExecutablePreference({
 }) {
   const { t } = useI18n()
   const copy = labels[kind]
-  const [menu, setMenu] = useState<Menu>()
-  const [error, setError] = useState<MessageKey>()
-  const [revision, refresh] = useReducer((n: number) => n + 1, 0)
-  const writing = useRef(false)
-
-  useEffect(() => {
-    let cancelled = false
-    async function load() {
-      if (writing.current) return
-      try {
-        const next = await (kind === 'browser' ? api.listBrowsers() : api.listShells())
-        if (cancelled || writing.current) return
-        setMenu(next)
-        setError((current) => (current === copy.loadFailed ? undefined : current))
-      } catch {
-        if (!cancelled && !writing.current) setError(copy.loadFailed)
-      }
-    }
-    void load()
-    window.addEventListener('focus', refresh)
-    return () => {
-      cancelled = true
-      window.removeEventListener('focus', refresh)
-    }
-  }, [api, kind, copy, revision])
-
-  async function choose(path: string | null) {
-    if (writing.current) return
-    writing.current = true
-    setError(undefined)
-    try {
-      const result = await (kind === 'browser' ? api.selectBrowser(path) : api.selectShell(path))
-      if (result === 'invalid') setError(copy.invalid)
-    } catch {
-      setError('settings.saveError')
-    } finally {
-      writing.current = false
-      refresh()
-    }
-  }
-
+  const {
+    data: menu,
+    pending,
+    readFailed,
+    failures,
+    refresh,
+    select
+  } = useExecutablePreference(api, kind)
+  const failure = failures.get('selection')
+  const error =
+    failure === 'invalid'
+      ? copy.invalid
+      : failure
+        ? 'settings.saveError'
+        : readFailed
+          ? copy.loadFailed
+          : undefined
+  const loading = !menu && !readFailed
   const automatic = kind === 'browser' ? 'system' : 'auto'
   const selected = menu?.selected ?? automatic
   const legacyBrowser =
@@ -120,14 +95,15 @@ export function ExecutablePreference({
           label={t(copy.titleKey)}
           align="end"
           menuClassName={kind === 'browser' ? 'browser-menu' : 'terminal-shell-menu'}
-          value={selected}
+          active={!loading && !pending.size}
+          value={loading ? t('settings.reading') : selected}
           options={options}
           onOpen={refresh}
-          onChange={(path) => void choose(path)}
+          onChange={(path) => void select(path)}
           action={{
             label: t(copy.custom),
             icon: <PlusIcon size={15} aria-hidden="true" />,
-            onSelect: () => void choose(null)
+            onSelect: () => void select(null)
           }}
         />
       </PreferenceRow>

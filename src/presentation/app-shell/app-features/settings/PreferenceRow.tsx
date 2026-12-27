@@ -70,11 +70,13 @@ export function PreferenceSelect<V extends string>({
 export function PreferenceToggle({
   titleKey,
   checked,
+  disabled,
   change,
   description
 }: {
   titleKey: MessageKey
   checked: boolean
+  disabled?: boolean
   change: (value: boolean) => void
   description?: string
 }) {
@@ -87,6 +89,7 @@ export function PreferenceToggle({
         label={t(titleKey)}
         aria-describedby={descriptionId}
         checked={checked}
+        disabled={disabled}
         onClick={() => change(!checked)}
       />
     </PreferenceRow>

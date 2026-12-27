@@ -216,6 +216,17 @@ div.workspace-defaults-name {
   font-size: 12px;
   color: var(--cc-muted-strong);
 }
+.workspace-defaults-read-status {
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+}
+.workspace-defaults-sections header .workspace-defaults-save-status {
+  margin-top: 0;
+  min-width: 0;
+}
+.workspace-defaults-sections header .workspace-defaults-save-status button {
+  flex-shrink: 0;
+}
 .workspace-defaults-error {
   color: var(--cc-danger);
   line-height: 1.5;

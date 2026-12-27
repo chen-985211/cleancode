@@ -3,6 +3,7 @@ import { matchSearch } from './settingsSearchIndex'
 import { useSettingsSearchTarget } from './useSettingsSearchTarget'
 import { ShortcutFilters, type ShortcutFilter } from './ShortcutFilters'
 import { useThemePreference } from './useThemePreference'
+import { useDesktopSettingsPreload } from './useDesktopPreferences'
 import { useSettingsFontPreload } from './useSettingsFonts'
 import { PreferenceGroup } from './PreferenceRow'
 import {
@@ -153,6 +154,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
     stopRecording()
     setFilter(defaultShortcutFilter)
   }
+  useDesktopSettingsPreload(props.isOpen)
   useSettingsFontPreload(props.isOpen)
   useAgentSettingsPreload(props.isOpen)
 
