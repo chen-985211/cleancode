@@ -496,13 +496,8 @@ body:has(.desktop-window-controls):not(:has(.app-shell--window-full-screen))
     'message message';
   align-items: center;
   column-gap: var(--settings-row-gap);
-  border-bottom: 1px solid var(--cc-divider);
   padding: var(--settings-row-padding) var(--settings-card-inset);
   transition: background var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-}
-
-.shortcut-settings-row:last-child {
-  border-bottom: 0;
 }
 
 .shortcut-settings-row:hover,

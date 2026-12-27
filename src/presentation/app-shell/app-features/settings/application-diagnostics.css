@@ -59,10 +59,6 @@
   padding: var(--settings-row-padding) var(--settings-card-inset);
 }
 
-.application-diagnostics-action + .application-diagnostics-action {
-  border-top: 1px solid var(--cc-border);
-}
-
 .application-diagnostics-action h3 {
   margin: 0 0 var(--settings-description-gap);
   color: var(--cc-foreground);

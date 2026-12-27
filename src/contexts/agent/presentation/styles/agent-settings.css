@@ -12,10 +12,6 @@
   padding: var(--settings-row-padding) var(--settings-card-inset);
 }
 
-.agent-settings-preference-row + .agent-settings-preference-row {
-  border-top: 1px solid var(--cc-divider);
-}
-
 .agent-settings-preference-row strong {
   color: var(--cc-foreground);
   font-size: 14px;

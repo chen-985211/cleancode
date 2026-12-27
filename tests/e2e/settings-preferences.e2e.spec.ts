@@ -109,12 +109,20 @@ describe('application preferences in the desktop runtime', () => {
       const button = (name: string) => page.getByRole('button', { name, exact: true })
       const nav = page.getByRole('navigation', { name: '设置导航' })
       const current = page.locator('[data-application-settings-pane-role="current"]')
-      const waitForPane = () =>
-        current.evaluate(async (layer) => {
+      const checkPane = async () => {
+        const dividers = await current.evaluate(async (layer) => {
           await Promise.all(layer.getAnimations().map((animation) => animation.finished))
+          const rows = layer.querySelectorAll(
+            '.settings-group-surface > *, .pref-row, .workspace-copy-list li, .application-diagnostics-action'
+          )
+          return Array.from(rows)
+            .filter((row) => getComputedStyle(row).borderBlockWidth !== '0px')
+            .map((row) => row.getAttribute('data-setting') ?? row.className)
         })
+        expect(dividers).toEqual([])
+      }
       const capture = async (name: string) => {
-        await waitForPane()
+        await checkPane()
         await page
           .locator('#application-settings-dialog[data-surface-motion-state="open"]')
           .waitFor()
@@ -175,7 +183,7 @@ describe('application preferences in the desktop runtime', () => {
       const pane = async (name: string) => {
         await nav.getByRole('button', { name, exact: true }).click()
         await page.getByRole('heading', { name, exact: true }).waitFor()
-        await waitForPane()
+        await checkPane()
         const top = await current.evaluate(
           (layer) => layer.firstElementChild!.getBoundingClientRect().top
         )
@@ -188,17 +196,16 @@ describe('application preferences in the desktop runtime', () => {
           inset:
             row.firstElementChild!.getBoundingClientRect().left -
             card.getBoundingClientRect().left -
-            card.clientLeft,
-          divider: getComputedStyle(row).borderTopWidth
+            card.clientLeft
         }))
       )
       expect(rowLayout).toEqual([
-        { name: '语言', height: 48, inset: 14, divider: '0px' },
-        { name: '开机启动', height: 48, inset: 14, divider: '1px' },
-        { name: '最小化到系统托盘', height: 48, inset: 14, divider: '1px' },
-        { name: '关闭到系统托盘', height: 48, inset: 14, divider: '1px' },
-        { name: 'Agent 工作时防止休眠', height: 48, inset: 14, divider: '1px' },
-        { name: '默认浏览器', height: 48, inset: 14, divider: '1px' }
+        { name: '语言', height: 48, inset: 14 },
+        { name: '开机启动', height: 48, inset: 14 },
+        { name: '最小化到系统托盘', height: 48, inset: 14 },
+        { name: '关闭到系统托盘', height: 48, inset: 14 },
+        { name: 'Agent 工作时防止休眠', height: 48, inset: 14 },
+        { name: '默认浏览器', height: 48, inset: 14 }
       ])
       const login = current.getByRole('switch', { name: '开机启动' })
       expect(await login.isDisabled()).toBe(true)
