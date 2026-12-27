@@ -29,12 +29,18 @@ describe('Agent maintenance in the desktop runtime', () => {
       const bin = join(home, 'fake-bin')
       await mkdir(bin)
       const environment = await createManagerEnvironment(home, bin)
-      const app = await launchApp(workbench, { environment })
+      // Let Windows bootstrap Electron with its real system paths and user profile.
+      // Apply the isolated CLI search path in the main process before app code runs.
+      const app = await launchApp(
+        workbench,
+        process.platform === 'win32' ? { mainProcessEnvironment: environment } : { environment }
+      )
       resources.electronApp = app
       const page = await app.firstWindow()
       resources.page = page
       // Report the blocked UI step and capture diagnostics before the scenario deadline.
       page.setDefaultTimeout(15_000)
+      expect(await app.evaluate(() => process.env.PATH)).toBe(environment.PATH)
       const button = (name: string) => page.getByRole('button', { name, exact: true })
       await button('添加项目').click()
       await button('设置').click()
@@ -44,7 +50,6 @@ describe('Agent maintenance in the desktop runtime', () => {
         .click()
       const install = button('安装 GitHub Copilot')
       await install.waitFor()
-      expect(await app.evaluate(() => process.env.PATH)).toBe(environment.PATH)
       await install.click()
       const configure = button('配置 GitHub Copilot')
       await configure.waitFor()
@@ -82,7 +87,10 @@ describe('Agent maintenance in the desktop runtime', () => {
   )
 })
 
-async function createManagerEnvironment(home: string, bin: string) {
+async function createManagerEnvironment(
+  home: string,
+  bin: string
+): Promise<Record<string, string>> {
   if (process.platform === 'win32') {
     // npm installs both launchers. The POSIX one must never win on Windows.
     await writeFile(join(bin, 'npm'), '#!/bin/sh\nexit 1')
@@ -105,8 +113,7 @@ async function createManagerEnvironment(home: string, bin: string) {
     if (!gitBin) throw new Error('Git is required for the test workspace')
     return {
       PATH: [bin, system, join(system, 'WindowsPowerShell', 'v1.0'), gitBin].join(delimiter),
-      HOME: home,
-      USERPROFILE: home
+      HOME: home
     }
   }
   const shell = join(bin, 'shell')
