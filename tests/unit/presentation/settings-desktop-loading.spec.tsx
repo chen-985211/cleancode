@@ -105,6 +105,27 @@ it('retains confirmed values during stale scans and coalesces menu entry with th
   expect(button('默认浏览器')).toHaveTextContent('Safari')
 })
 
+it.each([
+  ['Safari浏览器', 'Safari'],
+  ['Safari 瀏覽器', 'Safari'],
+  ['Google Chrome 浏览器', 'Google Chrome'],
+  ['Microsoft Edge Browser', 'Microsoft Edge'],
+  ['Firefox', 'Firefox'],
+  ['Tor Browser', 'Tor Browser']
+])(
+  'shows the same system browser label on the button and in the menu for %s',
+  async (name, label) => {
+    const api = setup()
+    api.listBrowsers.mockResolvedValue({ ...menu(browser), system: { name }, selected: 'system' })
+    render(<SettingsHarness initiallyOpen />)
+    click('通用')
+    const expected = `系统默认（${label}）`
+    await waitFor(() => expect(button('默认浏览器')).toHaveTextContent(expected))
+    click('默认浏览器')
+    expect(screen.getByRole('menuitemradio', { name: expected })).toBeChecked()
+  }
+)
+
 it('refreshes browser suggestions when the system default changes and keeps a pinned choice', async () => {
   const api = setup()
   const chrome = { name: 'Google Chrome', path: '/Applications/Google Chrome.app' }

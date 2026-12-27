@@ -47,23 +47,24 @@ const commonShells = [
   [/^(?:pwsh|powershell)(?:\.exe)?$/iu, 'powershell']
 ] as const
 
-function browserKey(name: string) {
+function browserIdentity(name: string) {
   const label = name.trim().replace(/\s*(?:浏览器|瀏覽器|browser)$/iu, '')
   // Icons can match a prefix, but Chrome Canary and Chrome are separate installations.
   for (const [pattern, brand] of browserBrands) {
-    if (pattern.exec(label)?.[0] === label) return brand
+    if (pattern.exec(label)?.[0] === label) return { key: brand, label }
   }
-  return name.trim().toLowerCase()
+  return { key: name.trim().toLowerCase(), label: name }
 }
 
 function listedBrowsers(
   options: readonly BrowserOption[],
-  systemName: string | undefined,
+  systemKey: string | undefined,
   selected: string
 ) {
-  if (!systemName) return options
-  const system = browserKey(systemName)
-  return options.filter(({ name, path }) => path === selected || browserKey(name) !== system)
+  if (!systemKey) return options
+  return options.filter(
+    ({ name, path }) => path === selected || browserIdentity(name).key !== systemKey
+  )
 }
 
 function listedShells(
@@ -154,17 +155,20 @@ export function ExecutablePreference({
     }
   }
   const available = menu?.options ?? []
+  const systemName = menu?.system?.name
+  const systemBrowser = kind === 'browser' && systemName ? browserIdentity(systemName) : undefined
+  const systemLabel = systemBrowser?.label ?? systemName
   const listed =
     kind === 'shell'
-      ? listedShells(available, menu?.system?.name, selected)
-      : listedBrowsers(available, menu?.system?.name, selected)
+      ? listedShells(available, systemName, selected)
+      : listedBrowsers(available, systemBrowser?.key, selected)
   const installed = listed.map(({ name, path }) => option(name, path))
   const missing = menu?.unavailable ? option(missingName, selected, true) : undefined
   const options = [
     {
       value: automatic,
-      label: menu?.system ? t(copy.system, { name: menu.system.name }) : t(copy.fallback),
-      icon: <ExecutableIcon kind={kind} name={menu?.system?.name} />
+      label: systemLabel ? t(copy.system, { name: systemLabel }) : t(copy.fallback),
+      icon: <ExecutableIcon kind={kind} name={systemLabel} />
     },
     ...installed,
     ...(missing ? [missing] : [])
