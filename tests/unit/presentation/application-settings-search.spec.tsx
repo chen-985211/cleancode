@@ -1,4 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { I18nContext } from '../../../src/presentation/i18n/useI18n'
+import { translate, type Translate } from '../../../src/presentation/i18n/messages'
+import * as shortcuts from '../../../src/presentation/app-shell/app-features/shortcuts/applicationShortcuts'
 import { I18nProvider } from '../../../src/presentation/i18n/I18nProvider'
 import { SettingsHarness } from '../../fixtures/presentation/SettingsHarness'
 
@@ -203,4 +206,76 @@ it('keeps Escape inside a search field when the clear button has keyboard focus'
   fireEvent.keyDown(clearLocal, { key: 'Escape' })
   expect(local).toHaveFocus()
   expect(local).toHaveValue('')
+})
+
+it('prepares built-in search labels on focus and reuses them until the language changes', () => {
+  const zh = vi.fn<Translate>((key, args) => translate('zh-CN', key, args))
+  const en = vi.fn<Translate>((key, args) => translate('en', key, args))
+  const view = (locale: 'zh-CN' | 'en') => (
+    <I18nContext value={{ locale, t: locale === 'en' ? en : zh, selectLocale: vi.fn() }}>
+      <SettingsHarness initiallyOpen />
+    </I18nContext>
+  )
+  const { rerender } = render(view('zh-CN'))
+  const reads = () => zh.mock.calls.filter(([key]) => key === 'settings.search.startup').length
+  expect(reads()).toBe(0)
+  const input = screen.getByRole('combobox', { name: '搜索设置' })
+  act(() => input.focus())
+  expect(reads()).toBe(1)
+  search('自启动')
+  expect(screen.getByRole('option', { name: '开机启动' })).toHaveAccessibleDescription('通用')
+  search('字体')
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  fireEvent.keyDown(input, { key: 'Escape' })
+  const dialog = screen.getByRole('dialog')
+  fireEvent.click(button('返回工作区'))
+  fireEvent.transitionEnd(dialog, { propertyName: 'opacity' })
+  expect(input).not.toBeInTheDocument()
+  fireEvent.click(button('设置'))
+  search('终端 字体')
+  expect(reads()).toBe(1)
+  rerender(view('en'))
+  expect(screen.queryByRole('option')).toBeNull()
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'TeRMiNAL  font' } })
+  expect(screen.getByRole('option', { name: 'Terminal font' })).toHaveAccessibleDescription(
+    'Terminal'
+  )
+  expect(en.mock.calls.filter(([key]) => key === 'settings.search.startup')).toHaveLength(1)
+})
+
+it('leaves shortcut work dormant until needed and reuses the command labels while filtering and recording', ({
+  onTestFinished
+}) => {
+  const defaults = vi.spyOn(shortcuts, 'getDefaultApplicationShortcutBindings')
+  onTestFinished(() => {
+    defaults.mockRestore()
+  })
+  const t = vi.fn<Translate>((key, args) => translate('zh-CN', key, args))
+  const reads = () =>
+    t.mock.calls.filter(([key]) => key === 'settings.shortcuts.command.createTerminal').length
+  const view = (platform: 'mac' | 'other') => (
+    <I18nContext value={{ locale: 'zh-CN', t, selectLocale: vi.fn() }}>
+      <SettingsHarness platform={platform} />
+    </I18nContext>
+  )
+  const { rerender } = render(view('mac'))
+  expect(reads()).toBe(0)
+  expect(defaults).not.toHaveBeenCalled()
+  fireEvent.click(button('设置'))
+  const local = screen.getByRole('searchbox', { name: '搜索快捷键' })
+  fireEvent.change(local, { target: { value: '新建' } })
+  fireEvent.change(local, { target: { value: '新建终端' } })
+  fireEvent.click(button('修改“新建终端”快捷键'))
+  expect(reads()).toBe(1)
+  expect(defaults).toHaveBeenCalledOnce()
+  rerender(view('other'))
+  expect(defaults).toHaveBeenLastCalledWith('other')
+  fireEvent.keyDown(button('修改“新建终端”快捷键'), { key: 'J', ctrlKey: true })
+  expect(button('修改“新建终端”快捷键')).toHaveTextContent('CtrlJ')
+  fireEvent.click(button('通知'))
+  t.mockClear()
+  defaults.mockClear()
+  rerender(view('mac'))
+  expect(reads()).toBe(0)
+  expect(defaults).not.toHaveBeenCalled()
 })

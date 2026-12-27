@@ -111,7 +111,10 @@ export function AppShell({
     effectiveAgentProviderId,
     enabledCreatableAgentProviders
   } = agentCreation
-  const shortcutTooltips = createApplicationShortcutTooltipLabels(bindings, shortcutPlatform, t)
+  const shortcutTooltips = useMemo(
+    () => createApplicationShortcutTooltipLabels(bindings, shortcutPlatform, t),
+    [bindings, shortcutPlatform, t]
+  )
   const [layoutCommitQueue] = useState(createWorkbenchNodeLayoutCommitQueue)
   const reactFlowInstanceRef = useRef<ReactFlowInstance<WorkbenchFlowNode, Edge> | null>(null)
   const canvasSizeRef = useRef({ width: 0, height: 0 })

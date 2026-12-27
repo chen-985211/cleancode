@@ -1,8 +1,12 @@
 import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
 import { XCircleIcon } from '@phosphor-icons/react/dist/csr/XCircle'
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../../../i18n/useI18n'
-import { paneTitles, searchSettings, type SearchDestination } from './settingsSearchIndex'
+import {
+  prepareSettingsSearch,
+  searchSettings,
+  type SearchDestination
+} from './settingsSearchIndex'
 import './settings-search.css'
 
 export function SettingsSearch({
@@ -26,16 +30,18 @@ export function SettingsSearch({
   const toggle = useRef<HTMLButtonElement>(null)
   const id = useId()
   const searching = !!query.trim()
-  const results = searching ? searchSettings(query, t) : []
-  const current = results[index]
+  const results = useMemo(() => (searching ? searchSettings(query, t) : []), [query, searching, t])
+  const activeIndex = index < results.length ? index : 0
+  const current = results[activeIndex]
   const optionId = (i: number) => id + '-' + i
   const showInput = !compact || expanded
   useLayoutEffect(() => {
     if (expanded) input.current?.focus()
   }, [expanded])
   useLayoutEffect(() => {
-    if (searching) document.getElementById(id + '-' + index)?.scrollIntoView?.({ block: 'nearest' })
-  }, [index, query, searching, id])
+    if (searching)
+      document.getElementById(id + '-' + activeIndex)?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeIndex, results, searching, id])
 
   function change(value: string) {
     setQuery(value)
@@ -94,8 +100,9 @@ export function SettingsSearch({
               value={query}
               aria-expanded={searching}
               aria-controls={searching ? id : undefined}
-              aria-activedescendant={current ? optionId(index) : undefined}
+              aria-activedescendant={current ? optionId(activeIndex) : undefined}
               onFocus={() => {
+                prepareSettingsSearch(t)
                 setExpanded(true)
                 onSearch()
               }}
@@ -116,7 +123,7 @@ export function SettingsSearch({
                 } else if (results.length && (key === 'ArrowDown' || key === 'ArrowUp')) {
                   event.preventDefault()
                   setIndex(
-                    (index + (key === 'ArrowDown' ? 1 : -1) + results.length) % results.length
+                    (activeIndex + (key === 'ArrowDown' ? 1 : -1) + results.length) % results.length
                   )
                 }
               }}
@@ -151,13 +158,13 @@ export function SettingsSearch({
               key={result.item ?? result.pane}
               role="option"
               id={optionId(i)}
-              aria-selected={index === i}
+              aria-selected={activeIndex === i}
               aria-label={result.label}
-              aria-description={result.item ? t(paneTitles[result.pane]) : undefined}
+              aria-description={result.category}
               onClick={() => choose(result)}
             >
               <span>{result.label}</span>
-              {result.item && <small>{t(paneTitles[result.pane])}</small>}
+              {result.category && <small>{result.category}</small>}
             </div>
           ))}
         </div>
