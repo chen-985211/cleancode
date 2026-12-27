@@ -5,7 +5,7 @@ import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockw
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type {
   AgentProviderAvailability,
@@ -26,10 +26,7 @@ import { useAgentProviderCatalog } from '../view-models/useAgentProviderCatalog'
 
 const defaultPreferences = defaultAgentProviderPreferences
 
-type InspectionState =
-  | { readonly status: 'checking' }
-  | { readonly availability: AgentProviderAvailability; readonly status: 'ready' }
-  | { readonly status: 'unavailable' }
+type InspectionState = AgentProviderAvailability['status'] | 'unavailable' | 'timed_out'
 
 export function AgentSettingsPane({
   defaultProviderId,
@@ -50,52 +47,49 @@ export function AgentSettingsPane({
   const catalog = useAgentProviderCatalog()
   const [inspections, setInspections] = useState<Record<string, InspectionState>>({})
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const request = useRef(0)
+  const request = useRef<symbol | null>(null)
   const [pendingPreference, setPendingPreference] = useState<string | null>(null)
   const [permissionSelectionContainerRef, permissionSelectionIndicatorRef] =
     useSelectionIndicatorMotion(preferences.permissionMode)
 
   const inspectProviders = useCallback(
     async (providers: readonly AgentProviderDescriptor[]): Promise<void> => {
-      const revision = ++request.current
+      const revision = Symbol()
+      request.current = revision
       const inspect = window.cleancode?.inspectAgentProvider
-      if (!inspect) {
-        setInspections(
-          Object.fromEntries(
-            providers.map((provider) => [provider.id, { status: 'unavailable' } as const])
-          )
-        )
-        return
-      }
-      // Keep the last result while refreshing so editors do not lose focus or drafts.
-      setInspections((previous) =>
-        Object.fromEntries(providers.map(({ id }) => [id, previous[id] ?? { status: 'checking' }]))
-      )
-      const results = await Promise.all(
-        providers.map(async (provider): Promise<readonly [string, InspectionState]> => {
+      // Keep mounted editors and drafts during refresh. Publish each result as it arrives.
+      await Promise.all(
+        providers.map(async ({ id }) => {
+          let status: InspectionState
           try {
-            return [
-              provider.id,
-              {
-                availability: await inspect({ providerId: provider.id }),
-                status: 'ready'
-              }
-            ]
+            const result = await inspect?.({ providerId: id })
+            status =
+              result?.status === 'temporarily_unavailable' && result.reason === 'timed_out'
+                ? 'timed_out'
+                : (result?.status ?? 'unavailable')
           } catch {
-            return [provider.id, { status: 'unavailable' }]
+            status = 'unavailable'
+          }
+          if (revision === request.current) {
+            setInspections((previous) =>
+              previous[id] === status ? previous : { ...previous, [id]: status }
+            )
           }
         })
       )
-      if (revision !== request.current) return
-      setInspections(Object.fromEntries(results))
     },
     []
   )
 
   useEffect(() => {
     if (catalog.status !== 'ready') return undefined
-    const timeout = window.setTimeout(() => void inspectProviders(catalog.providers), 0)
-    return () => window.clearTimeout(timeout)
+    const timeout = window.setTimeout(() => {
+      if (!request.current) void inspectProviders(catalog.providers)
+    }, 0)
+    return () => {
+      window.clearTimeout(timeout)
+      request.current = null
+    }
   }, [catalog, inspectProviders])
 
   const updatePreferences = useCallback(
@@ -112,40 +106,45 @@ export function AgentSettingsPane({
 
   const groups = useMemo(() => {
     const installed: AgentProviderDescriptor[] = []
-    const available: AgentProviderDescriptor[] = []
-    const moreInstalled: AgentProviderDescriptor[] = []
-    const moreAvailable: AgentProviderDescriptor[] = []
+    const missing: AgentProviderDescriptor[] = []
+    const unconfirmed: AgentProviderDescriptor[] = []
+    let checking = false
     if (catalog.status === 'ready') {
       for (const provider of catalog.providers) {
-        const inspection = inspections[provider.id]
-        const additional = provider.catalogGroup === 'additional'
-        if (inspection?.status === 'ready' && inspection.availability.status === 'installed') {
-          ;(additional ? moreInstalled : installed).push(provider)
-        } else {
-          ;(additional ? moreAvailable : available).push(provider)
+        switch (inspections[provider.id]) {
+          case 'installed':
+          case 'upgrade_required':
+            installed.push(provider)
+            break
+          case 'missing':
+            missing.push(provider)
+            break
+          case 'timed_out':
+          case 'temporarily_unavailable':
+          case 'unavailable':
+            unconfirmed.push(provider)
+            break
+          default:
+            checking = true
         }
       }
     }
-    return { installed, available, moreInstalled, moreAvailable }
+    return { installed, missing, unconfirmed, checking }
   }, [catalog, inspections])
-  const moreCount = groups.moreInstalled.length + groups.moreAvailable.length
-  const renderInstalled = (provider: AgentProviderDescriptor) => (
-    <InstalledAgentSettingsRow
-      defaultProviderId={defaultProviderId}
-      key={provider.id}
-      pendingPreference={pendingPreference}
-      preferences={preferences}
-      provider={provider}
-      onPreferencesChange={updatePreferences}
-    />
-  )
-  const renderAvailable = (provider: AgentProviderDescriptor) => (
-    <AvailableAgentSettingsRow
-      inspection={inspections[provider.id]}
-      key={provider.id}
-      provider={provider}
-    />
-  )
+
+  const renderProvider = (provider: AgentProviderDescriptor) =>
+    inspections[provider.id] === 'installed' ? (
+      <InstalledAgentSettingsRow
+        defaultProviderId={defaultProviderId}
+        key={provider.id}
+        pendingPreference={pendingPreference}
+        preferences={preferences}
+        provider={provider}
+        onPreferencesChange={updatePreferences}
+      />
+    ) : (
+      <AgentInspectionRow status={inspections[provider.id]} key={provider.id} provider={provider} />
+    )
 
   const settingsDisabled = preferencesStatus !== 'ready' || pendingPreference !== null
 
@@ -206,10 +205,21 @@ export function AgentSettingsPane({
         </div>
       ) : (
         <div className="agent-settings-catalog">
+          {groups.unconfirmed.length > 0 ? (
+            <div className="agent-settings-list" role="status">
+              {groups.unconfirmed.map(renderProvider)}
+            </div>
+          ) : null}
           <AgentSettingsSectionHeader
             count={groups.installed.length}
             titleKey="settings.agents.installed"
           >
+            {groups.checking ? (
+              <span className="agent-settings-row__status" role="status">
+                <CircleNotchIcon className="agent-settings-spinner" size={12} aria-hidden="true" />
+                {t('settings.agents.checking')}
+              </span>
+            ) : null}
             <button
               className="agent-settings-refresh settings-action"
               disabled={isRefreshing}
@@ -232,68 +242,22 @@ export function AgentSettingsPane({
               {t('settings.agents.refresh')}
             </button>
           </AgentSettingsSectionHeader>
-          <div className="agent-settings-list">
-            {groups.installed.length === 0 ? (
-              <div className="agent-settings-list__empty">{t('settings.agents.noneInstalled')}</div>
-            ) : (
-              groups.installed.map(renderInstalled)
-            )}
-          </div>
-
-          {groups.available.length > 0 ? (
-            <>
-              <AgentSettingsSectionHeader
-                count={groups.available.length}
-                titleKey="settings.agents.available"
-              />
-              <div className="agent-settings-list">{groups.available.map(renderAvailable)}</div>
-            </>
+          {groups.installed.length > 0 ? (
+            <div className="agent-settings-list">{groups.installed.map(renderProvider)}</div>
+          ) : !groups.checking ? (
+            <div className="agent-settings-list__empty">{t('settings.agents.noneInstalled')}</div>
           ) : null}
-          {moreCount > 0 ? (
-            <AdditionalAgentSettings count={moreCount}>
-              {groups.moreInstalled.map(renderInstalled)}
-              {groups.moreAvailable.map(renderAvailable)}
-            </AdditionalAgentSettings>
+          <AgentSettingsSectionHeader
+            count={groups.missing.length}
+            titleKey="settings.agents.status.missing"
+          />
+          {groups.missing.length > 0 ? (
+            <div className="agent-settings-list">{groups.missing.map(renderProvider)}</div>
+          ) : !groups.checking && groups.unconfirmed.length === 0 && groups.installed.length > 0 ? (
+            <div className="agent-settings-list__empty">{t('settings.agents.noneMissing')}</div>
           ) : null}
         </div>
       )}
-    </div>
-  )
-}
-
-function AdditionalAgentSettings({
-  children,
-  count
-}: {
-  readonly children: ReactNode
-  readonly count: number
-}) {
-  const { t } = useI18n()
-  const listId = useId()
-  // Mount on first expansion, then keep editors alive while the list is collapsed.
-  const [state, setState] = useState<'initial' | 'open' | 'closed'>('initial')
-  const expanded = state === 'open'
-  const motionRef = useSelectionFeedbackMotion(expanded)
-  return (
-    <div className="agent-settings-more">
-      <h3>
-        <button
-          ref={motionRef}
-          aria-controls={listId}
-          aria-expanded={expanded}
-          className="agent-settings-more__toggle"
-          data-setting="settings.agents.more"
-          type="button"
-          onClick={() => setState(expanded ? 'closed' : 'open')}
-        >
-          <CaretDownIcon size={13} weight="bold" aria-hidden="true" />
-          {t('settings.agents.more')}
-          <span className="agent-settings-count">{count}</span>
-        </button>
-      </h3>
-      <div className="agent-settings-list" hidden={!expanded} id={listId}>
-        {state !== 'initial' ? children : null}
-      </div>
     </div>
   )
 }
@@ -305,7 +269,7 @@ function AgentSettingsSectionHeader({
 }: {
   readonly children?: ReactNode
   readonly count: number
-  readonly titleKey: 'settings.agents.installed' | 'settings.agents.available'
+  readonly titleKey: 'settings.agents.installed' | 'settings.agents.status.missing'
 }) {
   const { t } = useI18n()
   const title = t(titleKey)
@@ -421,21 +385,15 @@ function InstalledAgentSettingsRow({
   )
 }
 
-function AvailableAgentSettingsRow({
-  inspection,
+function AgentInspectionRow({
+  status,
   provider
 }: {
-  readonly inspection: InspectionState | undefined
+  readonly status: InspectionState
   readonly provider: AgentProviderDescriptor
 }) {
   const { t } = useI18n()
-  const status =
-    !inspection || inspection.status === 'checking'
-      ? t('settings.agents.checking')
-      : inspection.status === 'unavailable'
-        ? t('settings.agents.runtimeUnavailable')
-        : t(`settings.agents.status.${inspection.availability.status}`)
-
+  const showGuide = status === 'missing' || status === 'upgrade_required'
   return (
     <article className="agent-settings-row agent-settings-row--available">
       <div className="agent-settings-row__main">
@@ -446,18 +404,14 @@ function AvailableAgentSettingsRow({
           <strong>{provider.displayName}</strong>
         </span>
         <span className="agent-settings-row__actions">
-          <span className="agent-settings-row__status">
-            {inspection?.status === 'checking' ? (
-              <CircleNotchIcon
-                className="agent-settings-spinner"
-                size={11}
-                weight="bold"
-                aria-hidden="true"
-              />
-            ) : null}
-            {status}
-          </span>
-          <ProviderDocumentationLink provider={provider} showLabel />
+          {status !== 'missing' ? (
+            <span className="agent-settings-row__status">
+              {status === 'unavailable'
+                ? t('settings.agents.runtimeUnavailable')
+                : t(`settings.agents.status.${status}`)}
+            </span>
+          ) : null}
+          {showGuide ? <ProviderDocumentationLink provider={provider} showLabel /> : null}
         </span>
       </div>
     </article>

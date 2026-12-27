@@ -134,25 +134,25 @@ describe('additional Agent Provider contributions', () => {
   })
 
   it('detects command aliases and requires companion executables without running them', async () => {
-    const present = new Set(['/bin/vibe', '/bin/helper'])
+    const present = new Set(['/bin/example', '/bin/helper'])
     const detector = new NodeAgentProviderCommandDetector({
-      executable: 'mistral-vibe',
-      executableAliases: ['vibe'],
+      executable: 'example-cli',
+      executableAliases: ['example'],
       findExecutable: async (command) =>
         present.has(`/bin/${command}`) ? `/bin/${command}` : null,
-      providerId: 'mistral-vibe',
+      providerId: 'example-cli',
       requiredExecutables: ['helper']
     })
 
     await expect(detector.inspect()).resolves.toEqual({
-      providerId: 'mistral-vibe',
+      providerId: 'example-cli',
       status: 'installed',
       version: 'available'
     })
 
     present.delete('/bin/helper')
     await expect(detector.inspect()).resolves.toMatchObject({
-      providerId: 'mistral-vibe',
+      providerId: 'example-cli',
       reason: 'not_found',
       status: 'missing'
     })

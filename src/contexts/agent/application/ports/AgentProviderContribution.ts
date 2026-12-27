@@ -67,8 +67,6 @@ export interface AgentProviderLaunchProfile {
 }
 
 export interface AgentProviderDescriptor {
-  /** Additional entries remain launchable and start collapsed in settings. */
-  readonly catalogGroup?: 'primary' | 'additional'
   readonly capabilities: AgentProviderCapabilities
   readonly displayName: string
   readonly documentationUrl?: string

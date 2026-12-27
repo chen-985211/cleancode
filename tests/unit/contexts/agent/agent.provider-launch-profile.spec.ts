@@ -34,20 +34,20 @@ describe('Agent Provider launch profile resolver', () => {
         configuration: {
           defaultArguments: ['chat', '--tui'],
           defaultEnvironment: { BUILTIN: '1' },
-          executable: 'kiro-cli',
+          executable: 'example-cli',
           permission: { arguments: ['--trust-all-tools'], environment: { TRUST: 'all' } }
         },
         override: {
           argumentsText: '--model "fast model"',
           environment: { BUILTIN: '2', USER_SETTING: 'yes' },
-          executable: '/opt/kiro-cli'
+          executable: '/opt/example-cli'
         },
         permissionMode: 'yolo'
       })
     ).toEqual({
       arguments: ['chat', '--tui', '--trust-all-tools', '--model', 'fast model'],
       environment: { BUILTIN: '2', TRUST: 'all', USER_SETTING: 'yes' },
-      executable: '/opt/kiro-cli'
+      executable: '/opt/example-cli'
     })
   })
 
@@ -57,8 +57,8 @@ describe('Agent Provider launch profile resolver', () => {
         configuration: {
           defaultArguments: ['--interactive'],
           defaultEnvironment: { BASE: '1' },
-          executable: 'goose',
-          permission: { environment: { GOOSE_MODE: 'auto' } }
+          executable: 'example-cli',
+          permission: { environment: { EXAMPLE_MODE: 'auto' } }
         },
         override: {
           argumentsText: '--dangerously-custom',
@@ -70,7 +70,7 @@ describe('Agent Provider launch profile resolver', () => {
     ).toEqual({
       arguments: ['--interactive', '--dangerously-custom'],
       environment: { BASE: '1', CUSTOM: '1' },
-      executable: 'goose'
+      executable: 'example-cli'
     })
   })
 

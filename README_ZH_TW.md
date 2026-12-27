@@ -178,7 +178,7 @@ CleanCode 會偵測本機安裝的命令列工具。各工具支援的功能有�
 
 | 功能                 | 支援的 Agent                             |
 | -------------------- | ---------------------------------------- |
-| 在畫布上啟動本機 CLI | 共 30 種，完整清單見下方                 |
+| 在畫布上啟動本機 CLI | 共 11 種，完整清單見下方                 |
 | 接續先前的對話       | Codex、Claude Code、OpenCode、Pi、Hermes |
 | 使用 CleanCode MCP   | Codex、Claude Code、OpenCode             |
 
@@ -189,7 +189,7 @@ CleanCode 會偵測本機安裝的命令列工具。各工具支援的功能有�
 <details>
 <summary>查看完整 Agent 清單與相關連結</summary>
 
-CleanCode 以終端為基礎，內建 **30 種 Coding Agent** 的啟動設定，並自動偵測本機已安裝的工具，讓你在目前工作區中使用。
+CleanCode 以終端為基礎，內建 **11 種 Coding Agent** 的啟動設定，並自動偵測本機已安裝的工具，讓你在目前工作區中使用。
 
 其他命令列 Agent 也可以直接在畫布終端中執行，繼續使用熟悉的工具與設定。
 
@@ -205,25 +205,6 @@ CleanCode 以終端為基礎，內建 **30 種 Coding Agent** 的啟動設定，
   <a href="https://grok.com/product/build"><img src="./docs/assets/agent-providers/badge-grok.svg" height="30" alt="Grok Build" /></a>
   <a href="https://ampcode.com/manual#install"><img src="./docs/assets/agent-providers/badge-amp.svg" height="30" alt="Amp" /></a>
   <a href="https://omp.sh"><img src="./docs/assets/agent-providers/badge-omp.svg" height="30" alt="OMP" /></a>
-  <a href="https://docs.cline.bot/cline-cli/overview"><img src="./docs/assets/agent-providers/badge-cline.svg" height="30" alt="Cline" /></a>
-  <a href="https://block.github.io/goose/docs/quickstart/"><img src="./docs/assets/agent-providers/badge-goose.svg" height="30" alt="Goose" /></a>
-  <a href="https://aider.chat/docs/"><img src="./docs/assets/agent-providers/badge-aider.svg" height="30" alt="Aider" /></a>
-  <a href="https://docs.continue.dev/guides/cli"><img src="./docs/assets/agent-providers/badge-continue.svg" height="30" alt="Continue" /></a>
-  <a href="https://github.com/charmbracelet/crush"><img src="./docs/assets/agent-providers/badge-crush.svg" height="30" alt="Charm" /></a>
-  <a href="https://kilo.ai/docs/cli"><img src="./docs/assets/agent-providers/badge-kilo.svg" height="30" alt="Kilocode" /></a>
-  <a href="https://github.com/QwenLM/qwen-code"><img src="./docs/assets/agent-providers/badge-qwen-code.svg" height="30" alt="Qwen Code" /></a>
-  <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><img src="./docs/assets/agent-providers/badge-kimi.svg" height="30" alt="Kimi" /></a>
-  <a href="https://docs.factory.ai/cli/getting-started/quickstart"><img src="./docs/assets/agent-providers/badge-droid.svg" height="30" alt="Droid" /></a>
-  <a href="https://kiro.dev/docs/cli/"><img src="./docs/assets/agent-providers/badge-kiro.svg" height="30" alt="Kiro" /></a>
-  <a href="https://github.com/mistralai/mistral-vibe"><img src="./docs/assets/agent-providers/badge-mistral-vibe.svg" height="30" alt="Mistral Vibe" /></a>
-  <a href="https://mimo.xiaomi.com/coder"><img src="./docs/assets/agent-providers/badge-mimo-code.svg" height="30" alt="MiMo Code" /></a>
-  <a href="https://openclaude.gitlawb.com/"><img src="./docs/assets/agent-providers/badge-openclaude.svg" height="30" alt="OpenClaude" /></a>
-  <a href="https://devin.ai/cli"><img src="./docs/assets/agent-providers/badge-devin.svg" height="30" alt="Devin" /></a>
-  <a href="https://docs.augmentcode.com/cli/overview"><img src="./docs/assets/agent-providers/badge-aug.svg" height="30" alt="Auggie" /></a>
-  <a href="https://github.com/autohandai/code-cli"><img src="./docs/assets/agent-providers/badge-autohand.svg" height="30" alt="Autohand Code" /></a>
-  <a href="https://commandcode.ai/docs/quickstart"><img src="./docs/assets/agent-providers/badge-command-code.svg" height="30" alt="Command Code" /></a>
-  <a href="https://github.com/AntigmaLabs/ante-preview"><img src="./docs/assets/agent-providers/badge-ante.svg" height="30" alt="Ante" /></a>
-  <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><img src="./docs/assets/agent-providers/badge-rovo.svg" height="30" alt="Rovo Dev" /></a>
   <img src="./docs/assets/agent-providers/badge-any-cli-agent.svg" height="30" alt="Any CLI Agent" />
 </p>
 

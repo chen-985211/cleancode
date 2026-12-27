@@ -104,52 +104,78 @@ describe('Agent settings pane', () => {
     expect(screen.getAllByText('启用')).toHaveLength(2)
   })
 
-  it('discloses additional Providers without losing launch drafts, default selection or install links', async () => {
-    const extra: AgentProviderDescriptor = {
-      ...createProvider('extra', 'Extra'),
-      catalogGroup: 'additional',
-      launch: { executable: 'extra-cli', defaultArguments: [], defaultEnvironment: {} }
-    }
-    vi.mocked(window.cleancode!.listAgentProviders).mockResolvedValue([
-      codex,
-      extra,
-      { ...openCode, catalogGroup: 'additional' }
-    ])
+  it('shows completed checks immediately without counting pending checks as missing', async () => {
+    let finish!: () => void
+    vi.mocked(window.cleancode!.inspectAgentProvider).mockImplementationOnce(
+      ({ providerId }) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ providerId, status: 'installed', version: 'test' })
+        })
+    )
     render(<AgentSettingsHarness />)
-
-    const toggle = await screen.findByRole('button', { name: /更多 Agent/ })
-    expect(toggle).toHaveAttribute('data-setting', 'settings.agents.more')
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(toggle).toHaveTextContent('2')
-    expect(await screen.findByRole('button', { name: '编辑 Codex 启动配置' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: '编辑 Extra 启动配置' })).toBeNull()
-    expect(screen.queryByRole('link', { name: '打开 OpenCode 文档' })).toBeNull()
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: '打开 OpenCode 文档' })).toBeVisible()
-    const extraRow = screen.getByText('Extra').closest('article')!
-    fireEvent.click(within(extraRow).getByRole('button', { name: '设为默认' }))
-    await waitFor(() => expect(extraRow).toHaveAttribute('data-default', 'true'))
-    fireEvent.click(screen.getByRole('button', { name: '编辑 Extra 启动配置' }))
-    const command = screen.getByRole('textbox', { name: '命令' })
-    fireEvent.change(command, { target: { value: 'draft-cli' } })
-    fireEvent.click(toggle)
-    expect(command).not.toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: '重新检测' })).toBeEnabled())
-    fireEvent.click(toggle)
-    expect(screen.getByRole('textbox', { name: '命令' })).toHaveValue('draft-cli')
-    expect(extraRow).toHaveAttribute('data-default', 'true')
+    expect(await screen.findByText('启用')).toBeVisible()
+    expect(screen.getByRole('heading', { name: /已安装\s*1/ })).toBeVisible()
+    expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+    expect(screen.getByText('正在检测')).toBeVisible()
+    await act(async () => finish())
+    expect(screen.getByRole('heading', { name: /已安装\s*2/ })).toBeVisible()
+    expect(screen.queryByText('正在检测')).toBeNull()
   })
 
-  it('shows the primary catalog, changes the default, and guides missing Providers', async () => {
+  it('counts outdated CLIs as installed and keeps timeouts out of both counts until retry', async () => {
+    vi.mocked(window.cleancode!.inspectAgentProvider)
+      .mockResolvedValueOnce({
+        providerId: codex.id,
+        status: 'temporarily_unavailable',
+        reason: 'timed_out',
+        version: null
+      })
+      .mockResolvedValueOnce({
+        providerId: claude.id,
+        status: 'upgrade_required',
+        version: '1.0',
+        minimumVersion: '2.0',
+        installCommand: 'upgrade'
+      })
+    render(<AgentSettingsHarness />)
+    expect(await screen.findByText('需要升级')).toBeVisible()
+    expect(screen.getByRole('heading', { name: /已安装\s*1/ })).toBeVisible()
+    expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+    expect(screen.getByText('检测超时')).toBeVisible()
+    expect(screen.queryByText('启用')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    expect(await screen.findByRole('heading', { name: /已安装\s*2/ })).toBeVisible()
+    expect(screen.queryByText('检测超时')).toBeNull()
+  })
+
+  it('does not claim everything is installed if a check failed', async () => {
+    const inspect = vi.mocked(window.cleancode!.inspectAgentProvider)
+    inspect.mockRejectedValueOnce(new Error('no response'))
+    inspect.mockResolvedValueOnce({ providerId: claude.id, status: 'installed', version: '1' })
+    inspect.mockResolvedValueOnce({ providerId: openCode.id, status: 'installed', version: '1' })
+    render(<AgentSettingsHarness />)
+    expect(await screen.findByText('检测不可用')).toBeVisible()
+    expect(screen.getByRole('heading', { name: /未安装\s*0/ })).toBeVisible()
+    expect(screen.queryByText('全部 Agent 均已安装')).toBeNull()
+    inspect.mockImplementation(async ({ providerId }) => ({
+      providerId,
+      status: 'installed',
+      version: '1'
+    }))
+    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    expect(await screen.findByText('全部 Agent 均已安装')).toBeVisible()
+    expect(screen.getByRole('heading', { name: /已安装\s*3/ })).toBeVisible()
+    expect(screen.queryByText('检测不可用')).toBeNull()
+  })
+
+  it('groups the catalog by installation, changes the default, and guides missing Providers', async () => {
     render(<AgentSettingsHarness />)
 
     await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))
     expect(screen.getByText('Codex')).toBeVisible()
-    expect(screen.getByText('已安装')).toBeVisible()
-    expect(screen.getByText('可安装')).toBeVisible()
-    expect(await screen.findByText('未安装')).toBeVisible()
+    expect(screen.getByRole('heading', { name: /已安装\s*2/ })).toBeVisible()
+    expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: /更多 Agent/ })).toBeNull()
     expect(screen.queryByText('hidden-version')).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: '打开 OpenCode 文档' })).toHaveAttribute(
       'href',

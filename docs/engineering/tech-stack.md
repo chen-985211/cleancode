@@ -24,7 +24,7 @@
 | 状态管理       | React 本地状态与 hooks；当前没有集中式状态库                                        |
 | 进程通信       | Electron IPC、主进程事件、本机 Unix socket / Windows named pipe 长度帧协议          |
 | 持久化         | Node.js 文件系统、版本化 JSON 与 JSONL                                              |
-| Agent CLI      | 内建 30 个 Provider 的 catalog、可选 Provider contributions、node-pty               |
+| Agent CLI      | 内建 11 个 Provider 的 catalog、可选 Provider contributions、node-pty               |
 | Agent 工具协议 | 本机 HTTP JSON-RPC 上的 MCP                                                         |
 | 测试           | Vitest、Testing Library、Playwright                                                 |
 
@@ -139,7 +139,7 @@ Windows PowerShell/Profile 正常加载后由启动 bootstrap 在 `FullLanguage`
 
 ## Agent 集成
 
-当前 registry 内建 30 个 Agent Provider。Codex、Claude Code 和 OpenCode 提供专用增强 contribution；Pi 与 Hermes 在基础终端 contribution 上组合会话身份捕获、精确恢复和结构化活动通知，其余项目提供 PATH 检测、交互启动命令、离线品牌图标与官方文档。每个稳定 Agent 在创建时固定一个 Provider；同一工作区可以同时运行多个 Agent，不提供 Provider 切换。通用 Agent 流程只依赖 registry contribution；fresh session、session-ref codec、恢复、身份捕获、活动跟踪、launch instructions 与 CleanCode MCP 支持均由 Provider 如实声明并提供对应实现。
+当前 registry 内建 11 个 Agent Provider。Codex、Claude Code 和 OpenCode 提供专用增强 contribution；Pi 与 Hermes 在基础终端 contribution 上组合会话身份捕获、精确恢复和结构化活动通知，其余项目提供 PATH 检测、交互启动命令、离线品牌图标与官方文档。每个稳定 Agent 在创建时固定一个 Provider；同一工作区可以同时运行多个 Agent，不提供 Provider 切换。通用 Agent 流程只依赖 registry contribution；fresh session、session-ref codec、恢复、身份捕获、活动跟踪、launch instructions 与 CleanCode MCP 支持均由 Provider 如实声明并提供对应实现。
 
 registry descriptor 集合是完整的受支持 Provider catalog；专用 discovery 用例通过共享 `AgentProviderAvailabilityService` 检查该 catalog，只把 `installed` Provider 投影为可创建结果。共享服务合并并发检查、缓存易失快照并支持显式刷新；Agent 创建在持久化前执行新的可用性检查，已有持久化 Agent 则不因当前 CLI 不可用而从工作区消失。新工作区始终原子初始化为空 Agent 列表，只有用户明确执行新建操作后才检查 Provider 并创建 Agent。
 

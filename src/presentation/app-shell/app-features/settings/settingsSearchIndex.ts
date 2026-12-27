@@ -80,8 +80,7 @@ const items: Record<ApplicationSettingsPane, readonly MessageKey[]> = {
   agents: [
     'settings.agents.permission',
     'settings.agents.installed',
-    'settings.agents.available',
-    'settings.agents.more'
+    'settings.agents.status.missing'
   ],
   mcp: [
     'settings.agents.defaultMcp',
