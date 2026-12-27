@@ -30,6 +30,16 @@ it('finds settings across pages without navigating until confirmed, then focuses
   expect(document.activeElement).not.toBe(document.body)
 })
 
+it('locates the default Agent selector without opening its menu', async () => {
+  render(<SettingsHarness initiallyOpen />)
+  search('默认 Agent')
+  fireEvent.click(screen.getByRole('option', { name: '默认 Agent' }))
+  const selector = await screen.findByRole('button', { name: '默认 Agent' })
+  await waitFor(() => expect(document.activeElement).toContainElement(selector))
+  expect(document.activeElement).not.toBe(document.body)
+  expect(selector).toHaveAttribute('aria-expanded', 'false')
+})
+
 it('clears results with Escape without leaving the page or clearing local filters', () => {
   render(<SettingsHarness initiallyOpen />)
   const local = screen.getByRole('searchbox', { name: '搜索快捷键' })

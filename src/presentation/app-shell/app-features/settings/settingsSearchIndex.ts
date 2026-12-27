@@ -78,6 +78,7 @@ const items: Record<ApplicationSettingsPane, readonly MessageKey[]> = {
     'settings.terminal.workflowBuild'
   ],
   agents: [
+    'settings.agents.defaultAgent',
     'settings.agents.permission',
     'settings.agents.installed',
     'settings.agents.status.missing'

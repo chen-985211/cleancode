@@ -3,9 +3,9 @@ import type { KeyboardEvent } from 'react'
 export type ChoiceMenuInitialFocus = 'container' | 'first' | 'last'
 
 const choices = (menu: HTMLElement) =>
-  Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).filter(
+  Array.from(menu.querySelectorAll<HTMLElement>('button, a[href]')).filter(
     (item) =>
-      !item.disabled &&
+      !item.matches(':disabled, [aria-disabled="true"]') &&
       (item.getAttribute('role') === 'menuitem' ||
         item.getAttribute('role') === 'menuitemradio' ||
         item.getAttribute('role') === 'menuitemcheckbox')
@@ -33,7 +33,7 @@ export function navigateChoiceMenu(event: KeyboardEvent<HTMLElement>, close: () 
     return
   }
   const items = choices(event.currentTarget)
-  const index = items.indexOf(event.target as HTMLButtonElement)
+  const index = items.indexOf(event.target as HTMLElement)
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
     items[index]?.click()

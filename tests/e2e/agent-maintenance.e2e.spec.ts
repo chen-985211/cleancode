@@ -62,13 +62,37 @@ describe.skipIf(process.platform === 'win32')('Agent maintenance in the desktop 
       await install.waitFor()
       expect(await app.evaluate(() => process.env.PATH)).toBe(environment.PATH)
       await install.click()
-      await page.getByRole('switch', { name: '启用或禁用 GitHub Copilot' }).waitFor()
+      const configure = button('配置 GitHub Copilot')
+      await configure.waitFor()
+      const rows = page.locator('.agent-settings-row')
+      expect(
+        await rows.evaluateAll((elements) =>
+          elements.every((row) => {
+            const style = getComputedStyle(row)
+            return style.borderTopWidth === '0px' && style.borderBottomWidth === '0px'
+          })
+        )
+      ).toBe(true)
+      const height = await configure.evaluate((el) => el.closest('article')!.offsetHeight)
+      await configure.click()
+      await page.getByRole('menuitem', { name: '启动配置…' }).click()
+      const dialog = page.getByRole('dialog', { name: 'GitHub Copilot 启动配置' })
+      const command = dialog.getByRole('textbox', { name: '命令' })
+      await command.fill('discard-me')
+      await command.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+      expect(await configure.evaluate((el) => el === document.activeElement)).toBe(true)
+      expect(await configure.evaluate((el) => el.closest('article')!.offsetHeight)).toBe(height)
+      await button('默认 Agent').click()
+      const copilot = page.getByRole('menuitemradio', { name: 'GitHub Copilot', exact: true })
+      await copilot.click()
       expect((await readFile(join(bin, 'calls'), 'utf8')).trim().split('\n')).toEqual([
         expect.stringContaining('@github/copilot@latest')
       ])
       await button('返回工作区').click()
       await button('选择默认 Agent').click()
-      await page.getByRole('menuitemradio', { name: 'GitHub Copilot', exact: true }).waitFor()
+      await copilot.waitFor()
+      expect(await copilot.getAttribute('aria-checked')).toBe('true')
     },
     electronScenarioTimeoutMs
   )
