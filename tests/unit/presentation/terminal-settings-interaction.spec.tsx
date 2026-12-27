@@ -332,6 +332,7 @@ it('offers one entry per common shell, skips the system shell and preserves a mi
   expect(icon(trigger)).toHaveAttribute('src', expect.stringContaining('zsh.svg'))
   fireEvent.keyDown(trigger, { key: 'ArrowDown' })
   const menu = screen.getByRole('menu', { name: '默认 Shell' })
+  expect(menu).toHaveStyle({ width: 'max-content' })
   const automatic = within(menu).getByRole('menuitemradio', { name: '系统默认（zsh）' })
   expect(automatic).toHaveFocus()
   expect(icon(automatic)).toHaveAttribute('src', icon(trigger)!.getAttribute('src'))

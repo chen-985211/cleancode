@@ -45,7 +45,7 @@ export function ChoiceSelect({
 }: {
   readonly active?: boolean
   readonly align?: 'start' | 'end'
-  readonly menuWidth?: number
+  readonly menuWidth?: number | 'content'
   readonly menuClassName?: string
   readonly className?: string
   readonly pointerPolicy?: 'consume' | 'passthrough'
@@ -109,21 +109,32 @@ export function ChoiceSelect({
     const positionMenu = () => {
       if (!anchor.current) return
       const rect = anchor.current.getBoundingClientRect()
-      const width = Math.min(300, Math.max(menuWidth, rect.width), window.innerWidth - 32)
+      const maxWidth = Math.min(300, window.innerWidth - 32)
+      // Read layout size, unaffected by the opening animation's scale.
+      const preferred = menuWidth === 'content' ? (popup.current?.offsetWidth ?? 0) : menuWidth
+      const width = Math.min(maxWidth, Math.max(preferred, rect.width))
       const left = align === 'end' ? rect.right - width : rect.left
       const below = window.innerHeight - rect.bottom - 22
       const upward = below < 180 && rect.top > below
       const nextPosition: CSSProperties = {
         ...(upward ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
-        left: Math.max(16, Math.min(left, window.innerWidth - width - 16)),
-        width,
+        // Anchor the trailing edge while labels change, unless the menu would run off the left.
+        ...(menuWidth === 'content' && align === 'end' && left >= 16
+          ? { right: Math.max(16, window.innerWidth - rect.right) }
+          : { left: Math.max(16, Math.min(left, window.innerWidth - width - 16)) }),
+        ...(menuWidth === 'content'
+          ? { width: 'max-content', minWidth: Math.min(rect.width, maxWidth), maxWidth }
+          : { width }),
         maxHeight: Math.max(48, Math.min(320, upward ? rect.top - 22 : below))
       }
       setPosition((current) =>
         current.top === nextPosition.top &&
         current.bottom === nextPosition.bottom &&
         current.left === nextPosition.left &&
+        current.right === nextPosition.right &&
         current.width === nextPosition.width &&
+        current.minWidth === nextPosition.minWidth &&
+        current.maxWidth === nextPosition.maxWidth &&
         current.maxHeight === nextPosition.maxHeight
           ? current
           : nextPosition
@@ -152,6 +163,7 @@ export function ChoiceSelect({
       mutations.observe(element, { attributes: true, attributeFilter: ['style', 'class'] })
       resize?.observe(element)
     }
+    if (menuWidth === 'content' && popup.current) resize?.observe(popup.current)
     const scroll = (event: Event) => {
       if (!popup.current?.contains(event.target as Node)) positionMenu()
     }
@@ -251,6 +263,7 @@ export function ChoiceSelect({
         springPreset="directional-menu"
         className={`choice-select-menu anchored-surface-motion directional-menu-surface menu-option-highlight-container ${menuClassName}`}
         data-side={position.bottom === undefined ? 'bottom' : 'top'}
+        data-fit-content={menuWidth === 'content' ? '' : undefined}
         data-shortcut-capture=""
         style={position}
         role="menu"
