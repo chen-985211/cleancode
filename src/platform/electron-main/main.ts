@@ -3,6 +3,7 @@ import { startBackgroundMode } from './backgroundMode'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
+import { registerAgentMaintenanceIpc } from './agentMaintenanceIpcHandlers'
 import { createAgentProviderRuntime } from './createAgentProviderRuntime'
 import { createAgentSessionRuntime } from './createAgentSessionRuntime'
 import { notifyTodoChange } from './workspaceChangeNotifications'
@@ -249,6 +250,7 @@ const {
   agentProviderRegistry,
   agentProviderPreferencesRepository,
   agentProviderAvailability,
+  agentMaintenance,
   stopProviderProbes,
   getAgentProviderPreferencesUseCase,
   discoverCreatableAgentProvidersUseCase,
@@ -475,6 +477,7 @@ registerTerminalWorkflowIpcHandlers({
   logger: consoleLogger,
   workflowService: terminalWorkflowService
 })
+registerAgentMaintenanceIpc({ ipcMain, logger: consoleLogger, ...agentMaintenance })
 const disposeAgentPeerRequests = registerAgentIpcHandlers({
   peerCreationRegistry,
   approveAgentTool: (approvalId) => agentSessionService.approveTool({ approvalId }),

@@ -294,7 +294,7 @@ Agent 是画布内固定 Provider 的本地 CLI 控制台，不是普通终端�
 - 选择 `Yolo` 或手动权限模式，并设置新 Agent 是否默认启用 CleanCode MCP。
 - 在工作区之间切换时隔离 Agent；同一工作区的多个 Agent 共享目录和文件。
 
-cleancode 当前内建 11 个 Coding Agent Provider，完整列表见根目录中文 README 的 [Agent Provider 列表](../../README_ZH.md#核心特性)。「设置 → Agent」按本机检测结果分为「已安装」和「未安装」。版本过低的工具会提示升级，检测失败的工具可通过「重新检测」再试。Codex、Claude Code、OpenCode、Pi 和 Hermes 支持恢复对话，前三款同时支持 CleanCode MCP。
+cleancode 当前内建 11 个 Coding Agent Provider，完整列表见根目录中文 README 的 [Agent Provider 列表](../../README_ZH.md#核心特性)。「设置 → Agent」按本机检测结果分为「已安装」和「未安装」。点击「安装」可安装受支持的工具。检测到新版本时，点击「更新」或「全部更新」。关闭设置后任务会继续，失败时可以单独重试。自定义路径或安装渠道无法识别时请按官方文档手动维护，再点击「重新检测」。Codex、Claude Code、OpenCode、Pi 和 Hermes 支持恢复对话，前三款同时支持 CleanCode MCP。
 
 #### CleanCode MCP
 

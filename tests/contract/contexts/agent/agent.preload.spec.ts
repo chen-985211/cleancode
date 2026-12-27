@@ -151,3 +151,20 @@ const turnCompletedEvent: AgentTurnCompletedEvent = {
   reason: 'reported',
   terminalRevision: 3
 }
+
+it('exposes Agent maintenance commands and removes the exact progress listener', async () => {
+  const bridge = api as unknown as NonNullable<Window['cleancode']>
+  electronMocks.invoke.mockResolvedValue({ ok: true, value: { revision: 1, items: [] } })
+  await bridge.manageAgentProviders({ type: 'refresh' })
+  expect(electronMocks.invoke).toHaveBeenCalledWith('cleancode:manage-agent-providers', {
+    type: 'refresh'
+  })
+  const listener = vi.fn()
+  const stop = bridge.onAgentMaintenanceChanged(listener)
+  const [channel, receive] = electronMocks.on.mock.calls.at(-1)!
+  expect(channel).toBe('cleancode:agent-maintenance-changed')
+  receive({ private: true }, { items: [], revision: 2 })
+  expect(listener).toHaveBeenCalledWith({ items: [], revision: 2 })
+  stop()
+  expect(electronMocks.removeListener).toHaveBeenCalledWith(channel, receive)
+})

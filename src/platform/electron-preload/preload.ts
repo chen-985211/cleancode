@@ -1,3 +1,4 @@
+import type { AgentMaintenanceSnapshot } from '../../contexts/agent/application/dto/AgentMaintenance'
 import { isRegisteredApplicationErrorCode } from '../ipc/applicationErrorCatalog'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { release } from 'node:os'
@@ -285,6 +286,10 @@ const cleancodeApi = {
     invokeCleancode('cleancode:get-workspace-external-open-capabilities'),
   openWorkspaceExternally: (command: unknown) =>
     invokeCleancode('cleancode:open-workspace-externally', command),
+  manageAgentProviders: (command: unknown) =>
+    invokeCleancode('cleancode:manage-agent-providers', command),
+  onAgentMaintenanceChanged: (listener: (snapshot: AgentMaintenanceSnapshot) => void) =>
+    subscribeRendererEvent('cleancode:agent-maintenance-changed', listener),
   inspectAgentProvider: (command: unknown) =>
     invokeCleancode('cleancode:inspect-agent-provider', command),
   getAgentProviderPreferences: () => invokeCleancode('cleancode:get-agent-provider-preferences'),
