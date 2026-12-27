@@ -2,7 +2,7 @@
 
 ## 适用范围
 
-CanvasDiagram 管理 Agent 为当前物理工作区绘制的图解。产品交互见 [UI 契约](../../product/ui-contract.md#主画布)，三个阶段见[图解路线图](../../product/canvas-diagram-roadmap.md)。图内关系用于解释软件，允许分支与回路。只有 BlockGraph 的终端依赖进入执行计划。
+CanvasDiagram 管理 Agent 为当前物理工作区绘制的图解。产品交互见 [UI 契约](../../product/ui-contract.md#主画布)，待评估方向见[画布能力候选](../../product/ui-roadmap.md#画布能力候选)。图内关系用于解释软件，允许分支与回路。只有 BlockGraph 的终端依赖进入执行计划。
 
 ## 使用方式
 
