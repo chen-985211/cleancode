@@ -108,8 +108,13 @@ describe('application preferences in the desktop runtime', () => {
       page.setDefaultTimeout(10000)
       const button = (name: string) => page.getByRole('button', { name, exact: true })
       const nav = page.getByRole('navigation', { name: '设置导航' })
+      const current = page.locator('[data-application-settings-pane-role="current"]')
+      const waitForPane = () =>
+        current.evaluate(async (layer) => {
+          await Promise.all(layer.getAnimations().map((animation) => animation.finished))
+        })
       const capture = async (name: string) => {
-        await page.locator('[data-application-settings-pane-direction="none"]').waitFor()
+        await waitForPane()
         await page
           .locator('#application-settings-dialog[data-surface-motion-state="open"]')
           .waitFor()
@@ -143,7 +148,6 @@ describe('application preferences in the desktop runtime', () => {
       await button('新建分支工作区').waitFor()
       const wide = { width: 1052, height: 828 }
       await page.setViewportSize(wide)
-      const current = page.locator('[data-application-settings-pane-role="current"]')
       const noOverflow = async () =>
         expect(await current.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       // The press animation should never move the hit target away from a click near the edge.
@@ -171,6 +175,7 @@ describe('application preferences in the desktop runtime', () => {
       const pane = async (name: string) => {
         await nav.getByRole('button', { name, exact: true }).click()
         await page.getByRole('heading', { name, exact: true }).waitFor()
+        await waitForPane()
         const top = await current.evaluate(
           (layer) => layer.firstElementChild!.getBoundingClientRect().top
         )

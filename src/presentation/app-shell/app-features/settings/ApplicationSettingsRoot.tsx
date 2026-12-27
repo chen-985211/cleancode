@@ -155,7 +155,6 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
   const closeSettings = useCallback((): void => {
     setRecordingCommand(null)
     setCaptureError(undefined)
-    setSelectedPane(null)
     beginFocusRestore()
     setFilter(defaultShortcutFilter)
     setDestination(null)
@@ -209,7 +208,10 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
       <OverlaySurfaceMotion
         open={props.isOpen}
         springPreset="fullscreen-bottom"
-        onExitComplete={completeFocusRestore}
+        onExitComplete={() => {
+          setSelectedPane(null)
+          completeFocusRestore()
+        }}
         id="application-settings-dialog"
         ref={dialogRef}
         className={`application-settings-surface application-settings-surface--${props.platform} overlay-surface-motion overlay-surface-motion--fullscreen`}
@@ -523,7 +525,7 @@ function trapSettingsFocus(
     (element) =>
       element.tabIndex >= 0 &&
       !element.matches(':disabled, input[type="hidden"], input[type="radio"]:not(:checked)') &&
-      !element.closest('[hidden], [inert], [data-application-settings-pane-role="outgoing"]')
+      !element.closest('[hidden], [inert]')
   )
   const first = focusable[0]
   const last = focusable.at(-1)

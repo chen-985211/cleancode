@@ -113,20 +113,16 @@ describe('status and pane motion styles', () => {
     expect(surfaceRule).toContain('z-index: 55;')
   })
 
-  it('projects settings pane spring values onto compositor-only properties', () => {
-    const paneLayerRule = readRule(
+  it('fades in only the new settings page from just below its final position', () => {
+    const entry = readRule(
       applicationSettingsStyles,
-      '.application-settings-pane-transition__layer'
+      '.application-settings-pane-transition__layer[data-pane-enter]'
     )
-
-    expect(paneLayerRule).toContain('scrollbar-gutter: stable;')
-    expect(paneLayerRule).toContain('var(--application-settings-pane-motion-opacity, 1)')
-    expect(paneLayerRule).toContain(
-      'translate3d(var(--application-settings-pane-motion-x, 0), 0, 0)'
-    )
-    expect(applicationSettingsStyles).toContain(
-      ".application-settings-pane-transition__layer[data-application-settings-pane-role='outgoing']"
-    )
+    expect(entry).toContain('var(--cc-motion-duration-settings-pane)')
+    expect(entry).toContain('var(--cc-easing-enter)')
+    const start = readRule(applicationSettingsStyles, '@keyframes settings-pane-enter')
+    expect(start).toContain('opacity: 0;')
+    expect(start).toContain('transform: translateY(4px);')
   })
 })
 
