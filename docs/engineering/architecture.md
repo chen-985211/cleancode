@@ -140,20 +140,7 @@ Clean Architecture 用于定义代码分层、依赖方向、用例入口、端�
 
 ## DDD 领域边界
 
-当前已实现以下限界上下文：
-
-- 项目上下文：负责项目、本地项目目录、项目登记簿、分支工作区和 Git 分支绑定。
-- 待办上下文：拥有项目级清单条目、状态、备注及粘贴的参考资料。
-- 积木图上下文：负责终端积木、终端组合、viewport、依赖连接、图校验和图变更。
-- 画布图片上下文：拥有工作区内每张图片的原图、位置、裁剪范围和笔迹。
-- 画布图解上下文拥有工作区图解、作图者引用、版本、位置、图内关系和源码引用。
-- 画布视觉整理上下文：负责编排终端、完整流程、终端组合和 Agent 的视觉堆叠，并保存这些对象与图片、图解之间的遮挡顺序。对象的位置和结构由各自上下文拥有。
-- 运行上下文：负责 block/agent 类型化终端 owner、PTY 会话、权威终端模型与视图、前台任务、终端工作流计划、服务端口租约、运行状态和失败传播。
-- Agent 上下文：负责工作区 Agent、固定 Provider、Provider session ref、Agent launch/activity、原生 MCP、工具调用、审批、审计和权限约束。
-
-Plugin 是规划中的候选上下文，预期负责积木能力声明、自定义积木定义和扩展生命周期；当前没有 Plugin 领域模型、用例、端口或持久化事实，不属于已实现能力。
-
-当前上下文 owner 与实际协作契约集中维护在[上下文地图](context-map.md)。
+按业务能力和事实归属划分限界上下文。当前上下文、聚合、规划状态及协作契约统一见[上下文地图](context-map.md#当前上下文)。
 
 上下文之间不得直接读取或修改对方内部模型。跨上下文协作只能通过应用层用例、应用层端口或领域事件完成。
 
@@ -296,191 +283,20 @@ Project 在 worktree 归档、项目移除和权威 Git 同步清理失效或目
 
 ## 顶层结构
 
-```txt
-cleancode
-  ├─ 限界上下文
-  │   ├─ 项目上下文
-  │   ├─ 积木图上下文
-  │   ├─ 画布图片上下文
-  │   ├─ 画布图解上下文
-  │   ├─ 画布视觉整理上下文
-  │   ├─ 运行上下文
-  │   ├─ Agent 上下文
-  │   └─ Plugin（规划中，尚无当前实现）
-  │
-  ├─ 共享内核
-  │   ├─ 共享领域概念
-  │   └─ 共享应用端口
-  │
-  └─ 平台层
-      ├─ Electron 应用入口
-      ├─ 依赖装配
-      ├─ 进程入口路由
-      └─ 系统级适配器
-```
+`src/contexts/` 按限界上下文组织业务。共享内核维护公共概念，平台层装配应用与系统适配器，根级表现层组合跨上下文界面。上下文列表由[上下文地图](context-map.md#当前上下文)维护。
 
 ## 标准目录结构
 
 ```txt
 src/
-  contexts/
-    project/
-      domain/
-        aggregates/
-        entities/
-        value-objects/
-        services/
-        events/
-        errors/
-      application/
-        use-cases/
-        commands/
-        queries/
-        ports/
-        dto/
-        errors/
-      infrastructure/
-        persistence/
-        filesystem/
-      presentation/
-        view-models/
-        components/
-    block-graph/
-      domain/
-        aggregates/
-        entities/
-        value-objects/
-        services/
-        policies/
-        events/
-        errors/
-      application/
-        use-cases/
-        commands/
-        queries/
-        ports/
-        dto/
-        errors/
-      infrastructure/
-        persistence/
-        registry/
-      presentation/
-        view-models/
-        components/
-    canvas-arrangement/
-      domain/
-        aggregates/
-        services/
-        errors/
-      application/
-        use-cases/
-        ports/
-        dto/
-        errors/
-      infrastructure/
-        persistence/
-      presentation/
-        components/
-        hooks/
-        motion/
-        view-models/
-    run/
-      domain/
-        aggregates/
-        entities/
-        value-objects/
-        services/
-        policies/
-        events/
-        errors/
-      application/
-        use-cases/
-        commands/
-        queries/
-        ports/
-        dto/
-        errors/
-      infrastructure/
-        persistence/
-        filesystem/
-        pty/
-        agent-cli/
-      presentation/
-        view-models/
-        components/
-    agent/
-      domain/
-        aggregates/
-        entities/
-        value-objects/
-        services/
-        policies/
-        events/
-        errors/
-      application/
-        use-cases/
-        commands/
-        queries/
-        ports/
-        dto/
-        errors/
-      infrastructure/
-        persistence/
-        cli/
-        mcp/
-        rpc/
-      presentation/
-        view-models/
-        components/
-  shared-kernel/
-    domain/
-      policies/
-      value-objects/
-      events/
-      errors/
-    application/
-      ports/
-      dto/
-      errors/
-  platform/
-    electron-main/
-    electron-preload/
-    renderer-bootstrap/
-    composition-root/
-    ipc/
-    config/
-  presentation/
-    app-shell/
-      shell/
-        lifecycle/
-        project-sidebar/
-      workbench/
-        assets/
-        toolbar/
-        viewport/
-        nodes/
-          agent/
-          terminal/
-          terminal-group/
-        menus/
-        minimap/
-        creation/
-      app-features/
-        settings/
-          assets/
-        notifications/
-        shortcuts/
-      context-adapters/
-        project/
-        block-graph/
-        canvas-arrangement/
-        run/
-      coordinators/
-      projections/
-      types/
-      styles/
-    routes/
-    layouts/
+  contexts/<context>/
+    domain/          # 聚合、实体、值对象、策略、事件与领域错误
+    application/     # 用例、命令、查询、端口与 DTO
+    infrastructure/  # 持久化、进程和外部服务适配
+    presentation/    # 上下文专属视图、组件与交互状态
+  shared-kernel/     # 共享领域概念与应用契约
+  platform/          # Electron 入口、IPC、配置和依赖装配
+  presentation/      # 应用外壳、路由和布局
 ```
 
 `src/contexts` 是业务代码的根目录。每个限界上下文必须在自己的目录内表达领域层、应用层、基础设施层和表现层。
@@ -491,19 +307,15 @@ src/
 
 当前画布执行语义契约属于 Shared Kernel 的稳定领域策略：它只计算终端依赖的完整弱连通流程、顶层执行单元、组合资格和规范说明，不读取仓储或修改 BlockGraph。产品定义以[画布语义契约](../product/canvas-semantic-contract.md)为唯一维护入口。
 
-`src/platform` 只放应用启动、依赖装配、Electron 入口、IPC、配置和系统级连接代码。平台层不得包含业务规则。
+### Platform
 
-`src/platform` 属于外层技术装配代码，不是业务上下文。限界上下文内的代码不得依赖 `src/platform`。
+`src/platform` 负责应用启动、依赖装配、Electron 入口与窗口生命周期、菜单、IPC 注册、配置和系统连接。限界上下文不得依赖平台层。平台层不包含业务规则，涉及业务的系统能力通过所属上下文的应用层端口与基础设施适配器接入。
 
-Electron 主进程代码只负责应用启动、窗口生命周期、菜单、IPC 注册和依赖装配。任何带有业务含义的 Electron 能力接入，必须通过所属限界上下文的应用层端口和基础设施适配器完成。
-
-普通终端持久 Provider 以独立 Node 进程入口运行：Platform 只负责构建入口、启动参数和 Run composition，协议认证、PTY/model 所有权、checkpoint 与恢复实现位于 Run infrastructure。renderer、Electron main 与 Provider 可以分别故障；重建窗口或应用 controller 不得绕过 `TerminalSessionService` 直接读取 Provider socket 或恢复文件。
-
-`src/presentation` 只放跨上下文的应用外壳、路由和布局。上下文专属界面必须放在对应上下文的 `presentation` 目录。
+普通终端持久 Provider 以独立 Node 进程运行。Platform 负责构建入口、启动参数与 Run 装配。Run 基础设施层负责协议认证、PTY、终端模型、检查点与恢复。渲染进程、主进程与 Provider 可分别故障。重建窗口或控制器时不得绕过 `TerminalSessionService` 直接读取 Provider socket 或恢复文件。
 
 ### App Shell 内部目录职责
 
-`src/presentation/app-shell` 是应用启动后的跨上下文 UI 组合边界，不是新的业务上下文，也不是承载无法判断 owner 的通用目录。其内部目录职责如下：
+`src/presentation` 负责跨上下文的应用外壳、路由和布局。`app-shell/` 只组合跨上下文界面，专属界面放在对应上下文的 `presentation/` 目录。
 
 | 目录                 | 准确职责                                                                                                                                                                                                       |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -562,8 +374,8 @@ Run 应用层 TerminalSession / ForegroundJob
 
 ## 项目数据
 
-当前持久化实现位于 Electron 应用数据目录的当前状态代际：项目及当前项目选择、积木图、工作区 Agent 定义及其会话绑定使用版本化 JSON，Agent 审计记录使用 JSONL。积木图仓储写入版本 `5` 并兼容读取版本 `2`、`3`、`4` 与 `5`，工作区 Agent 仓储写入 schema v7 并兼容读取 v5/v6；不受支持或畸形的旧版本不迁移、不回写，项目内 `.cleancode` 状态同样不会被读取、迁移或回写。产品尚未公开期间通过新的状态根生成全新当前数据。Run 终端恢复目录另存 checkpoint 和有界追加输出；它只用于技术恢复，不得被 Project、BlockGraph、UI 或 Agent 当作可编辑业务仓储。写入持久化业务状态必须通过应用层仓储端口。
+业务状态按应用数据目录隔离，通过所属上下文的应用层仓储端口读写。文件布局、版本与兼容范围见[技术栈的存储层](tech-stack.md#存储层)。不迁移或回写畸形及不支持的旧数据，不在用户项目中读写 `.cleancode` 状态。
 
-Project 另以独立 schema v1 保存工作区默认内容与逐项初始化进度，通过应用层端口使用 BlockGraph 的冻结模板及实例化、Agent 的显式创建和 Run 的既有启动入口。创建凭据留在产生对象的上下文，Project 不复制运行时状态；初始化中断恢复不等于恢复工作流运行实例。
+Project 拥有[工作区默认内容与初始化进度](../contexts/project/workspace-lifecycle.md#默认内容与初始化恢复)，通过应用层端口调用 BlockGraph 冻结与实例化模板、Agent 创建和 Run 启动。创建凭据由创建对象的上下文保存，Project 不复制运行时状态。
 
-当前没有工作流导入、导出、运行实例恢复、审计回放或撤销能力。这些方向只有在领域语义、用例和测试落地后才能迁入本文的当前事实。
+Run 的终端检查点和有界输出只用于技术恢复。恢复初始化进度不会恢复工作流运行实例。Agent 审计记录也不能用作撤销日志。尚未交付的回放、导入和导出能力见[运行历史与交换候选](../product/ui-roadmap.md#运行历史与交换候选)。

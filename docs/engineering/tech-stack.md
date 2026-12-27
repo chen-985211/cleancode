@@ -24,11 +24,11 @@
 | 状态管理       | React 本地状态与 hooks；当前没有集中式状态库                                        |
 | 进程通信       | Electron IPC、主进程事件、本机 Unix socket / Windows named pipe 长度帧协议          |
 | 持久化         | Node.js 文件系统、版本化 JSON 与 JSONL                                              |
-| Agent CLI      | 内建 11 个 Provider 的 catalog、可选 Provider contributions、node-pty               |
+| Agent CLI      | Provider 注册表、CLI 适配器、node-pty                                               |
 | Agent 工具协议 | 本机 HTTP JSON-RPC 上的 MCP                                                         |
 | 测试           | Vitest、Testing Library、Playwright                                                 |
 
-当前没有 Monaco Editor、SQLite、Drizzle ORM、Zustand、WebSocket 或 Electron Forge 依赖，也没有基于这些技术的现有产品能力。
+直接依赖及版本以 [package.json](../../package.json) 为准，实际解析版本见 [pnpm-lock.yaml](../../pnpm-lock.yaml)。
 
 ## 包管理和版本策略
 
@@ -139,21 +139,11 @@ Windows PowerShell/Profile 正常加载后由启动 bootstrap 在 `FullLanguage`
 
 ## Agent 集成
 
-当前 registry 内建 11 个 Agent Provider。Codex、Claude Code 和 OpenCode 提供专用增强 contribution；Pi 与 Hermes 在基础终端 contribution 上组合会话身份捕获、精确恢复和结构化活动通知，其余项目提供 PATH 检测、交互启动命令、离线品牌图标与官方文档。每个稳定 Agent 在创建时固定一个 Provider；同一工作区可以同时运行多个 Agent，不提供 Provider 切换。通用 Agent 流程只依赖 registry contribution；fresh session、session-ref codec、恢复、身份捕获、活动跟踪、launch instructions 与 CleanCode MCP 支持均由 Provider 如实声明并提供对应实现。
+Electron 主进程通过 Provider 注册表接入 CLI，Run 通过 node-pty 托管终端。macOS 和 Linux 从交互式登录 shell 补齐 PATH，Windows 兼容 PowerShell 和 npm 包装。启动时保持可执行文件与参数边界。检测、创建、会话身份与各工具能力见 [Agent 与会话生命周期](../contexts/agent/agent-session.md#provider-contribution)。
 
-registry descriptor 集合是完整的受支持 Provider catalog；专用 discovery 用例通过共享 `AgentProviderAvailabilityService` 检查该 catalog，只把 `installed` Provider 投影为可创建结果。共享服务合并并发检查、缓存易失快照并支持显式刷新；Agent 创建在持久化前执行新的可用性检查，已有持久化 Agent 则不因当前 CLI 不可用而从工作区消失。新工作区始终原子初始化为空 Agent 列表，只有用户明确执行新建操作后才检查 Provider 并创建 Agent。
+版本查询优先读取匹配的 npm 包清单或 Hermes 安装目录，必要时调用 `--version`。远端来源包括 npm、GitHub Releases、Homebrew 和厂商清单。用户发起安装或更新后，主进程按安装来源选择包管理器、CLI 或固定 HTTPS 地址的官方脚本，限制响应大小、执行时间和进程输出。缓存与复检见[版本与维护](../contexts/agent/agent-session.md#版本与维护)。
 
-macOS/Linux 上的 `NodeAgentProviderShellPathHydrator` 在检测前通过当前 POSIX shell 的交互式 login invocation 获取用户 PATH，并把去重后的 shell 路径优先合并进 Electron 主进程环境；需要新建 Agent PTY 时，这一步和可用性预检必须在 PTY 快照主进程环境之前完成。超时或异常时保留继承 PATH。Windows 跳过 POSIX hydration，Provider CLI 检测继续通过参数边界明确的 PowerShell 调用兼容 npm `.cmd` shim；任何平台都不得把 executable 或 argv 拼接成可注入的命令文本。
-
-共享 CLI detector 可以区分 `installed`、`missing`、`upgrade_required` 和 `temporarily_unavailable`。基础终端目录只检查 PATH 上的主命令、别名和必需伴随命令，不执行第三方 CLI。只有声明最低版本的 Provider 才对可用性进行版本门槛判断；当前 Claude Code 要求 `2.1.139` 或更高版本，依据是 Hook exec-form args 的上游发布边界（详见[兼容性报告](../contexts/agent/native-collaboration-compatibility.md)）；其他 Provider 不得虚构 `upgrade_required`。版本与安装结果是应用级易失快照，不是 Agent 或对话的持久化事实。
-
-Agent 设置的版本维护独立于启动检测。主进程先复用检测结果，可从匹配的 npm 包清单或 Hermes 启动脚本对应的安装目录读取版本，再按需补充 `--version`，从 npm、GitHub Releases、Homebrew 或厂商清单查询版本。用户点击后才通过对应的包管理器、独立 CLI 更新命令或固定 HTTPS 地址的官方安装脚本执行操作。主进程限制网络响应大小、执行时间和进程输出。安装环境不支持时使用官方文档入口。
-
-每个运行时 Agent 拥有独立 `sessionId`、Run `agent` owner terminal、前台 launch 和审批队列，并分别投影 terminal、launch、activity、MCP readiness 与 Provider-session binding。Codex 通过正式 `resume`、`tui.terminal_title`、`app-server thread/list`、进程级 `notify` 和精确信任的退出 Hook 报告或补全当前 thread UUID，不声明精确活动跟踪；Claude Code 通过正式 session ID、resume 参数和带随机令牌的 Hook relay 报告会话与活动；OpenCode 通过 `opencode-session`、`--session` 和 launch 级 `file://` 插件事件报告会话与活动，并以合并后的 `OPENCODE_CONFIG_CONTENT` 注入远程 MCP 与临时 instructions。三者的 Token 都只经进程环境传递，配置不得写入用户工作区或全局目录。Pi 通过临时 extension 报告已保存 session 文件的精确路径，以 `--session` 恢复；Hermes 通过临时 Node preload 观察本地 TUI 的 gateway JSON-RPC 身份与本次前台选择文件，以 `--resume` 和 `--no-restore-cwd` 恢复。两者的身份回报使用 Node.js 内建文件 API 和 launch 私有临时目录，清理时排空最后回报；活动通知由同一 extension/preload 的结构化事件经有界串行 HTTP 回报进入统一活动注册表，托管入口使用 launch 私有鉴权端点，普通终端使用既有 gateway，不增加第三方依赖。Pi 完成依赖 `agent_settled`（已验证 0.85.0），Hermes 依赖本地 TUI 的当前前台 session 事件。
-
-原生收件箱唤醒复用 Node.js 内建文件、进程和本地传输能力，不新增 SDK 依赖。Codex 的临时 launcher 在既有 PTY 中以 Electron Node 模式启动，TUI、独立 app-server 与官方 queue 命令共享实际 shell 环境；服务不使用或接管用户全局 daemon。Claude 使用临时 FileChanged Hook 和信号文件，OpenCode 使用原生插件持有的 SDK 与认证 loopback HTTP，配置只在 launch 生命周期内存在。运行资格、降级与清理由 Agent 应用层和 Provider 适配器按[原生 MCP 协议](../contexts/agent/cleancode-mcp.md)分别负责。
-
-内置 CleanCode MCP 使用官方 `@modelcontextprotocol/server` 与 `@modelcontextprotocol/node` 处理 2026-07-28，保留旧客户端的 HTTP 握手与目录通知。CleanCode MCP 与 Provider launch 使用独立状态轴：支持该能力的 Provider 在 MCP 初始化或失败时仍可正常运行；注册失败投影为 `failed`，等待已认证握手超时投影为可恢复的 `degraded`。Provider session ref 保存失败只把 binding 标记为 `persistence_failed`，不得把仍在运行的 launch 或活动误报为失败。稳定身份、能力开关与 Provider session ref 见 [Agent 与会话生命周期](../contexts/agent/agent-session.md)；协议面与工具目录见 [cleancode 原生 MCP](../contexts/agent/cleancode-mcp.md)。
+内置 MCP 使用 `@modelcontextprotocol/server` 与 `@modelcontextprotocol/node` 处理 `2026-07-28`，兼容旧客户端的 HTTP 握手与目录通知。原生通知复用 Node.js 的进程、文件和本地传输能力。Hook、插件和临时配置按启动实例隔离，凭据通过进程环境传递，不写入工作区或全局配置。协议和运行条件分别见[原生 MCP](../contexts/agent/cleancode-mcp.md)与[原生协作兼容性](../contexts/agent/native-collaboration-compatibility.md)。
 
 ## GitHub Issues
 
@@ -179,7 +169,7 @@ Agent 应用级偏好继续使用独立的 schema v1 JSON。`mcpToolCategories` 
 
 需要原子替换的 JSON 状态采用临时文件、同步和重命名流程。限界上下文业务状态的所有读写必须通过应用层仓储端口完成；Electron 自有技术状态留在 Platform 的专用存储模块内。存储文件不是供 UI、Agent 或其他上下文直接修改的共享接口。
 
-工作区默认内容和初始化进度由 Project 拥有，保存于 `workspace-initialization.json` schema v2，兼容读取 v1 的单 Agent 默认配置并在下次写入时升级，既有初始化凭据不变；冻结模板由 BlockGraph 拥有，保存于不展示在收藏列表中的 `workspace-prepared-templates.json` schema v1。图 v5 与 Agent v7 分别把初始化创建凭据与对象原子保存，避免跨上下文进度写入失败造成重复创建。它们都位于当前应用状态根，不进入 Git worktree。
+Project 保存 `workspace-initialization.json`，版本与迁移见[项目状态与持久化](../contexts/project/workspace-lifecycle.md#状态与持久化)。BlockGraph 在独立的 `workspace-prepared-templates.json` 中保存冻结模板，使用 schema v1，不展示在收藏列表中。图与 Agent 分别把初始化创建凭据和对象原子保存，进度写入失败后可避免重复创建。这些文件都位于当前应用状态根，不进入 Git worktree。
 
 ## 工程质量工具
 

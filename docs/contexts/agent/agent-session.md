@@ -80,7 +80,9 @@ Provider contribution 只拥有对应 CLI 的检测、结构化启动参数、�
 
 支持 launch instructions 的 Provider 不拥有画布对象定义。CleanCode MCP 开启时，它们只能注入由共享[画布语义契约](../../product/canvas-semantic-contract.md)生成、并与 MCP `initialize.instructions` 相同的规范语义段落，再按 Provider 正式配置入口完成转义和传递；不得在 contribution 内复制终端、流程或组合判断。
 
-当前内建 Provider：
+[内建注册表](../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog.ts)决定支持名单和顺序。所有注册项都支持交互终端、输入输出、调整尺寸、`Ctrl+C`、CLI 退出回到 shell 和重新启动。命令、别名和参数由各自适配器提供，例如 Hermes 以 `hermes --tui`、OpenClaw 以 `openclaw tui` 运行，Grok Build 保留 `grok` 身份。
+
+下表只列具备增强能力的 Provider。支持 CleanCode MCP 的三项也声明启动指令与原生消息能力，实际通知资格取决于本次启动的握手。
 
 | Provider    | 恢复 | 身份捕获 | 状态/完成  | CleanCode MCP | 注入与回报方式                                                                                                   |
 | ----------- | ---- | -------- | ---------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -106,13 +108,13 @@ Windows 普通终端中的 Codex launch spec 额外声明 `windowsConsoleThemePr
 
 两条 activity 入口都不得解析终端输出，也不得修改用户全局 Provider 配置。Activity 的 UI 投影必须保留 terminal scope 中的 owner，并与稳定 `projectId + workspaceId` 组合为画布对象身份；owner 为 Agent 时定位 Agent，owner 为 block 或缺失时定位 `blockId` 对应的普通终端，不得从 Agent 名称、目录或显示文案反推目标。当前普通终端为 Claude Code、Codex、OpenCode、Pi 和 Hermes 注入已验证的 Hook、extension 或本地 TUI bridge；绝对路径、绕过 `PATH` 的 alias、清空环境或未知 CLI 可以诚实降级为 `unavailable`，不能猜测状态。
 
-### 注册 catalog、可用性与可创建发现
+### 注册、检测与创建
 
-registry 是完整支持 catalog 的唯一来源。列出 descriptor 不执行 CLI 检测，也不能证明 Provider 当前可创建；其结果必须持续服务于已有稳定 Agent 的名称、图标、能力和 session-ref 校验。某个已持久化 Agent 的 CLI 后来缺失、版本不足或暂时不可用时，仓储列出结果和 Agent 身份都不得消失；只有本次 launch/恢复会按当前可用性失败并投影诊断。
+读取注册信息不执行 CLI。检测只判断本机可用性，不触发安装、更新、登录或配置迁移。基础终端适配器检查 PATH 中的命令、别名和必需的伴随命令。Codex、Claude Code 和 OpenCode 运行有超时的版本探测。只有声明了[最低版本要求](native-collaboration-compatibility.md#上游版本与-cleancode-实现边界)的适配器才能返回 `upgrade_required`。已注册 CLI 缺失、过旧或暂时不可用时，既有 Agent 和会话绑定保留，启动或恢复失败时给出原因。
 
 `AgentProviderAvailabilityService` 是进程内共享的易失可用性 owner。它在相同 Provider 的并发检查之间共享在途 Promise，缓存已完成快照，并允许显式 `refresh` 替换已完成结果；异常 detector 输出或抛错收敛为 `temporarily_unavailable`。单 Provider 检查、可创建发现、创建校验和 launch 校验必须复用同一个服务，不得由各 Agent 各自拥有事实。工作区首次列出不依赖 Provider 可用性。
 
-启动发现只检查可用性，不等待安装来源和远端版本查询。打开设置后，`ManageAgentProvidersUseCase` 的自动检查复用同一 Provider 的在途检测或完成未满 60 秒的结果，过期时重新准备环境并检测。自定义启动命令仍按实际配置单独检查。手动复检、安装和更新前后的校验都要求新检测，不沿用已完成的快照。版本信息由维护用例整理后逐项发布。
+启动发现只检查可用性，不等待安装来源和远端版本。设置自动检查复用在途检测或未满 60 秒的本机快照，过期时重新准备环境并检测。自定义启动命令按实际配置单独检查。手动复检与安装、更新前后的校验都要重新检测，不沿用已完成的快照。
 
 macOS/Linux 的桌面进程可能没有用户交互 shell 的完整 `PATH`。首次检查前，环境适配器通过当前 POSIX shell 的交互式 login invocation 获取 `PATH`，把去重后的 shell 路径优先合并到当前进程环境；显式刷新会重新探测。探测超时、输出无标记、启动或退出失败时安全保留继承环境，不得因此把任意输出写入 PATH。Windows 不运行 POSIX hydration，继续由参数边界明确的 PowerShell detector 兼容 npm `.cmd` shim。
 
@@ -120,7 +122,17 @@ macOS/Linux 的桌面进程可能没有用户交互 shell 的完整 `PATH`。首
 
 可创建发现按 registry 顺序检查完整 catalog，只返回 `installed` descriptor 及其版本快照；`missing`、`upgrade_required` 和 `temporarily_unavailable` 都不进入创建候选。新建选择器只消费该专用结果，不得先投影静态 catalog。用户选定后，`CreateWorkspaceAgentUseCase` 必须以 `refresh` 再检查一次；只有仍为 `installed` 才构造并保存稳定 Agent，状态已经变化时以 `AGENT_PROVIDER_UNAVAILABLE` 失败且不产生持久化事实。
 
-增加基础 Agent CLI 时，只需在 Provider 模块实现包含图标的 descriptor、detector 和 launcher，补充 contract/参数/清理测试，并在 composition root 注册。任意已注册 descriptor 都必须沿同一 Provider-neutral IPC 和 Presentation 投影；安装后会自动进入可创建发现，未安装时仍只存在于支持 catalog。新增 Provider 不得要求修改 `AgentConsole`、选择器或其他表现层组件。可选能力通过 contribution 增加；确需新的通用用户能力时，必须先扩展 capability 契约，并让所有现有 Provider 明确声明支持或诚实降级，不得在 Agent domain、Run domain、通用 IPC 或 Presentation 中按 Provider ID 分支。
+接入 Provider 时实现带离线图标和文档入口的 descriptor、detector 与 launcher，在 composition root 注册。仅需正式启动与恢复参数的适配器优先复用现有扩展点。增强能力必须有可验证的协议或结构化事件，声明与实现一致，覆盖检测、参数、会话隔离、降级与清理。通用 Agent、Run、IPC 和表现层不按品牌分支，也不从终端文本猜测能力。
+
+### 版本与维护
+
+[维护用例](../../../src/contexts/agent/application/use-cases/ManageAgentProvidersUseCase.ts)先逐项发布本机状态，再识别安装来源并查询版本。发布信息按 Provider 和安装来源缓存，成功保留一小时，失败两分钟。手动复检刷新两种结果。只有本机检测决定安装状态，发布查询不能改变可创建性。版本和进度只在进程内保存。[Agent 设置](../../product/ui-contract.md#agent-设置)定义用户看到的分组和反馈。
+
+维护只响应用户操作。主进程校验主窗口、动作和注册 ID，按目录顺序串行处理并去重。每项开始前复核状态、版本和来源，不接管自定义命令、自定义 PATH 或无法识别的安装。离开设置后任务继续，退出应用取消排队和执行中的任务。单项失败不阻断后续项目。安装后须检测到可用 CLI，更新后还须确认版本提升，再通知创建菜单刷新。
+
+### 启动与原生通知
+
+启动配置依次合并内建命令与基础参数、已验证的权限模式参数或环境变量、用户覆盖和系统参数。没有专用 Yolo 配置时沿用工具自身的交互方式。用户覆盖不能替换会话恢复、工作目录、遥测、安全控制或 MCP 参数。
 
 原生消息通知由 `nativeMessages` capability 声明适配能力，但实际可用性按本次 CLI 版本、平台、启动参数与正式就绪信号决定。Agent 应用层为每个 launch 建立独立收件箱投递 lease；手动 attach、MCP 创建及恢复共用该机制。launch 替换、退出、MCP 撤销时先同步关闭 lease，再等待原生通知取消与 LIFO 资源清理。通知成功不改变消息确认事实，也不代表任务完成。Codex 的临时原生 launcher 在既有 PTY 中启动同环境的 TUI 与独立 app-server，并通过官方队列通知；Claude 使用不覆盖动态 watchPaths 的临时 FileChanged Hook；OpenCode 使用当前 native SDK 的 launch 级插件。手动新建且协作已开启时自动提交收件箱提示，协作关闭时等待用户输入。明确交付的初始任务照常传入。恢复在插件初始化后异步确认。协议状态由[原生 MCP](cleancode-mcp.md)维护，版本、平台与真实验证记录见[兼容性报告](native-collaboration-compatibility.md)。
 
@@ -188,9 +200,9 @@ App Shell 在窗口内为活动 Agent 控制台及 Run 热保留视图保留易�
 
 ## 管理动作
 
-- 发现：刷新共享检测环境并从注册 catalog 中只返回当前 `installed` Provider；加载、空结果和重试是选择器的易失状态。
+- 发现时复用共享可用性服务，按注册顺序返回当前 `installed` 项。新建菜单排除已停用项。
 - 创建：从可创建发现结果中选择一次，并在保存前刷新验证 Provider 仍为 `installed` 且没有被用户禁用；MCP 初始值读取应用级新建默认并受 Provider capability 限制。创建提交前失败不保存 Agent；提交后的 CLI 启动失败保留对象与稳定 ID，并使用既有重试入口，不提供 Provider 切换。
-- 列出：工作区从未初始化时原子建立空工作区；既有 Agent 不按 CLI 可用性或启用偏好过滤，只有显式创建命令会加入 Agent。
+- 列出工作区 Agent 时，首次原子初始化为空。列表保留已注册但 CLI 不可用或已停用的 Agent，查询本身不触发创建。
 - 重命名/布局：只修改目标 Agent 的稳定事实。
 - 视觉整理：CanvasArrangement 可以用稳定 Agent ID 把 Agent 控制台纳入跨类型堆叠，但整体拖动和展开/网格仍通过本上下文布局入口提交 Agent 位置；堆叠关系不改变 Agent 身份、Provider、会话或运行状态。
 - 删除：停止目标 launch 和 terminal，取消审批、注销 MCP、删除定义和对话绑定；其他 Agent 不受影响。
@@ -219,6 +231,8 @@ App Shell 在窗口内为活动 Agent 控制台及 Run 热保留视图保留易�
 | Platform / UI    | [`agentIpcHandlers.ts`](../../../src/platform/electron-main/agentIpcHandlers.ts)、[`AgentActivityObserver.tsx`](../../../src/contexts/agent/presentation/components/AgentActivityObserver.tsx)、[`AgentCanvasContextActions.tsx`](../../../src/contexts/agent/presentation/components/AgentCanvasContextActions.tsx)、[`agentActivityStore.ts`](../../../src/contexts/agent/presentation/view-models/agentActivityStore.ts)、[`AgentConsole.tsx`](../../../src/presentation/app-shell/workbench/nodes/agent/AgentConsole.tsx)                                                   |
 
 ## 验证矩阵
+
+新增或变更 Provider 需在 macOS、Linux 和 Windows 原生环境验证检测、参数传递、`Ctrl+C`、退出码、前台退出后 shell 可写、重复启动和应用退出后 PTY 清理。支持恢复时核对会话身份。Windows 覆盖 npm 包装、PowerShell 与 ConPTY。模拟平台不能代替这些验证。
 
 PATH 的跨进程回归由 [`agent.terminal-provider-path.spec.ts`](../../../tests/integration/contexts/agent/agent.terminal-provider-path.spec.ts) 使用隔离登录配置、真实 Provider RPC 和 bash/zsh PTY 验证：后台先启动后检测、仅登录配置含 CLI 路径、项目工具与后续激活目录优先、刷新后补充新 CLI、显式覆盖与空值、带空格与单引号的目录，以及 CLI 退出后手动调用。跨平台继承、缺失路径和显式空值等边界由 [`agent.terminal-environment.spec.ts`](../../../tests/contract/contexts/agent/agent.terminal-environment.spec.ts) 覆盖。
 
