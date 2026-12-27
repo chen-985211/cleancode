@@ -67,6 +67,7 @@ export function AppShellSettings({
       agentProviderPreferencesStatus={agentCreation.agentProviderPreferences.state.status}
       bindings={bindings}
       defaultAgentProviderId={agentCreation.effectiveAgentProviderId}
+      discoveredAgentProviders={agentCreation.creatableAgentProviders.state.providers}
       initialPane={applicationSettings.initialPane}
       isOpen={applicationSettings.isOpen}
       platform={shortcutPlatform}

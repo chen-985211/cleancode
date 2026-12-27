@@ -268,7 +268,7 @@ export const zhCNSettingsMessages = {
   'settings.agents.error.failed': '操作失败',
   'settings.agents.refresh': '重新检测',
   'settings.agents.loading': '正在载入 Agent…',
-  'settings.agents.unavailable': '当前运行环境无法检测 Agent。',
+  'settings.agents.unavailable': '无法加载完整列表',
   'settings.agents.checking': '正在检测',
   'settings.agents.runtimeUnavailable': '检测不可用',
   'settings.agents.status.installed': '可用',

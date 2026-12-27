@@ -112,6 +112,8 @@ registry 是完整支持 catalog 的唯一来源。列出 descriptor 不执行 C
 
 `AgentProviderAvailabilityService` 是进程内共享的易失可用性 owner。它在相同 Provider 的并发检查之间共享在途 Promise，缓存已完成快照，并允许显式 `refresh` 替换已完成结果；异常 detector 输出或抛错收敛为 `temporarily_unavailable`。单 Provider 检查、可创建发现、创建校验和 launch 校验必须复用同一个服务，不得由各 Agent 各自拥有事实。工作区首次列出不依赖 Provider 可用性。
 
+启动发现只检查可用性，不等待安装来源和远端版本查询。打开设置后，`ManageAgentProvidersUseCase` 的自动检查复用同一 Provider 的在途检测或完成未满 60 秒的结果，过期时重新准备环境并检测。自定义启动命令仍按实际配置单独检查。手动复检、安装和更新前后的校验都要求新检测，不沿用已完成的快照。版本信息由维护用例整理后逐项发布。
+
 macOS/Linux 的桌面进程可能没有用户交互 shell 的完整 `PATH`。首次检查前，环境适配器通过当前 POSIX shell 的交互式 login invocation 获取 `PATH`，把去重后的 shell 路径优先合并到当前进程环境；显式刷新会重新探测。探测超时、输出无标记、启动或退出失败时安全保留继承环境，不得因此把任意输出写入 PATH。Windows 不运行 POSIX hydration，继续由参数边界明确的 PowerShell detector 兼容 npm `.cmd` shim。
 
 独立 Terminal Provider 可能早于检测启动，也可能从上次应用运行继续存活，不能把更新主进程环境视为已经更新 PTY 环境。`RunAgentTerminalRuntimeAdapter` 在每次创建 POSIX Agent terminal 时，把当前检测环境中的非空 `PATH` 通过 Run 的显式 environment 参数传递；每次 foreground launch 则重新读取路径并通过可选 `fallbackPath` 传递，不能在适配器构造时缓存路径，也不能覆盖存活 shell 的 PATH。Run 在本次前台子进程中把检测路径追加到实时继承的 PATH 后，保留 shell 启动配置、项目工具和后续激活虚拟环境的查找优先级。Provider launch plan 显式配置的 `PATH`（包括空值）完全优先，缺失或空的检测路径保留终端继承行为。该传递只补充 `PATH`，不复制主进程其他环境变量、不改写存活 shell 环境、不写用户 dotfile、不持久化路径，也不改变 Windows Profile 和大小写不敏感的环境覆盖规则。

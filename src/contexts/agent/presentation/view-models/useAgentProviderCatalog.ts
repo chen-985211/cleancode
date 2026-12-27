@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore
 } from 'react'
@@ -40,7 +41,10 @@ export class AgentProviderCatalogStore {
     }
     void listProviders()
       .then((providers) => this.update({ providers, status: 'ready' }))
-      .catch(() => this.update({ status: 'unavailable' }))
+      .catch(() => {
+        this.started = false
+        this.update({ status: 'unavailable' })
+      })
   }
 
   dispose(): void {
@@ -55,7 +59,7 @@ export class AgentProviderCatalogStore {
 
 export const AgentProviderCatalogContext = createContext<AgentProviderCatalogStore | null>(null)
 
-export function useAgentProviderCatalog(): AgentProviderCatalogState {
+export function useAgentProviderCatalog() {
   const sharedStore = useContext(AgentProviderCatalogContext)
   const [localStore] = useState(() => new AgentProviderCatalogStore())
   const store = sharedStore ?? localStore
@@ -72,7 +76,7 @@ export function useAgentProviderCatalog(): AgentProviderCatalogState {
     [localStore, sharedStore]
   )
 
-  return state
+  return useMemo(() => ({ ...state, retry: () => store.ensure() }), [state, store])
 }
 
 export function useAgentProviderDescriptor(providerId: string): {

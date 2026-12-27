@@ -275,7 +275,7 @@ export const enSettingsMessages = {
   'settings.agents.error.failed': 'Operation failed',
   'settings.agents.refresh': 'Detect again',
   'settings.agents.loading': 'Loading Agents…',
-  'settings.agents.unavailable': 'Agent detection is unavailable in this runtime.',
+  'settings.agents.unavailable': 'Couldn’t load the full list',
   'settings.agents.checking': 'Checking',
   'settings.agents.runtimeUnavailable': 'Detection unavailable',
   'settings.agents.status.installed': 'Available',

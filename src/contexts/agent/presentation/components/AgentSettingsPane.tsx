@@ -13,6 +13,7 @@ import { AgentLaunchDialog } from './AgentLaunchDialog'
 import { AgentSettingsMenu } from './AgentSettingsMenu'
 import { AgentProviderIcon } from './AgentProviderIcon'
 import type { AgentMaintenanceItem } from '../../application/dto/AgentMaintenance'
+import type { CreatableAgentProviderSnapshot } from '../../application/dto/AgentProviderDiscoverySnapshot'
 import { useAgentMaintenance } from '../view-models/useAgentMaintenance'
 import { AgentMaintenanceControls } from './AgentMaintenanceControls'
 import { useAgentProviderCatalog } from '../view-models/useAgentProviderCatalog'
@@ -21,12 +22,14 @@ const defaultPreferences = defaultAgentProviderPreferences
 
 export function AgentSettingsPane({
   defaultProviderId,
+  discoveredProviders,
   preferences = defaultPreferences,
   preferencesStatus = 'ready',
   onRefresh,
   onPreferencesChange
 }: {
   readonly defaultProviderId: string | null
+  readonly discoveredProviders?: readonly CreatableAgentProviderSnapshot[]
   readonly preferences?: AgentProviderPreferencesSnapshot
   readonly preferencesStatus?: 'loading' | 'ready' | 'unavailable'
   readonly onRefresh: () => Promise<void> | void
@@ -72,34 +75,49 @@ export function AgentSettingsPane({
     const installed: AgentProviderDescriptor[] = []
     const missing: AgentProviderDescriptor[] = []
     const unconfirmed: AgentProviderDescriptor[] = []
-    let checking = false
-    if (catalog.status === 'ready') {
-      for (const provider of catalog.providers) {
-        switch (items.get(provider.id)?.status) {
-          case 'installed':
-          case 'upgrade_required':
-            installed.push(provider)
-            break
-          case 'missing':
-            missing.push(provider)
-            break
-          case 'timed_out':
-          case 'temporarily_unavailable':
-          case 'unavailable':
-            unconfirmed.push(provider)
-            break
-          default:
-            checking = true
-        }
+    // Discovery proves installation only for the providers it returned. Maintenance
+    // takes precedence per provider, even when the new result is a failed probe.
+    const discovered = new Map(
+      discoveredProviders?.map(({ descriptor }) => [descriptor.id, descriptor])
+    )
+    const providers = catalog.status === 'ready' ? catalog.providers : discovered.values()
+    let checking = catalog.status !== 'ready'
+    for (const provider of providers) {
+      switch (items.get(provider.id)?.status) {
+        case 'installed':
+        case 'upgrade_required':
+          installed.push(provider)
+          break
+        case 'missing':
+          missing.push(provider)
+          break
+        case 'timed_out':
+        case 'temporarily_unavailable':
+        case 'unavailable':
+          unconfirmed.push(provider)
+          break
+        case 'checking':
+        case undefined:
+          if (discovered.has(provider.id)) installed.push(provider)
+          checking = true
       }
     }
     return { installed, missing, unconfirmed, checking }
-  }, [catalog, items])
+  }, [catalog, discoveredProviders, items])
+
+  const hasStartupResults = Boolean(discoveredProviders?.length)
+  const checkError =
+    catalog.status === 'unavailable'
+      ? t('settings.agents.unavailable')
+      : failed
+        ? t('settings.agents.runtimeUnavailable')
+        : null
 
   const defaultOptions = groups.installed
     .filter(
       ({ id }) =>
-        items.get(id)?.status === 'installed' && !preferences.disabledProviderIds.includes(id)
+        items.get(id)?.status !== 'upgrade_required' &&
+        !preferences.disabledProviderIds.includes(id)
     )
     .map(({ id, displayName, icon }) => ({
       value: id,
@@ -130,12 +148,13 @@ export function AgentSettingsPane({
   }
 
   const renderProvider = (provider: AgentProviderDescriptor) => {
-    const item = items.get(provider.id)!
-    const controls = (
-      <AgentMaintenanceControls item={item} name={provider.displayName} send={send} />
-    )
+    const item = items.get(provider.id)
+    const controls =
+      item && item.status !== 'checking' ? (
+        <AgentMaintenanceControls item={item} name={provider.displayName} send={send} />
+      ) : null
     const disabled = preferences.disabledProviderIds.includes(provider.id)
-    return item.status === 'installed' ? (
+    return !item || item.status === 'checking' || item.status === 'installed' ? (
       <InstalledAgentSettingsRow
         isDefault={selected?.value === provider.id}
         key={provider.id}
@@ -245,36 +264,31 @@ export function AgentSettingsPane({
         />
       )}
 
-      {catalog.status === 'loading' ? (
+      {catalog.status === 'loading' && !hasStartupResults ? (
         <div className="agent-settings-state" role="status" aria-busy="true">
           {t('settings.agents.loading')}
         </div>
-      ) : catalog.status === 'unavailable' ? (
-        <div className="agent-settings-state" role="status">
-          {t('settings.agents.unavailable')}
-        </div>
       ) : (
         <div className="agent-settings-catalog">
-          {failed ? (
-            <div role="alert" className="agent-settings-state">
-              {t('settings.agents.runtimeUnavailable')}
-            </div>
-          ) : null}
           {groups.unconfirmed.length > 0 ? (
             <div className="agent-settings-list settings-group-surface" role="status">
               {groups.unconfirmed.map(renderProvider)}
             </div>
           ) : null}
           <AgentSettingsSectionHeader
-            count={groups.installed.length}
+            count={groups.installed.length || (groups.checking ? null : 0)}
             titleKey="settings.agents.installed"
           >
-            {groups.checking && !failed && !isRefreshing ? (
+            {checkError ? (
+              <span className="agent-settings-row__status" role="alert">
+                {checkError}
+              </span>
+            ) : groups.checking && !hasStartupResults && !isRefreshing ? (
               <span className="agent-settings-row__status" role="status">
                 {t('settings.agents.checking')}
               </span>
             ) : null}
-            {updates.length > 1 ? (
+            {catalog.status === 'ready' && updates.length > 1 ? (
               <button
                 type="button"
                 className="agent-settings-maintain settings-action"
@@ -289,6 +303,7 @@ export function AgentSettingsPane({
               disabled={isRefreshing}
               type="button"
               onClick={async () => {
+                if (catalog.status === 'unavailable') catalog.retry()
                 await Promise.all([send({ type: 'refresh' }), onRefresh()])
               }}
             >
@@ -309,7 +324,7 @@ export function AgentSettingsPane({
             <div className="agent-settings-list__empty">{t('settings.agents.noneInstalled')}</div>
           ) : null}
           <AgentSettingsSectionHeader
-            count={groups.missing.length}
+            count={groups.missing.length || (groups.checking ? null : 0)}
             titleKey="settings.agents.status.missing"
           />
           {groups.missing.length > 0 ? (
@@ -331,7 +346,7 @@ function AgentSettingsSectionHeader({
   titleKey
 }: {
   readonly children?: ReactNode
-  readonly count: number
+  readonly count: number | null
   readonly titleKey: 'settings.agents.installed' | 'settings.agents.status.missing'
 }) {
   const { t } = useI18n()
@@ -340,7 +355,7 @@ function AgentSettingsSectionHeader({
     <header data-setting={titleKey} className="agent-settings-section-header">
       <h3>
         {title}
-        <span className="agent-settings-count">{count}</span>
+        {count !== null && <span className="agent-settings-count">{count}</span>}
       </h3>
       {children}
     </header>
