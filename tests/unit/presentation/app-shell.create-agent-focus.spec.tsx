@@ -338,6 +338,62 @@ describe('app shell create Agent focus', () => {
     expect(screen.queryByRole('menuitemradio', { name: 'Claude Code' })).not.toBeInTheDocument()
   })
 
+  it('uses startup discovery in settings until each maintenance result arrives', async () => {
+    const codex = createCreatableProvider('codex', 'Codex', true)
+    const claude = createProviderDescriptor('claude-code', 'Claude Code', true)
+    let catalogReady!: () => void
+    let inspected!: () => void
+    const runtime = createRuntimeApi({
+      discoverCreatableAgentProviders: vi.fn(async () => [codex]),
+      listAgentProviders: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            catalogReady = () => resolve([codex.descriptor, claude])
+          })
+      ),
+      listWorkbenches: vi.fn(async () => [createWorkbenchSnapshot('/tmp/alpha', 'alpha')])
+    })
+    const manageAgentProviders = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          inspected = () =>
+            resolve({
+              revision: 1,
+              items: [
+                { providerId: 'codex', status: 'missing', phase: 'idle', action: 'install' },
+                { providerId: 'claude-code', status: 'installed', phase: 'idle', version: '1.2.3' }
+              ]
+            })
+        })
+    )
+    Object.defineProperty(window, 'cleancode', {
+      configurable: true,
+      value: { ...runtime, manageAgentProviders }
+    })
+
+    render(<AppShell />)
+    const button = (name: string) => screen.getByRole('button', { name })
+    await waitFor(() => expect(button('新建 Agent')).toBeEnabled())
+    expect(manageAgentProviders).not.toHaveBeenCalled()
+    fireEvent.click(button('设置'))
+    fireEvent.click(button('Agent'))
+    const row = screen.getByRole('article', { name: 'Codex' })
+    expect(button('默认 Agent')).toHaveTextContent('Codex')
+    expect(button('配置 Codex')).toBeEnabled()
+    await act(async () => catalogReady())
+    expect(screen.getByRole('article', { name: 'Codex' })).toBe(row)
+    expect(screen.queryByText(/正在检测|正在载入 Agent|全部 Agent 均已安装|test/)).toBeNull()
+    expect(screen.queryByText('Claude Code')).toBeNull()
+    expect(screen.queryByRole('heading', { name: /未安装\s*0/ })).toBeNull()
+    expect(document.querySelector('.agent-settings-spinner')).toBeNull()
+    await act(async () => inspected())
+    expect(button('安装 Codex')).toBeEnabled()
+    expect(screen.queryByRole('button', { name: '配置 Codex' })).toBeNull()
+    expect(screen.getByRole('article', { name: 'Claude Code' })).toHaveTextContent('1.2.3')
+    expect(runtime.discoverCreatableAgentProviders).toHaveBeenCalledOnce()
+    expect(manageAgentProviders).toHaveBeenCalledOnce()
+  })
+
   it('opens Agent settings without creating when no CLI is available', async () => {
     const workbench = createWorkbenchSnapshot('/tmp/alpha-project', 'alpha-project')
     const discoverCreatableAgentProviders = vi.fn(async () => [])

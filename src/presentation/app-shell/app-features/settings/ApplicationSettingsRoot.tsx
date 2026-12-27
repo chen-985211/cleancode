@@ -48,6 +48,7 @@ import type { TerminalScrollbackRows } from '../../../../contexts/run/applicatio
 import { TerminalSettingsPane } from './TerminalSettingsPane'
 import { AgentSettingsPane } from '../../../../contexts/agent/presentation/components/AgentSettingsPane'
 import { useAgentSettingsPreload } from '../../../../contexts/agent/presentation/view-models/useAgentMaintenance'
+import type { CreatableAgentProviderSnapshot } from '../../../../contexts/agent/application/dto/AgentProviderDiscoverySnapshot'
 import type { UpdateAgentProviderPreferencesCommand } from '../../../../contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
 import type { AgentProviderPreferencesSnapshot } from '../../../../contexts/agent/domain/aggregates/AgentProviderPreferences'
 import type { TerminalWorkflowBuildMode } from './terminalWorkflowBuildPreference'
@@ -78,6 +79,7 @@ interface ApplicationSettingsRootProps {
   readonly agentProviderPreferencesStatus?: 'loading' | 'ready' | 'unavailable'
   readonly bindings: ApplicationShortcutBindings
   readonly defaultAgentProviderId?: string | null
+  readonly discoveredAgentProviders?: readonly CreatableAgentProviderSnapshot[]
   readonly initialPane?: ApplicationSettingsPane
   readonly isOpen: boolean
   readonly platform: ShortcutPlatform
@@ -287,6 +289,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             ) : activePane === 'agents' ? (
               <AgentSettingsPane
                 defaultProviderId={props.defaultAgentProviderId ?? null}
+                discoveredProviders={props.discoveredAgentProviders}
                 preferences={props.agentProviderPreferences}
                 preferencesStatus={props.agentProviderPreferencesStatus}
                 onRefresh={props.onAgentProvidersRefresh ?? noop}

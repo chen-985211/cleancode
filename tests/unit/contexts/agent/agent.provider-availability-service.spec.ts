@@ -93,6 +93,43 @@ describe('Agent Provider availability service', () => {
     expect(environment.prepare).toHaveBeenLastCalledWith({ refresh: true })
   })
 
+  it('shares startup probes until the requested age expires and coalesces the next check', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+    try {
+      const probe = createDeferred<AgentProviderAvailability>()
+      const codex = createContribution(
+        'codex',
+        vi.fn().mockReturnValueOnce(probe.promise).mockResolvedValue(installed('codex', '2.0.0'))
+      )
+      const environment = createEnvironment()
+      const service = new AgentProviderAvailabilityService(
+        new AgentProviderRegistry([codex]),
+        environment
+      )
+      const check = () => service.inspect('codex', { maxAgeMs: 60_000 })
+      const startup = service.discoverCreatableProviders()
+      await flushPromises()
+      clock.mockReturnValue(5_000)
+      const pending = check()
+      probe.resolve(installed('codex', '1.0.0'))
+      await startup
+      await expect(pending).resolves.toEqual(installed('codex', '1.0.0'))
+      clock.mockReturnValue(64_999)
+      await expect(check()).resolves.toEqual(installed('codex', '1.0.0'))
+      expect(codex.detector.inspect).toHaveBeenCalledOnce()
+      clock.mockReturnValue(65_000)
+      await expect(Promise.all([check(), check()])).resolves.toEqual([
+        installed('codex', '2.0.0'),
+        installed('codex', '2.0.0')
+      ])
+      expect(codex.detector.inspect).toHaveBeenCalledTimes(2)
+      expect(environment.prepare).toHaveBeenCalledTimes(2)
+      expect(environment.prepare).toHaveBeenLastCalledWith({ refresh: true })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it('isolates thrown and mismatched inspections without hiding healthy Providers', async () => {
     const thrown = createContribution('broken', async () => {
       throw new Error('probe failed')

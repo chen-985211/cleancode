@@ -19,7 +19,7 @@ export interface InspectAgentProviderOptions extends PrepareAgentProviderDetecti
 }
 
 interface CachedInspection {
-  pending: boolean
+  completedAt: number | null
   readonly promise: Promise<AgentProviderAvailability>
 }
 
@@ -68,14 +68,20 @@ export class AgentProviderAvailabilityService {
 
   async inspect(
     providerId: string,
-    options: InspectAgentProviderOptions = {}
+    options: InspectAgentProviderOptions & { readonly maxAgeMs?: number } = {}
   ): Promise<AgentProviderAvailability> {
     const provider = this.providers.require(providerId)
-    await this.prepareEnvironment(options)
+    const completedAt = this.inspections.get(providerId)?.completedAt
+    const expired =
+      options.maxAgeMs !== undefined &&
+      completedAt != null &&
+      Date.now() - completedAt >= options.maxAgeMs
+    const request = expired ? { ...options, refresh: true } : options
+    await this.prepareEnvironment(request)
     const override = options.launchProfile
       ? undefined
       : (await this.preferences?.load())?.providerOverrides[providerId]
-    return this.inspectPrepared(provider, options, override)
+    return this.inspectPrepared(provider, request, override)
   }
 
   private inspectPrepared(
@@ -102,10 +108,10 @@ export class AgentProviderAvailabilityService {
       )
     }
     const cached = this.inspections.get(providerId)
-    if (cached && (!options.refresh || cached.pending)) return cached.promise
+    if (cached && (!options.refresh || cached.completedAt === null)) return cached.promise
 
     const entry: CachedInspection = {
-      pending: true,
+      completedAt: null,
       promise: this.inspectSafely(providerId, () => this.providers.inspect(providerId))
     }
     this.inspections.set(providerId, entry)
@@ -132,7 +138,7 @@ export class AgentProviderAvailabilityService {
   }
 
   private markInspectionSettled(providerId: string, entry: CachedInspection): void {
-    if (this.inspections.get(providerId) === entry) entry.pending = false
+    if (this.inspections.get(providerId) === entry) entry.completedAt = Date.now()
   }
 
   private prepareEnvironment(options: InspectAgentProviderOptions): Promise<void> {

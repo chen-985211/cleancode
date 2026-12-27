@@ -16,9 +16,14 @@ import {
 import { usesCustomProviderExecutable } from '../services/AgentProviderLaunchProfileResolver'
 import { newerProviderVersion, providerVersion } from '../services/AgentProviderVersion'
 
+const checkIntervalMs = 60_000
+
 interface Dependencies {
   readonly providers: readonly AgentPackageTarget[]
-  readonly inspect: (id: string) => Promise<AgentProviderAvailability>
+  readonly inspect: (
+    id: string,
+    options: { readonly maxAgeMs: number } | { readonly refresh: true }
+  ) => Promise<AgentProviderAvailability>
   readonly preferences: () => Promise<AgentProviderPreferencesSnapshot>
   readonly packages: AgentPackages
   readonly publish: (snapshot: AgentMaintenanceSnapshot) => void
@@ -95,13 +100,13 @@ export class ManageAgentProvidersUseCase {
     } else if (
       command.type === 'refresh' ||
       this.checkedAt === null ||
-      Date.now() - this.checkedAt >= 60_000
+      Date.now() - this.checkedAt >= checkIntervalMs
     ) {
       this.checkedAt = Date.now()
       for (const target of this.deps.providers) {
         const item = this.items.get(target.id)!
         if (item.phase === 'idle' || item.phase === 'checking')
-          void this.inspect(target, command.type === 'refresh')
+          void this.inspect(target, command.type)
       }
     }
     return this.snapshot()
@@ -146,7 +151,11 @@ export class ManageAgentProvidersUseCase {
     )
   }
 
-  private async inspect(target: AgentPackageTarget, fresh: boolean, job?: Job): Promise<void> {
+  private async inspect(
+    target: AgentPackageTarget,
+    mode: 'check' | 'refresh' | 'verify',
+    job?: Job
+  ): Promise<void> {
     const { id } = target
     const token = Symbol()
     this.inspections.set(id, token)
@@ -154,7 +163,10 @@ export class ManageAgentProvidersUseCase {
     if (!job) this.patch(id, { phase: 'checking', error: null })
     let item: AgentMaintenanceItem = { ...initialItem(id), status: 'unavailable' }
     try {
-      const result = await this.deps.inspect(id)
+      const result = await this.deps.inspect(
+        id,
+        mode === 'check' ? { maxAgeMs: checkIntervalMs } : { refresh: true }
+      )
       if (!current()) return
       const status =
         result.status === 'temporarily_unavailable' && result.reason === 'timed_out'
@@ -173,7 +185,10 @@ export class ManageAgentProvidersUseCase {
         }
         if (result.status !== 'missing' && local.source !== 'custom' && local.source !== 'manual') {
           if (!job) this.patch(id, item)
-          item = { ...item, latest: await this.latest(id, local.source, fresh, current) }
+          item = {
+            ...item,
+            latest: await this.latest(id, local.source, mode === 'refresh', current)
+          }
         }
       }
     } catch {
@@ -222,9 +237,9 @@ export class ManageAgentProvidersUseCase {
         this.patch(id, { phase: action === 'install' ? 'installing' : 'updating' })
         try {
           // Preferences and installation channels may have changed since the row was rendered.
-          const result = await this.deps.inspect(id)
+          const result = await this.deps.inspect(id, { refresh: true })
           if (result.status !== previous.status) {
-            await this.inspect(target, false)
+            await this.inspect(target, 'verify')
             continue
           }
           const local = await this.local(target, result)
@@ -235,13 +250,13 @@ export class ManageAgentProvidersUseCase {
               (providerVersion(local.version) ?? providerVersion(result.version)) !==
                 previous.version)
           ) {
-            await this.inspect(target, false)
+            await this.inspect(target, 'verify')
             continue
           }
           const signal = this.lifetime.signal
           if (signal.aborted) return
           await this.deps.packages.apply(id, local, action, signal)
-          if (!signal.aborted) await this.inspect(target, false, job)
+          if (!signal.aborted) await this.inspect(target, 'verify', job)
         } catch (error) {
           this.patch(
             id,

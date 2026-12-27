@@ -3,9 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CreatableAgentProviderSnapshot } from '../../application/dto/AgentProviderDiscoverySnapshot'
 
 export type CreatableAgentProvidersState =
-  | { readonly status: 'loading'; readonly providers: readonly [] }
   | {
-      readonly status: 'ready'
+      readonly status: 'loading' | 'ready'
       readonly providers: readonly CreatableAgentProviderSnapshot[]
     }
   | { readonly status: 'error'; readonly providers: readonly [] }
@@ -24,7 +23,9 @@ export function useCreatableAgentProviders() {
       return
     }
     setState((current) =>
-      current.status === 'ready' && !force ? current : { providers: [], status: 'loading' }
+      current.status === 'ready' && !force
+        ? current
+        : { providers: current.providers, status: 'loading' }
     )
     try {
       const providers = await discover(force ? { refresh: true } : undefined)

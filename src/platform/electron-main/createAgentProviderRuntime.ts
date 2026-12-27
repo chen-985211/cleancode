@@ -38,7 +38,7 @@ export function createAgentProviderRuntime(appStateDirectory: string) {
   const maintenance = new ManageAgentProvidersUseCase({
     providers,
     packages: new NodeAgentPackages(),
-    inspect: (id) => agentProviderAvailability.inspect(id, { refresh: true }),
+    inspect: (id, options) => agentProviderAvailability.inspect(id, options),
     preferences: () => agentProviderPreferencesRepository.load(),
     publish: (snapshot) => {
       for (const win of BrowserWindow.getAllWindows()) {

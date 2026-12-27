@@ -128,6 +128,52 @@ describe('Agent settings pane', () => {
     expect(listeners.size).toBe(0)
   })
 
+  it('retains discovered rows during a retry and restores a failed catalog', async () => {
+    const api = window.cleancode!
+    vi.mocked(api.listAgentProviders).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(api.getAgentProviderPreferences).mockResolvedValueOnce({
+      ...defaultAgentProviderPreferences,
+      defaultProviderId: codex.id,
+      disabledProviderIds: [claude.id]
+    })
+    render(<AgentSettingsHarness withDiscovery />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('无法加载完整列表')
+    const row = screen.getByRole('article', { name: 'Codex' })
+    expect(screen.getByRole('article', { name: 'Claude Code' })).toHaveTextContent('已停用')
+    const selector = screen.getByRole('button', { name: '默认 Agent' })
+    fireEvent.click(selector)
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(1)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+
+    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    expect(row).toBeVisible()
+    expect(selector).toHaveTextContent('Codex')
+    expect(await screen.findByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+    expect(api.listAgentProviders).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('article', { name: 'Codex' })).toBe(row)
+  })
+
+  it('only replaces a discovered row once its own check resolves, including a timeout', async () => {
+    let timeout!: () => void
+    const inspect = vi.mocked(window.cleancode!.inspectAgentProvider)
+    inspect.mockImplementationOnce(async ({ providerId }) => {
+      await new Promise<void>((resolve) => {
+        timeout = resolve
+      })
+      return { providerId, status: 'temporarily_unavailable', reason: 'timed_out', version: null }
+    })
+    render(<AgentSettingsHarness withDiscovery />)
+    await screen.findByRole('heading', { name: /未安装\s*1/ })
+    expect(screen.getByRole('heading', { name: /已安装\s*2/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: '配置 Codex' })).toBeEnabled()
+    expect(screen.queryByText('正在检测')).toBeNull()
+    await act(async () => timeout())
+    expect(screen.getByText('检测超时')).toBeVisible()
+    expect(screen.getByRole('heading', { name: /已安装\s*1/ })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '配置 Codex' })).toBeNull()
+  })
+
   it('checks again after the navigation cooldown and keeps the last result on failure', async () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     try {
@@ -600,17 +646,25 @@ describe('Agent settings pane', () => {
   })
 })
 
-function AgentSettingsHarness({ hidden = false }: { readonly hidden?: boolean }) {
-  const { effectiveAgentProviderId, agentProviderPreferences } = useAgentCreationProviders()
+function AgentSettingsHarness({
+  hidden = false,
+  withDiscovery = false
+}: {
+  readonly hidden?: boolean
+  readonly withDiscovery?: boolean
+}) {
+  const { effectiveAgentProviderId, agentProviderPreferences, creatableAgentProviders } =
+    useAgentCreationProviders()
   return (
     <AgentProviderStateProvider>
       {!hidden && (
         <AgentSettingsPane
           defaultProviderId={effectiveAgentProviderId}
+          discoveredProviders={withDiscovery ? creatableAgentProviders.state.providers : undefined}
           preferences={agentProviderPreferences.state.preferences}
           preferencesStatus={agentProviderPreferences.state.status}
           onPreferencesChange={agentProviderPreferences.update}
-          onRefresh={vi.fn()}
+          onRefresh={() => creatableAgentProviders.refresh(true)}
         />
       )}
     </AgentProviderStateProvider>
