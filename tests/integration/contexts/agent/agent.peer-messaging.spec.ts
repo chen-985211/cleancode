@@ -30,8 +30,8 @@ describe('Native Agent peer messaging through session-scoped MCP', () => {
     ['codex', 'claude-code', true],
     ['opencode', 'codex', true],
     ['claude-code', 'opencode', true],
-    ['gemini', 'opencode', false],
-    ['codex', 'gemini', false]
+    ['claude-code', 'opencode', false],
+    ['codex', 'opencode', false]
   ] as const)(
     'routes a review and correlated reply from %s to %s without terminal writes, native=%s',
     async (from, to, native) => {

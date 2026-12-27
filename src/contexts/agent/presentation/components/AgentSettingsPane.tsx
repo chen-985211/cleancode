@@ -5,7 +5,7 @@ import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockw
 import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
 import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
 import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type {
   AgentProviderAvailability,
@@ -111,23 +111,41 @@ export function AgentSettingsPane({
   )
 
   const groups = useMemo(() => {
-    if (catalog.status !== 'ready') return { available: [], installed: [] }
-    return catalog.providers.reduce<{
-      available: AgentProviderDescriptor[]
-      installed: AgentProviderDescriptor[]
-    }>(
-      (result, provider) => {
+    const installed: AgentProviderDescriptor[] = []
+    const available: AgentProviderDescriptor[] = []
+    const moreInstalled: AgentProviderDescriptor[] = []
+    const moreAvailable: AgentProviderDescriptor[] = []
+    if (catalog.status === 'ready') {
+      for (const provider of catalog.providers) {
         const inspection = inspections[provider.id]
+        const additional = provider.catalogGroup === 'additional'
         if (inspection?.status === 'ready' && inspection.availability.status === 'installed') {
-          result.installed.push(provider)
+          ;(additional ? moreInstalled : installed).push(provider)
         } else {
-          result.available.push(provider)
+          ;(additional ? moreAvailable : available).push(provider)
         }
-        return result
-      },
-      { available: [], installed: [] }
-    )
+      }
+    }
+    return { installed, available, moreInstalled, moreAvailable }
   }, [catalog, inspections])
+  const moreCount = groups.moreInstalled.length + groups.moreAvailable.length
+  const renderInstalled = (provider: AgentProviderDescriptor) => (
+    <InstalledAgentSettingsRow
+      defaultProviderId={defaultProviderId}
+      key={provider.id}
+      pendingPreference={pendingPreference}
+      preferences={preferences}
+      provider={provider}
+      onPreferencesChange={updatePreferences}
+    />
+  )
+  const renderAvailable = (provider: AgentProviderDescriptor) => (
+    <AvailableAgentSettingsRow
+      inspection={inspections[provider.id]}
+      key={provider.id}
+      provider={provider}
+    />
+  )
 
   const settingsDisabled = preferencesStatus !== 'ready' || pendingPreference !== null
 
@@ -218,34 +236,64 @@ export function AgentSettingsPane({
             {groups.installed.length === 0 ? (
               <div className="agent-settings-list__empty">{t('settings.agents.noneInstalled')}</div>
             ) : (
-              groups.installed.map((provider) => (
-                <InstalledAgentSettingsRow
-                  defaultProviderId={defaultProviderId}
-                  key={provider.id}
-                  pendingPreference={pendingPreference}
-                  preferences={preferences}
-                  provider={provider}
-                  onPreferencesChange={updatePreferences}
-                />
-              ))
+              groups.installed.map(renderInstalled)
             )}
           </div>
 
-          <AgentSettingsSectionHeader
-            count={groups.available.length}
-            titleKey="settings.agents.available"
-          />
-          <div className="agent-settings-list agent-settings-list--available">
-            {groups.available.map((provider) => (
-              <AvailableAgentSettingsRow
-                inspection={inspections[provider.id]}
-                key={provider.id}
-                provider={provider}
+          {groups.available.length > 0 ? (
+            <>
+              <AgentSettingsSectionHeader
+                count={groups.available.length}
+                titleKey="settings.agents.available"
               />
-            ))}
-          </div>
+              <div className="agent-settings-list">{groups.available.map(renderAvailable)}</div>
+            </>
+          ) : null}
+          {moreCount > 0 ? (
+            <AdditionalAgentSettings count={moreCount}>
+              {groups.moreInstalled.map(renderInstalled)}
+              {groups.moreAvailable.map(renderAvailable)}
+            </AdditionalAgentSettings>
+          ) : null}
         </div>
       )}
+    </div>
+  )
+}
+
+function AdditionalAgentSettings({
+  children,
+  count
+}: {
+  readonly children: ReactNode
+  readonly count: number
+}) {
+  const { t } = useI18n()
+  const listId = useId()
+  // Mount on first expansion, then keep editors alive while the list is collapsed.
+  const [state, setState] = useState<'initial' | 'open' | 'closed'>('initial')
+  const expanded = state === 'open'
+  const motionRef = useSelectionFeedbackMotion(expanded)
+  return (
+    <div className="agent-settings-more">
+      <h3>
+        <button
+          ref={motionRef}
+          aria-controls={listId}
+          aria-expanded={expanded}
+          className="agent-settings-more__toggle"
+          data-setting="settings.agents.more"
+          type="button"
+          onClick={() => setState(expanded ? 'closed' : 'open')}
+        >
+          <CaretDownIcon size={13} weight="bold" aria-hidden="true" />
+          {t('settings.agents.more')}
+          <span className="agent-settings-count">{count}</span>
+        </button>
+      </h3>
+      <div className="agent-settings-list" hidden={!expanded} id={listId}>
+        {state !== 'initial' ? children : null}
+      </div>
     </div>
   )
 }
@@ -265,7 +313,7 @@ function AgentSettingsSectionHeader({
     <header data-setting={titleKey} className="agent-settings-section-header">
       <h3>
         {title}
-        <span>{count}</span>
+        <span className="agent-settings-count">{count}</span>
       </h3>
       {children}
     </header>
@@ -292,7 +340,6 @@ function InstalledAgentSettingsRow({
   const [expanded, setExpanded] = useState(false)
   const disabled = preferences.disabledProviderIds.includes(provider.id)
   const isDefault = defaultProviderId === provider.id
-  const launchSummary = formatLaunchSummary(provider, preferences)
   const enabledSelectionMotionRef = useSelectionFeedbackMotion(!disabled)
   const defaultSelectionMotionRef = useSelectionFeedbackMotion(isDefault)
   const expandedSelectionMotionRef = useSelectionFeedbackMotion(expanded)
@@ -310,7 +357,6 @@ function InstalledAgentSettingsRow({
         </span>
         <span className="agent-settings-row__identity">
           <strong>{provider.displayName}</strong>
-          <code title={launchSummary}>{launchSummary}</code>
         </span>
         <span className="agent-settings-row__actions">
           <button
@@ -347,7 +393,6 @@ function InstalledAgentSettingsRow({
             {isDefault ? <CheckIcon size={12} weight="bold" aria-hidden="true" /> : null}
             {t(isDefault ? 'settings.agents.default' : 'settings.agents.setDefault')}
           </button>
-          <ProviderDocumentationLink provider={provider} />
           {provider.launch ? (
             <button
               ref={expandedSelectionMotionRef}
@@ -359,7 +404,9 @@ function InstalledAgentSettingsRow({
             >
               <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
             </button>
-          ) : null}
+          ) : (
+            <ProviderDocumentationLink provider={provider} />
+          )}
         </span>
       </div>
       {expanded && provider.launch ? (
@@ -397,6 +444,8 @@ function AvailableAgentSettingsRow({
         </span>
         <span className="agent-settings-row__identity">
           <strong>{provider.displayName}</strong>
+        </span>
+        <span className="agent-settings-row__actions">
           <span className="agent-settings-row__status">
             {inspection?.status === 'checking' ? (
               <CircleNotchIcon
@@ -408,8 +457,6 @@ function AvailableAgentSettingsRow({
             ) : null}
             {status}
           </span>
-        </span>
-        <span className="agent-settings-row__actions">
           <ProviderDocumentationLink provider={provider} showLabel />
         </span>
       </div>
@@ -475,6 +522,10 @@ function AgentLaunchConfigurationEditor({
 
   return (
     <div className="agent-settings-launch-editor">
+      <div className="agent-settings-launch-editor__summary">
+        <code>{formatLaunchSummary(provider, preferences)}</code>
+        <ProviderDocumentationLink provider={provider} />
+      </div>
       <label>
         <span>{t('settings.agents.executable')}</span>
         <input

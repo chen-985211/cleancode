@@ -53,6 +53,21 @@ function render(source: 'settings' | 'starter', previous?: string) {
 }
 
 describe('cleancode demo skill', () => {
+  it('shows the launch command for a supported Agent selected in settings', () => {
+    const d = render('settings', JSON.stringify({ values: { defaultAgent: 'OpenCode' } }))
+    d.page('agents')
+    const select = d.find('#r-defaultAgent select') as HTMLSelectElement
+    expect(Array.from(select.options, ({ value }) => value)).toEqual([
+      'Codex',
+      'Claude Code',
+      'OpenCode'
+    ])
+    const dialog = d.find('#dialog') as HTMLDialogElement
+    dialog.showModal = vi.fn()
+    d.click('[data-id="cmd"][data-action="example"]')
+    expect(dialog.querySelector('pre')?.textContent).toContain('OpenCode\n命令      opencode')
+  })
+
   it('keeps existing, accepted and undecided options while excluding rejected ones across reload and search', () => {
     const d = render('settings')
     d.page('general')

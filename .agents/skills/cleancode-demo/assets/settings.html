@@ -338,12 +338,19 @@
   select(
     'defaultAgent',
     '默认 Agent',
-    ['Codex', 'Claude Code', 'Gemini CLI'],
+    ['Codex', 'Claude Code', 'OpenCode'],
     '',
     'provider 模型',
     true
   )
-  example('cmd', '启动配置', '查看配置', '命令、附加参数与环境变量。', 'codex claude gemini', true)
+  example(
+    'cmd',
+    '启动配置',
+    '查看配置',
+    '命令、附加参数与环境变量。',
+    'codex claude opencode',
+    true
+  )
   example(
     'diagnose',
     '检查 Agent 为什么无法启动',

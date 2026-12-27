@@ -135,7 +135,7 @@ You can also follow [Apple’s instructions](https://support.apple.com/en-us/102
 
 ### Create your first code diagram
 
-First, install and configure the CLI for [Codex](https://developers.openai.com/codex/cli/), [Claude Code](https://docs.anthropic.com/claude/docs/claude-code), [OpenCode](https://opencode.ai/docs/cli/), or [Gemini](https://github.com/google-gemini/gemini-cli) on your machine.
+First, install and configure the CLI for [Codex](https://developers.openai.com/codex/cli/), [Claude Code](https://docs.anthropic.com/claude/docs/claude-code), or [OpenCode](https://opencode.ai/docs/cli/) on your machine.
 
 1. Click **Add project** and select a local project folder.
 2. Click the arrow next to **New Agent** and select the tool you installed. Make sure **CleanCode MCP** is on in the agent’s header.
@@ -174,11 +174,11 @@ If your agent can’t create another agent, check that **Enable CleanCode MCP fo
 
 CleanCode detects the command-line tools installed on your machine. The features available depend on the tool.
 
-| Feature                          | Supported agents                                 |
-| -------------------------------- | ------------------------------------------------ |
-| Launch a local CLI on the canvas | 33 tools, listed below                           |
-| Resume a conversation            | Codex, Claude Code, OpenCode, Gemini, Pi, Hermes |
-| Use CleanCode MCP                | Codex, Claude Code, OpenCode, Gemini             |
+| Feature                          | Supported agents                         |
+| -------------------------------- | ---------------------------------------- |
+| Launch a local CLI on the canvas | 30 tools, listed below                   |
+| Resume a conversation            | Codex, Claude Code, OpenCode, Pi, Hermes |
+| Use CleanCode MCP                | Codex, Claude Code, OpenCode             |
 
 With [CleanCode MCP](./docs/contexts/agent/cleancode-mcp.md) enabled, agents can draw diagrams, build workflows, manage project to-dos, and delegate tasks to other agents. You decide when to run a workflow. You can turn tool categories on or off in Settings without restarting the conversation. If an agent asks to delete a terminal or merge to-dos, review and approve the request in that agent’s panel.
 
@@ -189,7 +189,7 @@ Some agents can notify you when a reply is complete, input is needed, or approva
 
 <!-- agent-provider-wall:start -->
 
-CleanCode is built on terminals and includes launch configurations for **33 Coding Agents**, with automatic detection of tools installed on your machine so you can use them in the current workspace.
+CleanCode is built on terminals and includes launch configurations for **30 Coding Agents**, with automatic detection of tools installed on your machine so you can use them in the current workspace.
 
 Other Agents that run from the command line can also run directly in a canvas terminal, using your familiar tools and configuration.
 
@@ -197,12 +197,14 @@ Other Agents that run from the command line can also run directly in a canvas te
   <a href="https://docs.anthropic.com/claude/docs/claude-code"><img src="./docs/assets/agent-providers/badge-claude-code.svg" height="30" alt="Claude Code" /></a>
   <a href="https://developers.openai.com/codex/cli/"><img src="./docs/assets/agent-providers/badge-codex.svg" height="30" alt="Codex" /></a>
   <a href="https://opencode.ai/docs/cli/"><img src="./docs/assets/agent-providers/badge-opencode.svg" height="30" alt="OpenCode" /></a>
-  <a href="https://github.com/google-gemini/gemini-cli"><img src="./docs/assets/agent-providers/badge-gemini.svg" height="30" alt="Gemini" /></a>
-  <a href="https://cursor.com/cli"><img src="./docs/assets/agent-providers/badge-cursor.svg" height="30" alt="Cursor" /></a>
-  <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><img src="./docs/assets/agent-providers/badge-copilot.svg" height="30" alt="GitHub Copilot" /></a>
-  <a href="https://github.com/openclaw/openclaw"><img src="./docs/assets/agent-providers/badge-openclaw.svg" height="30" alt="OpenClaw" /></a>
-  <a href="https://hermes-agent.nousresearch.com/docs/"><img src="./docs/assets/agent-providers/badge-hermes.svg" height="30" alt="Hermes" /></a>
   <a href="https://pi.dev"><img src="./docs/assets/agent-providers/badge-pi.svg" height="30" alt="Pi" /></a>
+  <a href="https://hermes-agent.nousresearch.com/docs/"><img src="./docs/assets/agent-providers/badge-hermes.svg" height="30" alt="Hermes" /></a>
+  <a href="https://github.com/openclaw/openclaw"><img src="./docs/assets/agent-providers/badge-openclaw.svg" height="30" alt="OpenClaw" /></a>
+  <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><img src="./docs/assets/agent-providers/badge-copilot.svg" height="30" alt="GitHub Copilot" /></a>
+  <a href="https://antigravity.google/docs/cli-overview"><img src="./docs/assets/agent-providers/badge-antigravity.svg" height="30" alt="Antigravity" /></a>
+  <a href="https://grok.com/product/build"><img src="./docs/assets/agent-providers/badge-grok.svg" height="30" alt="Grok Build" /></a>
+  <a href="https://ampcode.com/manual#install"><img src="./docs/assets/agent-providers/badge-amp.svg" height="30" alt="Amp" /></a>
+  <a href="https://omp.sh"><img src="./docs/assets/agent-providers/badge-omp.svg" height="30" alt="OMP" /></a>
   <a href="https://docs.cline.bot/cline-cli/overview"><img src="./docs/assets/agent-providers/badge-cline.svg" height="30" alt="Cline" /></a>
   <a href="https://block.github.io/goose/docs/quickstart/"><img src="./docs/assets/agent-providers/badge-goose.svg" height="30" alt="Goose" /></a>
   <a href="https://aider.chat/docs/"><img src="./docs/assets/agent-providers/badge-aider.svg" height="30" alt="Aider" /></a>
@@ -211,18 +213,13 @@ Other Agents that run from the command line can also run directly in a canvas te
   <a href="https://kilo.ai/docs/cli"><img src="./docs/assets/agent-providers/badge-kilo.svg" height="30" alt="Kilocode" /></a>
   <a href="https://github.com/QwenLM/qwen-code"><img src="./docs/assets/agent-providers/badge-qwen-code.svg" height="30" alt="Qwen Code" /></a>
   <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><img src="./docs/assets/agent-providers/badge-kimi.svg" height="30" alt="Kimi" /></a>
-  <a href="https://ampcode.com/manual#install"><img src="./docs/assets/agent-providers/badge-amp.svg" height="30" alt="Amp" /></a>
-  <a href="https://x.ai/cli"><img src="./docs/assets/agent-providers/badge-grok.svg" height="30" alt="Grok" /></a>
   <a href="https://docs.factory.ai/cli/getting-started/quickstart"><img src="./docs/assets/agent-providers/badge-droid.svg" height="30" alt="Droid" /></a>
-  <a href="https://antigravity.google/docs/cli-overview"><img src="./docs/assets/agent-providers/badge-antigravity.svg" height="30" alt="Antigravity" /></a>
   <a href="https://kiro.dev/docs/cli/"><img src="./docs/assets/agent-providers/badge-kiro.svg" height="30" alt="Kiro" /></a>
   <a href="https://github.com/mistralai/mistral-vibe"><img src="./docs/assets/agent-providers/badge-mistral-vibe.svg" height="30" alt="Mistral Vibe" /></a>
   <a href="https://mimo.xiaomi.com/coder"><img src="./docs/assets/agent-providers/badge-mimo-code.svg" height="30" alt="MiMo Code" /></a>
   <a href="https://openclaude.gitlawb.com/"><img src="./docs/assets/agent-providers/badge-openclaude.svg" height="30" alt="OpenClaude" /></a>
-  <a href="https://omp.sh"><img src="./docs/assets/agent-providers/badge-omp.svg" height="30" alt="OMP" /></a>
   <a href="https://devin.ai/cli"><img src="./docs/assets/agent-providers/badge-devin.svg" height="30" alt="Devin" /></a>
   <a href="https://docs.augmentcode.com/cli/overview"><img src="./docs/assets/agent-providers/badge-aug.svg" height="30" alt="Auggie" /></a>
-  <a href="https://www.codebuff.com/docs/help/quick-start"><img src="./docs/assets/agent-providers/badge-codebuff.svg" height="30" alt="Codebuff" /></a>
   <a href="https://github.com/autohandai/code-cli"><img src="./docs/assets/agent-providers/badge-autohand.svg" height="30" alt="Autohand Code" /></a>
   <a href="https://commandcode.ai/docs/quickstart"><img src="./docs/assets/agent-providers/badge-command-code.svg" height="30" alt="Command Code" /></a>
   <a href="https://github.com/AntigmaLabs/ante-preview"><img src="./docs/assets/agent-providers/badge-ante.svg" height="30" alt="Ante" /></a>

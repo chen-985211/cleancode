@@ -63,7 +63,7 @@ describe('application quit confirmation e2e', () => {
     async () => {
       const windows = process.platform === 'win32'
       const executable = join(workbench.registryDirectory, windows ? 'probe.cmd' : 'probe.sh')
-      const providers = ['claude-code', 'codex', 'gemini', 'opencode']
+      const providers = ['claude-code', 'codex', 'opencode']
       const markers = providers.map((id) => join(workbench.registryDirectory, id + '.pid'))
       const script = join(workbench.registryDirectory, 'version.cjs')
       await writeFile(

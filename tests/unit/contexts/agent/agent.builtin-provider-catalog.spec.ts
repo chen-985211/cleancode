@@ -5,17 +5,21 @@ import {
 } from '../../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog'
 
 describe('built-in Agent Provider catalog', () => {
-  it('contains the complete supported 33-Agent catalog in stable popularity-first order', () => {
-    expect(builtinAgentProviderIds).toEqual([
+  it('features the selected eleven Providers and keeps the rest discoverable in order', () => {
+    const featured = [
       'claude-code',
       'codex',
       'opencode',
-      'gemini',
-      'cursor',
-      'copilot',
-      'openclaw',
-      'hermes',
       'pi',
+      'hermes',
+      'openclaw',
+      'copilot',
+      'antigravity',
+      'grok',
+      'amp',
+      'omp'
+    ]
+    const additional = [
       'cline',
       'goose',
       'aider',
@@ -24,24 +28,32 @@ describe('built-in Agent Provider catalog', () => {
       'kilo',
       'qwen-code',
       'kimi',
-      'amp',
-      'grok',
       'droid',
-      'antigravity',
       'kiro',
       'mistral-vibe',
       'mimo-code',
       'openclaude',
-      'omp',
       'devin',
       'aug',
-      'codebuff',
       'autohand',
       'command-code',
       'ante',
       'rovo'
-    ])
-    expect(new Set(builtinAgentProviderIds)).toHaveProperty('size', 33)
+    ]
+    const descriptors = createBuiltinAgentProviderContributions().map(
+      ({ descriptor }) => descriptor
+    )
+    expect(builtinAgentProviderIds).toEqual([...featured, ...additional])
+    expect(
+      descriptors.filter((item) => item.catalogGroup !== 'additional').map(({ id }) => id)
+    ).toEqual(featured)
+    expect(
+      descriptors.filter((item) => item.catalogGroup === 'additional').map(({ id }) => id)
+    ).toEqual(additional)
+    expect(descriptors.find(({ id }) => id === 'grok')).toMatchObject({
+      displayName: 'Grok Build',
+      launch: { executable: 'grok' }
+    })
   })
 
   it('contributes launch metadata, official documentation, and serializable icons', () => {
@@ -93,16 +105,13 @@ describe('built-in Agent Provider catalog', () => {
       autohand: 'autohand',
       'claude-code': 'claude',
       cline: 'cline',
-      codebuff: 'codebuff',
       codex: 'codex',
       'command-code': 'cmd',
       continue: 'cn',
       copilot: 'copilot',
       crush: 'crush',
-      cursor: 'cursor-agent',
       devin: 'devin',
       droid: 'droid',
-      gemini: 'gemini',
       goose: 'goose',
       grok: 'grok',
       hermes: 'hermes',
@@ -145,10 +154,8 @@ describe('built-in Agent Provider catalog', () => {
       continue: ['--auto'],
       copilot: ['--yolo'],
       crush: ['--yolo'],
-      cursor: ['--yolo'],
       devin: ['--permission-mode', 'bypass'],
       droid: ['--skip-permissions-unsafe'],
-      gemini: ['--approval-mode=yolo'],
       grok: ['--permission-mode', 'bypassPermissions'],
       hermes: ['--yolo'],
       kimi: ['--yolo'],
@@ -180,6 +187,10 @@ describe('built-in Agent Provider catalog', () => {
       createBuiltinAgentProviderContributions().map(({ descriptor }) => [descriptor.id, descriptor])
     )
 
+    expect(descriptors.get('grok')?.icon).toMatchObject({
+      paths: [{ fill: 'currentColor', fillRule: 'evenodd' }],
+      viewBox: '0 0 24 24'
+    })
     expect(descriptors.get('omp')?.icon).toMatchObject({
       linearGradients: [{ id: 'brand' }],
       viewBox: '0 0 64 64'

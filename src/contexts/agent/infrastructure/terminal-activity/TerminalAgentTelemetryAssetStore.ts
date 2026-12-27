@@ -7,7 +7,6 @@ import { hermesSessionBridgeSource } from '../providers/hermes/HermesSessionBrid
 
 import {
   createClaudeSettings,
-  createGeminiSettings,
   createPosixHookRelayLauncher,
   createPosixShim,
   createTerminalAgentLaunchSpecs,
@@ -47,7 +46,6 @@ interface TerminalAgentTelemetryAssetStoreOptions {
 const providerShims = [
   { commandName: 'claude', providerId: 'claude-code' },
   { commandName: 'codex', providerId: 'codex' },
-  { commandName: 'gemini', providerId: 'gemini' },
   { commandName: 'opencode', providerId: 'opencode' },
   { commandName: 'pi', providerId: 'pi' },
   { commandName: 'hermes', providerId: 'hermes' }
@@ -82,7 +80,8 @@ export class TerminalAgentTelemetryAssetStore {
   }
 
   private async materialize(): Promise<TerminalAgentTelemetryAssets> {
-    const assetDirectory = join(this.rootDirectory, 'assets-v1')
+    // Keep old shims out of new terminals' PATH without touching running shells.
+    const assetDirectory = join(this.rootDirectory, 'assets-v2')
     const shimDirectory = join(assetDirectory, 'bin')
     const gatewayManifestPath = join(this.rootDirectory, 'gateway.json')
     const hookRelayPath = join(assetDirectory, 'hook-relay.mjs')
@@ -151,10 +150,6 @@ export class TerminalAgentTelemetryAssetStore {
       writePrivateFileAtomically(
         join(assetDirectory, 'claude-settings.json'),
         JSON.stringify(createClaudeSettings(hookRelayLauncherPath))
-      ),
-      writePrivateFileAtomically(
-        join(assetDirectory, 'gemini-settings.json'),
-        JSON.stringify(createGeminiSettings(hookRelayLauncherPath))
       ),
       writePrivateFileAtomically(
         launchSpecsPath,

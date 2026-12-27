@@ -77,7 +77,12 @@ const items: Record<ApplicationSettingsPane, readonly MessageKey[]> = {
     'settings.terminal.scrollback',
     'settings.terminal.workflowBuild'
   ],
-  agents: ['settings.agents.permission', 'settings.agents.installed', 'settings.agents.available'],
+  agents: [
+    'settings.agents.permission',
+    'settings.agents.installed',
+    'settings.agents.available',
+    'settings.agents.more'
+  ],
   mcp: [
     'settings.agents.defaultMcp',
     'settings.mcp.canvas',

@@ -63,7 +63,10 @@ describe('Agent settings pane', () => {
 
   it('keeps the launch editor and its draft when refreshing the installed list', async () => {
     render(<AgentSettingsHarness />)
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 Codex 启动配置' }))
+    const editor = await screen.findByRole('button', { name: '编辑 Codex 启动配置' })
+    expect(screen.queryByText('codex')).toBeNull()
+    fireEvent.click(editor)
+    expect(screen.getByText('codex')).toBeVisible()
     const command = screen.getByRole('textbox', { name: '命令' })
     fireEvent.change(command, { target: { value: 'local-command' } })
     const refresh = screen.getByRole('button', { name: '重新检测' })
@@ -101,7 +104,45 @@ describe('Agent settings pane', () => {
     expect(screen.getAllByText('启用')).toHaveLength(2)
   })
 
-  it('shows the full catalog, changes the default, and guides missing Providers', async () => {
+  it('discloses additional Providers without losing launch drafts, default selection or install links', async () => {
+    const extra: AgentProviderDescriptor = {
+      ...createProvider('extra', 'Extra'),
+      catalogGroup: 'additional',
+      launch: { executable: 'extra-cli', defaultArguments: [], defaultEnvironment: {} }
+    }
+    vi.mocked(window.cleancode!.listAgentProviders).mockResolvedValue([
+      codex,
+      extra,
+      { ...openCode, catalogGroup: 'additional' }
+    ])
+    render(<AgentSettingsHarness />)
+
+    const toggle = await screen.findByRole('button', { name: /更多 Agent/ })
+    expect(toggle).toHaveAttribute('data-setting', 'settings.agents.more')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveTextContent('2')
+    expect(await screen.findByRole('button', { name: '编辑 Codex 启动配置' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '编辑 Extra 启动配置' })).toBeNull()
+    expect(screen.queryByRole('link', { name: '打开 OpenCode 文档' })).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: '打开 OpenCode 文档' })).toBeVisible()
+    const extraRow = screen.getByText('Extra').closest('article')!
+    fireEvent.click(within(extraRow).getByRole('button', { name: '设为默认' }))
+    await waitFor(() => expect(extraRow).toHaveAttribute('data-default', 'true'))
+    fireEvent.click(screen.getByRole('button', { name: '编辑 Extra 启动配置' }))
+    const command = screen.getByRole('textbox', { name: '命令' })
+    fireEvent.change(command, { target: { value: 'draft-cli' } })
+    fireEvent.click(toggle)
+    expect(command).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '重新检测' })).toBeEnabled())
+    fireEvent.click(toggle)
+    expect(screen.getByRole('textbox', { name: '命令' })).toHaveValue('draft-cli')
+    expect(extraRow).toHaveAttribute('data-default', 'true')
+  })
+
+  it('shows the primary catalog, changes the default, and guides missing Providers', async () => {
     render(<AgentSettingsHarness />)
 
     await waitFor(() => expect(screen.getAllByText('启用')).toHaveLength(2))

@@ -90,7 +90,7 @@ macOS、Windows 和 Linux 共用按字符格取色的规则。切换主题后，
 
 “通用 → 系统 → 默认浏览器”只影响应用打开的网页链接。默认跟随系统，能识别时显示系统浏览器名称。菜单仅自动列出已安装的 Safari、Google Chrome、Microsoft Edge 和 Firefox，每种最多一项。其他浏览器可通过系统文件选择器指定，菜单保留当前选择并显示路径。取消或选择无效文件时保留原选择。所选路径失效时标明状态，打开链接时临时交给系统默认浏览器并提示，保留原选择，恢复可用后自动沿用。
 
-Agent 设置在“智能体权限”后直接显示已安装和可安装列表。保留列表上的“重新检测”，不另设启动诊断面板。重新检测不启动对话，期间保留当前列表和正在编辑的内容，只有最近一次检测能更新结果。
+Agent 设置在“智能体权限”后按“已安装”和“可安装”展示常用项，其余项目默认收在“更多 Agent”中。分组和顺序由注册目录提供。折叠不影响现有默认选择、启用状态和新建入口。已安装项展开后显示启动命令、文档入口与可编辑配置，收起“更多 Agent”时保留草稿。保留列表上的“重新检测”，不另设启动诊断面板。重新检测不启动对话，期间保留当前列表和正在编辑的内容，只有最近一次检测能更新结果。
 
 默认进入通用，明确指定分类的入口直接进入该页。「用户界面」按外观、画布、TODO 排列，三组共用一个分类。外观提供主题、界面字体和界面字号。界面字号和画布背景对比度保存在本机，旧版间距和动画偏好不再生效。画布示例和工作区画布使用同一背景对比度。终端设置页顶部始终显示只读预览，随显示设置实时更新。
 
@@ -631,11 +631,11 @@ Agent 控制台必须：
 
 用户尚未设置默认值时，首个已安装 Provider 可以作为本次会话的有效默认值；用户明确设置的 Provider 后来不可用时不得静默切换到其他 Provider。没有有效默认值或没有可创建 Provider 时，主按钮必须打开 Agent 设置完成引导，不得创建猜测的 Provider。Provider 发现期间分段按钮保持尺寸稳定并防止提交；创建动作必须在持久化前重新验证当前 Provider 可用性和完整 Project 工作区作用域并阻止重复提交。名称由 Agent 后端在工作区事务中原子分配；初始位置由主画布统一创建协调策略预留并提交，后端负责校验、组合默认尺寸并持久化完整布局。旧项目或工作区迟到的成功/失败结果不得插入、聚焦或覆盖当前工作面。创建失败使用应用级错误反馈，不重新打开 Provider 选择流程。创建后不得出现切换 Provider 的入口；需要其他 Provider 时新建 Agent。MCP 创建复用同一位置预留、提交、聚焦和输入激活流程，必须来自仍打开的同一工作区；忙或作用域失效时返回失败，使用原稳定 ID 重试，不能误插入其他画布。
 
-Provider catalog、图标和能力必须从 registry descriptor 投影，Presentation 不得按 Provider ID 分支。任意新注册且通过 contribution 校验的 Provider 必须无需修改 Presentation 即可进入同一检测、默认选择、设置状态和 Agent 控制台流程，并且只在其 CLI 检测为已安装时成为创建候选；未注册 Provider 必须在应用边界被拒绝，不能由 UI 猜测能力。当前 Codex、Claude Code、OpenCode、Gemini、Pi 和 Hermes 提供会话引用与恢复；其中 Codex、Claude Code、OpenCode 和 Gemini 支持 CleanCode MCP。Codex、Claude Code 和 OpenCode 还提供 launch instructions；Claude Code、OpenCode、Pi 和 Hermes 提供结构化活动跟踪；Pi 的活动通知依赖包含 `agent_settled` 与 UI prompt 事件的 CLI 版本，Hermes 依赖内建本地 TUI 的对应事件。其他目录项当前只声明基础终端能力；各 Provider 未声明的可选能力不得由 UI 猜测或展示。
+Provider catalog、图标和能力必须从 registry descriptor 投影，Presentation 不得按 Provider ID 分支。任意新注册且通过 contribution 校验的 Provider 必须无需修改 Presentation 即可进入同一检测、默认选择、设置状态和 Agent 控制台流程，并且只在其 CLI 检测为已安装时成为创建候选；未注册 Provider 必须在应用边界被拒绝，不能由 UI 猜测能力。当前 Codex、Claude Code、OpenCode、Pi 和 Hermes 提供会话引用与恢复；其中 Codex、Claude Code 和 OpenCode 支持 CleanCode MCP。Codex、Claude Code 和 OpenCode 还提供 launch instructions；Claude Code、OpenCode、Pi 和 Hermes 提供结构化活动跟踪；Pi 的活动通知依赖包含 `agent_settled` 与 UI prompt 事件的 CLI 版本，Hermes 依赖内建本地 TUI 的对应事件。其他目录项当前只声明基础终端能力；各 Provider 未声明的可选能力不得由 UI 猜测或展示。
 
 Agent 设置必须用单一页面展示应用级默认值和完整目录，不提供模型选择。“智能体权限”提供“Yolo”（`yolo`，默认）与“手动”（`manual`）两个选项。英文界面对应“Agent permissions”、“Yolo”和“Manual”。选择“手动”时沿用各工具的默认权限设置。独立的 CleanCode MCP 页面提供默认开启的“新 Agent 默认启用 CleanCode MCP”开关，以及画布、TODO 和 Agent 协作三个分类开关。MCP 默认开关只初始化之后新建的 Agent，不能批量改写已有 Agent，且不支持 MCP 的 Provider 最终仍保持关闭。权限模式和 Provider 启动覆盖在下次启动或重启时生效。
 
-完整目录按 `已安装` 与 `可安装` 分组。已安装项提供启用状态、默认标记、官方文档和可折叠的命令、附加参数、环境变量编辑；可安装项提供检测状态与官方安装文档，不自动执行安装命令。禁用只影响之后的创建候选，不得删除、隐藏或阻止已有 Agent 恢复。设置页不得展示 detector 版本、模型说明、能力说明堆叠或其他与当前决策无关的小字。
+常用项按 `已安装` 与 `可安装` 分组，展开 `更多 Agent` 后先列出已安装项，再列出可安装项。设置搜索直接定位到展开按钮。已安装项提供启用状态、默认标记、官方文档和可折叠的命令、附加参数、环境变量编辑；可安装项提供检测状态与官方安装文档，不自动执行安装命令。禁用只影响之后的创建候选，不得删除、隐藏或阻止已有 Agent 恢复。设置页不得展示 detector 版本、模型说明、能力说明堆叠或其他与当前决策无关的小字。
 
 启动覆盖必须建立在 Provider registry 的内建 launch metadata 上，按“内建命令与基础参数、权限模式参数、用户覆盖、系统管理参数”合并。用户可以覆盖可执行文件、增加参数和覆盖普通环境变量，但不能移除系统管理的 MCP、session 恢复、遥测、工作目录或安全控制参数。环境变量编辑必须验证 `NAME=value` 结构；无效输入不得持久化。
 
@@ -647,7 +647,7 @@ Agent terminal 使用 Run 的长期 shell、权威终端模型、单调 sequence
 
 Provider-session binding 是独立于 terminal、launch 和 activity 的恢复持久化状态。正式会话引用保存失败时必须通过头部 Agent 状态入口持续提示本次对话仍可继续、但不能承诺下次恢复，并在本次失败首次被当前作用域观察到时发送一次应用警告通知；不得把仍在运行的 launch 或活动改写为失败，也不得回退到最近会话或其他 Agent 的引用。
 
-CleanCode MCP 开关只控制 cleancode 内建终端画布与 Agent 协作 MCP；有效分类遵守应用设置中当前已保存的分类权限。Provider 不支持该能力时不显示开关；支持时只注入本 launch 的 URL、Token、精确工具允许范围和由[画布语义契约](canvas-semantic-contract.md)生成的规范说明，不修改用户全局配置或扩大 Shell、文件、Git、网络和其他 MCP 权限。启动提示保持简短，详细画布语义通过节点类型描述按需获取。Codex、Claude Code、OpenCode 和 Gemini 使用统一失败语义：Provider launch 不等待 MCP readiness；注册失败投影为 `unavailable`，Provider started 后等待 30 秒仍未完成认证初始化握手投影为可迟到恢复的 `degraded`，terminal 和 launch 始终保持可用。MCP 图标右下角投影独立 readiness：连接中使用中性点、ready 使用绿色点、等待较久使用警告点、确定不可用使用错误点，关闭时不显示状态点；颜色必须同时配有明确区分两种状态的 Tooltip 和可访问状态文本。被动启动期间的 `degraded` 或 `unavailable` 只保留在 MCP 控件，不发送应用通知、不使用整行内联提示、弹窗或遮挡终端正文；Provider 支持恢复且 MCP 已开启时，仅 `degraded` 或 `unavailable` 提供独立的紧凑重连动作；已连接、连接中或尚无连接状态时隐藏重连按钮。重连提示说明在需要时会重新打开 CLI 并恢复已保存的对话。已有输入但对话尚未保存时，保留当前 CLI 并提示保存后重试。只有用户显式重连失败才发送可自动关闭的警告通知。Provider 是否同时提供 launch instructions 由独立 capability 决定，不能从 MCP 支持推断。切换能力在同一 runtime session 和 CLI 中生效。同步更新工具目录并撤销失去授权的待审批请求。删除单个终端积木与合并待办使用 cleancode 独立审批。解散终端组合和断开单条依赖由已授权的 Agent 直接执行。
+CleanCode MCP 开关只控制 cleancode 内建终端画布与 Agent 协作 MCP；有效分类遵守应用设置中当前已保存的分类权限。Provider 不支持该能力时不显示开关；支持时只注入本 launch 的 URL、Token、精确工具允许范围和由[画布语义契约](canvas-semantic-contract.md)生成的规范说明，不修改用户全局配置或扩大 Shell、文件、Git、网络和其他 MCP 权限。启动提示保持简短，详细画布语义通过节点类型描述按需获取。Codex、Claude Code 和 OpenCode 使用统一失败语义：Provider launch 不等待 MCP readiness；注册失败投影为 `unavailable`，Provider started 后等待 30 秒仍未完成认证初始化握手投影为可迟到恢复的 `degraded`，terminal 和 launch 始终保持可用。MCP 图标右下角投影独立 readiness：连接中使用中性点、ready 使用绿色点、等待较久使用警告点、确定不可用使用错误点，关闭时不显示状态点；颜色必须同时配有明确区分两种状态的 Tooltip 和可访问状态文本。被动启动期间的 `degraded` 或 `unavailable` 只保留在 MCP 控件，不发送应用通知、不使用整行内联提示、弹窗或遮挡终端正文；Provider 支持恢复且 MCP 已开启时，仅 `degraded` 或 `unavailable` 提供独立的紧凑重连动作；已连接、连接中或尚无连接状态时隐藏重连按钮。重连提示说明在需要时会重新打开 CLI 并恢复已保存的对话。已有输入但对话尚未保存时，保留当前 CLI 并提示保存后重试。只有用户显式重连失败才发送可自动关闭的警告通知。Provider 是否同时提供 launch instructions 由独立 capability 决定，不能从 MCP 支持推断。切换能力在同一 runtime session 和 CLI 中生效。同步更新工具目录并撤销失去授权的待审批请求。删除单个终端积木与合并待办使用 cleancode 独立审批。解散终端组合和断开单条依赖由已授权的 Agent 直接执行。
 
 每个 Agent 只展示自己的请求。有请求时，顶栏更多按钮左侧出现带 Tooltip 的审批图标。请求到达时卡片填满顶栏以下的区域，终端输出和输入共用原来的会话。单击图标展开或收起，卡内按 Escape 收起。收放审批卡保留画布上已选中的连线。从其他终端导航到已展开审批的 Agent 时，焦点落在顶栏审批按钮上。收起后可继续输入，草稿、滚动位置和待审批状态保留。请求按到达顺序处理，处理完最后一项后入口消失。
 

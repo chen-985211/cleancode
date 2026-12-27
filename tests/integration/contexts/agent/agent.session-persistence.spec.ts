@@ -256,6 +256,39 @@ describe('filesystem Agent session repository', () => {
     await expect(readFile(filePath, 'utf8')).resolves.toBe(contents)
   })
 
+  it('isolates unregistered Providers without losing their sessions or creation receipts', async () => {
+    const current = createAgent('current', 'Current')
+    const retired = {
+      ...createAgent('archived', 'Archived').toSnapshot(),
+      providerId: 'retired-cli',
+      providerSessionRef: { formatVersion: 1, kind: 'legacy-session', value: 'original-id' }
+    }
+    const creations = [{ operationId: 'original', agent: { ...retired, providerSessionRef: null } }]
+    const scope = { projectId: 'project-1', workspaceId: 'workspace-main' }
+    const original = JSON.stringify({
+      version: 7,
+      workspaces: [{ ...scope, agents: [retired, current.toSnapshot()], creations }]
+    })
+    await writeFile(filePath, original)
+    expect(
+      (await repository.findWorkspace(scope.projectId, scope.workspaceId))?.map(({ id }) => id)
+    ).toEqual(['current'])
+    expect(await repository.find(createScope('archived'))).toBeNull()
+    expect(await repository.findCreation(scope.projectId, scope.workspaceId, 'original')).toBeNull()
+    expect(await readFile(filePath, 'utf8')).toBe(original)
+
+    const initialized = await repository.initializeWorkspace({ ...scope, agents: [] })
+    expect(initialized.map(({ id }) => id)).toEqual(['current'])
+    await expect(repository.save(createAgent('archived', 'Replacement'))).rejects.toMatchObject({
+      code: 'AGENT_CREATION_CONFLICT'
+    })
+    current.setCleancodeMcpEnabled(false)
+    await repository.save(current)
+    const [workspace] = JSON.parse(await readFile(filePath, 'utf8')).workspaces
+    expect(workspace.agents).toEqual([retired, current.toSnapshot()])
+    expect(workspace.creations).toEqual(creations)
+  })
+
   it('does not save an Agent whose Provider is not registered', async () => {
     const agent = AgentSession.create({
       agentId: 'agent-unknown',

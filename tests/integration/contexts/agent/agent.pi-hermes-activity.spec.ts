@@ -167,7 +167,7 @@ async function runScenario(entry: string, providerId: (typeof providers)[number]
     if (entry === 'terminal') {
       await execute(
         process.execPath,
-        [join(assets.rootDirectory, 'assets-v1', 'shim-launcher.mjs'), providerId, providerId],
+        [join(assets.rootDirectory, 'assets-v2', 'shim-launcher.mjs'), providerId, providerId],
         { env: environment, timeout: 10000 }
       )
     } else {
@@ -186,7 +186,7 @@ async function runScenario(entry: string, providerId: (typeof providers)[number]
       const args =
         entry === 'managed-shim'
           ? [
-              join(assets.rootDirectory, 'assets-v1', 'shim-launcher.mjs'),
+              join(assets.rootDirectory, 'assets-v2', 'shim-launcher.mjs'),
               providerId,
               providerId,
               ...plan.args

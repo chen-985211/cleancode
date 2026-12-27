@@ -38,11 +38,14 @@ export class FileSystemAgentSessionRepository
   implements AgentSessionRepository, AgentWorkspaceInitializer, AgentCreationRepository
 {
   private saveQueue = Promise.resolve()
+  private readonly registeredProviderIds: ReadonlySet<string>
 
   constructor(
     private readonly filePath: string,
     private readonly providers: AgentProviderRegistryPort
-  ) {}
+  ) {
+    this.registeredProviderIds = new Set(providers.listDescriptors().map(({ id }) => id))
+  }
 
   async find(scope: AgentConversationScope): Promise<AgentSession | null> {
     const target = scope.toSnapshot()
@@ -68,13 +71,14 @@ export class FileSystemAgentSessionRepository
     const store = await this.readStore()
     const workspace = findWorkspace(store.workspaces, projectId, workspaceId)
 
-    return workspace ? workspace.agents.map((snapshot) => this.hydrate(snapshot)) : null
+    return workspace ? this.hydrateRegistered(workspace.agents) : null
   }
 
   async findCreation(projectId: string, workspaceId: string, operationId: string) {
     const workspace = findWorkspace((await this.readStore()).workspaces, projectId, workspaceId)
     const record = workspace?.creations?.find((candidate) => candidate.operationId === operationId)
-    return record ? toWorkspaceAgentSnapshot(this.hydrate(record.agent)) : null
+    if (!record || !this.registeredProviderIds.has(record.agent.providerId)) return null
+    return toWorkspaceAgentSnapshot(AgentSession.fromSnapshot(this.validateSnapshot(record.agent)))
   }
 
   async save(session: AgentSession, creationOperationId?: string): Promise<void> {
@@ -139,7 +143,7 @@ export class FileSystemAgentSessionRepository
       })
     })
 
-    return resolvedSnapshots.map((snapshot) => this.hydrate(snapshot))
+    return this.hydrateRegistered(resolvedSnapshots)
   }
 
   async delete(scope: AgentConversationScope): Promise<void> {
@@ -148,7 +152,7 @@ export class FileSystemAgentSessionRepository
       const workspace = findWorkspace(workspaces, target.projectId, target.workspaceId)
       if (!workspace) return workspaces
       const agent = workspace.agents.find((candidate) => candidate.agentId === target.agentId)
-      if (!agent) return workspaces
+      if (!agent || !this.registeredProviderIds.has(agent.providerId)) return workspaces
 
       return replaceWorkspace(workspaces, {
         ...workspace,
@@ -225,8 +229,10 @@ export class FileSystemAgentSessionRepository
     return writeFileAtomically(this.filePath, `${JSON.stringify(store, null, 2)}\n`)
   }
 
-  private hydrate(snapshot: PersistedAgentSessionSnapshot): AgentSession {
-    return AgentSession.fromSnapshot(this.validateSnapshot(snapshot))
+  private hydrateRegistered(snapshots: readonly PersistedAgentSessionSnapshot[]): AgentSession[] {
+    return snapshots
+      .filter(({ providerId }) => this.registeredProviderIds.has(providerId))
+      .map((snapshot) => AgentSession.fromSnapshot(snapshot))
   }
 
   private validateStore(store: AgentSessionStore): AgentSessionStore {
@@ -235,7 +241,12 @@ export class FileSystemAgentSessionRepository
       workspaces: store.workspaces.map((workspace) => ({
         ...workspace,
         creations: validateCreationRecords(workspace.creations ?? []),
-        agents: workspace.agents.map((agent) => this.validateSnapshot(agent))
+        // Unregistered Providers have no codec. Keep their original data for later writes.
+        agents: workspace.agents.map((agent) =>
+          agent.providerId?.trim() && !this.registeredProviderIds.has(agent.providerId)
+            ? agent
+            : this.validateSnapshot(agent)
+        )
       }))
     }
   }
@@ -292,9 +303,12 @@ function replaceAgentSnapshot(
   agents: readonly PersistedAgentSessionSnapshot[],
   snapshot: PersistedAgentSessionSnapshot
 ): readonly PersistedAgentSessionSnapshot[] {
-  return agents.some((candidate) => candidate.agentId === snapshot.agentId)
-    ? agents.map((candidate) => (candidate.agentId === snapshot.agentId ? snapshot : candidate))
-    : [...agents, snapshot]
+  const existing = agents.find((candidate) => candidate.agentId === snapshot.agentId)
+  if (!existing) return [...agents, snapshot]
+  if (existing.providerId !== snapshot.providerId) {
+    throw createAgentError('AGENT_CREATION_CONFLICT', 'Agent identity belongs to another Provider.')
+  }
+  return agents.map((candidate) => (candidate.agentId === snapshot.agentId ? snapshot : candidate))
 }
 
 async function writeFileAtomically(filePath: string, contents: string): Promise<void> {

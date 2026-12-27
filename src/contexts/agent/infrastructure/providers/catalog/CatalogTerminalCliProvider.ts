@@ -11,6 +11,7 @@ import {
 import type { DeclarativeTerminalCliSession } from '../terminal-cli/DeclarativeTerminalCliSession'
 
 export interface CatalogTerminalCliProviderConfig {
+  readonly catalogGroup?: AgentProviderDescriptor['catalogGroup']
   readonly detectionExecutable?: string
   readonly displayName: string
   readonly documentationUrl: string
@@ -54,6 +55,7 @@ export class CatalogTerminalCliProvider extends TerminalCliAgentProviderContribu
               sessionRefCodec: Boolean(config.session)
             }
           : baselineTerminalCliCapabilities,
+      catalogGroup: config.catalogGroup,
       displayName: config.displayName,
       documentationUrl: config.documentationUrl,
       icon: config.icon,

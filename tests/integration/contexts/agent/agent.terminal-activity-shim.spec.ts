@@ -128,7 +128,7 @@ describe.runIf(process.platform !== 'win32')('ordinary terminal Agent activity i
         CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID: 'ordinary-terminal-invocation'
       }
       const manifestDirectory = dirname(environment.CLEANCODE_AGENT_ACTIVITY_MANIFEST!)
-      const relayPath = join(manifestDirectory, 'assets-v1', 'hook-relay.mjs')
+      const relayPath = join(manifestDirectory, 'assets-v2', 'hook-relay.mjs')
 
       await executeRelay(relayPath, environment, {
         hook_event_name: 'UserPromptSubmit',
@@ -192,7 +192,7 @@ describe.runIf(process.platform !== 'win32')('ordinary terminal Agent activity i
         CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID: 'ordinary-codex-invocation'
       }
       const manifestDirectory = dirname(environment.CLEANCODE_AGENT_ACTIVITY_MANIFEST!)
-      const relayPath = join(manifestDirectory, 'assets-v1', 'hook-relay.mjs')
+      const relayPath = join(manifestDirectory, 'assets-v2', 'hook-relay.mjs')
 
       await reportGatewaySignal(environment, 'codex', {
         status: 'unavailable',
@@ -432,7 +432,7 @@ describe.runIf(process.platform !== 'win32')('ordinary terminal Agent activity i
         CLEANCODE_AGENT_ACTIVITY_INVOCATION_ID: 'stale-hook-invocation'
       }
       const manifestDirectory = dirname(environment.CLEANCODE_AGENT_ACTIVITY_MANIFEST!)
-      const relayPath = join(manifestDirectory, 'assets-v1', 'hook-relay.mjs')
+      const relayPath = join(manifestDirectory, 'assets-v2', 'hook-relay.mjs')
       const staleManifestPath = join(root, 'stale-gateway.json')
       await writeFile(
         staleManifestPath,
