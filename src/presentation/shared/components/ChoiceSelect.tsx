@@ -38,7 +38,7 @@ export function ChoiceSelect({
   onOpen,
   search,
   action,
-  menuWidth = options.some((option) => option.detail) ? 300 : search ? 272 : action ? 224 : 200,
+  menuWidth = search ? 272 : action ? 224 : 200,
   className = '',
   menuClassName = '',
   pointerPolicy = 'consume'
@@ -67,7 +67,6 @@ export function ChoiceSelect({
     readonly value: string
     readonly label: string
     readonly icon?: ReactNode
-    readonly detail?: string
     readonly disabled?: boolean
     readonly fontFamily?: string
   }[]
@@ -212,7 +211,6 @@ export function ChoiceSelect({
           }}
         >
           <ChoiceLabel icon={option.icon} label={option.label} fontFamily={option.fontFamily} />
-          {option.detail && <small title={option.detail}>{option.detail}</small>}
           {option.value === value ? <CheckIcon size={15} aria-hidden="true" /> : null}
         </button>
       ))}

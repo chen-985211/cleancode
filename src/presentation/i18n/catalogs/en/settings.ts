@@ -71,8 +71,9 @@ export const enSettingsMessages = {
   'settings.term.shellHint': 'Applies only to new regular terminals.',
   'settings.term.systemShell': 'System default ({name})',
   'settings.term.customShell': 'Custom shell…',
+  'settings.term.shellNumbered': '{name} ({index})',
   'settings.term.shellMissing':
-    'Cannot run “{path}”. Using the system default for now. Your selection is saved.',
+    'Cannot run “{name}”. Using the system default for now. Your selection is saved.',
   'settings.term.shellInvalid': 'This shell is unavailable. Choose an executable file.',
   'settings.term.shellFallback':
     'The selected shell is unavailable. The new terminal is using the system default.',

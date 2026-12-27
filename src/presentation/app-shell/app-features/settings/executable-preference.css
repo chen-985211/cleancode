@@ -5,32 +5,16 @@
   overflow-wrap: anywhere;
 }
 
-.terminal-shell-menu .choice-select-results button {
-  min-height: 33px;
-  padding: 5px 9px;
-}
-.terminal-shell-menu .choice-select-results button > span,
-.terminal-shell-menu .choice-select-results small {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.terminal-shell-menu .choice-select-results button > span {
-  flex-shrink: 0;
-  max-width: 65%;
-}
-.terminal-shell-menu .choice-select-results small {
-  margin-left: auto;
-  color: var(--cc-muted-strong);
-  font-size: 12px;
-}
-.terminal-shell-menu .choice-select-results [aria-checked='false'] small {
-  margin-right: 25px;
+.executable-icon {
+  flex: none;
 }
 
-.browser-icon {
-  flex: none;
+:root[data-theme='dark'] .executable-icon:is([data-shell='zsh'], [data-shell='bash']) {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+:root:not([data-theme='dark']) .executable-icon[data-shell='fish'] {
+  filter: brightness(0.7);
 }
 
 /* On narrow layouts the button can truncate the browser name. Keep the setting title intact. */
@@ -41,7 +25,8 @@
 .prefs-general [data-setting='settings.browser'] strong {
   white-space: nowrap;
 }
-.prefs-general [data-setting='settings.browser'] .choice-select-trigger {
+.prefs-general [data-setting='settings.browser'] .choice-select-trigger,
+.terminal-settings-pane [data-setting='settings.term.shell'] .choice-select-trigger {
   --settings-control-max-width: 300px;
   min-width: 0;
 }

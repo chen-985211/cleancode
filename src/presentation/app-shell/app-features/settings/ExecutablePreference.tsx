@@ -1,5 +1,6 @@
 import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
+import { TerminalWindowIcon } from '@phosphor-icons/react/dist/csr/TerminalWindow'
 import { useExecutablePreference } from './useDesktopPreferences'
 import type { DesktopPreferencesApi } from '../../../../platform/ipc/desktopPreferences'
 import { useI18n } from '../../../i18n/useI18n'
@@ -13,6 +14,7 @@ const labels = {
     system: 'settings.term.systemShell',
     fallback: 'settings.term.auto',
     custom: 'settings.term.customShell',
+    missing: 'settings.term.shellMissing',
     invalid: 'settings.term.shellInvalid',
     loadFailed: 'settings.term.shellLoadFailed'
   },
@@ -21,6 +23,7 @@ const labels = {
     system: 'settings.browser.systemNamed',
     fallback: 'settings.defaultBrowser',
     custom: 'settings.browser.custom',
+    missing: 'settings.browser.missing',
     invalid: 'settings.browser.invalid',
     loadFailed: 'settings.browser.loadFailed'
   }
@@ -34,13 +37,26 @@ const browserIcons = [
   [/^(?:mozilla )?firefox\b/iu, 'firefox']
 ] as const
 
-function BrowserIcon({ name = '' }: { name?: string }) {
-  const icon = browserIcons.find(([pattern]) => pattern.test(name))?.[1]
-  if (!icon) return <GlobeIcon className="browser-icon" size={16} aria-hidden="true" />
+const shellIcons = [
+  [/^zsh(?:\.exe)?$/iu, 'zsh'],
+  [/^bash(?:\.exe)?$/iu, 'bash'],
+  [/^fish(?:\.exe)?$/iu, 'fish'],
+  [/^(?:pwsh|powershell)(?:\.exe)?$/iu, 'powershell']
+] as const
+
+function ExecutableIcon({ kind, name = '' }: { kind: keyof typeof labels; name?: string }) {
+  const icons = kind === 'browser' ? browserIcons : shellIcons
+  const icon = icons.find(([pattern]) => pattern.test(name))?.[1]
+  if (!icon) {
+    const Fallback = kind === 'browser' ? GlobeIcon : TerminalWindowIcon
+    return <Fallback className="executable-icon" size={16} aria-hidden="true" />
+  }
+  const asset = kind === 'browser' ? `browser-icons/${icon}.png` : `shell-icons/${icon}.svg`
   return (
     <img
-      className="browser-icon"
-      src={import.meta.env.BASE_URL + 'browser-icons/' + icon + '.png'}
+      className="executable-icon"
+      data-shell={kind === 'shell' ? icon : undefined}
+      src={import.meta.env.BASE_URL + asset}
       width={16}
       height={16}
       alt=""
@@ -85,29 +101,28 @@ export function ExecutablePreference({
   const fileName = selected.split(/[/\\]/u).pop() || selected
   const missingName =
     kind === 'browser' ? (legacyBrowser ?? fileName.replace(/\.(app|exe)$/iu, '')) : fileName
-  const appearance = (option?: { name: string; path?: string } | null) =>
-    kind === 'browser' ? { icon: <BrowserIcon name={option?.name} /> } : { detail: option?.path }
+  const occurrences = new Map<string, number>()
+  function option(name: string, value: string, disabled = false) {
+    const index = (occurrences.get(name) ?? 0) + 1
+    occurrences.set(name, index)
+    return {
+      value,
+      label:
+        kind === 'shell' && index > 1 ? t('settings.term.shellNumbered', { name, index }) : name,
+      icon: <ExecutableIcon kind={kind} name={name} />,
+      disabled
+    }
+  }
+  const installed = (menu?.options ?? []).map(({ name, path }) => option(name, path))
+  const missing = menu?.unavailable ? option(missingName, selected, true) : undefined
   const options = [
     {
       value: automatic,
       label: menu?.system ? t(copy.system, { name: menu.system.name }) : t(copy.fallback),
-      ...appearance(menu?.system)
+      icon: <ExecutableIcon kind={kind} name={menu?.system?.name} />
     },
-    ...(menu?.options ?? []).map((option) => ({
-      value: option.path,
-      label: option.name,
-      ...appearance(option)
-    })),
-    ...(menu?.unavailable
-      ? [
-          {
-            value: selected,
-            label: missingName,
-            ...appearance({ name: missingName, path: selected }),
-            disabled: true
-          }
-        ]
-      : [])
+    ...installed,
+    ...(missing ? [missing] : [])
   ]
   const description =
     kind === 'shell'
@@ -122,7 +137,7 @@ export function ExecutablePreference({
         <ChoiceSelect
           label={t(copy.titleKey)}
           align="end"
-          menuWidth={kind === 'browser' ? 300 : undefined}
+          menuWidth={300}
           menuClassName={kind === 'browser' ? 'browser-menu' : 'terminal-shell-menu'}
           active={!loading && !pending.size}
           value={loading ? t('settings.reading') : selected}
@@ -136,11 +151,9 @@ export function ExecutablePreference({
           }}
         />
       </PreferenceRow>
-      {menu?.unavailable && (
+      {missing && (
         <p className="executable-message" role="status">
-          {kind === 'browser'
-            ? t('settings.browser.missing', { name: missingName })
-            : t('settings.term.shellMissing', { path: selected })}
+          {t(copy.missing, { name: missing.label })}
         </p>
       )}
       {error && (
