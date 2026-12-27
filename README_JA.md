@@ -178,7 +178,7 @@ CleanCode はローカルにインストールされたコマンドラインツ�
 
 | 機能                                | 対応エージェント                         |
 | ----------------------------------- | ---------------------------------------- |
-| キャンバス上でローカルの CLI を起動 | 下記の 30 種類                           |
+| キャンバス上でローカルの CLI を起動 | 下記の 11 種類                           |
 | 以前の会話を再開                    | Codex、Claude Code、OpenCode、Pi、Hermes |
 | CleanCode MCP を利用                | Codex、Claude Code、OpenCode             |
 
@@ -189,7 +189,7 @@ CleanCode はローカルにインストールされたコマンドラインツ�
 <details>
 <summary>対応エージェントの一覧と関連リンク</summary>
 
-CleanCode はターミナルを基盤とし、**30 種類の Coding Agent** の起動設定を内蔵しています。マシンにインストールされたツールを自動検出し、現在のワークスペースで利用できます。
+CleanCode はターミナルを基盤とし、**11 種類の Coding Agent** の起動設定を内蔵しています。マシンにインストールされたツールを自動検出し、現在のワークスペースで利用できます。
 
 ほかのコマンドライン Agent も、使い慣れたツールや設定のままキャンバスのターミナルで直接実行できます。
 
@@ -205,25 +205,6 @@ CleanCode はターミナルを基盤とし、**30 種類の Coding Agent** の�
   <a href="https://grok.com/product/build"><img src="./docs/assets/agent-providers/badge-grok.svg" height="30" alt="Grok Build" /></a>
   <a href="https://ampcode.com/manual#install"><img src="./docs/assets/agent-providers/badge-amp.svg" height="30" alt="Amp" /></a>
   <a href="https://omp.sh"><img src="./docs/assets/agent-providers/badge-omp.svg" height="30" alt="OMP" /></a>
-  <a href="https://docs.cline.bot/cline-cli/overview"><img src="./docs/assets/agent-providers/badge-cline.svg" height="30" alt="Cline" /></a>
-  <a href="https://block.github.io/goose/docs/quickstart/"><img src="./docs/assets/agent-providers/badge-goose.svg" height="30" alt="Goose" /></a>
-  <a href="https://aider.chat/docs/"><img src="./docs/assets/agent-providers/badge-aider.svg" height="30" alt="Aider" /></a>
-  <a href="https://docs.continue.dev/guides/cli"><img src="./docs/assets/agent-providers/badge-continue.svg" height="30" alt="Continue" /></a>
-  <a href="https://github.com/charmbracelet/crush"><img src="./docs/assets/agent-providers/badge-crush.svg" height="30" alt="Charm" /></a>
-  <a href="https://kilo.ai/docs/cli"><img src="./docs/assets/agent-providers/badge-kilo.svg" height="30" alt="Kilocode" /></a>
-  <a href="https://github.com/QwenLM/qwen-code"><img src="./docs/assets/agent-providers/badge-qwen-code.svg" height="30" alt="Qwen Code" /></a>
-  <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><img src="./docs/assets/agent-providers/badge-kimi.svg" height="30" alt="Kimi" /></a>
-  <a href="https://docs.factory.ai/cli/getting-started/quickstart"><img src="./docs/assets/agent-providers/badge-droid.svg" height="30" alt="Droid" /></a>
-  <a href="https://kiro.dev/docs/cli/"><img src="./docs/assets/agent-providers/badge-kiro.svg" height="30" alt="Kiro" /></a>
-  <a href="https://github.com/mistralai/mistral-vibe"><img src="./docs/assets/agent-providers/badge-mistral-vibe.svg" height="30" alt="Mistral Vibe" /></a>
-  <a href="https://mimo.xiaomi.com/coder"><img src="./docs/assets/agent-providers/badge-mimo-code.svg" height="30" alt="MiMo Code" /></a>
-  <a href="https://openclaude.gitlawb.com/"><img src="./docs/assets/agent-providers/badge-openclaude.svg" height="30" alt="OpenClaude" /></a>
-  <a href="https://devin.ai/cli"><img src="./docs/assets/agent-providers/badge-devin.svg" height="30" alt="Devin" /></a>
-  <a href="https://docs.augmentcode.com/cli/overview"><img src="./docs/assets/agent-providers/badge-aug.svg" height="30" alt="Auggie" /></a>
-  <a href="https://github.com/autohandai/code-cli"><img src="./docs/assets/agent-providers/badge-autohand.svg" height="30" alt="Autohand Code" /></a>
-  <a href="https://commandcode.ai/docs/quickstart"><img src="./docs/assets/agent-providers/badge-command-code.svg" height="30" alt="Command Code" /></a>
-  <a href="https://github.com/AntigmaLabs/ante-preview"><img src="./docs/assets/agent-providers/badge-ante.svg" height="30" alt="Ante" /></a>
-  <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><img src="./docs/assets/agent-providers/badge-rovo.svg" height="30" alt="Rovo Dev" /></a>
   <img src="./docs/assets/agent-providers/badge-any-cli-agent.svg" height="30" alt="Any CLI Agent" />
 </p>
 

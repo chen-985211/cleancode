@@ -20,12 +20,9 @@ registry descriptor 集合是 cleancode 正式支持的完整 Provider catalog�
 
 ## 当前 catalog
 
-当前 registry 内建 30 个 Agent Provider。目录顺序和设置页分组由 Provider 模块统一提供。
+当前 registry 内建 11 个 Agent Provider，依次为 Claude Code、Codex、OpenCode、Pi、Hermes、OpenClaw、GitHub Copilot、Antigravity、Grok Build、Amp、OMP。
 
-- 默认显示 11 个。Claude Code、Codex、OpenCode、Pi、Hermes、OpenClaw、GitHub Copilot、Antigravity、Grok Build、Amp、OMP。
-- 「更多 Agent」默认收起 19 个。Cline、Goose、Aider、Continue、Charm、Kilocode、Qwen Code、Kimi、Droid、Kiro、Mistral Vibe、MiMo Code、OpenClaude、Devin、Auggie、Autohand Code、Command Code、Ante、Rovo Dev。
-
-Grok Build 沿用原有的 `grok` ID 和可执行命令。展示分组不改变检测、默认选择、可创建资格或已有会话。
+Grok Build 沿用原有的 `grok` ID 和可执行命令。已移出目录的 Provider 不参与检测和新建，已有会话和启动覆盖按未注册 Provider 规则保留，不能自动绑定到其他 Provider。
 
 每个 Provider 都提供内建启动 metadata；经过验证且确有需要的 Provider 还会提供 Yolo 权限参数或环境变量。没有专用 Yolo 配置的 Provider 继续使用其内建交互启动方式，不得虚构第三方 CLI 参数。
 
@@ -33,22 +30,19 @@ Grok Build 沿用原有的 `grok` ID 和可执行命令。展示分组不改变�
 
 - Hermes：`hermes --tui`
 - OpenClaw：`openclaw tui`
-- Kiro：`kiro-cli chat`
-- Command Code：`cmd --trust`
-- Rovo Dev：`acli rovodev run`
 
 ## 当前能力矩阵
 
 | 能力                             | Provider                                 | 当前保证                                                                                                             |
 | -------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| 基础终端运行                     | 全部 30 个 Provider                      | 启动、输入、输出、resize、`Ctrl+C`、CLI 退出后保留 shell，以及重新启动                                               |
+| 基础终端运行                     | 全部 11 个 Provider                      | 启动、输入、输出、resize、`Ctrl+C`、CLI 退出后保留 shell，以及重新启动                                               |
 | 正式 session ref、身份捕获与恢复 | Codex、Claude Code、OpenCode、Pi、Hermes | 只使用 Provider 正式协议建立和恢复对话；不扫描历史目录或从终端文本猜测                                               |
 | launch instructions              | Codex、Claude Code、OpenCode             | 只向当前 launch 注入经过维护的画布路由语义，不修改用户全局配置                                                       |
 | 结构化活动状态                   | Claude Code、OpenCode、Pi、Hermes        | 由 Hook、插件、extension 或本地 TUI 事件投影；其他 Provider 不从输出频率猜测活动                                     |
 | CleanCode MCP                    | Codex、Claude Code、OpenCode             | 共用同一 Server、鉴权、工具、审批与失败语义；MCP 初始化或失败不阻止 Provider launch，能力状态独立呈现                |
 | 其他未声明的可选能力             | 各 Provider 按 descriptor 独立声明       | 保持诚实降级；不能因为已经支持基础终端、会话或 MCP 中的一项，就展示未实现的 activity、instructions 或其他 capability |
 
-该矩阵描述的是可选 capability，不是产品支持层级。无论是否具有增强 capability，catalog 中的 30 个 Provider 都属于 cleancode 当前正式支持的 Agent。
+矩阵列出各 Provider 支持的可选能力。
 
 ## 检测与可创建性
 
@@ -57,14 +51,14 @@ Grok Build 沿用原有的 `grok` ID 和可执行命令。展示分组不改变�
 - 基础终端 Provider 只检查 PATH 上的主命令、别名和必需伴随命令，不执行第三方 CLI。
 - Codex、Claude Code 和 OpenCode 执行受超时约束的版本命令，用于确认 CLI 可用性并读取版本。
 - 当前只有 Claude Code 声明最低版本 `2.1.139`；其他 Provider 不得因虚构的版本门槛返回 `upgrade_required`。
-- Mistral Vibe 同时识别 `vibe` 与 `mistral-vibe`；具有复合依赖的 Provider 必须确认全部真实依赖。
 
 cleancode 不主动执行第三方安装、升级、登录或配置迁移命令。检测结果是应用级易失快照，可以是 `installed`、`missing`、`upgrade_required` 或 `temporarily_unavailable`，不是 Agent 或对话的持久化事实。
 
-设置页先按 descriptor 的 `catalogGroup` 区分默认项与折叠项。未声明分组时默认展示。两组内均按以下规则提供操作。
+设置页按安装状态分组计数，组内按目录顺序排列。并行检测时每项完成后即可展示，手动重新检测时保留上一轮结果，忽略过期响应。
 
-- `已安装`：当前检测成功；可以启用或禁用、设为默认、打开官方文档和编辑启动覆盖。
-- `可安装`：缺失、需要升级或暂时不可用；只提供检测状态与官方安装文档，不自动执行安装脚本。
+- 已安装包含可用的 CLI 和需要升级的 CLI。前者可以启用或禁用、设为默认、打开官方文档和编辑启动覆盖。后者提示需要升级并提供官方文档。
+- 未安装仅包含确认找不到命令的项目，提供官方安装说明。
+- 正在检测、暂时不可用或检测失败时，尚未确认安装状态的项目不计入任一组。用户可以重新检测。
 
 新建 Agent 的快捷菜单只展示当前检测为 `installed` 且未被禁用的 Provider，不展示 detector 版本、能力徽章或不可用项目。已持久化 Agent 不按当前安装状态或启用偏好过滤；CLI 后来不可用时，稳定 Agent 身份仍然保留。
 

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { AgentProviderRegistry } from '../../../../src/contexts/agent/application/services/AgentProviderRegistry'
 import { UpdateAgentProviderPreferencesUseCase } from '../../../../src/contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
-import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
+import { createBuiltinAgentProviderContributions } from '../../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog'
 import { FileSystemAgentProviderPreferencesRepository } from '../../../../src/contexts/agent/infrastructure/persistence/FileSystemAgentProviderPreferencesRepository'
 
 describe('Agent Provider preferences persistence', () => {
@@ -22,14 +22,14 @@ describe('Agent Provider preferences persistence', () => {
     const repository = new FileSystemAgentProviderPreferencesRepository(
       join(directory, 'prefs.json')
     )
-    const registry = new AgentProviderRegistry([new CodexAgentProviderContribution()])
+    const registry = new AgentProviderRegistry(createBuiltinAgentProviderContributions())
     const update = new UpdateAgentProviderPreferencesUseCase(repository, registry)
     const retired = { argumentsText: '--legacy', environment: {}, executable: '/opt/legacy' }
     await repository.save({
       ...(await repository.load()),
-      defaultProviderId: 'retired-cli',
+      defaultProviderId: 'cline',
       disabledProviderIds: ['other-retired'],
-      providerOverrides: { 'retired-cli': retired }
+      providerOverrides: { cline: retired }
     })
     const current = await repository.load()
     const active = { argumentsText: '--active', environment: {} }
@@ -38,9 +38,9 @@ describe('Agent Provider preferences persistence', () => {
       providerOverrides: { ...current.providerOverrides, codex: active }
     })
     expect(await repository.load()).toMatchObject({
-      defaultProviderId: 'retired-cli',
+      defaultProviderId: 'cline',
       disabledProviderIds: ['other-retired', 'codex'],
-      providerOverrides: { 'retired-cli': retired, codex: active }
+      providerOverrides: { cline: retired, codex: active }
     })
     await update.execute({
       defaultProviderId: 'codex',
@@ -50,10 +50,10 @@ describe('Agent Provider preferences persistence', () => {
     expect(await repository.load()).toMatchObject({
       defaultProviderId: 'codex',
       disabledProviderIds: ['other-retired'],
-      providerOverrides: { 'retired-cli': retired }
+      providerOverrides: { cline: retired }
     })
     for (const command of [
-      { defaultProviderId: 'retired-cli' },
+      { defaultProviderId: 'cline' },
       { disabledProviderIds: ['unknown'] },
       { providerOverrides: { unknown: active } }
     ]) {

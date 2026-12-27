@@ -9,6 +9,7 @@ import { AgentConversationScope } from '../../../../src/contexts/agent/domain/va
 import { ProviderSessionRef } from '../../../../src/contexts/agent/domain/value-objects/ProviderSessionRef'
 import { FileSystemAgentSessionRepository } from '../../../../src/contexts/agent/infrastructure/persistence/FileSystemAgentSessionRepository'
 import { ClaudeCodeAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/claude-code/ClaudeCodeAgentProviderContribution'
+import { createBuiltinAgentProviderContributions } from '../../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog'
 import { CodexAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/codex/CodexAgentProviderContribution'
 import { PiAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/pi/PiAgentProviderContribution'
 import { HermesAgentProviderContribution } from '../../../../src/contexts/agent/infrastructure/providers/hermes/HermesAgentProviderContribution'
@@ -257,10 +258,14 @@ describe('filesystem Agent session repository', () => {
   })
 
   it('isolates unregistered Providers without losing their sessions or creation receipts', async () => {
+    repository = new FileSystemAgentSessionRepository(
+      filePath,
+      new AgentProviderRegistry(createBuiltinAgentProviderContributions())
+    )
     const current = createAgent('current', 'Current')
     const retired = {
       ...createAgent('archived', 'Archived').toSnapshot(),
-      providerId: 'retired-cli',
+      providerId: 'cline',
       providerSessionRef: { formatVersion: 1, kind: 'legacy-session', value: 'original-id' }
     }
     const creations = [{ operationId: 'original', agent: { ...retired, providerSessionRef: null } }]
