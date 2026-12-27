@@ -37,7 +37,7 @@ export function AgentMaintenanceControls({
               <ArrowRightIcon size={12} aria-hidden="true" />
               <span>{latest}</span>
             </>
-          ) : phase === 'idle' && status === 'installed' && latest ? (
+          ) : !busy && status === 'installed' && latest ? (
             <span role="img" aria-label={t('settings.agents.current')}>
               <CheckIcon size={13} weight="bold" aria-hidden="true" />
             </span>
@@ -55,11 +55,12 @@ export function AgentMaintenanceControls({
                 : 'settings.agents.queued'
           )}
         </span>
-      ) : action && phase === 'idle' ? (
+      ) : action ? (
         <button
           type="button"
           className="agent-settings-maintain settings-action"
           aria-label={label}
+          disabled={phase === 'checking'}
           onClick={() => void send({ type: action, providerIds: [item.providerId] })}
         >
           {t(
@@ -70,12 +71,6 @@ export function AgentMaintenanceControls({
                 : 'settings.agents.update'
           )}
         </button>
-      ) : phase === 'checking' && status !== 'checking' ? (
-        <CircleNotchIcon
-          className="agent-settings-spinner"
-          size={13}
-          aria-label={t('settings.agents.checking')}
-        />
       ) : null}
     </span>
   )

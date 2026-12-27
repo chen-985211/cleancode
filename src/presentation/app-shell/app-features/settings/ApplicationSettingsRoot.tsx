@@ -47,6 +47,7 @@ import { TooltipLabel } from '../../../shared/components/Tooltip'
 import type { TerminalScrollbackRows } from '../../../../contexts/run/application/dto/TerminalRuntimeSettings'
 import { TerminalSettingsPane } from './TerminalSettingsPane'
 import { AgentSettingsPane } from '../../../../contexts/agent/presentation/components/AgentSettingsPane'
+import { useAgentSettingsPreload } from '../../../../contexts/agent/presentation/view-models/useAgentMaintenance'
 import type { UpdateAgentProviderPreferencesCommand } from '../../../../contexts/agent/application/use-cases/UpdateAgentProviderPreferencesUseCase'
 import type { AgentProviderPreferencesSnapshot } from '../../../../contexts/agent/domain/aggregates/AgentProviderPreferences'
 import type { TerminalWorkflowBuildMode } from './terminalWorkflowBuildPreference'
@@ -151,6 +152,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
     setFilter(defaultShortcutFilter)
   }
   useSettingsFontPreload(props.isOpen)
+  useAgentSettingsPreload(props.isOpen)
 
   const closeSettings = useCallback((): void => {
     setRecordingCommand(null)

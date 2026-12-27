@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { AgentMaintenanceContext, AgentMaintenanceStore } from '../view-models/useAgentMaintenance'
 import {
   AgentProviderStateContext,
   AgentProviderStateStore
@@ -12,18 +13,22 @@ import {
 export function AgentProviderStateProvider({ children }: { readonly children: ReactNode }) {
   const [store] = useState(() => new AgentProviderStateStore())
   const [catalog] = useState(() => new AgentProviderCatalogStore())
+  const [maintenance] = useState(() => new AgentMaintenanceStore())
   useEffect(
     () => () => {
+      maintenance.dispose()
       catalog.dispose()
       store.dispose()
     },
-    [catalog, store]
+    [catalog, maintenance, store]
   )
 
   return (
     <AgentProviderCatalogContext.Provider value={catalog}>
       <AgentProviderStateContext.Provider value={store}>
-        {children}
+        <AgentMaintenanceContext.Provider value={maintenance}>
+          {children}
+        </AgentMaintenanceContext.Provider>
       </AgentProviderStateContext.Provider>
     </AgentProviderCatalogContext.Provider>
   )

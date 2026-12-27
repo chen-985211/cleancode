@@ -13,12 +13,16 @@ import type { AgentProviderDescriptor } from '../../../../src/contexts/agent/app
 import { useAgentCreationProviders } from '../../../../src/contexts/agent/presentation/view-models/useAgentCreationProviders'
 import { AgentProviderPreferences } from '../../../../src/contexts/agent/domain/aggregates/AgentProviderPreferences'
 import { createRuntimeApi } from '../../../fixtures/presentation/appShellFixtures'
+import { SettingsHarness } from '../../../fixtures/presentation/SettingsHarness'
 
 const codex = {
   ...createProvider('codex', 'Codex', 'https://developers.openai.com/codex/'),
   launch: { executable: 'codex', defaultArguments: [], defaultEnvironment: {} }
 }
-const claude = createProvider('claude-code', 'Claude Code')
+const claude = {
+  ...createProvider('claude-code', 'Claude Code'),
+  icon: { viewBox: '0 0 24 24', paths: [{ d: 'M12 0L24 24H0Z' }] }
+}
 const openCode = createProvider('opencode', 'OpenCode', 'https://opencode.ai/docs/cli/')
 
 describe('Agent settings pane', () => {
@@ -89,6 +93,94 @@ describe('Agent settings pane', () => {
     listeners.clear()
     await service.dispose()
     Reflect.deleteProperty(window, 'cleancode')
+  })
+
+  it('warms the list on opening settings and reuses it when switching pages or reopening', async () => {
+    local.mockResolvedValue({ source: 'npm', version: '1.0.0' })
+    const view = render(
+      <AgentProviderStateProvider>
+        <SettingsHarness />
+      </AgentProviderStateProvider>
+    )
+    const button = (name: string) => screen.getByRole('button', { name })
+    const api = window.cleancode!
+    expect(api.manageAgentProviders).not.toHaveBeenCalled()
+    await act(async () => {
+      fireEvent.click(button('设置'))
+    })
+    expect(api.manageAgentProviders).toHaveBeenCalledWith({ type: 'check' })
+    expect(api.listAgentProviders).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('article', { name: 'Codex' })).toBeNull()
+    for (const leave of ['通用', '返回工作区']) {
+      fireEvent.click(button('Agent'))
+      expect(screen.getByRole('heading', { name: /已安装\s*2/ })).toBeVisible()
+      expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+      expect(button('更新 Codex')).toBeEnabled()
+      expect(document.querySelector('.agent-settings-spinner')).toBeNull()
+      expect(screen.queryByText('正在检测')).toBeNull()
+      fireEvent.click(button(leave))
+    }
+    fireEvent.click(button('设置'))
+    fireEvent.click(button('Agent'))
+    expect(button('安装 OpenCode')).toBeEnabled()
+    expect(api.manageAgentProviders).toHaveBeenCalledTimes(1)
+    view.unmount()
+    expect(listeners.size).toBe(0)
+  })
+
+  it('checks again after the navigation cooldown and keeps the last result on failure', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    try {
+      const view = render(<AgentSettingsHarness />)
+      await screen.findByRole('article', { name: 'Codex' })
+      view.rerender(<AgentSettingsHarness hidden />)
+      const manage = vi.mocked(window.cleancode!.manageAgentProviders)
+      manage.mockRejectedValueOnce(new Error('offline'))
+      clock.mockReturnValue(30_000)
+      view.rerender(<AgentSettingsHarness />)
+      expect(screen.getByRole('article', { name: 'Codex' })).toBeVisible()
+      expect(await screen.findByRole('alert')).toBeVisible()
+      expect(manage).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
+      view.rerender(<AgentSettingsHarness hidden />)
+      await act(async () => {
+        view.rerender(<AgentSettingsHarness />)
+      })
+      expect(manage).toHaveBeenCalledTimes(3)
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(document.querySelector('.agent-settings-spinner')).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('keeps the last versions visible during silent checks and accepts results while away', async () => {
+    local.mockResolvedValue({ source: 'npm', version: '1.0.0' })
+    const view = render(<AgentSettingsHarness />)
+    await screen.findByRole('button', { name: '全部更新' })
+    view.rerender(<AgentSettingsHarness hidden />)
+    let finish!: () => void
+    local.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ source: 'npm', version: '2.0.0' })
+        })
+    )
+    await act(async () => {
+      service.execute({ type: 'refresh' })
+    })
+    view.rerender(<AgentSettingsHarness />)
+    const row = within(screen.getByRole('article', { name: 'Codex' }))
+    expect(row.getByText('1.0.0')).toBeVisible()
+    expect(row.getByText('2.0.0')).toBeVisible()
+    expect(row.getByRole('button', { name: '更新 Codex' })).toBeDisabled()
+    expect(document.querySelector('.agent-settings-spinner')).toBeNull()
+    expect(screen.getByRole('button', { name: '全部更新' })).toBeDisabled()
+    view.rerender(<AgentSettingsHarness hidden />)
+    await act(async () => finish())
+    view.rerender(<AgentSettingsHarness />)
+    expect(screen.getByLabelText('已是最新版本')).toBeVisible()
+    expect(screen.queryByRole('button', { name: '更新 Codex' })).toBeNull()
   })
 
   it('shows versions, queues only installed updates, and keeps progress across a remount', async () => {
@@ -290,9 +382,11 @@ describe('Agent settings pane', () => {
     )
     fireEvent.click(refresh)
     expect(refresh).toBeDisabled()
+    expect(refresh.querySelector('.agent-settings-spinner')).toBeInTheDocument()
     expect(command).toBeInTheDocument()
     await act(async () => finish())
     expect(refresh).toBeEnabled()
+    expect(document.querySelector('.agent-settings-spinner')).toBeNull()
     expect(screen.getByRole('textbox', { name: '命令' })).toHaveValue('local-command')
   })
 
@@ -327,6 +421,7 @@ describe('Agent settings pane', () => {
     expect(screen.getByRole('heading', { name: /已安装\s*1/ })).toBeVisible()
     expect(screen.getByRole('heading', { name: /未安装\s*1/ })).toBeVisible()
     expect(screen.getByText('正在检测')).toBeVisible()
+    expect(document.querySelector('.agent-settings-spinner')).toBeNull()
     await act(async () => finish())
     expect(screen.getByRole('heading', { name: /已安装\s*2/ })).toBeVisible()
     expect(screen.queryByText('正在检测')).toBeNull()
@@ -410,6 +505,8 @@ describe('Agent settings pane', () => {
       { name: '默认 Agent' }
     )
     expect(selector).toHaveTextContent('Codex')
+    const icon = (element: HTMLElement) => element.querySelector('.agent-provider-icon path')
+    expect(icon(selector)).toHaveAttribute('d', 'M2 2H22V22H2Z')
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByRole('button', { name: /设为默认|^默认$|^启用$/ })).toBeNull()
     const codexRow = screen.getByRole('article', { name: 'Codex' })
@@ -418,9 +515,12 @@ describe('Agent settings pane', () => {
     fireEvent.click(selector)
     const options = screen.getAllByRole('menuitemradio')
     expect(options.map((option) => option.textContent)).toEqual(['Codex', 'Claude Code'])
+    expect(icon(options[0])).toHaveAttribute('d', 'M2 2H22V22H2Z')
+    expect(icon(options[1])).toHaveAttribute('d', 'M12 0L24 24H0Z')
     expect(options[0]).toHaveAttribute('aria-checked', 'true')
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Claude Code' }))
     await waitFor(() => expect(selector).toHaveTextContent('Claude Code'))
+    expect(icon(selector)).toHaveAttribute('d', 'M12 0L24 24H0Z')
     expect(window.cleancode!.updateAgentProviderPreferences).toHaveBeenCalledWith({
       defaultProviderId: claude.id
     })
@@ -500,17 +600,19 @@ describe('Agent settings pane', () => {
   })
 })
 
-function AgentSettingsHarness() {
+function AgentSettingsHarness({ hidden = false }: { readonly hidden?: boolean }) {
   const { effectiveAgentProviderId, agentProviderPreferences } = useAgentCreationProviders()
   return (
     <AgentProviderStateProvider>
-      <AgentSettingsPane
-        defaultProviderId={effectiveAgentProviderId}
-        preferences={agentProviderPreferences.state.preferences}
-        preferencesStatus={agentProviderPreferences.state.status}
-        onPreferencesChange={agentProviderPreferences.update}
-        onRefresh={vi.fn()}
-      />
+      {!hidden && (
+        <AgentSettingsPane
+          defaultProviderId={effectiveAgentProviderId}
+          preferences={agentProviderPreferences.state.preferences}
+          preferencesStatus={agentProviderPreferences.state.status}
+          onPreferencesChange={agentProviderPreferences.update}
+          onRefresh={vi.fn()}
+        />
+      )}
     </AgentProviderStateProvider>
   )
 }

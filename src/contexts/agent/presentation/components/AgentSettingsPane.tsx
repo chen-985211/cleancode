@@ -1,7 +1,6 @@
 import { defaultAgentProviderPreferences } from '../../application/dto/AgentProviderPreferencesDefaults'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut'
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise'
-import { CircleNotchIcon } from '@phosphor-icons/react/dist/csr/CircleNotch'
 import { useMemo, useState, type ReactNode } from 'react'
 
 import type { AgentProviderDescriptor } from '../../application/ports/AgentProviderContribution'
@@ -37,11 +36,14 @@ export function AgentSettingsPane({
 }) {
   const { t } = useI18n()
   const catalog = useAgentProviderCatalog()
-  const { items, updates, send, failed, refreshing, checking } = useAgentMaintenance(
-    catalog.status === 'ready'
-  )
-  const [manualCheck, setManualCheck] = useState(false)
-  const isRefreshing = refreshing || (manualCheck && checking)
+  const {
+    items,
+    updates,
+    send,
+    failed,
+    refreshing: isRefreshing,
+    checking
+  } = useAgentMaintenance(catalog.status === 'ready')
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [editor, setEditor] = useState<{
@@ -99,7 +101,12 @@ export function AgentSettingsPane({
       ({ id }) =>
         items.get(id)?.status === 'installed' && !preferences.disabledProviderIds.includes(id)
     )
-    .map(({ id, displayName }) => ({ value: id, label: displayName, disabled: saving }))
+    .map(({ id, displayName, icon }) => ({
+      value: id,
+      label: displayName,
+      icon: <AgentProviderIcon icon={icon} />,
+      disabled: saving
+    }))
   const selected =
     preferencesStatus === 'ready'
       ? defaultOptions.find(({ value }) => value === defaultProviderId)
@@ -240,12 +247,6 @@ export function AgentSettingsPane({
 
       {catalog.status === 'loading' ? (
         <div className="agent-settings-state" role="status" aria-busy="true">
-          <CircleNotchIcon
-            className="agent-settings-spinner"
-            size={18}
-            weight="bold"
-            aria-hidden="true"
-          />
           {t('settings.agents.loading')}
         </div>
       ) : catalog.status === 'unavailable' ? (
@@ -270,14 +271,14 @@ export function AgentSettingsPane({
           >
             {groups.checking && !failed && !isRefreshing ? (
               <span className="agent-settings-row__status" role="status">
-                <CircleNotchIcon className="agent-settings-spinner" size={12} aria-hidden="true" />
                 {t('settings.agents.checking')}
               </span>
             ) : null}
-            {updates.length > 1 && !checking ? (
+            {updates.length > 1 ? (
               <button
                 type="button"
                 className="agent-settings-maintain settings-action"
+                disabled={checking}
                 onClick={() => void send({ type: 'update', providerIds: updates })}
               >
                 {t('settings.agents.updateAll')}
@@ -288,7 +289,6 @@ export function AgentSettingsPane({
               disabled={isRefreshing}
               type="button"
               onClick={async () => {
-                setManualCheck(true)
                 await Promise.all([send({ type: 'refresh' }), onRefresh()])
               }}
             >
