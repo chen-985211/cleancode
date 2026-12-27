@@ -291,14 +291,19 @@ it('restores custom monospace families without admitting a proportional font fro
   expect(restoreTerminalFont(1, probe)).toBe('system')
 })
 
-it('keeps same-name shells selectable without displaying paths, including after a fallback', async ({
+it('offers one entry per common shell, skips the system shell and preserves a missing selection', async ({
   onTestFinished
 }) => {
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
   const system = { name: 'zsh', path: '/bin/zsh' }
-  const alt = { name: 'zsh', path: '/usr/local/bin/zsh' }
+  const bash = { name: 'bash', path: '/usr/local/bin/bash' }
+  const other = { name: 'bash', path: '/bin/bash' }
+  const uncommon = ['sh', 'dash', 'ksh', 'csh', 'tcsh'].map((name) => ({
+    name,
+    path: `/bin/${name}`
+  }))
   let selected = 'auto'
   const selectShell = vi.fn(async (path: string | null) => {
     if (path === null) return 'cancelled'
@@ -308,8 +313,14 @@ it('keeps same-name shells selectable without displaying paths, including after 
   const listShells = vi.fn(async () => ({
     system,
     selected,
-    unavailable: selected === alt.path,
-    options: selected === alt.path ? [system] : [system, alt]
+    unavailable: selected === bash.path,
+    options: [
+      system,
+      { name: 'zsh', path: '/usr/local/bin/zsh' },
+      ...uncommon,
+      ...(selected === bash.path ? [] : [bash]),
+      other
+    ]
   }))
   vi.stubGlobal('cleancode', {
     preferences: { read: async () => ({ shell: 'auto' }), listShells, selectShell }
@@ -324,27 +335,30 @@ it('keeps same-name shells selectable without displaying paths, including after 
   const automatic = within(menu).getByRole('menuitemradio', { name: '系统默认（zsh）' })
   expect(automatic).toHaveFocus()
   expect(icon(automatic)).toHaveAttribute('src', icon(trigger)!.getAttribute('src'))
-  expect(within(menu).getByRole('menuitemradio', { name: 'zsh' })).toBeEnabled()
-  expect(menu).not.toHaveTextContent(system.path)
-  expect(menu).not.toHaveTextContent(alt.path)
-  expect(screen.queryByText('fish')).toBeNull()
+  expect(
+    within(menu)
+      .getAllByRole('menuitemradio')
+      .map((item) => item.textContent)
+  ).toEqual(['系统默认（zsh）', 'bash'])
+  expect(menu).not.toHaveTextContent(bash.path)
   fireEvent.click(screen.getByRole('menuitem', { name: '自定义 Shell…' }))
   await waitFor(() => expect(selectShell).toHaveBeenCalledWith(null))
   expect(trigger).toHaveTextContent('系统默认（zsh）')
   await waitFor(() => expect(trigger).toBeEnabled())
   fireEvent.click(trigger)
-  const second = () => screen.getByRole('menuitemradio', { name: 'zsh（2）' })
-  fireEvent.click(second())
-  await waitFor(() => expect(selectShell).toHaveBeenCalledWith(alt.path))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: 'bash' }))
+  await waitFor(() => expect(selectShell).toHaveBeenCalledWith(bash.path))
   const status = await screen.findByText(/暂时使用系统默认/)
   expect(status).toHaveAttribute('role', 'status')
-  expect(status).toHaveTextContent('zsh（2）')
-  expect(status).not.toHaveTextContent(alt.path)
-  expect(trigger).toHaveTextContent('zsh（2）')
+  expect(status).toHaveTextContent('bash（2）')
+  expect(status).not.toHaveTextContent(bash.path)
+  expect(trigger).toHaveTextContent('bash（2）')
   fireEvent.click(trigger)
-  expect(second()).toBeDisabled()
-  expect(second()).toHaveAttribute('aria-checked', 'true')
-  expect(icon(second())).toHaveAttribute('src', expect.stringContaining('zsh.svg'))
+  expect(screen.getByRole('menuitemradio', { name: 'bash' })).toBeEnabled()
+  const missing = screen.getByRole('menuitemradio', { name: 'bash（2）' })
+  expect(missing).toBeDisabled()
+  expect(missing).toHaveAttribute('aria-checked', 'true')
+  expect(icon(missing)).toHaveAttribute('src', expect.stringContaining('bash.svg'))
   fireEvent.click(screen.getByRole('menuitemradio', { name: /系统默认/ }))
   await waitFor(() => expect(trigger).toHaveTextContent('系统默认（zsh）'))
   expect(screen.queryByText(/暂时使用系统默认/)).toBeNull()
@@ -382,16 +396,58 @@ it('pairs shell names with local icons and uses a terminal icon for custom execu
   for (const [name, icon] of [
     ['bash', 'bash.svg'],
     ['fish', 'fish.svg'],
-    ['pwsh.exe', 'powershell.svg'],
-    ['PowerShell.exe', 'powershell.svg']
+    ['pwsh.exe', 'powershell.svg']
   ] as const) {
     const image = item(name).querySelector('img')
     expect(image).toHaveAttribute('src', expect.stringContaining(icon))
     expect(image).toHaveAttribute('alt', '')
   }
+  expect(within(menu).queryByRole('menuitemradio', { name: 'PowerShell.exe' })).toBeNull()
   expect(item('custom')).toHaveAttribute('aria-checked', 'true')
   expect(item('系统默认').querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
   for (const option of options) expect(menu).not.toHaveTextContent(option.path)
   fireEvent.keyDown(menu, { key: 'Escape' })
   expect(trigger).toHaveFocus()
 })
+
+it.for([
+  { name: 'zsh', path: '/bin/zsh' },
+  { name: 'bash', path: '/opt/homebrew/bin/bash' },
+  { name: 'ksh', path: '/bin/ksh' },
+  { name: 'PowerShell.exe', path: 'C:\\Windows\\PowerShell.exe' }
+])(
+  'keeps the saved shell $path selected even when it would be filtered out',
+  async (saved, { onTestFinished }) => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const system = { name: 'zsh', path: '/bin/zsh' }
+    const options = [
+      system,
+      { name: 'bash', path: '/bin/bash' },
+      { name: 'pwsh.exe', path: 'C:\\PowerShell\\pwsh.exe' },
+      ...(saved.path === system.path ? [] : [saved])
+    ]
+    vi.stubGlobal('cleancode', {
+      preferences: {
+        listShells: async () => ({ system, selected: saved.path, unavailable: false, options })
+      }
+    })
+    render(<Harness />)
+    const trigger = screen.getByRole('button', { name: '默认 Shell' })
+    await waitFor(() => expect(trigger).toHaveTextContent(saved.name))
+    fireEvent.click(trigger)
+    const menu = within(screen.getByRole('menu', { name: '默认 Shell' }))
+    expect(menu.getByRole('menuitemradio', { name: saved.name })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
+    expect(menu.getByRole('menuitemradio', { name: '系统默认（zsh）' })).toHaveAttribute(
+      'aria-checked',
+      'false'
+    )
+    expect(menu.getAllByRole('menuitemradio')).toHaveLength(
+      ['zsh', 'ksh'].includes(saved.name) ? 4 : 3
+    )
+  }
+)
