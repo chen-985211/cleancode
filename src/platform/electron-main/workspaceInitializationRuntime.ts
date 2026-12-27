@@ -155,7 +155,7 @@ export function createWorkspaceInitializationRuntime(input: WorkspaceInitializat
     repository,
     content,
     (scope) => validation.execute(scope),
-    (directory) => preparation.getDefaults(directory).then(() => undefined)
+    preparation
   )
   const details = async (
     snapshot: WorkspaceInitializationSnapshot

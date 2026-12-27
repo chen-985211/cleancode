@@ -1,4 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import type { AgentMaintenanceSnapshot } from '../../../../src/contexts/agent/application/dto/AgentMaintenance'
+import { ManageAgentProvidersUseCase } from '../../../../src/contexts/agent/application/use-cases/ManageAgentProvidersUseCase'
+import { defaultAgentProviderPreferences } from '../../../../src/contexts/agent/application/dto/AgentProviderPreferencesDefaults'
 import { AgentProviderPreferences } from '../../../../src/contexts/agent/domain/aggregates/AgentProviderPreferences'
 import { useAgentProviderPreferences } from '../../../../src/contexts/agent/presentation/view-models/useAgentProviderPreferences'
 import { AgentProviderStateProvider } from '../../../../src/contexts/agent/presentation/components/AgentProviderStateProvider'
@@ -72,4 +75,55 @@ it('keeps confirmed MCP choices on failed save and reload, sharing a single retr
   })
   expect(read).toHaveBeenCalledTimes(3)
   expect(result.current.state.status).toBe('ready')
+})
+
+it('syncs the creation menu and default on external CLI changes without refreshing for versions', async () => {
+  let publish!: (snapshot: AgentMaintenanceSnapshot) => void
+  vi.stubGlobal('cleancode', {
+    ...createRuntimeApi(),
+    onAgentMaintenanceChanged: (listener: typeof publish) => {
+      publish = listener
+    }
+  })
+  const discover = vi.mocked(window.cleancode!.discoverCreatableAgentProviders)
+  const providers = await discover()
+  let installed = false
+  discover.mockClear().mockImplementation(async () => (installed ? providers : []))
+  const service = new ManageAgentProvidersUseCase({
+    providers: [{ id: 'codex', executable: 'codex' }],
+    inspect: async (providerId) =>
+      installed
+        ? { providerId, status: 'installed', version: '1.0.0' }
+        : { providerId, status: 'missing', version: null, reason: 'not_found' },
+    preferences: async () => defaultAgentProviderPreferences,
+    packages: {
+      local: async () => ({ source: 'npm', version: '1.0.0' }),
+      latest: async () => '2.0.0',
+      apply: vi.fn()
+    },
+    publish: (snapshot) => publish(snapshot)
+  })
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    const { result } = renderHook(useAgentCreationProviders)
+    await waitFor(() => expect(result.current.creatableAgentProviders.state.status).toBe('ready'))
+    expect(result.current.effectiveAgentProviderId).toBeNull()
+    let now = Date.now()
+    for (const available of [true, true, false]) {
+      installed = available
+      now += 61_000
+      clock.mockReturnValue(now)
+      await act(async () => {
+        service.execute({ type: 'check' })
+      })
+      expect(result.current.effectiveAgentProviderId).toBe(available ? 'codex' : null)
+      expect(result.current.enabledCreatableAgentProviders).toHaveLength(available ? 1 : 0)
+      expect(result.current.creatableAgentProviders.state.status).toBe('ready')
+    }
+    expect(discover).toHaveBeenCalledTimes(3)
+    expect(discover).toHaveBeenLastCalledWith(undefined)
+  } finally {
+    clock.mockRestore()
+    await service.dispose()
+  }
 })

@@ -452,17 +452,27 @@ export function TerminalRuntimeViewport({
           return
         event.stopPropagation()
         event.preventDefault()
+        const request = window.cleancode?.requestTerminalPaste
         const owner = pasteControllerRef.current
-        if (!navigator.clipboard?.readText) {
+        const viewport = terminalElementRef.current
+        if (!request || !owner || !viewport) {
           setPasteNotice('failed')
           return
         }
-        void navigator.clipboard
-          .readText()
-          .then((text) => {
-            if (owner && owner === pasteControllerRef.current) pasteText(text)
+        focusTerminal()
+        // Native paste targets the focused element. Reject delivery if focus or session moved.
+        const guard = (paste: globalThis.ClipboardEvent) => {
+          if (owner === pasteControllerRef.current && viewport.contains(paste.target as Node))
+            return
+          paste.preventDefault()
+          paste.stopImmediatePropagation()
+        }
+        window.addEventListener('paste', guard, true)
+        void request()
+          .catch(() => {
+            if (owner === pasteControllerRef.current) setPasteNotice('failed')
           })
-          .catch(() => setPasteNotice('failed'))
+          .finally(() => window.removeEventListener('paste', guard, true))
       }}
     >
       {search}

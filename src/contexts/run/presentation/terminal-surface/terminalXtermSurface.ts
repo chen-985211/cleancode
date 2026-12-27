@@ -88,7 +88,7 @@ class XtermTerminalSurface implements TerminalSurface {
   private element: HTMLDivElement | null = null
   private retainedHost: HTMLDivElement | null = null
   private resizeObserver: ResizeObserver | null = null
-  private stopCopy?: () => void
+  private selectionCopy?: ReturnType<typeof watchSelection>
   private stopDisplay?: () => void
   private dataSubscription: IDisposable | null = null
   private searchSubscription: IDisposable | null = null
@@ -189,9 +189,11 @@ class XtermTerminalSurface implements TerminalSurface {
         if (this.element) for (const listener of this.terminalInputListeners) listener()
         this.onInput(input)
       })
-      this.searchSubscription = this.searchAddon.onDidChangeResults((results) =>
+      this.searchSubscription = this.searchAddon.onDidChangeResults((results) => {
+        // Search selects the hit before reporting results, including on output and resize.
+        this.selectionCopy?.cancel()
         this.onSearchResultsChange(results)
-      )
+      })
       this.isOpened = true
       this.notifyNonCriticalWorkChange()
     } else if (this.terminal.element?.parentElement !== attachment.element) {
@@ -210,8 +212,8 @@ class XtermTerminalSurface implements TerminalSurface {
     this.fitAndReportDimensions()
     if (resume) this.terminal.refresh(0, this.terminal.rows - 1)
     this.stopDisplay?.()
-    this.stopCopy?.()
-    this.stopCopy = watchSelection(this.terminal)
+    this.selectionCopy?.dispose()
+    this.selectionCopy = watchSelection(this.terminal)
     this.stopDisplay = watchTerminalDisplay(this.terminal, this.requestFitAndReportDimensions)
     this.resizeObserver = new ResizeObserver(this.requestFitAndReportDimensions)
     this.resizeObserver.observe(attachment.element)
@@ -229,7 +231,8 @@ class XtermTerminalSurface implements TerminalSurface {
     element.removeEventListener('pointerdown', this.focus, true)
     this.stopDisplay?.()
     this.stopDisplay = undefined
-    this.stopCopy?.()
+    this.selectionCopy?.dispose()
+    this.selectionCopy = undefined
     this.resizeObserver?.disconnect()
     this.resizeObserver = null
     if (!preserve) this.projectionFrames.detach()

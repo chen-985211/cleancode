@@ -1,8 +1,4 @@
-import {
-  readAlerts,
-  sendAlert,
-  setNotificationScope
-} from '../../shared/notifications/alertPreferences'
+import { sendAlert, setNotificationScope } from '../../shared/notifications/alertPreferences'
 import { workflowAlert } from '../context-adapters/run/workflowAlerts'
 import type { Connection, Edge } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -90,7 +86,7 @@ export function useTerminalWorkflow({
           kind = workflowAlert(run)
         const id = JSON.stringify([run.projectId, run.workspaceId, run.id])
         const outside = run.projectId !== projectId || run.workspaceId !== workspaceId
-        if (kind && !seen.current.has(id) && (!outside || readAlerts().other)) {
+        if (kind && !seen.current.has(id)) {
           seen.current.add(id)
           if (seen.current.size > 1024) seen.current.delete(seen.current.values().next().value!)
           const show = sendAlert(kind, run, translate.current)

@@ -152,6 +152,17 @@ describe('initialize workspace contents', () => {
     expect(fixture.content.createTemplate).not.toHaveBeenCalled()
   })
 
+  it('does not resume a pending file copy after the workspace has been invalidated', async () => {
+    const fixture = setup()
+    await fixture.repository.save({ ...fixture.getSnapshot(), stage: 'prepared' })
+    fixture.validate.mockResolvedValue(false)
+    await expect(fixture.useCase.execute(fixture.command)).rejects.toMatchObject({
+      code: 'WORKSPACE_INITIALIZATION_SCOPE_STALE'
+    })
+    expect(fixture.resumePreparedWorkspace).not.toHaveBeenCalled()
+    expect(fixture.getSnapshot().stage).toBe('cancelled')
+  })
+
   it('stops creating when the target is invalidated and rejects another workspace identity', async () => {
     const fixture = setup()
     await expect(
@@ -207,17 +218,20 @@ function setup() {
     run: vi.fn(async () => 'run-1')
   }
   const validate = vi.fn(async () => true)
+  const resumePreparedWorkspace = vi.fn()
   return {
+    resumePreparedWorkspace,
     repository,
     content,
     validate,
     getSnapshot: () => structuredClone(snapshot),
-    useCase: new InitializeWorkspaceContentUseCase(
-      repository,
-      content,
-      validate,
-      vi.fn(async () => undefined)
-    ),
+    useCase: new InitializeWorkspaceContentUseCase(repository, content, validate, {
+      getDefaults: vi.fn(async () => ({
+        defaults: { templates: [], agents: [] },
+        removedTemplateIds: []
+      })),
+      resumePreparedWorkspace
+    }),
     command: {
       initializationId: 'initialization',
       projectId: 'project',

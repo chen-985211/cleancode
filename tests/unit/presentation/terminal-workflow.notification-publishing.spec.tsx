@@ -7,6 +7,10 @@ import type {
   AppNotificationController,
   AppNotificationInput
 } from '../../../src/presentation/shared/notifications/appNotifications'
+import {
+  readAlerts,
+  saveAlerts
+} from '../../../src/presentation/shared/notifications/alertPreferences'
 import { useTerminalWorkflow } from '../../../src/presentation/app-shell/coordinators/useTerminalWorkflow'
 import { NotificationProvider } from '../../../src/presentation/app-shell/app-features/notifications/NotificationProvider'
 import { useNotifications } from '../../../src/presentation/app-shell/app-features/notifications/useNotifications'
@@ -304,7 +308,57 @@ describe('terminal workflow notification publishing', () => {
     )
   })
 
-  it('reloads workflow state when switching between projects with the same workspace name', async () => {
+  it.each([false, true])(
+    'delivers background alerts once when mute-current is %s',
+    async (other) => {
+      const original = readAlerts()
+      const alert = vi.fn(async () => undefined)
+      const workbench = createWorkbenchSnapshot('/project', 'Project')
+      const notifications = createNotificationController()
+      let publish!: (event: TerminalWorkflowEvent) => void
+      window.cleancode = Object.assign(
+        createWorkflowRuntime({
+          onEvent: (fn) => {
+            publish = fn
+          }
+        }),
+        {
+          preferences: { alert }
+        }
+      )
+      try {
+        saveAlerts({ ...original, failed: 7, other })
+        renderHook(() =>
+          useTerminalWorkflow({
+            currentWorkbench: workbench,
+            currentWorkspace: workbench.project.workspaces[0],
+            focusWorkbenchNode: vi.fn(),
+            notifications,
+            setCurrentGraph: vi.fn()
+          })
+        )
+        const run = {
+          ...failedRun('background', 1),
+          workspaceId: 'feature',
+          workspaceDirectory: '/feature'
+        }
+        await act(async () => {
+          publish({ type: 'run-updated', run })
+          publish({ type: 'run-updated', run })
+        })
+        expect(alert).toHaveBeenCalledOnce()
+        expect(alert).toHaveBeenCalledWith(expect.objectContaining({ system: true, sound: true }))
+        expect(notifications.notify).toHaveBeenCalledOnce()
+        expect(notifications.notify).toHaveBeenCalledWith(
+          expect.objectContaining({ message: '/feature' })
+        )
+      } finally {
+        saveAlerts(original)
+      }
+    }
+  )
+
+  it('keeps background failures separate when switching projects with the same workspace name', async () => {
     let publishEvent: ((event: TerminalWorkflowEvent) => void) | undefined
     const notifications = createNotificationController()
     const firstWorkbench = createWorkbenchSnapshot('/first-project', 'First')
@@ -348,10 +402,17 @@ describe('terminal workflow notification publishing', () => {
     act(() =>
       publishEvent?.({
         type: 'run-updated',
-        run: { ...failedRun('first-run', 1), graphId: 'graph-First' }
+        run: {
+          ...failedRun('first-run', 1),
+          graphId: 'graph-First',
+          projectId: firstWorkbench.project.id,
+          workspaceDirectory: '/first-project'
+        }
       })
     )
-    expect(notifications.notify).not.toHaveBeenCalled()
+    expect(notifications.notify).toHaveBeenCalledOnce()
+    expect(notifications.notify.mock.calls[0][0]).toMatchObject({ message: '/first-project' })
+    expect(notifications.notify.mock.calls[0][0].activation).toBeUndefined()
   })
 
   it('does not reopen a manually dismissed activity for ordinary status updates', async () => {

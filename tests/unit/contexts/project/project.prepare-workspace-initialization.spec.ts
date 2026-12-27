@@ -1,4 +1,5 @@
 import { createExpectedAppError } from '../../../../src/shared-kernel/application/errors/AppError'
+import { InitializeWorkspaceContentUseCase } from '../../../../src/contexts/project/application/use-cases/InitializeWorkspaceContentUseCase'
 import { PrepareWorkspaceInitializationUseCase } from '../../../../src/contexts/project/application/use-cases/PrepareWorkspaceInitializationUseCase'
 import { CreateBranchWorkspaceUseCase } from '../../../../src/contexts/project/application/use-cases/CreateBranchWorkspaceUseCase'
 import { ProjectWorkspaceTransactionCoordinator } from '../../../../src/contexts/project/application/use-cases/ProjectWorkspaceTransactionCoordinator'
@@ -44,6 +45,45 @@ describe('prepare workspace initialization', () => {
       creation.files
     )
     expect(f.directories.copyWorkspaceFiles).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries the frozen copy before a notification can place or launch content', async () => {
+    const f = fixture()
+    const creation = { location: 'home', base: 'local', prefix: '', files: ['.env'] } as const
+    await f.prepare.saveDefaults('/project', {
+      creation,
+      templates: [{ templateId: 'dev', runAfterPlacement: true }],
+      agents: []
+    })
+    const copy = f.directories.copyWorkspaceFiles
+    copy.mockRejectedValueOnce(new Error('busy')).mockRejectedValueOnce(new Error('busy'))
+    await expect(
+      f.prepare.create({ projectDirectory: '/project', branchName: 'feature', requestId: 'copy' })
+    ).rejects.toThrow('busy')
+    const pending = f.records.get('copy')!
+    await f.prepare.saveDefaults('/project', defaults)
+    const command = {
+      initializationId: pending.id,
+      projectId: pending.projectId,
+      workspaceId: pending.workspaceId,
+      positions: [{ itemId: pending.items[0].id, x: 0, y: 0 }]
+    }
+    f.content.createTemplate.mockResolvedValue({
+      objectIds: ['terminal'],
+      executionTarget: { type: 'block-set', blockIds: ['terminal'] }
+    })
+    f.content.run.mockResolvedValue('run')
+    await expect(f.initialize.execute(command)).rejects.toThrow('busy')
+    expect(f.records.get('copy')).toEqual(pending)
+    expect(f.content.createTemplate).not.toHaveBeenCalled()
+    expect(f.content.run).not.toHaveBeenCalled()
+    await f.initialize.execute(command)
+    await f.initialize.execute(command)
+    expect(copy).toHaveBeenCalledTimes(3)
+    expect(copy).toHaveBeenLastCalledWith('/project', pending.workspaceDirectory, ['.env'])
+    expect(f.git.createBranchWorktree).toHaveBeenCalledOnce()
+    expect(f.content.createTemplate).toHaveBeenCalledOnce()
+    expect(f.content.run).toHaveBeenCalledOnce()
   })
 
   it.each(['forgotten', 'reopened', 'replaced'] as const)(
@@ -297,6 +337,10 @@ describe('prepare workspace initialization', () => {
   it('recovers into an empty workspace already discovered by Git synchronization after a metadata failure', async () => {
     const f = fixture()
     f.projects.save.mockRejectedValueOnce(new Error('Disk unavailable'))
+    await f.prepare.saveDefaults('/project', {
+      ...defaults,
+      creation: { location: 'nearby', base: 'local', prefix: '', files: ['.env'] }
+    })
     const command = { projectDirectory: '/project', branchName: 'feature', requestId: 'synced' }
     await expect(f.prepare.create(command)).rejects.toThrow()
     await f.projects.save(
@@ -308,6 +352,11 @@ describe('prepare workspace initialization', () => {
       })
     )
     await f.prepare.create(command)
+    expect(f.directories.copyWorkspaceFiles).toHaveBeenCalledWith(
+      '/project',
+      '/worktrees/feature',
+      ['.env']
+    )
     expect(f.records.get('synced')).toMatchObject({ workspaceId: 'discovered', stage: 'ready' })
     expect(f.git.createBranchWorktree).toHaveBeenCalledOnce()
   })
@@ -502,6 +551,12 @@ function fixture() {
   })
   return {
     prepare,
+    initialize: new InitializeWorkspaceContentUseCase(
+      repository,
+      content,
+      async () => true,
+      prepare
+    ),
     directories,
     registry,
     transactions,

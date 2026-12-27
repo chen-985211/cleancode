@@ -270,6 +270,7 @@ export class PrepareWorkspaceInitializationUseCase {
             projectDirectory: project.directory,
             branchName: command.branchName,
             workspaceId: snapshot.workspaceId,
+            reservedDirectory: snapshot.workspaceDirectory,
             selectWorkspace: command.selectWorkspace
           },
           async () => {
@@ -295,18 +296,50 @@ export class PrepareWorkspaceInitializationUseCase {
         return selected.toSnapshot()
       })
     }
+    await this.activateWorkspace(project, snapshot)
+    // Background creation returns the target for loading without persisting a new selection.
+    return command.selectWorkspace === false
+      ? Project.fromSnapshot(project).switchCurrentWorkspace(snapshot.workspaceId).toSnapshot()
+      : project
+  }
+
+  async resumePreparedWorkspace(
+    pending: WorkspaceInitializationSnapshot
+  ): Promise<WorkspaceInitializationSnapshot> {
+    return this.requests.run(pending.id, async () => {
+      const project = await this.requireProject(pending.projectDirectory)
+      const current = await this.dependencies.repository.find(pending.id)
+      if (
+        !current ||
+        current.projectId !== pending.projectId ||
+        current.workspaceDirectory !== pending.workspaceDirectory ||
+        current.mode !== 'new-workspace'
+      )
+        stale()
+      this.assertRequest(current, project, pending.workspaceId)
+      if (current.stage !== 'prepared') return current
+      return this.activateWorkspace(project, current)
+    })
+  }
+
+  private async activateWorkspace(
+    project: ProjectSnapshot,
+    snapshot: WorkspaceInitializationSnapshot
+  ): Promise<WorkspaceInitializationSnapshot> {
     if (snapshot.stage === 'prepared' && snapshot.creation?.files.length) {
-      const target = project.workspaces.find((w) => w.workspaceId === reserved.workspaceId)
+      const target = project.workspaces.find((w) => w.workspaceId === snapshot.workspaceId)
       const directories = this.dependencies.directories
       if (
         !snapshot.worktreeCreated ||
+        !snapshot.branchName ||
         !target ||
         target.directory !== snapshot.workspaceDirectory ||
         target.gitBranch !== snapshot.branchName ||
         !directories.copyWorkspaceFiles ||
         directories.resolveBranchWorkspaceDirectory({
           projectDirectory: project.directory,
-          branchName: command.branchName,
+          branchName: snapshot.branchName,
+          reservedDirectory: snapshot.workspaceDirectory,
           location: snapshot.creation.location
         }) !== target.directory
       )
@@ -320,10 +353,7 @@ export class PrepareWorkspaceInitializationUseCase {
     const operation = WorkspaceInitialization.restore(snapshot)
     operation.activate()
     await this.dependencies.repository.save(operation.toSnapshot())
-    // Background creation returns the target for loading without persisting a new selection.
-    return command.selectWorkspace === false
-      ? Project.fromSnapshot(project).switchCurrentWorkspace(snapshot.workspaceId).toSnapshot()
-      : project
+    return operation.toSnapshot()
   }
 
   private async reserveWorkspace(

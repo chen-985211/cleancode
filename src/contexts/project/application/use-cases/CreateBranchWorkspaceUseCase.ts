@@ -10,6 +10,7 @@ import type { ProjectRepository } from '../ports/ProjectRepository'
 import { ProjectWorkspaceTransactionCoordinator } from './ProjectWorkspaceTransactionCoordinator'
 
 export interface CreateBranchWorkspaceCommand {
+  readonly reservedDirectory?: string
   readonly location?: 'home' | 'nearby'
   readonly selectWorkspace?: boolean
   readonly baseRef?: string
@@ -73,6 +74,7 @@ export class CreateBranchWorkspaceUseCase {
     }
 
     const worktreeDirectory = this.branchWorkspaceDirectoryPort.resolveBranchWorkspaceDirectory({
+      ...(command.reservedDirectory ? { reservedDirectory: command.reservedDirectory } : {}),
       ...(command.location ? { location: command.location } : {}),
       projectDirectory: project.directory,
       branchName

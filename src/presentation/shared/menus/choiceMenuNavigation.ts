@@ -5,7 +5,8 @@ export type ChoiceMenuInitialFocus = 'container' | 'first' | 'last'
 const choices = (menu: HTMLElement) =>
   Array.from(menu.querySelectorAll<HTMLElement>('button, a[href]')).filter(
     (item) =>
-      !item.matches(':disabled, [aria-disabled="true"]') &&
+      // An aria-disabled button can still receive focus to explain why it is unavailable.
+      !item.matches(':disabled, a[aria-disabled="true"]') &&
       (item.getAttribute('role') === 'menuitem' ||
         item.getAttribute('role') === 'menuitemradio' ||
         item.getAttribute('role') === 'menuitemcheckbox')
@@ -36,7 +37,8 @@ export function navigateChoiceMenu(event: KeyboardEvent<HTMLElement>, close: () 
   const index = items.indexOf(event.target as HTMLElement)
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
-    items[index]?.click()
+    const item = items[index]
+    if (item && item.getAttribute('aria-disabled') !== 'true') item.click()
     return
   }
   const next =
