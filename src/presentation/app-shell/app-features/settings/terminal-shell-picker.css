@@ -1,0 +1,30 @@
+.terminal-shell-message {
+  margin: 0 var(--settings-card-inset) var(--settings-row-padding);
+  color: var(--cc-muted-strong);
+  font-size: calc(12px + var(--ui-step, 0px));
+  overflow-wrap: anywhere;
+}
+
+.terminal-shell-menu .choice-select-results button {
+  min-height: 33px;
+  padding: 5px 9px;
+}
+.terminal-shell-menu .choice-select-results button > span,
+.terminal-shell-menu .choice-select-results small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-shell-menu .choice-select-results button > span {
+  flex-shrink: 0;
+  max-width: 65%;
+}
+.terminal-shell-menu .choice-select-results small {
+  margin-left: auto;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+}
+.terminal-shell-menu .choice-select-results [aria-checked='false'] small {
+  margin-right: 25px;
+}

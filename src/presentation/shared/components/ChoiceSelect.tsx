@@ -15,6 +15,7 @@ export function ChoiceSelect({
   value,
   options,
   onChange,
+  onOpen,
   search,
   action,
   className = '',
@@ -28,6 +29,7 @@ export function ChoiceSelect({
   readonly pointerPolicy?: 'consume' | 'passthrough'
   readonly label: string
   readonly value: string
+  readonly onOpen?: () => void
   readonly search?: {
     readonly label: string
     readonly empty: string
@@ -42,6 +44,7 @@ export function ChoiceSelect({
   readonly options: readonly {
     readonly value: string
     readonly label: string
+    readonly detail?: string
     readonly disabled?: boolean
     readonly fontFamily?: string
   }[]
@@ -56,7 +59,13 @@ export function ChoiceSelect({
   const searchInput = useRef<HTMLInputElement>(null)
   const results = useRef<HTMLDivElement>(null)
   const searchable = Boolean(search)
-  const menuWidth = searchable ? 272 : action ? 224 : 200
+  const menuWidth = options.some((option) => option.detail)
+    ? 300
+    : searchable
+      ? 272
+      : action
+        ? 224
+        : 200
   const filter = query.trim().toLowerCase()
   const visible =
     searchable && filter
@@ -66,6 +75,7 @@ export function ChoiceSelect({
   function show(focus: typeof initialFocus.current) {
     initialFocus.current = focus
     setQuery('')
+    onOpen?.()
     search?.onOpen()
     setExpanded(true)
   }
@@ -187,6 +197,7 @@ export function ChoiceSelect({
           <span style={option.fontFamily ? { fontFamily: option.fontFamily } : undefined}>
             {option.label}
           </span>
+          {option.detail && <small title={option.detail}>{option.detail}</small>}
           {option.value === value ? <CheckIcon size={15} aria-hidden="true" /> : null}
         </button>
       ))}

@@ -68,8 +68,15 @@ export const enSettingsMessages = {
   'settings.creation.tooLarge': 'No files added. Choose files no larger than 16 MiB each.',
 
   'settings.term.shell': 'Default shell',
-  'settings.term.shellHint':
-    'Applies only to new regular terminals. Make sure the shell is installed.',
+  'settings.term.shellHint': 'Applies only to new regular terminals.',
+  'settings.term.systemShell': 'System default ({name})',
+  'settings.term.customShell': 'Custom shell…',
+  'settings.term.shellMissing':
+    'Cannot run “{path}”. Using the system default for now. Your selection is saved.',
+  'settings.term.shellInvalid': 'This shell is unavailable. Choose an executable file.',
+  'settings.term.shellFallback':
+    'The selected shell is unavailable. The new terminal is using the system default.',
+  'settings.term.shellLoadFailed': 'Could not load available shells. Reopen the menu to try again.',
   'settings.term.auto': 'System default',
   'settings.term.copy': 'Copy on selection',
   'settings.term.paste': 'Paste on right-click',

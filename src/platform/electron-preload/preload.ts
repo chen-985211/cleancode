@@ -80,6 +80,10 @@ const cleancodeApi = {
   },
 
   preferences: {
+    listShells: () => invokeCleancode('cleancode:list-terminal-shells'),
+    selectShell: (path: string | null) => invokeCleancode('cleancode:select-terminal-shell', path),
+    onShellFallback: (listener: () => void) =>
+      subscribeRendererEvent('cleancode:terminal-shell-fallback', listener),
     alert: (input: unknown) => invokeCleancode('cleancode:alert', input),
     read: () => invokeCleancode('cleancode:preferences-read'),
     update: (change: unknown) => invokeCleancode('cleancode:preferences-update', change)

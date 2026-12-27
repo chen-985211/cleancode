@@ -498,3 +498,36 @@ class SilentLogger implements Logger {
   warn(): void {}
   error(): void {}
 }
+
+it('resolves only ordinary starts without explicit shells and reports a fallback only after success', async () => {
+  const ipcMain = new FakeIpcMain()
+  const sender = new FakeSender()
+  const startTerminal = vi.fn().mockResolvedValue({ id: 'new' })
+  const resolveDefaultShell = vi.fn(async () => ({ shell: '/bin/sh', fallback: true }))
+  registerTerminalIpcHandlers({ ...createInput({ ipcMain }), startTerminal, resolveDefaultShell })
+  const start = (shell?: string) =>
+    ipcMain.invoke(
+      'cleancode:start-terminal',
+      {
+        projectId: 'p',
+        projectDirectory: '/proj',
+        terminalBlockId: 'b',
+        workspaceId: 'w',
+        workspaceDirectory: '/proj',
+        gitBranch: null,
+        terminalSourceTheme: 'dark',
+        shell
+      },
+      sender
+    )
+  await start('/custom/explicit')
+  expect(resolveDefaultShell).not.toHaveBeenCalled()
+  expect(startTerminal.mock.calls[0]?.[0].shell).toBe('/custom/explicit')
+  await start()
+  expect(startTerminal.mock.calls[1]?.[0].shell).toBe('/bin/sh')
+  expect(sender.send).toHaveBeenCalledWith('cleancode:terminal-shell-fallback', undefined)
+  startTerminal.mockRejectedValueOnce(new Error('failed'))
+  await start()
+  expect(sender.send).toHaveBeenCalledTimes(1)
+  expect(startTerminal).toHaveBeenCalledTimes(3)
+})

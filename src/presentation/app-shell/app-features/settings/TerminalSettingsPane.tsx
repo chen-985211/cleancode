@@ -3,8 +3,8 @@ import {
   inputPreferences,
   setInputPreference
 } from '../../../../contexts/run/presentation/terminal-surface/inputPreferences'
-import { PreferenceSelect, PreferenceToggle, PreferenceGroup } from './PreferenceRow'
-import { useDesktopPreferences } from './useDesktopPreferences'
+import { PreferenceToggle, PreferenceGroup } from './PreferenceRow'
+import { TerminalShellPicker } from './TerminalShellPicker'
 import { TerminalDisplayPreferences } from './TerminalDisplayPreferences'
 import type { TerminalScrollbackRows } from '../../../../contexts/run/application/dto/TerminalRuntimeSettings'
 import { TerminalScrollbackSettingsSection } from '../../../../contexts/run/presentation/components/TerminalScrollbackSettingsSection'
@@ -26,12 +26,11 @@ export function TerminalSettingsPane({
   onTerminalWorkflowBuildModeChange
 }: TerminalSettingsPaneProps) {
   const { t } = useI18n()
-  const desktop = useDesktopPreferences()
 
   return (
     <div className="terminal-settings-pane">
       <TerminalDisplayPreferences />
-      <TerminalInputSettings {...desktop} />
+      <TerminalInputSettings />
       <div>
         <div className="settings-group-title">{t('settings.terminal.output')}</div>
         <TerminalScrollbackSettingsSection
@@ -67,32 +66,12 @@ export function TerminalSettingsPane({
   )
 }
 
-function TerminalInputSettings({
-  data,
-  update,
-  pending,
-  available,
-  failed
-}: ReturnType<typeof useDesktopPreferences>) {
-  const { t } = useI18n()
+function TerminalInputSettings() {
   const [value, setValue] = useState(inputPreferences)
-  const shells = /Win/.test(navigator.platform)
-    ? (['pwsh.exe', 'powershell.exe', 'cmd.exe'] as const)
-    : (['zsh', 'bash', 'fish', 'sh'] as const)
+  const api = window.cleancode?.preferences
   return (
     <PreferenceGroup titleKey="settings.term.input">
-      {available && (
-        <fieldset className="prefs-fields" disabled={pending}>
-          <PreferenceSelect
-            titleKey="settings.term.shell"
-            description={data.shell !== 'auto' ? t('settings.term.shellHint') : undefined}
-            value={data.shell}
-            change={(shell) => void update({ shell })}
-            choices={[['auto', t('settings.term.auto')], ...shells.map((id) => [id, id] as const)]}
-          />
-        </fieldset>
-      )}
-      {failed && <p role="alert">{t('settings.saveError')}</p>}
+      {api && <TerminalShellPicker api={api} />}
       {(['copy', 'paste', 'confirm'] as const).map((key) => (
         <PreferenceToggle
           key={key}

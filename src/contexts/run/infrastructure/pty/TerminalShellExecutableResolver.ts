@@ -202,7 +202,7 @@ function createWindowsExecutableIdentity(executable: string): string {
   return pathWin32.normalize(executable).toLowerCase()
 }
 
-function createPowerShell7Candidates(environment: NodeJS.ProcessEnv): readonly string[] {
+export function createPowerShell7Candidates(environment: NodeJS.ProcessEnv): readonly string[] {
   const candidates: string[] = []
   const seen = new Set<string>()
   const programFilesRoots = [
@@ -275,7 +275,7 @@ export function resolveInboxWindowsPowerShellExecutable(
   return pathWin32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 }
 
-function isWindowsAppExecutionAlias(candidate: string): boolean {
+export function isWindowsAppExecutionAlias(candidate: string): boolean {
   return /[\\/]Microsoft[\\/]WindowsApps[\\/]/iu.test(pathWin32.normalize(candidate))
 }
 
@@ -305,7 +305,9 @@ async function defaultResolveAppExecutionAlias(
   return discoverAppExecutionAliasByProcess(candidate)
 }
 
-async function tryResolveAppExecutionAliasByReadlink(candidate: string): Promise<string | null> {
+export async function tryResolveAppExecutionAliasByReadlink(
+  candidate: string
+): Promise<string | null> {
   try {
     const target = await readlink(candidate)
     return pathWin32.isAbsolute(target)

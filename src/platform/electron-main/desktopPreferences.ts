@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { TerminalShellPreferences } from '../../contexts/run/application/services/TerminalShellPreferences'
 import {
   desktopDefaults,
   isLoginItemPatch,
@@ -26,7 +27,8 @@ export function registerDesktopPreferences(
   ipcMain: IpcMainLike,
   logger: Logger,
   directory: string,
-  login?: { read(): LoginItemState; set(enabled: boolean): void }
+  login?: { read(): LoginItemState; set(enabled: boolean): void },
+  shells?: { service: TerminalShellPreferences; pick(): Promise<string | null> }
 ) {
   const path = join(directory, 'desktop-preferences-v1.json')
   preferences = desktopDefaults
@@ -34,6 +36,10 @@ export function registerDesktopPreferences(
     try {
       const data = JSON.parse(readFileSync(path, 'utf8'))
       for (const [k, v] of Object.entries(data)) {
+        if (k === 'shell' && typeof v === 'string' && shells?.service.isPath(v)) {
+          preferences = { ...preferences, shell: v }
+          continue
+        }
         const entry = { [k]: v }
         if (isPreferencePatch(entry)) preferences = { ...preferences, ...entry }
       }
@@ -42,6 +48,51 @@ export function registerDesktopPreferences(
     }
   }
   const io = { ipcMain, logger, scope: 'platform.preferences' }
+  function save(patch: Partial<DesktopPreferences>) {
+    const next = { ...preferences, ...patch }
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path + '.tmp', JSON.stringify(next), { mode: 0o600 })
+    renameSync(path + '.tmp', path)
+    preferences = next
+    observers.forEach((fn) => fn())
+  }
+  if (shells) {
+    registerIpcHandler({
+      ...io,
+      channel: 'cleancode:list-terminal-shells',
+      operation: 'listTerminalShells',
+      handler: (input) => {
+        if (input !== undefined)
+          throw createIpcError('INVALID_IPC_COMMAND', 'Unexpected shell query')
+        return shells.service.list(preferences.shell)
+      }
+    })
+    let selecting = false
+    registerIpcHandler({
+      ...io,
+      channel: 'cleancode:select-terminal-shell',
+      operation: 'selectTerminalShell',
+      handler: async (input) => {
+        if (selecting || (input !== null && typeof input !== 'string'))
+          throw createIpcError('INVALID_IPC_COMMAND', 'Invalid shell selection')
+        selecting = true
+        try {
+          const value = input === null ? await shells.pick() : input
+          if (value === null) return 'cancelled'
+          const shell = await shells.service.validateSelection(
+            value,
+            input === null,
+            preferences.shell
+          )
+          if (!shell) return 'invalid'
+          save({ shell })
+          return 'saved'
+        } finally {
+          selecting = false
+        }
+      }
+    })
+  }
   // The OS owns login items. Never restore or persist them in the local preference file.
   function snapshot(): DesktopPreferenceSnapshot {
     let loginItem: LoginItemState = 'unavailable'
@@ -66,19 +117,22 @@ export function registerDesktopPreferences(
     ...io,
     channel: 'cleancode:preferences-update',
     operation: 'updateDesktopPreferences',
-    handler: (input) => {
+    handler: async (input) => {
       if (login && isLoginItemPatch(input)) {
         login.set(input.openAtLogin)
         return snapshot()
       }
       if (!isPreferencePatch(input))
         throw createIpcError('INVALID_IPC_COMMAND', 'Invalid preferences')
-      const next = { ...preferences, ...input }
-      mkdirSync(dirname(path), { recursive: true })
-      writeFileSync(path + '.tmp', JSON.stringify(next), { mode: 0o600 })
-      renameSync(path + '.tmp', path)
-      preferences = next
-      observers.forEach((fn) => fn())
+      if (
+        shells &&
+        input.shell &&
+        input.shell !== 'auto' &&
+        (await shells.service.list(input.shell)).unavailable
+      ) {
+        throw createIpcError('INVALID_IPC_COMMAND', 'Unavailable shell')
+      }
+      save(input)
 
       return snapshot()
     }

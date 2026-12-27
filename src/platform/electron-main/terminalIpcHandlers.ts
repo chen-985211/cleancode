@@ -53,6 +53,7 @@ export interface TerminalIpcHandlersInput {
   readonly logger: Logger
   readonly getTerminalRuntimeAvailability?: () => TerminalRuntimeAvailabilitySnapshot
   readonly retryTerminalRuntime?: () => Promise<TerminalRuntimeAvailabilitySnapshot>
+  readonly resolveDefaultShell?: () => Promise<{ shell: string | undefined; fallback: boolean }>
   readonly startTerminal: (command: {
     readonly agentActivityIntegration: true
     readonly projectId: string
@@ -180,12 +181,14 @@ export function registerTerminalIpcHandlers(
 
   registerIpcHandler<StartTerminalIpcCommand, TerminalSessionSnapshot>({
     channel: 'cleancode:start-terminal',
-    handler: (command, event) => {
+    handler: async (command, event) => {
       const sender = readIpcSender(event)
       const startCommand = readStartTerminalCommand(command)
-
-      return input.startTerminal({
+      const preference =
+        startCommand.shell === undefined ? await input.resolveDefaultShell?.() : undefined
+      const session = await input.startTerminal({
         ...startCommand,
+        shell: startCommand.shell ?? preference?.shell,
         agentActivityIntegration: true,
         workingDirectory: startCommand.workspaceDirectory,
         onOutput: () => undefined,
@@ -195,6 +198,9 @@ export function registerTerminalIpcHandlers(
           }
         }
       })
+      if (preference?.fallback)
+        sendRendererEvent(sender, 'cleancode:terminal-shell-fallback', undefined)
+      return session
     },
     ipcMain: input.ipcMain,
     logger: input.logger,

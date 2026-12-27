@@ -1,6 +1,5 @@
 import { registerDesktopSettings } from './desktopSettings'
 import { startBackgroundMode } from './backgroundMode'
-import { getDesktopPreferences } from './desktopPreferences'
 import { createProjectError } from '../../contexts/project/application/errors/ProjectErrors'
 import { FindProjectByDirectoryUseCase } from '../../contexts/project/application/use-cases/FindProjectByDirectoryUseCase'
 import { FindDefaultGraphSnapshotUseCase } from '../../contexts/block-graph/application/use-cases/FindDefaultGraphSnapshotUseCase'
@@ -163,7 +162,7 @@ const blockTemplateRepository = new FileSystemBlockTemplateRepository(
   join(appStateDirectoryPath, 'block-template-library.json')
 )
 const findProjectByDirectoryUseCase = new FindProjectByDirectoryUseCase(projectRepository)
-registerDesktopSettings(
+const resolveDefaultShell = registerDesktopSettings(
   appStateDirectoryPath,
   getProjectRegistryRepository(),
   findProjectByDirectoryUseCase
@@ -463,13 +462,8 @@ const terminalViewLifecycle = registerTerminalIpcHandlers({
   resizeTerminal: (sessionId, columns, rows) =>
     terminalSessionService.resize(sessionId, columns, rows),
   retryTerminalRuntime,
-  startTerminal: (command) => {
-    const { shell } = getDesktopPreferences()
-    return terminalSessionService.start({
-      ...command,
-      shell: command.shell ?? (shell === 'auto' ? undefined : shell)
-    })
-  },
+  resolveDefaultShell,
+  startTerminal: (command) => terminalSessionService.start(command),
   setTerminalRetention: (sessionId, retentionPolicy) =>
     terminalSessionService.setRetentionPolicy(sessionId, retentionPolicy),
   terminateTerminal: (sessionId) => terminalSessionService.terminate(sessionId),

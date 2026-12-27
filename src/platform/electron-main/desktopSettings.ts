@@ -1,5 +1,7 @@
 import { createLoginItem } from './loginItem'
-import { app, ipcMain, session } from 'electron'
+import { app, dialog, ipcMain, session } from 'electron'
+import { TerminalShellPreferences } from '../../contexts/run/application/services/TerminalShellPreferences'
+import { SystemTerminalShells } from '../../contexts/run/infrastructure/pty/SystemTerminalShells'
 import {
   registerDesktopPreferences,
   getDesktopPreferences,
@@ -27,7 +29,14 @@ export function registerDesktopSettings(
     executable:
       process.platform === 'linux' ? process.env.APPIMAGE || process.execPath : process.execPath
   })
-  registerDesktopPreferences(ipcMain, consoleLogger, directory, login)
+  const service = new TerminalShellPreferences(new SystemTerminalShells())
+  registerDesktopPreferences(ipcMain, consoleLogger, directory, login, {
+    service,
+    async pick() {
+      const result = await dialog.showOpenDialog({ properties: ['openFile', 'showHiddenFiles'] })
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    }
+  })
   registerDesktopAlerts(ipcMain, consoleLogger)
   let last: string | undefined
   function scheduleCleanup() {
@@ -69,4 +78,5 @@ export function registerDesktopSettings(
       return session.defaultSession.getCacheSize()
     }
   })
+  return () => service.forLaunch(getDesktopPreferences().shell)
 }
