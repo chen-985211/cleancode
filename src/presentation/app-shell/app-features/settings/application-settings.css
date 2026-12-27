@@ -18,23 +18,13 @@
 }
 
 .application-settings-trigger {
-  flex: 1;
-  justify-content: flex-start;
-  min-width: 0;
-  height: 36px;
-  padding: 0 10px;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: calc(7px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
+  border-radius: 50%;
   color: var(--cc-sidebar-foreground);
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.application-settings-trigger > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
 }
 
 .application-settings-trigger:focus-visible {
@@ -44,7 +34,6 @@
 
 .application-settings-trigger:hover,
 .application-settings-trigger[aria-expanded='true'] {
-  background: var(--cc-sidebar-hover);
   color: var(--cc-foreground);
 }
 

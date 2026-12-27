@@ -162,7 +162,7 @@ describe('application settings', () => {
     )
 
     const trigger = screen.getByRole('button', { name: '设置' })
-    expect(trigger.querySelector('.toolbar-utility-button')).toHaveTextContent('设置')
+    expect(trigger).toHaveAttribute('aria-label', '设置')
     fireEvent.pointerDown(trigger, { pointerType: 'mouse' })
     fireEvent.click(trigger)
 
