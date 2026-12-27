@@ -200,6 +200,38 @@ describe('choice menu geometry updates', () => {
     }
   )
 
+  it('fits changing menu content to the trigger and viewport without moving focus', () => {
+    vi.stubGlobal('innerWidth', 400)
+    render(
+      <ChoiceSelect
+        label="Choice"
+        value="a"
+        align="end"
+        menuWidth="content"
+        options={[{ value: 'a', label: 'A' }]}
+        onChange={vi.fn()}
+      />
+    )
+    const trigger = screen.getByRole('button', { name: 'Choice' })
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(120, 180, 110, 28))
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('menu')
+    expect(menu).toHaveStyle({ width: 'max-content', minWidth: '110px', maxWidth: '300px' })
+    expect(observed).toContain(menu)
+    const width = vi.spyOn(menu, 'offsetWidth', 'get').mockReturnValue(180)
+    act(() => resize([], {} as ResizeObserver))
+    flush()
+    expect(menu).toHaveStyle({ right: '170px' })
+    width.mockReturnValue(255)
+    act(() => resize([], {} as ResizeObserver))
+    flush()
+    expect(menu).toHaveStyle({ left: '16px' })
+    vi.stubGlobal('innerWidth', 225)
+    fireEvent.resize(window)
+    expect(menu).toHaveStyle({ right: '16px', maxWidth: '193px' })
+    expect(menu).toHaveFocus()
+  })
+
   it('remeasures resized triggers and releases observation on close and unmount', async () => {
     const { trigger, ancestor, bounds, menu, unmount } = setup()
     expect(observed).toContain(trigger)

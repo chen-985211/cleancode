@@ -62,6 +62,11 @@
   text-align: left;
   cursor: pointer;
 }
+/* Keep the checkmark column when the longest label is not selected. */
+.choice-select-menu[data-fit-content] button[aria-checked='false']::after {
+  content: '';
+  flex: 0 0 15px;
+}
 .choice-select-menu button:disabled {
   color: var(--cc-muted-strong);
   cursor: default;

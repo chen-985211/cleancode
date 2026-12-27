@@ -186,7 +186,7 @@ export function ExecutablePreference({
         <ChoiceSelect
           label={t(copy.titleKey)}
           align="end"
-          menuWidth={300}
+          menuWidth="content"
           menuClassName={kind === 'browser' ? 'browser-menu' : 'terminal-shell-menu'}
           active={!loading && !pending.size}
           value={loading ? t('settings.reading') : selected}

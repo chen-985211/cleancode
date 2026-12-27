@@ -130,7 +130,7 @@ it('shows browser icons without paths and keeps the selected installation throug
   await waitFor(() => expect(trigger).toHaveTextContent(systemLabel))
   fireEvent.keyDown(trigger, { key: 'ArrowDown' })
   const menu = screen.getByRole('menu', { name: '默认浏览器' })
-  expect(menu).toHaveStyle({ width: '300px' })
+  expect(menu).toHaveStyle({ width: 'max-content' })
   const automatic = within(menu).getByRole('menuitemradio', { name: systemLabel })
   expect(automatic).toHaveFocus()
   const logo = (element: HTMLElement) => element.querySelector('img')
