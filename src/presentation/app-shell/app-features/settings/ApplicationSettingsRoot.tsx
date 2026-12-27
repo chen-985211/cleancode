@@ -207,7 +207,16 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
       <InterfacePreferences />
       <OverlaySurfaceMotion
         open={props.isOpen}
-        springPreset="fullscreen-bottom"
+        onTransitionEndCapture={(event) => {
+          if (event.target !== event.currentTarget) return
+          // On reversal Chromium can shorten the fade while the surface is still moving.
+          const running = event.currentTarget
+            .getAnimations?.()
+            .some(
+              (animation) => 'transitionProperty' in animation && animation.playState === 'running'
+            )
+          if (running) event.stopPropagation()
+        }}
         onExitComplete={() => {
           setSelectedPane(null)
           completeFocusRestore()

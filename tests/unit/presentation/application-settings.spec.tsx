@@ -150,7 +150,7 @@ describe('application settings', () => {
     }
   })
 
-  it('opens from the bottom as a focused full-app surface while keeping the workbench mounted and inert', () => {
+  it('opens a focused settings overlay while keeping the workbench mounted and inert', () => {
     render(
       <>
         <aside className="project-sidebar" aria-label="项目区域" />
@@ -168,7 +168,9 @@ describe('application settings', () => {
 
     const dialog = screen.getByRole('dialog', { name: '设置' })
     expect(dialog).toHaveClass('application-settings-surface')
-    expect(dialog).toHaveAttribute('data-surface-spring-preset', 'fullscreen-bottom')
+    expect(dialog).toHaveClass('overlay-surface-motion--fullscreen')
+    expect(dialog).not.toHaveAttribute('data-surface-spring-preset')
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'opening')
     expect(screen.getByText('保留的终端状态')).toBeInTheDocument()
     expect(screen.getByLabelText('项目区域').inert).toBe(true)
     expect(screen.getByLabelText('工作区状态').inert).toBe(true)
@@ -339,6 +341,31 @@ describe('application settings', () => {
       expect(pages).toHaveLength(1)
       expect(pages[0]).toHaveAttribute('data-application-settings-pane', pane)
     }
+  })
+
+  it('reverses an interrupted dismissal on the same surface without restoring focus early', () => {
+    render(<SettingsHarness />)
+    const trigger = screen.getByRole('button', { name: '设置' })
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: '设置' })
+    const back = screen.getByRole('button', { name: '返回工作区' })
+    fireEvent.click(back)
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'closing')
+    expect(dialog).toHaveAttribute('inert')
+    fireEvent.click(trigger)
+    expect(screen.getByRole('dialog', { name: '设置' })).toBe(dialog)
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'opening')
+    expect(dialog).not.toHaveAttribute('inert')
+    fireEvent.transitionEnd(back, { propertyName: 'background-color' })
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'opening')
+    const remaining = [{ playState: 'running', transitionProperty: 'transform' }]
+    Object.defineProperty(dialog, 'getAnimations', { value: () => remaining })
+    fireEvent.transitionEnd(dialog, { propertyName: 'opacity' })
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'opening')
+    remaining.pop()
+    fireEvent.transitionEnd(dialog, { propertyName: 'transform' })
+    expect(dialog).toHaveAttribute('data-surface-motion-state', 'open')
+    expect(back).toHaveFocus()
   })
 
   it('keeps the current page during dismissal and opens the initial page next time', () => {
