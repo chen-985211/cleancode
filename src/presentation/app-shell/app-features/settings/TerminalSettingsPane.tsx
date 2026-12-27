@@ -4,7 +4,7 @@ import {
   setInputPreference
 } from '../../../../contexts/run/presentation/terminal-surface/inputPreferences'
 import { PreferenceToggle, PreferenceGroup } from './PreferenceRow'
-import { TerminalShellPicker } from './TerminalShellPicker'
+import { ExecutablePreference } from './ExecutablePreference'
 import { TerminalDisplayPreferences } from './TerminalDisplayPreferences'
 import type { TerminalScrollbackRows } from '../../../../contexts/run/application/dto/TerminalRuntimeSettings'
 import { TerminalScrollbackSettingsSection } from '../../../../contexts/run/presentation/components/TerminalScrollbackSettingsSection'
@@ -71,7 +71,11 @@ function TerminalInputSettings() {
   const api = window.cleancode?.preferences
   return (
     <PreferenceGroup titleKey="settings.term.input">
-      {api && <TerminalShellPicker api={api} />}
+      {api && (
+        <fieldset className="prefs-fields">
+          <ExecutablePreference kind="shell" api={api} />
+        </fieldset>
+      )}
       {(['copy', 'paste', 'confirm'] as const).map((key) => (
         <PreferenceToggle
           key={key}

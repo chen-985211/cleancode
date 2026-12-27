@@ -1,0 +1,58 @@
+.executable-message {
+  margin: 0 var(--settings-card-inset) var(--settings-row-padding);
+  color: var(--cc-muted-strong);
+  font-size: calc(12px + var(--ui-step, 0px));
+  overflow-wrap: anywhere;
+}
+
+.terminal-shell-menu .choice-select-results button {
+  min-height: 33px;
+  padding: 5px 9px;
+}
+.browser-menu .choice-select-results button > span,
+.browser-menu .choice-select-results small,
+.terminal-shell-menu .choice-select-results button > span,
+.terminal-shell-menu .choice-select-results small {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-shell-menu .choice-select-results button > span {
+  flex-shrink: 0;
+  max-width: 65%;
+}
+.terminal-shell-menu .choice-select-results small {
+  margin-left: auto;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+}
+.terminal-shell-menu .choice-select-results [aria-checked='false'] small {
+  margin-right: 25px;
+}
+
+.browser-menu .choice-select-results button:has(> small) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15px;
+  row-gap: 2px;
+}
+.browser-menu .choice-select-results small {
+  grid-column: 1;
+  color: var(--cc-muted-strong);
+  font-size: 12px;
+}
+.browser-menu .choice-select-results svg {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+/* On narrow layouts the button can truncate the browser name. Keep the setting title intact. */
+.prefs-general [data-setting='settings.browser'] > div:first-child {
+  min-width: min-content;
+}
+.prefs-general [data-setting='settings.browser'] strong {
+  white-space: nowrap;
+}
+.prefs-general [data-setting='settings.browser'] .choice-select-trigger {
+  min-width: 0;
+}

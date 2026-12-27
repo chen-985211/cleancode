@@ -63,6 +63,13 @@ function NotifiedAppShell({
       }),
     [notifications, t]
   )
+  useEffect(
+    () =>
+      window.cleancode?.preferences?.onBrowserFallback?.(() => {
+        notifications.notify({ kind: 'warning', title: t('settings.browser.fallback') })
+      }),
+    [notifications, t]
+  )
   useWorkspaceFileExit(notifications.notify)
 
   return (

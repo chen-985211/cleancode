@@ -1,3 +1,4 @@
+import { systemBrowsers } from './openPreferredBrowser'
 import { createLoginItem } from './loginItem'
 import { app, dialog, ipcMain, session } from 'electron'
 import { TerminalShellPreferences } from '../../contexts/run/application/services/TerminalShellPreferences'
@@ -30,13 +31,31 @@ export function registerDesktopSettings(
       process.platform === 'linux' ? process.env.APPIMAGE || process.execPath : process.execPath
   })
   const service = new TerminalShellPreferences(new SystemTerminalShells())
-  registerDesktopPreferences(ipcMain, consoleLogger, directory, login, {
-    service,
-    async pick() {
-      const result = await dialog.showOpenDialog({ properties: ['openFile', 'showHiddenFiles'] })
-      return result.canceled ? null : (result.filePaths[0] ?? null)
+  registerDesktopPreferences(
+    ipcMain,
+    consoleLogger,
+    directory,
+    login,
+    {
+      service,
+      async pick() {
+        const result = await dialog.showOpenDialog({ properties: ['openFile', 'showHiddenFiles'] })
+        return result.canceled ? null : (result.filePaths[0] ?? null)
+      }
+    },
+    {
+      service: systemBrowsers,
+      async pick() {
+        const ext =
+          process.platform === 'darwin' ? 'app' : process.platform === 'win32' ? 'exe' : undefined
+        const result = await dialog.showOpenDialog({
+          properties: ['openFile', 'showHiddenFiles'],
+          filters: ext ? [{ name: '*.' + ext, extensions: [ext] }] : []
+        })
+        return result.canceled ? null : (result.filePaths[0] ?? null)
+      }
     }
-  })
+  )
   registerDesktopAlerts(ipcMain, consoleLogger)
   let last: string | undefined
   function scheduleCleanup() {

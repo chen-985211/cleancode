@@ -127,6 +127,14 @@ export const enSettingsMessages = {
 
   'settings.browser': 'Default browser',
   'settings.browserHint': 'If unavailable, links open in your default browser.',
+  'settings.browser.systemNamed': 'System default ({name})',
+  'settings.browser.custom': 'Custom browser…',
+  'settings.browser.missing':
+    '“{path}” is unavailable. Links will open in your system browser until it returns. Your choice is saved.',
+  'settings.browser.invalid': 'This file is unavailable. Choose a browser application.',
+  'settings.browser.fallback':
+    'The selected browser was unavailable. The link opened in your system browser.',
+  'settings.browser.loadFailed': 'Could not load available browsers. Reopen the menu to try again.',
   'settings.defaultBrowser': 'System default',
   'settings.saveError': "Couldn't load or save preferences. Try again.",
   'settings.desktopOnly': 'Change these settings in the desktop app.',

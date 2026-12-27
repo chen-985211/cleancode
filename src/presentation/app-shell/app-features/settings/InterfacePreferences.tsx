@@ -1,3 +1,4 @@
+import { ExecutablePreference } from './ExecutablePreference'
 import { FontPreference } from './FontPreference'
 import { isFontFamily } from '../../../shared/fonts/localFonts'
 import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun'
@@ -111,7 +112,8 @@ function LoginItemToggle({
   )
 }
 export function GeneralSettingsPane() {
-  const { data, update, failed, pending, available } = useDesktopPreferences({
+  const api = window.cleancode?.preferences
+  const { data, update, failed, pending } = useDesktopPreferences({
     refreshOnFocus: true
   })
   const { locale, selectLocale, t } = useI18n()
@@ -124,7 +126,7 @@ export function GeneralSettingsPane() {
           change={selectLocale}
           choices={supportedLocales.map((id) => [id, t(localeDefinitions[id].labelKey)] as const)}
         />
-        {available && (
+        {api && (
           <fieldset className="prefs-fields" disabled={pending}>
             <LoginItemToggle
               state={data.loginItem}
@@ -145,24 +147,11 @@ export function GeneralSettingsPane() {
               checked={data.awake}
               change={(awake) => void update({ awake })}
             />
-            <PreferenceSelect
-              titleKey="settings.browser"
-              description={data.browser !== 'system' ? t('settings.browserHint') : undefined}
-              value={data.browser}
-              change={(browser) => void update({ browser })}
-              choices={[
-                ['system', t('settings.defaultBrowser')],
-                ['chrome', t('settings.browser.chrome')],
-                ['firefox', t('settings.browser.firefox')],
-                ...(/Mac/.test(navigator.platform)
-                  ? [['safari', t('settings.browser.safari')] as const]
-                  : [])
-              ]}
-            />
+            <ExecutablePreference kind="browser" api={api} />
           </fieldset>
         )}
       </PreferenceGroup>
-      {!available && <small>{t('settings.desktopOnly')}</small>}
+      {!api && <small>{t('settings.desktopOnly')}</small>}
       {failed && <p role="alert">{t('settings.saveError')}</p>}
     </div>
   )

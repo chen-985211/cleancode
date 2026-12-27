@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import type { SystemBrowsers } from './SystemBrowsers'
 import type { TerminalShellPreferences } from '../../contexts/run/application/services/TerminalShellPreferences'
 import {
   desktopDefaults,
@@ -28,7 +29,11 @@ export function registerDesktopPreferences(
   logger: Logger,
   directory: string,
   login?: { read(): LoginItemState; set(enabled: boolean): void },
-  shells?: { service: TerminalShellPreferences; pick(): Promise<string | null> }
+  shells?: { service: TerminalShellPreferences; pick(): Promise<string | null> },
+  browsers?: {
+    service: Pick<SystemBrowsers, 'list' | 'isPath' | 'check'>
+    pick(): Promise<string | null>
+  }
 ) {
   const path = join(directory, 'desktop-preferences-v1.json')
   preferences = desktopDefaults
@@ -38,6 +43,10 @@ export function registerDesktopPreferences(
       for (const [k, v] of Object.entries(data)) {
         if (k === 'shell' && typeof v === 'string' && shells?.service.isPath(v)) {
           preferences = { ...preferences, shell: v }
+          continue
+        }
+        if (k === 'browser' && typeof v === 'string' && browsers?.service.isPath(v)) {
+          preferences = { ...preferences, browser: v }
           continue
         }
         const entry = { [k]: v }
@@ -93,6 +102,47 @@ export function registerDesktopPreferences(
       }
     })
   }
+  let selectingBrowser = false
+  if (browsers) {
+    const { service, pick } = browsers
+    registerIpcHandler({
+      ...io,
+      channel: 'cleancode:list-browsers',
+      operation: 'listBrowsers',
+      handler: (input) => {
+        if (input !== undefined)
+          throw createIpcError('INVALID_IPC_COMMAND', 'Unexpected browser query')
+        return service.list(preferences.browser)
+      }
+    })
+    registerIpcHandler({
+      ...io,
+      channel: 'cleancode:select-browser',
+      operation: 'selectBrowser',
+      handler: async (input) => {
+        if (selectingBrowser || (input !== null && typeof input !== 'string'))
+          throw createIpcError('INVALID_IPC_COMMAND', 'Invalid browser selection')
+        selectingBrowser = true
+        try {
+          const browser = input === null ? await pick() : input
+          if (browser === null) return 'cancelled'
+          if (browser !== 'system') {
+            if (!service.isPath(browser)) return 'invalid'
+            // A custom path must originate in the main process's file picker.
+            if (input !== null && browser !== preferences.browser) {
+              const { options } = await service.list('system')
+              if (!options.some((item) => item.path === browser)) return 'invalid'
+            }
+            if (!(await service.check(browser))) return 'invalid'
+          }
+          save({ browser })
+          return 'saved'
+        } finally {
+          selectingBrowser = false
+        }
+      }
+    })
+  }
   // The OS owns login items. Never restore or persist them in the local preference file.
   function snapshot(): DesktopPreferenceSnapshot {
     let loginItem: LoginItemState = 'unavailable'
@@ -122,7 +172,7 @@ export function registerDesktopPreferences(
         login.set(input.openAtLogin)
         return snapshot()
       }
-      if (!isPreferencePatch(input))
+      if (!isPreferencePatch(input) || (selectingBrowser && input.browser !== undefined))
         throw createIpcError('INVALID_IPC_COMMAND', 'Invalid preferences')
       if (
         shells &&
@@ -131,6 +181,14 @@ export function registerDesktopPreferences(
         (await shells.service.list(input.shell)).unavailable
       ) {
         throw createIpcError('INVALID_IPC_COMMAND', 'Unavailable shell')
+      }
+      if (
+        browsers &&
+        input.browser &&
+        input.browser !== 'system' &&
+        (await browsers.service.list(input.browser)).unavailable
+      ) {
+        throw createIpcError('INVALID_IPC_COMMAND', 'Unavailable browser')
       }
       save(input)
 

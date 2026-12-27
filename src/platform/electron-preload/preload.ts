@@ -80,6 +80,10 @@ const cleancodeApi = {
   },
 
   preferences: {
+    listBrowsers: () => invokeCleancode('cleancode:list-browsers'),
+    selectBrowser: (path: string | null) => invokeCleancode('cleancode:select-browser', path),
+    onBrowserFallback: (listener: () => void) =>
+      subscribeRendererEvent('cleancode:browser-fallback', listener),
     listShells: () => invokeCleancode('cleancode:list-terminal-shells'),
     selectShell: (path: string | null) => invokeCleancode('cleancode:select-terminal-shell', path),
     onShellFallback: (listener: () => void) =>
