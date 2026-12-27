@@ -36,12 +36,8 @@ export function DiagramIconButton({
 const transition = { duration: 0.48, ease: 'easeInOut' } as const
 const effects = {
   draw: {},
-  // The six-tooth gear ends one tooth ahead. Reset its transform with the turn
-  // itself so the resting outline does not depend on a later controller reset.
-  turn: {
-    initial: { rotate: 0 },
-    animate: { rotate: 60, transition, transitionEnd: { rotate: 0 } }
-  },
+  // Start the six-tooth gear one tooth back so the turn itself ends at rest.
+  turn: { initial: { rotate: 0 }, animate: { rotate: [-60, 0], transition } },
   tilt: { initial: { rotate: 0 }, animate: { rotate: [0, -14, 5, 0], transition } },
   rise: { initial: { y: 0 }, animate: { y: [0, -2.25, 0], transition } },
   nod: { initial: { y: 0 }, animate: { y: [0, 1.5, -0.5, 0], transition } },

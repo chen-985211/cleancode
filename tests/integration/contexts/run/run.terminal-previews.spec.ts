@@ -38,9 +38,12 @@ async function hoverCell(column: number, row: number) {
   const position = await screen.evaluate(
     (element, { column, row }) => {
       const { columns, rows } = window.terminalPresentationFixture.state().dimensions
+      const screen = element.getBoundingClientRect()
+      // Inline images shift DOM rows below them without changing the terminal grid.
+      const line = element.querySelectorAll('.xterm-rows > div')[row]?.getBoundingClientRect()
       return {
-        x: ((column + 0.5) * element.clientWidth) / columns,
-        y: ((row + 0.5) * element.clientHeight) / rows
+        x: ((column + 0.5) * screen.width) / columns,
+        y: line ? line.top - screen.top + line.height / 2 : ((row + 0.5) * screen.height) / rows
       }
     },
     { column, row }
@@ -236,30 +239,36 @@ it('joins indented filename and extension breaks and drops hover on redraw', asy
   await page.evaluate(() => window.terminalPresentationFixture.dispose())
 })
 
-it('resolves the Viewed image basename and both parts of a path split by Codex', async () => {
-  const page = await mountLinks(
-    'Viewed image branch-workspace.png\r\n\r\n查看测试卡片截图 (test-\r\n  results/todo-drawer/branch-workspace.png)\r\n> '
-  )
-  const target = 'test-results/todo-drawer/branch-workspace.png'
-  const images = page.locator('.terminal-inline-image img')
-  await images.nth(1).waitFor({ timeout: 2500 })
-  expect(await images.count()).toBe(2)
-  for (const index of [0, 1]) expect(await images.nth(index).getAttribute('alt')).toBe(target)
-  const preview = page.locator('.terminal-image-preview img')
-  for (const [text, x] of [
-    ['Viewed image', 140],
-    ['test-', 160],
-    ['results/', 36]
-  ] as const) {
-    const rect = (await page.locator('.xterm-rows > div').filter({ hasText: text }).boundingBox())!
-    await page.mouse.move(rect.x + x, rect.y + rect.height / 2)
-    await preview.waitFor({ timeout: 2000 })
-    expect(await preview.getAttribute('alt')).toBe(target)
-    await page.mouse.move(20, 20)
-    await preview.waitFor({ state: 'hidden', timeout: 1500 })
+it.each([0.8, 1, 1.25])(
+  'resolves the Viewed image basename and both parts of a path split by Codex at scale %s',
+  async (scale) => {
+    const page = await mountLinks(
+      'Viewed image branch-workspace.png\r\n\r\n查看测试卡片截图 (test-\r\n  results/todo-drawer/branch-workspace.png)\r\n> '
+    )
+    await page.locator('#terminal').evaluate((host, scale) => {
+      host.style.transformOrigin = 'top left'
+      host.style.transform = 'scale(' + scale + ')'
+    }, scale)
+    const target = 'test-results/todo-drawer/branch-workspace.png'
+    const images = page.locator('.terminal-inline-image img')
+    await images.nth(1).waitFor({ timeout: 2500 })
+    expect(await images.count()).toBe(2)
+    for (const index of [0, 1]) expect(await images.nth(index).getAttribute('alt')).toBe(target)
+    const preview = page.locator('.terminal-image-preview img')
+    for (const [column, row] of [
+      [18, 0], // branch-workspace.png
+      [20, 2], // test- follows eight double-width characters and " ("
+      [5, 3] // results/
+    ] as const) {
+      await hoverCell(column, row)
+      await preview.waitFor({ timeout: 2000 })
+      expect(await preview.getAttribute('alt')).toBe(target)
+      await page.mouse.move(20, 20)
+      await preview.waitFor({ state: 'hidden', timeout: 1500 })
+    }
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
   }
-  await page.evaluate(() => window.terminalPresentationFixture.dispose())
-})
+)
 
 it.each(['dark', 'light'])(
   'shows an inline screenshot between selectable lines and hovers a highlighted code location (%s)',
