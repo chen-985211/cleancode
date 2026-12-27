@@ -1,12 +1,88 @@
 // @vitest-environment node
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 
 import { NodeAgentPackages } from '../../../../src/contexts/agent/infrastructure/providers/maintenance/NodeAgentPackages'
 import { runPackageProcess } from '../../../../src/contexts/agent/infrastructure/providers/maintenance/runPackageProcess'
+import { findExecutableOnPath } from '../../../../src/contexts/agent/infrastructure/providers/shared/NodeAgentProviderCommandDetector'
 
 const signal = new AbortController().signal
+
+describe('Agent executable resolution in an isolated PATH', () => {
+  let home: string
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'agent bin-'))
+  })
+  afterEach(async () => {
+    await rm(home, { recursive: true, force: true })
+  })
+
+  it.each([
+    { file: 'npm', expected: 'npm.cmd' },
+    { file: 'npm.cmd', expected: 'npm.cmd' },
+    { file: 'only-posix', expected: null },
+    { file: 'directory', expected: null }
+  ])('resolves $file using runnable Windows files only', async ({ file, expected }) => {
+    await writeFile(join(home, 'npm'), '#!/bin/sh')
+    await writeFile(join(home, 'npm.cmd'), '@echo off')
+    await writeFile(join(home, 'only-posix'), '#!/bin/sh')
+    await mkdir(join(home, 'directory.exe'))
+    expect(await findExecutableOnPath(file, { PATH: home }, 'win32')).toBe(
+      expected ? join(home, expected) : null
+    )
+  })
+
+  it('honors quoted Windows Path entries and extension order', async () => {
+    await writeFile(join(home, 'npm.exe'), '')
+    await writeFile(join(home, 'npm.cmd'), '')
+    const env = { Path: '"' + home + '"', PathExt: '.CMD;.EXE' }
+    expect(await findExecutableOnPath('npm', env, 'win32')).toBe(join(home, 'npm.cmd'))
+  })
+
+  it('recognizes a native Windows executable but does not adopt a custom wrapper beside it', async () => {
+    const bin = join(home, '.local', 'bin')
+    await mkdir(bin, { recursive: true })
+    const api = new NodeAgentPackages({ home, environment: { PATH: bin }, platform: 'win32' })
+    const target = { id: 'claude-code', executable: 'claude' }
+    await writeFile(join(bin, 'claude.cmd'), '@echo off')
+    expect((await api.local(target, true, '1.0.0', signal)).source).toBe('manual')
+    const file = join(bin, 'claude.exe')
+    await writeFile(file, 'fixture')
+    expect(await api.local(target, true, '1.0.0', signal)).toMatchObject({
+      source: 'native',
+      location: file
+    })
+  })
+
+  it('ignores a directory named after a package manager', async () => {
+    await mkdir(join(home, 'npm'))
+    const api = new NodeAgentPackages({ home, environment: { PATH: home } })
+    const target = { id: 'copilot', executable: 'copilot' }
+    expect((await api.local(target, false, null, signal)).source).toBe('manual')
+  })
+
+  it.skipIf(process.platform !== 'win32')(
+    'installs through the Windows npm command shim',
+    async () => {
+      await writeFile(join(home, 'npm'), '#!/bin/sh\nexit 1')
+      await writeFile(join(home, 'npm.cmd'), '@echo off\r\n>args echo %*\r\n')
+      const system = join(process.env.SystemRoot!, 'System32')
+      const Path = ['"' + home + '"', system, join(system, 'WindowsPowerShell', 'v1.0')].join(
+        delimiter
+      )
+      const environment = { SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec, Path }
+      const api = new NodeAgentPackages({ home, environment })
+      const target = { id: 'copilot', executable: 'copilot' }
+      const local = await api.local(target, false, null, signal)
+      expect(local.source).toBe('npm')
+      await api.apply(target.id, local, 'install', signal)
+      expect((await readFile(join(home, 'args'), 'utf8')).trim()).toBe(
+        'install --global --no-fund --no-audit --engine-strict @github/copilot@latest'
+      )
+    }
+  )
+})
 
 describe.skipIf(process.platform === 'win32')(
   'Agent packages with isolated executable fixtures',

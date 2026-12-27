@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
-import { open, realpath } from 'node:fs/promises'
+import { open, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, sep, win32 } from 'node:path'
 
 import type {
   AgentMaintenanceAction,
@@ -14,7 +14,8 @@ import {
   type AgentPackageTarget
 } from '../../../application/ports/AgentPackages'
 import { providerVersion } from '../../../application/services/AgentProviderVersion'
-import { findExecutableOnPath } from '../shared/NodeAgentProviderCommandDetector'
+import { agentPathEntries, findExecutableOnPath } from '../shared/NodeAgentProviderCommandDetector'
+import { npmCmdShim, npmPowerShellShim } from '../shared/windowsNpmShims'
 import {
   fetchHermesReleaseTag,
   fetchPackageText,
@@ -24,14 +25,11 @@ import {
 import { runPackageProcess } from './runPackageProcess'
 
 interface Options {
+  readonly platform?: NodeJS.Platform
   readonly environment?: NodeJS.ProcessEnv
   readonly home?: string
   readonly fetchText?: typeof fetchPackageText
 }
-
-const supportedShell =
-  (process.platform === 'darwin' || process.platform === 'linux') &&
-  (process.arch === 'arm64' || process.arch === 'x64')
 
 async function smallFile(path: string): Promise<string> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK)
@@ -74,6 +72,44 @@ async function installedVersion(
   return null
 }
 
+// Windows npm places launchers beside node_modules, outside the package itself.
+// A nearby manifest alone is not evidence that a launcher belongs to npm.
+async function windowsNpmRoot(file: string, packageName: string): Promise<string | null> {
+  if (!/\.cmd$/i.test(file)) return null
+  const prefix = await realpath(dirname(file))
+  if ((await realpath(file)) !== join(prefix, basename(file))) return null
+  const root = join(prefix, 'node_modules', packageName)
+  const manifest = JSON.parse(await smallFile(join(root, 'package.json')))
+  if (manifest.name !== packageName) return null
+  const command = basename(file).slice(0, -4)
+  const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.[command]
+  if (typeof bin !== 'string') return null
+  const entry = bin.replace(/^\.\//, '')
+  if (!entry.split('/').every((part) => /^[\w-][\w.-]*$/.test(part))) return null
+  const target = join(root, entry)
+  if ((await realpath(target)) !== target || !(await stat(target)).isFile()) return null
+
+  const relative = win32.join('node_modules', packageName, entry)
+  const expected = npmCmdShim.replace('{entry}', relative)
+  const script = (await smallFile(file)).replaceAll('\r\n', '\n')
+  // Newer cmd-shim versions set PATHEXT inside the fallback branch.
+  const current = expected
+    .replace('set PATHEXT=%PATHEXT:;.JS;=;% & ', '')
+    .replace('  SET "_prog=node"\n', '  SET "_prog=node"\n  SET PATHEXT=%PATHEXT:;.JS;=;%\n')
+  if (script !== expected && script !== current) return null
+  const companion = await smallFile(file.replace(/\.cmd$/i, '.ps1')).catch((error) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (
+    companion !== null &&
+    companion.replaceAll('\r\n', '\n') !==
+      npmPowerShellShim.replaceAll('{entry}', relative.replaceAll('\\', '/'))
+  )
+    return null
+  return root
+}
+
 async function requireManagedLocation(file: string, root: string, packageName = '') {
   if (isAbsolute(root)) {
     const directory = await realpath(root).catch(() => null)
@@ -83,22 +119,38 @@ async function requireManagedLocation(file: string, root: string, packageName = 
 }
 
 export class NodeAgentPackages implements AgentPackages {
+  private readonly platform: NodeJS.Platform
+  private readonly supportedShell: boolean
   private readonly home: string
   private readonly fetchText: typeof fetchPackageText
   constructor(private readonly options: Options = {}) {
+    this.platform = options.platform ?? process.platform
+    this.supportedShell =
+      (this.platform === 'darwin' || this.platform === 'linux') &&
+      (process.arch === 'arm64' || process.arch === 'x64')
     this.home = options.home ?? homedir()
     this.fetchText = options.fetchText ?? fetchPackageText
   }
 
   // Read the hydrated login PATH after the availability probe, never a project directory.
   private environment() {
-    const env = this.options.environment ?? process.env
-    const paths = (env.PATH ?? '').split(delimiter).filter(isAbsolute)
-    return { ...env, PATH: paths.join(delimiter), CI: '1', GIT_TERMINAL_PROMPT: '0' }
+    const env = { ...(this.options.environment ?? process.env) }
+    const paths = agentPathEntries(env, this.platform).filter(isAbsolute)
+    if (this.platform === 'win32') {
+      for (const key of Object.keys(env)) {
+        if (key.toUpperCase() === 'PATH') delete env[key]
+      }
+    }
+    return {
+      ...env,
+      PATH: paths.join(this.platform === 'win32' ? win32.delimiter : posix.delimiter),
+      CI: '1',
+      GIT_TERMINAL_PROMPT: '0'
+    }
   }
 
   private find(name: string) {
-    return findExecutableOnPath(name, this.environment())
+    return findExecutableOnPath(name, this.environment(), this.platform)
   }
 
   private run(
@@ -128,7 +180,7 @@ export class NodeAgentPackages implements AgentPackages {
     const manual: AgentPackageLocal = { source: 'manual', version: knownVersion }
     if (!installed) {
       if (file) return manual
-      if (recipe.installer && supportedShell) return { source: 'native', version: null }
+      if (recipe.installer && this.supportedShell) return { source: 'native', version: null }
       const manager = id === 'omp' ? 'bun' : 'npm'
       return recipe.npm && (await this.find(manager)) ? { source: manager, version: null } : manual
     }
@@ -136,9 +188,12 @@ export class NodeAgentPackages implements AgentPackages {
     const resolved = await realpath(file)
     const marker = recipe.npm && join(sep, 'lib', 'node_modules', recipe.npm) + sep
     const npmRoot =
-      marker && resolved.includes(marker)
-        ? resolved.slice(0, resolved.lastIndexOf(marker) + marker.length)
-        : null
+      recipe.npm && this.platform === 'win32'
+        ? await windowsNpmRoot(file, recipe.npm).catch(() => null)
+        : marker && resolved.includes(marker)
+          ? resolved.slice(0, resolved.lastIndexOf(marker) + marker.length)
+          : null
+    const nativeName = this.platform === 'win32' ? executable + '.exe' : executable
     let source: AgentPackageSource = 'manual'
     if (
       id === 'opencode' &&
@@ -156,7 +211,7 @@ export class NodeAgentPackages implements AgentPackages {
     else if (
       recipe.update &&
       dirname(file) === join(this.home, recipe.nativeBin ?? '.local/bin') &&
-      (join(await realpath(dirname(file)), executable) === resolved ||
+      (join(await realpath(dirname(file)), nativeName) === resolved ||
         (id === 'codex' &&
           resolved.startsWith(join(this.home, '.codex/packages/standalone') + sep)) ||
         (id === 'claude-code' &&
@@ -200,7 +255,7 @@ export class NodeAgentPackages implements AgentPackages {
         await this.run(location, recipe.update, signal, true)
         return
       }
-      if (action !== 'install' || !recipe.installer || !supportedShell) throw unavailable
+      if (action !== 'install' || !recipe.installer || !this.supportedShell) throw unavailable
       const script = await this.fetchText(recipe.installer, signal, 30_000)
       if (!/^#!\s*\/(?:usr\/bin\/env |bin\/)(?:ba)?sh\b/.test(script) || script.includes('\0'))
         throw new AgentPackageFailure('network')
@@ -226,7 +281,11 @@ export class NodeAgentPackages implements AgentPackages {
     if (source !== 'npm' || id === 'omp') throw unavailable
     if (location) {
       const root = await this.run(manager, ['root', '--global'], signal)
-      await requireManagedLocation(location, root, recipe.npm)
+      if (this.platform === 'win32') {
+        const installed = await windowsNpmRoot(location, recipe.npm).catch(() => null)
+        const modules = isAbsolute(root) ? await realpath(root).catch(() => null) : null
+        if (!modules || installed !== join(modules, recipe.npm)) throw unavailable
+      } else await requireManagedLocation(location, root, recipe.npm)
     }
     await this.run(
       manager,

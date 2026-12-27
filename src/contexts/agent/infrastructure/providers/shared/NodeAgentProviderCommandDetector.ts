@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
-import { access } from 'node:fs/promises'
-import { delimiter, isAbsolute, join } from 'node:path'
+import { access, stat } from 'node:fs/promises'
+import { extname, isAbsolute, join, posix, win32 } from 'node:path'
 
 import type {
   AgentProviderAvailability,
@@ -73,23 +73,32 @@ export class NodeAgentProviderCommandDetector implements AgentProviderDetector {
   }
 }
 
+function windowsVariable(environment: NodeJS.ProcessEnv, name: string) {
+  if (environment[name] !== undefined) return environment[name]
+  const key = Object.keys(environment).find((key) => key.toUpperCase() === name)
+  return key ? environment[key] : undefined
+}
+
+export function agentPathEntries(environment: NodeJS.ProcessEnv, platform: NodeJS.Platform) {
+  if (platform !== 'win32') return (environment.PATH ?? '').split(posix.delimiter).filter(Boolean)
+  return (windowsVariable(environment, 'PATH') ?? '')
+    .split(win32.delimiter)
+    .map((directory) => directory.trim().replace(/^"|"$/g, ''))
+    .filter(Boolean)
+}
+
 export async function findExecutableOnPath(
   executable: string,
   environment: NodeJS.ProcessEnv = process.env,
   runtimePlatform: NodeJS.Platform = process.platform
 ): Promise<string | null> {
-  const candidates = isAbsolute(executable)
-    ? [executable]
-    : (environment.PATH ?? '')
-        .split(delimiter)
-        .filter(Boolean)
-        .flatMap((directory) =>
-          executableCandidates(join(directory, executable), environment, runtimePlatform)
-        )
-
+  const directories = isAbsolute(executable) ? [''] : agentPathEntries(environment, runtimePlatform)
+  const names = executableCandidates(executable, environment, runtimePlatform)
+  const candidates = directories.flatMap((directory) => names.map((name) => join(directory, name)))
   for (const candidate of candidates) {
     try {
-      await access(candidate, runtimePlatform === 'win32' ? constants.F_OK : constants.X_OK)
+      if (!(await stat(candidate)).isFile()) continue
+      if (runtimePlatform !== 'win32') await access(candidate, constants.X_OK)
       return candidate
     } catch {
       // Continue scanning the hydrated PATH.
@@ -103,7 +112,12 @@ function executableCandidates(
   environment: NodeJS.ProcessEnv,
   runtimePlatform: NodeJS.Platform
 ): readonly string[] {
-  if (runtimePlatform !== 'win32') return [candidate]
-  const extensions = (environment.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)
-  return [candidate, ...extensions.map((extension) => `${candidate}${extension.toLowerCase()}`)]
+  if (runtimePlatform !== 'win32' || extname(candidate)) return [candidate]
+  // npm also writes an extensionless POSIX script alongside the Windows launcher.
+  const extensions = windowsVariable(environment, 'PATHEXT') || '.COM;.EXE;.BAT;.CMD'
+  return extensions
+    .split(win32.delimiter)
+    .map((extension) => extension.trim().toLowerCase())
+    .filter((extension) => /^\.[a-z0-9]+$/.test(extension))
+    .map((extension) => candidate + extension)
 }
