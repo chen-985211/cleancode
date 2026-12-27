@@ -352,6 +352,7 @@ it.each(['reduce', 'no-preference'] as const)(
     await page.locator('.diagram-shape[data-id="ui"]').press('ArrowRight')
     expect(await run.evaluate((el) => el === document.activeElement)).toBe(true)
     await waitForIcon('run', true)
+    await waitForIcon('run', false)
     await page.getByRole('button', { name: '图解工具' }).click()
     const play = page.getByRole('button', { name: '播放讲解' })
     expect(await play.locator('svg[aria-hidden=true]').count()).toBe(1)

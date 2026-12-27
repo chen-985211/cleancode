@@ -33,6 +33,8 @@ describe('Agent maintenance in the desktop runtime', () => {
       resources.electronApp = app
       const page = await app.firstWindow()
       resources.page = page
+      // Report the blocked UI step and capture diagnostics before the scenario deadline.
+      page.setDefaultTimeout(15_000)
       const button = (name: string) => page.getByRole('button', { name, exact: true })
       await button('添加项目').click()
       await button('设置').click()

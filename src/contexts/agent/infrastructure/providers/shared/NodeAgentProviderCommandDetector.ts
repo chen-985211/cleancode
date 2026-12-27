@@ -79,6 +79,10 @@ function windowsVariable(environment: NodeJS.ProcessEnv, name: string) {
   return key ? environment[key] : undefined
 }
 
+export function windowsPathExt(environment: NodeJS.ProcessEnv) {
+  return windowsVariable(environment, 'PATHEXT') || '.COM;.EXE;.BAT;.CMD'
+}
+
 export function agentPathEntries(environment: NodeJS.ProcessEnv, platform: NodeJS.Platform) {
   if (platform !== 'win32') return (environment.PATH ?? '').split(posix.delimiter).filter(Boolean)
   return (windowsVariable(environment, 'PATH') ?? '')
@@ -114,8 +118,7 @@ function executableCandidates(
 ): readonly string[] {
   if (runtimePlatform !== 'win32' || extname(candidate)) return [candidate]
   // npm also writes an extensionless POSIX script alongside the Windows launcher.
-  const extensions = windowsVariable(environment, 'PATHEXT') || '.COM;.EXE;.BAT;.CMD'
-  return extensions
+  return windowsPathExt(environment)
     .split(win32.delimiter)
     .map((extension) => extension.trim().toLowerCase())
     .filter((extension) => /^\.[a-z0-9]+$/.test(extension))
