@@ -15,7 +15,7 @@ import {
 import { KeyboardIcon } from '@phosphor-icons/react/dist/csr/Keyboard'
 import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
 import { TerminalCommandIcon } from '../../../shared/components/TerminalCommandIcon'
-import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcons'
 import { PlugsConnectedIcon } from '@phosphor-icons/react/dist/csr/PlugsConnected'
 import { BugIcon } from '@phosphor-icons/react/dist/csr/Bug'
 import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info'
@@ -34,7 +34,7 @@ const icons = {
   notify: BellIcon,
   workspace: GitBranchIcon,
   terminal: TerminalCommandIcon,
-  agents: RobotIcon,
+  agents: ({ size }: { size: number }) => <WorkbenchIcon role="agent" size={size} />,
   mcp: PlugsConnectedIcon,
   diagnostics: BugIcon,
   about: InfoIcon

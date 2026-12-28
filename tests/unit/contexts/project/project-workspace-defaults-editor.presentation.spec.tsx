@@ -261,6 +261,8 @@ describe('workspace defaults editor', () => {
     )
     const missingTemplate = screen.getByText('missing（不可用）').closest('.workspace-defaults-row')
     expect(missingTemplate?.querySelector('svg')).toHaveAttribute('data-icon-role', 'warning')
+    const missingAgent = screen.getByText('offline（不可用）').closest('.workspace-defaults-row')
+    expect(missingAgent?.querySelector('svg')).toHaveAttribute('data-icon-glyph', 'agent-spark')
     expect(screen.queryByRole('button', { name: '保存默认内容' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } })
     expect(change).toHaveBeenLastCalledWith(

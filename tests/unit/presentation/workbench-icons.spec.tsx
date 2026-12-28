@@ -9,7 +9,7 @@ const canonicalIconCases = [
   ['terminal', 'command-line', 'regular'],
   ['terminal-group', 'stack', 'regular'],
   ['workflow', 'flow-arrow', 'regular'],
-  ['agent', 'robot', 'regular'],
+  ['agent', 'agent-spark', 'regular'],
   ['canvas', 'squares-four', 'regular'],
   ['launch', 'play', 'fill'],
   ['stop', 'stop', 'fill'],

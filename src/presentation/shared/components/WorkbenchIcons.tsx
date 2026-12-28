@@ -32,7 +32,6 @@ import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
 import { RectangleIcon } from '@phosphor-icons/react/dist/csr/Rectangle'
-import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
 import { RocketLaunchIcon } from '@phosphor-icons/react/dist/csr/RocketLaunch'
 import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal'
 import { SquaresFourIcon } from '@phosphor-icons/react/dist/csr/SquaresFour'
@@ -47,6 +46,7 @@ import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import type { Icon, IconProps, IconWeight } from '@phosphor-icons/react'
 
+import { AgentSparkIcon } from './AgentSparkIcon'
 import { CanvasArrangementStackIcon, CanvasArrangementUnstackIcon } from './CanvasArrangementIcons'
 import { AnimatedWorkbenchEditIcon } from './AnimatedWorkbenchEditIcon'
 import { TerminalCommandIcon } from './TerminalCommandIcon'
@@ -93,7 +93,7 @@ function diagramAction(glyph: keyof typeof diagramActionPaths): WorkbenchIconDef
 
 const workbenchIconDefinitions = {
   add: [PlusIcon, 'plus', 'bold'],
-  agent: [RobotIcon, 'robot', 'regular'],
+  agent: [AgentSparkIcon, 'agent-spark', 'regular'],
   approval: [ApprovalFileIcon, 'file-clock', 'regular'],
   'arrangement-grid': [SquaresFourIcon, 'squares-four', 'regular'],
   'arrangement-stack': [
