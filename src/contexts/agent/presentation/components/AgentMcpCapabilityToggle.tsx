@@ -25,6 +25,15 @@ export function AgentMcpCapabilityToggle({
   const statusLabel = visibleStatus ? t(`agent.mcpStatus.${visibleStatus}`) : null
   return (
     <span className="agent-mcp-capability nodrag">
+      <span className="agent-mcp-capability__icon-wrap" aria-hidden="true">
+        <McpGlyph />
+        {visibleStatus ? (
+          <span className="agent-mcp-capability__status-dot" data-state={visibleStatus} />
+        ) : null}
+      </span>
+      <span className="agent-mcp-capability__label" aria-hidden="true">
+        {t('agent.mcpName')}
+      </span>
       <TooltipLabel
         content={
           <span className="agent-mcp-capability__tooltip">
@@ -49,16 +58,7 @@ export function AgentMcpCapabilityToggle({
             onChange(!enabled)
           }}
         >
-          <span className="agent-mcp-capability__icon-wrap" aria-hidden="true">
-            <McpGlyph />
-            {visibleStatus ? (
-              <span className="agent-mcp-capability__status-dot" data-state={visibleStatus} />
-            ) : null}
-          </span>
-          <span className="agent-mcp-capability__label">{t('agent.mcpName')}</span>
-          <span className="agent-mcp-capability__track" aria-hidden="true">
-            <span className="agent-mcp-capability__thumb" />
-          </span>
+          <span className="agent-mcp-capability__thumb" aria-hidden="true" />
         </button>
       </TooltipLabel>
       {enabled && (status === 'degraded' || status === 'unavailable') && onReconnect ? (

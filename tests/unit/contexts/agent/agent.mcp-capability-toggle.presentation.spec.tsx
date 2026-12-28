@@ -3,6 +3,26 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { AgentMcpCapabilityToggle } from '../../../../src/contexts/agent/presentation/components/AgentMcpCapabilityToggle'
 
 describe('Agent CleanCode MCP capability toggle', () => {
+  it.each([true, false])('only toggles from the switch itself when enabled is %s', (enabled) => {
+    const onChange = vi.fn()
+    const { container } = render(
+      <AgentMcpCapabilityToggle
+        enabled={enabled}
+        onChange={onChange}
+        pending={false}
+        status="ready"
+      />
+    )
+
+    fireEvent.click(screen.getByText('CleanCode MCP'))
+    fireEvent.click(container.querySelector('.agent-mcp-capability__icon')!)
+    if (enabled) fireEvent.click(container.querySelector('.agent-mcp-capability__status-dot')!)
+    expect(onChange).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('switch', { name: 'CleanCode MCP', checked: enabled }))
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(!enabled)
+  })
+
   it('shows the named MCP capability as an accessible switch with complete scope guidance', async () => {
     const onChange = vi.fn()
     const { container } = render(
