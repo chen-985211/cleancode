@@ -2,37 +2,39 @@
   position: relative;
   display: inline-flex;
   min-width: 0;
+  height: 24px;
   flex: 0 0 auto;
   align-items: center;
+  padding-inline-start: 4px;
+  color: var(--cc-muted-strong);
+  font-size: 11px;
+  font-weight: 650;
 }
 
 .agent-mcp-capability__switch {
-  display: inline-flex;
-  height: 24px;
-  align-items: center;
-  gap: 5px;
+  position: relative;
+  width: 25px;
+  height: 14px;
+  flex: 0 0 auto;
+  margin-inline-end: 4px;
+  padding: 0;
   border: 0;
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: transparent;
-  color: var(--cc-muted-strong);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
-  padding: 0 4px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--cc-settings-switch-off);
   transition:
-    background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+    background-color var(--cc-motion-duration-feedback)
+      var(--cc-easing-switch-track, var(--cc-easing-standard)),
+    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 
 .agent-mcp-capability__switch:hover:not(:disabled) {
-  background: var(--cc-terminal-control-hover);
-  color: var(--cc-foreground);
+  box-shadow: 0 0 0 3px var(--cc-terminal-control-hover);
 }
 
 .agent-mcp-capability__switch:focus-visible {
   outline: 2px solid var(--cc-terminal-control-foreground);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .agent-mcp-capability__switch:disabled {
@@ -118,20 +120,8 @@
 }
 
 .agent-mcp-capability__label {
+  margin-inline: 5px;
   white-space: nowrap;
-}
-
-.agent-mcp-capability__track {
-  position: relative;
-  width: 25px;
-  height: 14px;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: 999px;
-  corner-shape: round;
-  background: var(--cc-settings-switch-off);
-  transition: background-color var(--cc-motion-duration-feedback)
-    var(--cc-easing-switch-track, var(--cc-easing-standard));
 }
 
 .agent-mcp-capability__thumb {
@@ -150,7 +140,7 @@
     transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 
-.agent-mcp-capability__switch[aria-checked='true'] .agent-mcp-capability__track {
+.agent-mcp-capability__switch[aria-checked='true'] {
   background: var(--cc-settings-switch-on);
 }
 
