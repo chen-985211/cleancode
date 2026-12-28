@@ -65,6 +65,8 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     let observer: Terminal | undefined
     let processId: number | undefined
     let exited = false
+    let codexExitCode: number | null | undefined
+    let quitCodex: (() => Promise<void>) | undefined
     let queue = Promise.resolve()
     let rendererError: unknown
     const failures: unknown[] = []
@@ -200,7 +202,8 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
           workingDirectory: project,
           environment: {},
           onStarted: () => {},
-          onExit: () => {
+          onExit: ({ exitCode }) => {
+            codexExitCode = exitCode
             exited = true
           }
         })
@@ -229,6 +232,22 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
                 line.endsWith(statusLabels.directory)
             )
         )
+        // Release CODEX_HOME before closing the host shell, even if a later sample fails.
+        quitCodex = async () => {
+          if (exited) return
+          write('\x15/quit')
+          await waitForRows('Codex quit command', (rows) =>
+            rows.some((row) => row.includes('/quit'))
+          )
+          write('\r')
+          const exitCode = await pollUntilState({
+            description: 'Codex foreground job to exit before terminal disposal',
+            observe: () => codexExitCode,
+            accept: (code) => code !== undefined,
+            timeoutMs: 10_000
+          })
+          expect(exitCode).toBe(0)
+        }
         write('ThemeDraft37')
       }
       let marker = agent ? 'ThemeDraft37' : 'RGB-old'
@@ -302,6 +321,7 @@ describe.skipIf(!cli)('real CLI theme round trips', () => {
     } finally {
       for (const finish of [
         writeReport,
+        () => quitCodex?.(),
         () => processes.disposeAll(),
         () => queue,
         () => model.disposeAll(),
