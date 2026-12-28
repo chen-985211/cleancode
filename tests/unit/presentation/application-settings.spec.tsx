@@ -180,6 +180,9 @@ describe('application settings', () => {
         .getAllByRole('button')
         .map((button) => button.textContent)
     ).toEqual(settingsCategories)
+    expect(
+      within(settingsNavigation).getByRole('button', { name: 'Agent' }).querySelector('svg')
+    ).toHaveAttribute('data-icon-glyph', 'agent-spark')
     expect(screen.getByRole('button', { name: '快捷键' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('heading', { name: '快捷键' })).toBeInTheDocument()
     expect(

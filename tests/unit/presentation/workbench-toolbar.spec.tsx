@@ -31,7 +31,7 @@ describe('workbench toolbar', () => {
       within(agentTools)
         .getByRole('button', { name: '新建 Agent' })
         .querySelector('[data-icon-role="agent"]')
-    ).toHaveAttribute('data-icon-glyph', 'robot')
+    ).toHaveAttribute('data-icon-glyph', 'agent-spark')
   })
 
   it('shows only the temporary group-editing controls while selection mode is active', () => {

@@ -1,7 +1,6 @@
 import { useState, type ComponentProps, type ReactNode, type MouseEvent } from 'react'
 import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { GlobeIcon } from '@phosphor-icons/react/dist/csr/Globe'
-import { RobotIcon } from '@phosphor-icons/react/dist/csr/Robot'
 import { MinusIcon } from '@phosphor-icons/react/dist/csr/Minus'
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { XIcon } from '@phosphor-icons/react/dist/csr/X'
@@ -115,7 +114,7 @@ export function WorkspaceDefaultsContents({
             content: (
               <div className="workspace-defaults-row">
                 <span className="workspace-defaults-glyph">
-                  {provider?.icon ?? <RobotIcon size={20} aria-hidden="true" />}
+                  {provider?.icon ?? <WorkbenchIcon role="agent" size={20} />}
                 </span>
                 <span className="workspace-defaults-name">{name}</span>
                 <Quantity
