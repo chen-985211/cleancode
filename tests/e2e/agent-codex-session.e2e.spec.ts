@@ -2,6 +2,8 @@
 
 import type { ElectronApplication, Page } from 'playwright'
 import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { FileSystemAgentProviderPreferencesRepository } from '../../src/contexts/agent/infrastructure/persistence/FileSystemAgentProviderPreferencesRepository'
 import * as projectTodo from '../support/projectTodoE2e'
 
 import {
@@ -28,11 +30,9 @@ import {
   agentLaunchReadyTimeoutMs,
   agentCliReadyTimeoutMs,
   waitForAgentLaunchReady,
-  waitForAgentProviderInstalled,
   waitForAgentTerminalReady,
   type AgentLaunchReadySnapshot
 } from '../support/e2eAgentRuntime'
-import { selectAgentProviderFromCreateMenu } from '../support/e2eCanvasMenu'
 import { pollUntilState } from '../support/e2ePolling'
 import { createE2eTerminalEnvironment, prependE2ePath } from '../support/e2eTerminal'
 import {
@@ -55,6 +55,16 @@ describe('Codex Agent session e2e', () => {
     workbench = await createE2eWorkbench('cleancode-codex-agent-e2e')
     resources.workbench = workbench
     fakeCodex = await installFakeCodexCli(workbench.appStateDirectory)
+    // The renderer discovers creatable Providers at startup, before any page-level setup.
+    const preferences = new FileSystemAgentProviderPreferencesRepository(
+      join(workbench.appStateDirectory, 'agent-provider-preferences.json')
+    )
+    await preferences.save({
+      ...(await preferences.load()),
+      providerOverrides: {
+        codex: { executable: fakeCodex.executablePath, argumentsText: '', environment: {} }
+      }
+    })
     electronApp = await launchApp(workbench, {
       environment: {
         ...createAgentProviderEnvironment(fakeCodex),
@@ -70,7 +80,6 @@ describe('Codex Agent session e2e', () => {
     page = await electronApp.firstWindow()
     resources.page = page
     await page.waitForLoadState('domcontentloaded')
-    await configureCodexExecutable(page, fakeCodex.executablePath)
   }, electronLaunchTimeoutMs)
 
   afterEach(async ({ task }) => {
@@ -85,8 +94,7 @@ describe('Codex Agent session e2e', () => {
     'drops a to-do with original images into exactly one Agent and honors the TODO send setting',
     async () => {
       await page.getByRole('button', { name: '添加项目' }).click()
-      await waitForAgentProviderInstalled(page, 'codex')
-      await selectAgentProviderFromCreateMenu(page, 'Codex')
+      await createCodexAgentAndWaitForLaunch(page)
       const first = await waitForCodexLaunch(fakeCodex.reportPath, 1)
       const firstTerminal = await waitForAgentTerminalReady(page)
       await page.getByRole('button', { name: '新建 Agent', exact: true }).click()
@@ -223,8 +231,7 @@ describe('Codex Agent session e2e', () => {
     'drops a to-do into a text-only input with readable image path references',
     async () => {
       await page.getByRole('button', { name: '添加项目' }).click()
-      await waitForAgentProviderInstalled(page, 'codex')
-      await selectAgentProviderFromCreateMenu(page, 'Codex')
+      await createCodexAgentAndWaitForLaunch(page)
       const { pid } = await waitForCodexLaunch(fakeCodex.reportPath, 1)
       const consoleNode = page.locator('.agent-console')
       await consoleNode.locator('.xterm-helper-textarea').focus()
@@ -261,8 +268,7 @@ describe('Codex Agent session e2e', () => {
     async () => {
       await writeFile(fakeCodex.savedThreadsPath, '[]', 'utf8')
       await page.getByRole('button', { name: '添加项目' }).click()
-      await waitForAgentProviderInstalled(page, 'codex')
-      await selectAgentProviderFromCreateMenu(page, 'Codex')
+      await createCodexAgentAndWaitForLaunch(page)
       await waitForCodexLaunch(fakeCodex.reportPath, 1)
       const agentId = await page
         .locator('[data-agent-console-node]')
@@ -304,7 +310,6 @@ describe('Codex Agent session e2e', () => {
       await expectDesktopRuntime(page)
       await page.getByRole('button', { name: '添加项目' }).click()
       await waitForAgentCount(page, 0)
-      await waitForAgentProviderInstalled(page, 'codex')
       await createCodexAgentAndWaitForLaunch(page)
 
       const terminal = page.locator('[data-agent-console-node] .agent-terminal-viewport').first()
@@ -390,7 +395,6 @@ describe('Codex Agent session e2e', () => {
       await expectDesktopRuntime(page)
       await page.getByRole('button', { name: '添加项目' }).click()
       await waitForAgentCount(page, 0)
-      await waitForAgentProviderInstalled(page, 'codex')
       const firstLaunchRuntime = await createCodexAgentAndWaitForLaunch(page)
 
       const firstLaunch = await waitForCodexLaunch(
@@ -544,24 +548,6 @@ function createAgentProviderEnvironment(fakeCodex: FakeCodexCliFixture): NodeJS.
     CLEANCODE_TEST_DISABLE_AGENT_AUTOSTART: '0',
     PATH: prependE2ePath(fakeCodex.binDirectory)
   }
-}
-
-async function configureCodexExecutable(page: Page, executablePath: string): Promise<void> {
-  await page.evaluate(async (executable) => {
-    const api = window.cleancode
-    if (!api) throw new Error('CleanCode desktop API is unavailable.')
-    const preferences = await api.getAgentProviderPreferences()
-    await api.updateAgentProviderPreferences({
-      providerOverrides: {
-        ...preferences.providerOverrides,
-        codex: {
-          argumentsText: '',
-          environment: {},
-          executable
-        }
-      }
-    })
-  }, executablePath)
 }
 
 async function waitForAgentCount(page: Page, count: number): Promise<void> {
