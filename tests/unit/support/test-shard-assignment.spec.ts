@@ -40,7 +40,7 @@ describe('test shard assignment', () => {
 
   it.each([
     { platform: 'linux', count: 4 },
-    { platform: 'macos', count: 6 },
+    { platform: 'macos', count: 4 },
     { platform: 'windows', count: 6 }
   ] as const)(
     'includes the complete current E2E suite and new files on $platform with $count shards',
@@ -50,6 +50,8 @@ describe('test shard assignment', () => {
         .map((file) => posix.join('tests', 'e2e', file))
       files.push('tests/e2e/future-feature.e2e.spec.ts')
       const shards = assignTestShards(files, baseline.durationMs[platform], count)
+      expect(shards).toHaveLength(count)
+      for (const shard of shards) expect(shard).not.toHaveLength(0)
       expect(shards.flat().sort()).toEqual([...files].sort())
     }
   )
