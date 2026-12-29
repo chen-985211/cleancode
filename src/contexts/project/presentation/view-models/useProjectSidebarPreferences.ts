@@ -108,10 +108,20 @@ export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel
   const projectsFor = (ids: Iterable<string>) =>
     [...new Set(ids)].flatMap((id) => byId.get(id) ?? [])
   const ordered = projectsFor([...pinned, ...byId.keys()])
-  const visible = projectsFor([...pinned, ...tabs]).slice(0, Math.max(pinned.length, tabLimit))
-  if (current && byId.has(current) && !visible.some((item) => item.project.id === current)) {
-    if (visible.length >= tabLimit && visible.length > pinned.length) visible.pop()
-    visible.push(byId.get(current)!)
+  // Use the same slots for a pending choice from search, without persisting a
+  // visit until the workspace actually opens.
+  const tabsFor = (selected: T) => {
+    const id = selected.project.id
+    const slots =
+      id === current || tabs.includes(id) || pinned.includes(id)
+        ? tabs
+        : reconcile(preferences, [...byId.keys()], id, activeSession).tabs
+    const visible = projectsFor([...pinned, ...slots]).slice(0, Math.max(pinned.length, tabLimit))
+    if (!visible.some((item) => item.project.id === id)) {
+      if (visible.length >= tabLimit && visible.length > pinned.length) visible.pop()
+      visible.push(selected)
+    }
+    return visible
   }
   const history = useMemo(() => {
     const rank = new Map(visits.map((key, index) => [key, index]))
@@ -125,7 +135,7 @@ export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel
     pinned,
     recent,
     ordered,
-    visible,
+    tabsFor,
     history,
     changeStyle: (style: ProjectStyle) => setStored((prev) => ({ ...prev, style })),
     togglePin: (id: string) =>

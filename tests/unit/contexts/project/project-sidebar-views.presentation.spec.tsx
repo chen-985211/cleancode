@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { createDeferred } from '../../../fixtures/deferred'
 import { ProjectSidebar } from '../../../../src/contexts/project/presentation/components/ProjectSidebar'
+import { motionPreferenceStore } from '../../../../src/presentation/shared/motion/motionPreference'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 
 const longName = 'this-is-a-very-long-project-name-that-should-wrap-without-ellipsis'
@@ -160,11 +161,79 @@ describe('sidebar project and session views', () => {
       configurable: true,
       get: provider
     })
-    fireEvent.click(button('tools'))
-    expect(button('tools')).toHaveAttribute('aria-busy', 'true')
+    const tools = button('tools')
+    fireEvent.click(tools)
+    expect(tools).toHaveAttribute('aria-busy', 'true')
     await act(async () => selection.resolve())
     expect(provider).not.toHaveBeenCalled()
     expect(branches).not.toHaveBeenCalled()
+  })
+
+  it('selects immediately and returns the same background and pressed state on failure', async () => {
+    const { props, container, rerender } = setup()
+    const background = () => container.querySelector<HTMLElement>('.project-switch__selection')!
+    const start = background()
+    const origin = start.style.positionAnchor
+    expect(origin).toBeTruthy()
+    props.onSelectWorkspace.mockRejectedValueOnce(new Error('switch failed'))
+    const tools = button('tools')
+    const target = tools.closest<HTMLElement>('.project-switch__tab')!.style.anchorName
+    expect(target).not.toBe(origin)
+    fireEvent.click(tools)
+    expect(tools).toHaveAttribute('aria-busy', 'true')
+    expect(tools).toHaveAttribute('aria-pressed', 'true')
+    expect(button('alpha')).toHaveAttribute('aria-pressed', 'false')
+    expect(background()).toBe(start)
+    expect(start.style.positionAnchor).toBe(target)
+    await act(async () => Promise.resolve())
+    expect(tools).not.toHaveAttribute('aria-busy')
+    expect(tools).toHaveAttribute('aria-pressed', 'false')
+    expect(button(/alpha.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
+    expect(start.style.positionAnchor).toBe(origin)
+    expect(background()).toBe(start)
+    rerender(<ProjectSidebar {...props} currentWorkbench={workbenches[2]} />)
+    expect(button(/tools.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
+    expect(start.style.positionAnchor).toBe(target)
+    expect(background()).toBe(start)
+    changeStyle('下拉框')
+    expect(background()).toBeNull()
+  })
+
+  it('anchors directly without layout reads or animation when motion is reduced', () => {
+    const preference = vi.spyOn(motionPreferenceStore, 'getSnapshot').mockReturnValue(true)
+    try {
+      const { container, props, rerender } = setup()
+      const marker = container.querySelector<HTMLElement>('.project-switch__selection')!
+      const target = button('tools').closest<HTMLElement>('.project-switch__tab')!
+      const animate = vi.fn()
+      Object.defineProperty(marker, 'animate', { value: animate })
+      const measure = vi.spyOn(marker, 'getBoundingClientRect')
+      rerender(<ProjectSidebar {...props} currentWorkbench={workbenches[2]} />)
+      expect(marker.style.positionAnchor).toBe(target.style.anchorName)
+      expect(measure).not.toHaveBeenCalled()
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      preference.mockRestore()
+    }
+  })
+
+  it('shows a project outside the visible tabs immediately without committing history on failure', async () => {
+    const { props } = setup()
+    const before = window.localStorage.getItem('cleancode.project-sidebar')
+    const tabs = () =>
+      Array.from(document.querySelectorAll('.project-switch__name'), (el) => el.textContent)
+    const initial = tabs()
+    expect(initial).not.toContain('last')
+    props.onSelectWorkspace.mockRejectedValueOnce(new Error('failed'))
+    fireEvent.click(button(/alpha.*切换项目/))
+    fireEvent.click(button('last'))
+    expect(button(/last.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
+    expect(tabs()).toHaveLength(initial.length)
+    expect(window.localStorage.getItem('cleancode.project-sidebar')).toBe(before)
+    await act(async () => Promise.resolve())
+    expect(tabs()).toEqual(initial)
+    expect(button(/alpha.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
+    expect(window.localStorage.getItem('cleancode.project-sidebar')).toBe(before)
   })
 
   it('acknowledges pending switches immediately and lets a click back on the current tab win', async () => {
@@ -176,13 +245,16 @@ describe('sidebar project and session views', () => {
     const tools = button('tools')
     fireEvent.click(tools)
     expect(tools).toHaveAttribute('aria-busy', 'true')
-    expect(alpha).toHaveAttribute('aria-pressed', 'true')
+    expect(tools).toHaveAttribute('aria-pressed', 'true')
+    expect(alpha).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(alpha)
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(props.onSelectWorkspace).toHaveBeenLastCalledWith(workbenches[0], 'main')
     expect(alpha).toHaveAttribute('aria-busy', 'true')
+    expect(alpha).toHaveAttribute('aria-pressed', 'true')
     await act(async () => first.resolve())
     expect(alpha).toHaveAttribute('aria-busy', 'true')
+    expect(alpha).toHaveAttribute('aria-pressed', 'true')
     await act(async () => second.resolve())
     expect(alpha).not.toHaveAttribute('aria-busy')
     expect(tools).not.toHaveAttribute('aria-pressed', 'true')
@@ -205,7 +277,9 @@ describe('sidebar project and session views', () => {
     props.onSelectWorkspace.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise)
     choose('tools')
     expect(picker).toHaveAttribute('aria-busy', 'true')
+    expect(picker).toHaveTextContent('tools')
     choose('alpha')
+    expect(picker).toHaveTextContent('alpha')
     expect(props.onSelectWorkspace).toHaveBeenCalledTimes(2)
     expect(props.onSelectWorkspace).toHaveBeenLastCalledWith(workbenches[0], 'main')
     await act(async () => first.resolve())

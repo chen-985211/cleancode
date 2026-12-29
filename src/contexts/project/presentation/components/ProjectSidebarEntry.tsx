@@ -1,5 +1,14 @@
-import { motion } from 'motion/react'
-import { useId, useImperativeHandle, useRef, useState, type Ref, type PointerEvent } from 'react'
+import { spring } from 'motion'
+import { animate } from 'motion/mini'
+import {
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+  type PointerEvent
+} from 'react'
 
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
@@ -22,7 +31,6 @@ interface TreeEntry {
 
 interface Picker<T extends ProjectWorkbenchViewModel> {
   readonly dropdown: boolean
-  readonly tabSelectionId: string
   readonly pendingId?: string
   readonly onSelect: (item: T) => void
   readonly ordered: readonly T[]
@@ -41,20 +49,24 @@ interface ProjectEntryProps<T extends ProjectWorkbenchViewModel> {
   readonly onRemove: () => void
 }
 
-// Press feedback belongs to the picker. Do not render the current workspace
-// tree again while a different project is loading.
+// The picker follows the latest click. The workspace tree and saved history
+// still follow the workbench, so a failure only has to clear this request.
 export function ProjectPicker<T extends ProjectWorkbenchViewModel>({
-  visible,
+  active,
+  tabsFor,
   entryProps,
   onSelect,
   ...picker
 }: Pick<Picker<T>, 'dropdown' | 'ordered' | 'recent'> & {
-  visible: readonly T[]
+  active: T
+  tabsFor: (selected: T) => readonly T[]
   entryProps: (item: T) => ProjectEntryProps<T>
   onSelect: (item: T) => void | Promise<void>
 }) {
-  const tabSelectionId = useId()
   const [pending, setPending] = useState<{ id: string } | null>(null)
+  const selected =
+    (pending && picker.ordered.find((item) => item.project.id === pending.id)) ?? active
+  const visible = picker.dropdown ? [selected] : tabsFor(selected)
   const select = (item: T) => {
     const selection = onSelect(item)
     if (!selection) return
@@ -63,13 +75,57 @@ export function ProjectPicker<T extends ProjectWorkbenchViewModel>({
     const settle = () => setPending((current) => (current === request ? null : current))
     void selection.then(settle, settle)
   }
-  return visible.map((item) => (
-    <ProjectSidebarEntry
-      key={item.project.id}
-      {...entryProps(item)}
-      picker={{ ...picker, tabSelectionId, pendingId: pending?.id, onSelect: select }}
-    />
-  ))
+  return (
+    <>
+      {visible.map((item) => (
+        <ProjectSidebarEntry
+          key={picker.dropdown ? active.project.id : item.project.id}
+          {...entryProps(item)}
+          current={item.project.id === selected.project.id}
+          picker={{ ...picker, pendingId: pending?.id, onSelect: select }}
+        />
+      ))}
+      {!picker.dropdown && <ProjectTabSelection targetId={selected.project.id} />}
+    </>
+  )
+}
+
+function ProjectTabSelection({ targetId }: { targetId: string }) {
+  const marker = useRef<HTMLSpanElement>(null)
+  const previous = useRef<HTMLElement | null>(null)
+  const animation = useRef<ReturnType<typeof animate> | null>(null)
+  const reduced = usePrefersReducedMotion()
+
+  useLayoutEffect(() => {
+    const element = marker.current
+    if (!element?.parentElement) return
+    const tab = element.parentElement.querySelector<HTMLElement>(
+      '.project-switch__tab[data-current]'
+    )
+    if (!tab) return
+
+    // The anchor follows wrapping and scrolling. On a new selection, sample the
+    // current visual position before cancelling any unfinished trip.
+    const move = !reduced && previous.current?.isConnected && typeof element.animate === 'function'
+    const from = move && element.getBoundingClientRect()
+    const to = move && tab.getBoundingClientRect()
+    animation.current?.cancel()
+    animation.current = null
+    previous.current = tab
+    element.style.positionAnchor = tab.style.anchorName
+    if (!from || !to || !from.width || !from.height || !to.width || !to.height) return
+
+    const shift = `translate(${from.x - to.x}px, ${from.y - to.y}px)`
+    const size = `scale(${from.width / to.width}, ${from.height / to.height})`
+    animation.current = animate(
+      element,
+      { transform: [`${shift} ${size}`, 'none'] },
+      { type: spring, duration: 0.35, bounce: 0 }
+    )
+  }, [targetId, reduced])
+
+  useLayoutEffect(() => () => animation.current?.cancel(), [])
+  return <span ref={marker} className="project-switch__selection" aria-hidden="true" />
 }
 
 export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
@@ -84,7 +140,6 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   onRemove
 }: ProjectEntryProps<T>) {
   const { t } = useI18n()
-  const reducedMotion = usePrefersReducedMotion()
   const { id, name, directory } = workbench.project
   const isPinned = pinned.includes(id)
   const [popup, setPopup] = useState<'actions' | 'remove' | 'picker' | null>(null)
@@ -97,8 +152,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   const foldLabel = t(tree?.expanded ? 'sidebar.collapseProject' : 'sidebar.expandProject', {
     projectName: name
   })
-  // Clicking the still-current tab while another project loads is a new selection.
-  const opensPicker = picker && current && (picker.dropdown || !picker.pendingId)
+  const opensPicker = picker && current
   const pickerLabel = picker?.dropdown
     ? t('sidebar.switchProject') + ' · ' + name
     : name + ' · ' + t('sidebar.switchProject')
@@ -138,15 +192,6 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
         openActions()
       }}
     >
-      {picker && !picker.dropdown && current && (
-        <motion.span
-          aria-hidden="true"
-          className="project-switch__selection"
-          layoutId={reducedMotion ? undefined : picker.tabSelectionId}
-          style={{ borderRadius: 7 }}
-          transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
-        />
-      )}
       {tree && (
         <TooltipLabel content={foldLabel}>
           <button

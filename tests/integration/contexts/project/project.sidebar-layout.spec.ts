@@ -246,6 +246,7 @@ it('keeps wrapped project tabs in place when selection moves to another row', as
     )
   const indicator = page.locator('.project-switch__selection')
   expect(await indicator.count()).toBe(1)
+  const original = await indicator.evaluateHandle((element) => element)
   expect(await indicator.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
     'rgb(255, 255, 255)'
   )
@@ -254,17 +255,26 @@ it('keeps wrapped project tabs in place when selection moves to another row', as
   await tabs.last().click()
   await tabs.last().and(page.locator('[aria-pressed=true]')).waitFor()
   expect(await bounds()).toEqual(before)
-  await pollUntilState({
-    description: 'the shared project background to fit the new tab on a different row',
-    observe: () => indicator.boundingBox(),
-    accept: (box) =>
-      !!box &&
-      ['x', 'y', 'width', 'height'].every((key) => {
-        const dimension = key as keyof typeof box
-        return Math.abs(box[dimension] - before.at(-1)![dimension]) < 0.5
-      }),
-    timeoutMs: 5000
+  expect(await indicator.evaluate((element, start) => element === start, original)).toBe(true)
+  await original.dispose()
+  const expectFit = (target: (typeof before)[number]) =>
+    pollUntilState({
+      description: 'the shared project background to fit the selected tab after wrapping',
+      observe: () => indicator.boundingBox(),
+      accept: (box) =>
+        !!box &&
+        (['x', 'y', 'width', 'height'] as const).every(
+          (dimension) => Math.abs(box[dimension] - target[dimension]) < 0.5
+        ),
+      timeoutMs: 5000
+    })
+  await expectFit(before.at(-1)!)
+  await page.locator('.project-switch').evaluate((el) => {
+    el.style.maxWidth = '120px'
   })
+  const wrapped = (await bounds()).at(-1)!
+  expect(wrapped.y).toBeGreaterThan(before.at(-1)!.y)
+  await expectFit(wrapped)
 }, 30_000)
 
 it('shares the trailing tree action space with the pin without shortening the project name', async () => {

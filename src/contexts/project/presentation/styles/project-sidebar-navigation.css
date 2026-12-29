@@ -73,6 +73,7 @@
 
 .project-switch {
   display: flex;
+  position: relative;
   isolation: isolate;
   flex: none;
   flex-wrap: wrap;
@@ -169,21 +170,16 @@
 
 .project-switch__selection {
   position: absolute;
-  inset: 0;
+  top: anchor(top);
+  left: anchor(left);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  transform-origin: top left;
+  border-radius: 7px;
   pointer-events: none;
   z-index: -1;
   background: var(--cc-sidebar-tab-surface);
   box-shadow: var(--cc-sidebar-tab-shadow);
-}
-
-.project-switch__tab .project-switch__name,
-.project-switch__selection {
-  transition: scale var(--cc-motion-duration-feedback) var(--cc-easing-standard);
-}
-
-.project-switch__tab:has(.project-switch__button:is(:active, [aria-busy='true']))
-  :is(.project-switch__selection, .project-switch__name) {
-  scale: 0.96;
 }
 
 .project-switch__button[aria-pressed='true'] {
@@ -198,6 +194,13 @@
   background: var(--cc-sidebar-hover);
   color: var(--cc-foreground);
   box-shadow: var(--cc-sidebar-hover-shadow);
+}
+
+/* The travelling background supplies the press feedback for tabs. */
+.project-switch__tab .project-switch__button[aria-busy='true'] {
+  background: transparent;
+  box-shadow: none;
+  transition-property: color;
 }
 
 .workspace-sessions {
