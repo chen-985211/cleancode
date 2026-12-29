@@ -25,7 +25,9 @@ import {
 } from './PreferenceRow'
 // The v1 storage format uses 50–150. Keep that offset at the storage boundary.
 const contrastOffset = 50
-const defaults = { font: '', size: '14', contrast: 35 }
+// The CSS scale is based on 14 px, independent of the user's default or saved size.
+const cssBaseSize = 14
+const defaults = { font: '', size: '13', contrast: 35 }
 let state = load()
 function load() {
   try {
@@ -72,7 +74,7 @@ export function InterfacePreferences() {
         value.font === 'system' ? 'system-ui' : JSON.stringify(value.font) + ', Geist'
       )
     else root.style.removeProperty('--cc-interface-font')
-    root.style.setProperty('--ui-step', Number(value.size) - Number(defaults.size) + 'px')
+    root.style.setProperty('--ui-step', Number(value.size) - cssBaseSize + 'px')
     root.style.setProperty('--canvas-contrast-offset', String(value.contrast - defaults.contrast))
   }, [value])
   return null

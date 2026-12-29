@@ -130,9 +130,10 @@ describe('application preferences in the desktop runtime', () => {
       const gear = button('设置')
       const star = button('收藏模板')
       const settingsBounds = (await gear.boundingBox())!
+      const device = (await page.locator('.project-sidebar__device > svg').boundingBox())!
       const favoritesBounds = (await star.boundingBox())!
       const bar = (await page.locator('.app-shell__statusbar').boundingBox())!
-      expect(settingsBounds.x + settingsBounds.width / 2).toBeCloseTo(28)
+      expect(settingsBounds.x + settingsBounds.width / 2).toBeCloseTo(device.x + device.width / 2)
       expect(settingsBounds.y + settingsBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
       expect(settingsBounds.width).toBe(32)
       expect(settingsBounds.height).toBe(settingsBounds.width)
@@ -281,14 +282,16 @@ describe('application preferences in the desktop runtime', () => {
       await noOverflow()
       await capture('workspace-english-compact')
       await page.setViewportSize(wide)
-      await page
+      const interfaceTab = page
         .locator('.application-settings-navigation')
         .getByRole('button', { name: 'User interface', exact: true })
-        .click()
+      await interfaceTab.click()
       await page.getByRole('heading', { name: 'User interface', exact: true }).waitFor()
       const englishTheme = current.getByRole('radiogroup', { name: 'Theme', exact: true })
       expect(await englishTheme.getByRole('radio', { name: 'Match system' }).isChecked()).toBe(true)
       const font = current.getByRole('spinbutton', { name: 'Interface font size' })
+      const defaultSize = await font.inputValue()
+      expect(defaultSize).toBe('13')
       await font.fill('17')
       await page
         .locator('.application-settings-navigation')
@@ -302,10 +305,7 @@ describe('application preferences in the desktop runtime', () => {
       const actions = current.locator('.workspace-file-actions')
       expect(await actions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       await page.setViewportSize(wide)
-      await page
-        .locator('.application-settings-navigation')
-        .getByRole('button', { name: 'User interface', exact: true })
-        .click()
+      await interfaceTab.click()
       await page.setViewportSize({ width: 390, height: 720 })
       await page.locator('.application-settings-picker').waitFor()
       expect(
@@ -315,7 +315,7 @@ describe('application preferences in the desktop runtime', () => {
           )
         )
       ).toBe(true)
-      await font.fill('14')
+      await font.fill(defaultSize)
       await page.setViewportSize({ width: 600, height: 730 })
       await page.locator('.application-settings-picker').waitFor()
       await noOverflow()
