@@ -138,25 +138,23 @@ describe('Agent terminal theme across workspaces e2e', () => {
       const create = card.getByRole('button', { name: '新建分支工作区' })
       const opacity = (locator: Locator) =>
         locator.evaluate((element) => getComputedStyle(element).opacity)
+      const waitForCreateOpacity = (expected: '0' | '1') =>
+        pollUntilState({
+          description: `project create button opacity to reach ${expected}`,
+          timeoutMs: 5000,
+          observe: () => opacity(create),
+          accept: (value) => value === expected
+        })
+      // The style menu may have closed under the pointer over the project row.
       await page.mouse.move(650, 410)
       expect(await opacity(branch)).toBe('0')
-      expect(await opacity(create)).toBe('0')
+      await waitForCreateOpacity('0')
       await card.locator('.project-card__select').hover()
-      await pollUntilState({
-        description: 'project hover action',
-        timeoutMs: 5000,
-        observe: () => opacity(create),
-        accept: (value) => value === '1'
-      })
+      await waitForCreateOpacity('1')
       await card.locator('.default-branch-selector__select').hover()
       expect(await opacity(branch)).toBe('1')
       await page.mouse.move(650, 410)
-      await pollUntilState({
-        description: 'quiet sidebar',
-        timeoutMs: 5000,
-        observe: () => opacity(create),
-        accept: (value) => value === '0'
-      })
+      await waitForCreateOpacity('0')
       await page
         .locator('.project-sidebar-column')
         .screenshot({ path: 'test-results/project-sidebar/tree.png', scale: 'css' })
