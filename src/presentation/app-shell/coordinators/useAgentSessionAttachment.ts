@@ -67,6 +67,7 @@ export function useAgentSessionAttachment({
   } | null>(null)
   const scopeGenerationRef = useRef(0)
   const sessionBindingRef = useRef<AgentSessionBinding | null>(retainedBinding)
+  const resumedSessionRef = useRef(retainedBinding?.session.sessionId)
   const retainedBindingRef = useRef(retainedBinding)
   retainedBindingRef.current = retainedBinding
 
@@ -98,6 +99,7 @@ export function useAgentSessionAttachment({
     restartRequestRef.current = null
     if (sessionBindingRef.current?.workspaceKey !== currentWorkspaceKey) {
       sessionBindingRef.current = retainedBindingRef.current
+      resumedSessionRef.current = retainedBindingRef.current?.session.sessionId
       setSession(retainedBindingRef.current?.session ?? null)
     }
     setOperation(
@@ -105,8 +107,26 @@ export function useAgentSessionAttachment({
         ? { status: 'measuring' }
         : { status: 'idle' }
     )
-    return currentWorkspaceKey ? bindingStore?.acquire(currentWorkspaceKey) : undefined
-  }, [bindingStore, currentWorkspaceKey, setOperation])
+  }, [currentWorkspaceKey, setOperation])
+
+  // A rejected projection gets one authoritative attach. Never loop on a fresh response.
+  const onStaleView = useCallback(() => {
+    const binding = sessionBindingRef.current
+    if (
+      !binding ||
+      binding.workspaceKey !== currentWorkspaceKey ||
+      binding.session.sessionId !== resumedSessionRef.current ||
+      inFlightRef.current
+    )
+      return false
+    resumedSessionRef.current = undefined
+    bindingStore?.invalidate(binding)
+    sessionBindingRef.current = null
+    metadataRequestSequenceRef.current += 1
+    setSession(null)
+    setAttachAttempt((attempt) => attempt + 1)
+    return true
+  }, [bindingStore, currentWorkspaceKey])
 
   useEffect(() => {
     isMountedRef.current = true
@@ -175,6 +195,7 @@ export function useAgentSessionAttachment({
       })
       .then((nextSession) => {
         if (!isCurrentRequest(requestId, currentWorkspaceKey)) return
+        resumedSessionRef.current = undefined
         const pendingRuntimeEvent = pendingRuntimeEventsRef.current.get(nextSession.sessionId)
         const committedSession = pendingRuntimeEvent
           ? applyAgentRuntimeEvent(nextSession, pendingRuntimeEvent)
@@ -321,6 +342,7 @@ export function useAgentSessionAttachment({
   const replaceSession = useCallback(
     (nextSession: AgentSessionSnapshot) => {
       if (!currentWorkspaceKey) return
+      resumedSessionRef.current = undefined
       const pendingRuntimeEvent = pendingRuntimeEventsRef.current.get(nextSession.sessionId)
       const committedSession = pendingRuntimeEvent
         ? applyAgentRuntimeEvent(nextSession, pendingRuntimeEvent)
@@ -347,6 +369,7 @@ export function useAgentSessionAttachment({
 
   return {
     applyRuntimeChange,
+    onStaleView,
     onTerminalMeasured,
     operation,
     replaceSession,

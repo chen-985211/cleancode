@@ -138,7 +138,7 @@ function createFixture() {
   const dimensionsRef: { current: AgentTerminalMeasurement | null } = { current: null }
   const reactFlowInstanceRef = { current: null }
   const setCurrentGraph = vi.fn()
-  const store = new AgentSessionBindingStore({ hasRetained: () => true, forget: vi.fn() })
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
   const agents = Object.fromEntries(
     ['main', 'other'].map((workspaceId) => [
       workspaceId,

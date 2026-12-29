@@ -72,6 +72,7 @@ export function AgentConsole({
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
   const {
     applyRuntimeChange,
+    onStaleView,
     onTerminalMeasured,
     operation: attachOperation,
     replaceSession,
@@ -104,6 +105,7 @@ export function AgentConsole({
     dimensionsRef,
     enabled: true,
     onDimensionsChange: onTerminalMeasured,
+    onStaleView,
     session: displayedSession,
     terminalElementRef,
     workspaceKey: currentWorkspaceKey

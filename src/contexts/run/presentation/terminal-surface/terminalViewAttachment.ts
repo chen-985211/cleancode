@@ -8,6 +8,7 @@ export type TerminalViewRestoreResult = 'abandoned' | 'exhausted' | 'ready'
 export async function attachTerminalViewWithRetry<T>(input: {
   readonly attach: () => Promise<T>
   readonly isCancelled: () => boolean
+  readonly onMissing?: () => boolean
   readonly onStale?: () => void
 }): Promise<T | null> {
   for (let attempt = 0; ; attempt += 1) {
@@ -18,6 +19,14 @@ export async function attachTerminalViewWithRetry<T>(input: {
     } catch (error) {
       if (isStaleTerminalViewIdentityError(error)) {
         if (!input.isCancelled()) input.onStale?.()
+        return null
+      }
+      if (
+        input.onMissing &&
+        !input.isCancelled() &&
+        isMissingTerminal(error) &&
+        input.onMissing()
+      ) {
         return null
       }
       const retryDelay = terminalViewAttachRetryDelaysMs[attempt]
@@ -31,6 +40,19 @@ export async function attachTerminalViewWithRetry<T>(input: {
       await new Promise((resolve) => setTimeout(resolve, retryDelay))
     }
   }
+}
+
+function isMissingTerminal(error: unknown): boolean {
+  const code = getAppErrorCode(error)
+  if (code === 'TERMINAL_SESSION_NOT_FOUND' || code === 'TERMINAL_MODEL_NOT_FOUND') return true
+  // Electron may strip the typed code at the context bridge.
+  const message = error instanceof Error ? error.message : String(error)
+  return (
+    message.includes('TERMINAL_SESSION_NOT_FOUND') ||
+    message.includes('TERMINAL_MODEL_NOT_FOUND') ||
+    message.includes('Terminal session was not found.') ||
+    message.includes('Terminal model was not found.')
+  )
 }
 
 export async function restoreTerminalViewWithRetry<T>(input: {

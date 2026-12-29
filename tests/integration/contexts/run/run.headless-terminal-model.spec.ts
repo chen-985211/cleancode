@@ -1,6 +1,42 @@
+import { createRequire } from 'node:module'
+import type * as Serialize from '@xterm/addon-serialize'
 import { HeadlessTerminalModelAdapter } from '../../../../src/contexts/run/infrastructure/terminal-model/HeadlessTerminalModelAdapter'
 
 describe('headless terminal model', () => {
+  it('serializes the screen once on return, reserving the normal-only copy for checkpoints', async () => {
+    const { SerializeAddon } = createRequire(import.meta.url)(
+      '@xterm/addon-serialize'
+    ) as typeof Serialize
+    const serialize = vi.spyOn(SerializeAddon.prototype, 'serialize')
+    const adapter = new HeadlessTerminalModelAdapter()
+    const identity = createIdentity()
+    try {
+      adapter.create({
+        identity,
+        columns: 80,
+        rows: 24,
+        workingDirectory: '/work/app',
+        onQueryResponse: () => undefined,
+        onFlowControlChange: () => undefined
+      })
+      adapter.acceptOutput(identity, 'history\u001b[?1049hscreen')
+      const snapshot = await adapter.attachView({
+        identity,
+        viewId: 'view',
+        onOutput: () => undefined
+      })
+      expect(snapshot.content).toContain('screen')
+      expect(serialize).toHaveBeenCalledOnce()
+      const checkpoint = await adapter.captureCheckpoint(identity)
+      expect(checkpoint.content).toBe(snapshot.content)
+      expect(checkpoint.normalContent).toContain('history')
+      expect(checkpoint.normalContent).not.toContain('screen')
+    } finally {
+      adapter.disposeAll()
+      serialize.mockRestore()
+    }
+  })
+
   it('publishes only valid changed OSC 7 working directories for the current run', async () => {
     const workingDirectoryChanges: string[] = []
     const adapter = new HeadlessTerminalModelAdapter()

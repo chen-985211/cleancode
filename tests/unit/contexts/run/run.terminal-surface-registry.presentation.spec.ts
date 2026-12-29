@@ -6,6 +6,60 @@ import {
 } from '../../../../src/contexts/run/presentation/terminal-surface/terminalSurfaceRegistry'
 
 describe('terminal surface registry disposable views', () => {
+  it('shares the six mounted views across workspaces and preserves their visible terminals', async () => {
+    let id = 0
+    const registry = new TerminalSurfaceRegistry(undefined, () => `view-${++id}`)
+    const evicted: number[] = []
+    const projects = ['first', 'second', 'large', 'large', 'large', 'large', 'large', 'large']
+    const leases = projects.map((projectId, index) => {
+      const surface = createFakeSurface()
+      surface.retain = vi.fn(() => true)
+      surface.rasterTarget = {
+        getRasterCost: () => 1,
+        getRasterPriority: () => (index === 2 ? 'focused' : index === 7 ? 'hidden' : 'visible'),
+        getRasterScale: () => 1,
+        setRasterScale: vi.fn()
+      }
+      const identity = { ...createIdentity(), projectId, blockId: String(index) }
+      const lease = registry.create(identity, () => surface)
+      registry.retain(lease.viewId, {
+        detach: async () => {
+          evicted.push(index)
+        },
+        onInput: vi.fn()
+      })
+      return { identity, surface }
+    })
+    await Promise.resolve()
+    expect(evicted).toEqual([7, 3])
+    await Promise.resolve()
+    expect(registry.getDiagnostics().surfaceCount).toBe(6)
+    for (const { identity, surface } of leases.slice(0, 3)) {
+      expect(registry.create(identity, createFakeSurface)).toMatchObject({
+        surface,
+        retained: true
+      })
+    }
+    registry.disposeAll()
+  })
+
+  it('disposes an already detached surface before giving up live streams', async () => {
+    let id = 0
+    const registry = new TerminalSurfaceRegistry(createFakeSurface, () => `view-${++id}`)
+    const detach = vi.fn(async () => undefined)
+    for (let i = 0; i < 6; i++) {
+      const lease = registry.create({ ...createIdentity(), blockId: String(i) })
+      lease.surface.retain = () => true
+      registry.retain(lease.viewId, { detach, onInput: vi.fn() })
+    }
+    const parked = registry.create(createIdentity())
+    registry.release(parked.viewId, { retain: true })
+    await Promise.resolve()
+    expect(parked.surface.dispose).toHaveBeenCalledOnce()
+    expect(detach).not.toHaveBeenCalled()
+    registry.disposeAll()
+  })
+
   it('claims the incoming workspace before trimming outgoing mounts from the same commit', async () => {
     let id = 0
     const registry = new TerminalSurfaceRegistry(

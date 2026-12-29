@@ -198,7 +198,9 @@ terminal 停止原因是与状态并列的独立事实，不能从状态反推�
 
 renderer 只按完整 runtime identity、generation 和 revision 对账。attach 响应、迟到事件、旧 launch 退出或旧 registration 回调都不得覆盖更高 revision 或更新 generation。
 
-App Shell 在窗口内为活动 Agent 控制台及 Run 热保留视图保留易失 session binding 投影。工作区返回时，只有 Agent、Provider、项目、工作区和完整 terminal identity 全部匹配且原视图租约仍有效，才在首次 render 同步提供该 binding，直接认领已有 surface；不得先创建空测量终端再等待一次 `attachAgentSession`。窗口级 runtime 订阅继续按 revision 对账隐藏 Agent，terminal 退出、挂起、失败或 identity 替换立即撤销旧视图资格；后台视图被容量或 TTL 淘汰后同时清理无消费者的 binding，下次进入走权威 attach。该投影不持久化、不成为运行时事实来源，也不改变显式重试、新对话和重启语义。
+App Shell 在窗口内为每个已连接且仍在运行的 Agent 保留一份易失的会话投影和普通屏幕阅读位置。投影不持有 xterm、视图租约或输出副本。窗口级订阅按 revision 对账，终端退出、挂起、失败或完整运行身份替换时立即撤销旧投影及其视图资格。Run 仅回收视图时，保留对应的在线会话投影。
+
+回访时校验项目、工作区、Agent、Provider 和终端所有者。首次渲染可直接认领同一运行身份的热视图。视图已回收时，用原身份向 Run 请求新视图及权威快照，省去空终端测量和重复的 `attachAgentSession`。Run 拒绝过期身份或找不到终端时，丢弃旧投影，回到正常 Agent 挂接流程一次。新视图确认前暂存键入和最新尺寸，成功后只交给对应会话。恢复失败或确认前离开时清空未确认的按键，后续重试不得重放。已确认视图离开前提交最后一批按键。投影不持久化，也不改变显式重试、新对话和重启的事实来源。
 
 ## 管理动作
 

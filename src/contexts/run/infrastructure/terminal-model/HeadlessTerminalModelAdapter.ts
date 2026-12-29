@@ -371,41 +371,38 @@ class ManagedTerminalModel {
   }
 
   private createSnapshot(viewId: string): TerminalSnapshot {
-    const checkpoint = this.createCheckpoint()
     return {
-      identity: checkpoint.identity,
-      sequence: checkpoint.sequence,
-      scrollbackRows: checkpoint.scrollbackRows,
-      unicodeVersion: checkpoint.unicodeVersion,
+      ...this.captureScreen(),
       restoreMarker: { viewId, sequence: this.parsedSequence },
-      content: checkpoint.content,
-      transcript: checkpoint.transcript,
-      dimensions: checkpoint.dimensions,
-      title: checkpoint.title,
-      workingDirectory: checkpoint.workingDirectory,
-      modes: checkpoint.modes,
       terminalSourceTheme: this.terminalSourceTheme
     }
   }
 
   private createCheckpoint(): TerminalModelCheckpoint {
+    const screen = this.captureScreen()
+    return {
+      ...screen,
+      schemaVersion: 1,
+      normalContent:
+        this.palette.serialize() +
+        this.serializeAddon.serialize({
+          excludeAltBuffer: true,
+          scrollback: screen.scrollbackRows
+        })
+    }
+  }
+
+  private captureScreen(): Omit<TerminalModelCheckpoint, 'schemaVersion' | 'normalContent'> {
     const scrollbackRows = this.terminal.options.scrollback ?? defaultTerminalScrollbackRows
     const continuation = this.parserContinuation.read()
     const palette = this.palette.serialize()
     return {
-      schemaVersion: 1,
       identity: this.identity,
       sequence: this.parsedSequence,
       scrollbackRows,
       unicodeVersion: '11',
       content:
         palette + this.serializeAddon.serialize({ scrollback: scrollbackRows }) + continuation,
-      normalContent:
-        palette +
-        this.serializeAddon.serialize({
-          excludeAltBuffer: true,
-          scrollback: scrollbackRows
-        }),
       transcript: readTranscript(this.terminal),
       dimensions: { columns: this.terminal.cols, rows: this.terminal.rows },
       title: this.title,

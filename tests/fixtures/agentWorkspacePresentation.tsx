@@ -27,7 +27,7 @@ const sessions = new Map<
 >()
 const originalElements = new Map<string, Element>()
 const runtimeListeners = new Set<(event: AgentRuntimeChangedEvent) => void>()
-const counts = { agentAttachments: 0, snapshots: 0, detaches: 0 }
+const counts = { agentAttachments: 0, snapshots: 0, detaches: 0, resizes: 0 }
 const workspaces = ['first', 'second'] as const
 const workbench = createWorkbenchSnapshot('/fixture', 'fixture', {
   workspaces: workspaces.map((workspaceId) => ({
@@ -117,12 +117,20 @@ Object.defineProperty(window, 'cleancode', {
     }): Promise<TerminalSnapshot> => {
       counts.snapshots += 1
       const entry = sessions.get(`session-${command.blockId}`)!
+      const full = location.search.includes('history-full')
+      const trimmed = full && entry.viewId ? 6 : 0
       entry.viewId = command.viewId
       const rgb = entry.session.workspaceId === 'first' ? '0;128;0' : '0;0;192'
       const lines = Array.from(
         { length: entry.dimensions.rows },
         (_, index) => `\x1b[48;2;${rgb}m\x1b[2K${entry.session.agentId} latest ${index + 1}`
       ).join('\r\n')
+      const history = location.search.includes('history')
+        ? Array.from(
+            { length: full ? 1000 : 120 },
+            (_, index) => `${command.blockId} row ${index + trimmed}\r\n`
+          ).join('')
+        : ''
       return {
         identity: {
           ...entry.session.runtime.terminal.viewIdentity!,
@@ -130,8 +138,8 @@ Object.defineProperty(window, 'cleancode', {
           workspaceDirectory: '/fixture',
           gitBranch: null
         },
-        sequence: 1,
-        content: `\x1b[?25l${lines}`,
+        sequence: 1 + trimmed,
+        content: `\x1b[?25l${history}${lines}`,
         dimensions: entry.dimensions,
         scrollbackRows: 1000,
         unicodeVersion: '11',
@@ -139,7 +147,7 @@ Object.defineProperty(window, 'cleancode', {
         title: '',
         transcript: '',
         workingDirectory: '/fixture',
-        restoreMarker: { viewId: command.viewId, sequence: 1 },
+        restoreMarker: { viewId: command.viewId, sequence: 1 + trimmed },
         modes: {
           applicationCursorKeysMode: false,
           applicationKeypadMode: false,
@@ -158,6 +166,7 @@ Object.defineProperty(window, 'cleancode', {
       counts.detaches += 1
     },
     resizeAgentSession: async (command: { sessionId: string; columns: number; rows: number }) => {
+      counts.resizes += 1
       const entry = sessions.get(command.sessionId)
       if (entry) entry.dimensions = { columns: command.columns, rows: command.rows }
     },
@@ -221,6 +230,10 @@ const fixture = {
     diagnostics: registry.getDiagnostics()
   }),
   select: (workspace: Workspace) => document.getElementById(workspace)!.click(),
+  evict: (agentId: string) => {
+    const session = sessions.get(`session-${agentId}`)!.session
+    registry.forget(session.runtime.terminal.viewIdentity!)
+  },
   remember: () => {
     for (const host of document.querySelectorAll<HTMLElement>(
       '[data-current-workspace] .agent-terminal-viewport'

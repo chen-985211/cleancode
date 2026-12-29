@@ -57,6 +57,7 @@ const frameOutputBudgetRatio = 0.25
 const maxSidebarOutputBudgetMs = 2
 const initialSidebarBytesPerMillisecond = 1024
 const idleWorkStarvationTimeoutMs = 250
+const visibleRendererTurnMs = 8
 const throughputSmoothingRatio = 0.25
 
 export class TerminalWorkloadScheduler {
@@ -213,7 +214,9 @@ export class TerminalWorkloadScheduler {
     const isInteractionActive = this.isInteractionActive()
     const shouldScheduleIdle = hasBackgroundOutput || (hasInitialization && !isInteractionActive)
     if (shouldScheduleIdle) {
-      const deadline = this.idleWorkDeadline()
+      // The user cannot see a restored screen until the initial renderer is ready.
+      // Ask for an early idle turn, keeping input and expired stream work ahead of it.
+      const deadline = this.idleWorkDeadline(!hasFocusedOutput)
       if (this.idleDeadline !== null && deadline < this.idleDeadline) this.cancelIdleWork()
       // Keep an already queued turn: frequent notifications must not postpone expired work.
       if (this.idleHandle === null) {
@@ -302,6 +305,14 @@ export class TerminalWorkloadScheduler {
       this.lastDeferReason = 'background-idle'
       this.scheduleWork()
       return
+    }
+
+    if (!isInteractionActive && deadline.didTimeout) {
+      const waiting = this.selectInitializationTarget()
+      if (waiting && waiting.target.getOutputPriority() !== 'hidden') {
+        await this.runInitialization(waiting)
+        return
+      }
     }
 
     const output = this.selectBackgroundOutputTarget()
@@ -442,11 +453,17 @@ export class TerminalWorkloadScheduler {
     return work
   }
 
-  private idleWorkDeadline(): number {
+  private idleWorkDeadline(allowVisibleRenderer: boolean): number {
     const now = this.host.now()
     const deadline = this.pendingIdleWork().reduce(
-      (earliest, { waitingSince }) =>
-        Math.min(earliest, waitingSince + idleWorkStarvationTimeoutMs),
+      (earliest, { kind, registered, waitingSince }) => {
+        const visibleRenderer =
+          allowVisibleRenderer &&
+          kind === 'initialization' &&
+          registered.target.getOutputPriority() !== 'hidden'
+        const budget = visibleRenderer ? visibleRendererTurnMs : idleWorkStarvationTimeoutMs
+        return Math.min(earliest, waitingSince + budget)
+      },
       now + idleWorkStarvationTimeoutMs
     )
     return Math.max(now + 1, deadline)

@@ -1,4 +1,5 @@
 import type { TerminalFilePreviewSource } from './terminalFilePreviewSource'
+import type { TerminalScrollBookmark } from './terminalSurfacePresentation'
 import { TerminalSurfaceRetention } from './terminalSurfaceRetention'
 import type { TerminalSnapshot } from '../../application/dto/TerminalModelSnapshot'
 import type { TerminalRunIdentity } from '../../application/dto/TerminalRunEvent'
@@ -26,6 +27,8 @@ import {
  */
 
 export interface TerminalSurfaceAttachment {
+  readonly fitAfterRendererReady?: boolean
+  readonly scrollBookmark?: TerminalScrollBookmark
   readonly preview?: TerminalFilePreviewSource
   readonly resume?: boolean
   readonly element: HTMLDivElement
@@ -80,6 +83,7 @@ export interface TerminalSurfaceRetentionHandlers {
 }
 
 export interface TerminalSurface {
+  readonly dimensions?: TerminalDimensions
   readonly rasterTarget?: TerminalSurfaceRasterTarget
   readonly workloadTarget?: TerminalSurfaceWorkloadTarget
   attach(attachment: TerminalSurfaceAttachment): void
@@ -109,6 +113,8 @@ export interface TerminalSurfaceLease {
 }
 
 interface RetainedSurfaceLease {
+  readonly workspaceKey: string
+  readonly priority: TerminalZoomRasterPriority | 'detached'
   readonly surface: TerminalSurface
   readonly viewId?: string
   dispose(): void
@@ -119,16 +125,14 @@ type TerminalSurfaceFactory = () => TerminalSurface
 type TerminalViewIdFactory = () => string
 
 export class TerminalSurfaceRegistry {
-  private readonly retentionListeners = new Set<() => void>()
-  private readonly retention = new TerminalSurfaceRetention<RetainedSurfaceLease>(() => {
-    for (const listener of this.retentionListeners) listener()
-  })
+  private readonly retention = new TerminalSurfaceRetention<RetainedSurfaceLease>()
   private isDisposed = false
   private readonly views = new Map<
     string,
     {
       readonly identityKey: string
       readonly ownerKey: string
+      readonly workspaceKey: string
       retentionAllowed: boolean
       readonly surface: TerminalSurface
       readonly unregisterOutputStateObservers: () => void
@@ -157,7 +161,8 @@ export class TerminalSurfaceRegistry {
     if (!factory) throw new Error('A terminal surface factory is required for a terminal view.')
 
     const identityKey = createTerminalSurfaceKey(identity)
-    const ownerKey = [identity.projectId, identity.workspaceId, identity.blockId].join('\0')
+    const workspaceKey = [identity.projectId, identity.workspaceId].join('\0')
+    const ownerKey = [workspaceKey, identity.blockId].join('\0')
     const retained = this.retention.take(identityKey, ownerKey)
     if (retained?.viewId && this.views.has(retained.viewId)) {
       return { viewId: retained.viewId, surface: retained.surface, retained: true }
@@ -182,6 +187,7 @@ export class TerminalSurfaceRegistry {
     this.views.set(viewId, {
       identityKey,
       ownerKey,
+      workspaceKey,
       retentionAllowed: true,
       surface,
       unregisterOutputStateObservers,
@@ -199,16 +205,6 @@ export class TerminalSurfaceRegistry {
     view.surface.write(event.output)
   }
 
-  hasRetained(identity: TerminalRunIdentity): boolean {
-    const entry = this.retention.peek(createTerminalSurfaceKey(identity))
-    return Boolean(entry?.viewId && this.views.get(entry.viewId)?.retentionAllowed)
-  }
-
-  onRetentionChange(listener: () => void): () => void {
-    this.retentionListeners.add(listener)
-    return () => this.retentionListeners.delete(listener)
-  }
-
   /** Keep the exact attached stream; only eviction hands query ownership back to Run. */
   retain(
     viewId: string,
@@ -219,6 +215,7 @@ export class TerminalSurfaceRegistry {
   ): boolean {
     const view = this.views.get(viewId)
     if (!view || !view.retentionAllowed || this.isDisposed) return false
+    const priority = view.surface.rasterTarget?.getRasterPriority() ?? 'visible'
     if (
       !view.surface.retain?.({
         onInput: handlers.onInput,
@@ -227,6 +224,8 @@ export class TerminalSurfaceRegistry {
     )
       return false
     this.retention.put(view.identityKey, view.ownerKey, {
+      workspaceKey: view.workspaceKey,
+      priority,
       surface: view.surface,
       viewId,
       setScrollbackRows: () => undefined, // Still registered in views, so updated there.
@@ -258,6 +257,8 @@ export class TerminalSurfaceRegistry {
     ) {
       view.surface.park()
       this.retention.put(view.identityKey, view.ownerKey, {
+        workspaceKey: view.workspaceKey,
+        priority: 'detached',
         surface: view.surface,
         dispose: () => view.surface.dispose(),
         setScrollbackRows: (rows) => view.surface.setScrollbackRows(rows)

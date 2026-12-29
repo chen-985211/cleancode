@@ -1,6 +1,7 @@
 import type {
   AgentRuntimeChangedEvent,
-  AgentSessionSnapshot
+  AgentSessionSnapshot,
+  AgentTerminalViewIdentity
 } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
 import type { WorkspaceAgentSnapshot } from '../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
 import { applyAgentRuntimeEvent } from '../../../contexts/agent/presentation/view-models/agentRuntimeReconciliation'
@@ -8,6 +9,7 @@ import {
   createTerminalSurfaceKey,
   type TerminalSurfaceRegistry
 } from '../../../contexts/run/presentation/terminal-surface/terminalSurfaceRegistry'
+import type { TerminalScrollBookmark } from '../../../contexts/run/presentation/terminal-surface/terminalSurfacePresentation'
 
 export interface AgentSessionBinding {
   readonly agentName: string
@@ -15,69 +17,93 @@ export interface AgentSessionBinding {
   readonly workspaceKey: string
 }
 
-/** Window-local projections live only while their console or retained Run view exists. */
-export class AgentSessionBindingStore {
-  private readonly bindings = new Map<string, AgentSessionBinding>()
-  private readonly consumers = new Map<string, Set<symbol>>()
+function liveIdentity(session: AgentSessionSnapshot) {
+  const { status, viewIdentity } = session.runtime.terminal
+  return status === 'running' &&
+    viewIdentity?.owner.kind === 'agent' &&
+    viewIdentity.owner.id === session.agentId &&
+    viewIdentity.projectId === session.projectId &&
+    viewIdentity.workspaceId === session.workspaceId
+    ? viewIdentity
+    : null
+}
 
-  constructor(private readonly surfaces: Pick<TerminalSurfaceRegistry, 'hasRetained' | 'forget'>) {}
+interface LiveBinding extends AgentSessionBinding {
+  readonly identity: AgentTerminalViewIdentity
+  readonly scroll: TerminalScrollBookmark
+}
+
+function matches(current: LiveBinding, identity: AgentTerminalViewIdentity): boolean {
+  return createTerminalSurfaceKey(current.identity) === createTerminalSurfaceKey(identity)
+}
+
+/** One projection per live Agent. Never own an xterm, output buffer or view lease here. */
+export class AgentSessionBindingStore {
+  private readonly bindings = new Map<string, LiveBinding>()
+
+  constructor(private readonly surfaces: Pick<TerminalSurfaceRegistry, 'forget'>) {}
 
   read(workspaceKey: string, agent: WorkspaceAgentSnapshot): AgentSessionBinding | null {
     const binding = this.bindings.get(workspaceKey)
-    const session = binding?.session
-    const identity = session?.runtime.terminal.viewIdentity
-    return binding &&
-      session &&
-      identity &&
-      session.agentId === agent.agentId &&
+    if (!binding) return null
+    const { session } = binding
+    return session.agentId === agent.agentId &&
       session.projectId === agent.projectId &&
       session.workspaceId === agent.workspaceId &&
-      session.providerId === agent.providerId &&
-      this.surfaces.hasRetained(identity)
+      session.providerId === agent.providerId
       ? binding
       : null
   }
 
-  acquire(workspaceKey: string): () => void {
-    const token = Symbol()
-    const consumers = this.consumers.get(workspaceKey) ?? new Set<symbol>()
-    consumers.add(token)
-    this.consumers.set(workspaceKey, consumers)
-    return () => {
-      consumers.delete(token)
-      if (!consumers.size) this.consumers.delete(workspaceKey)
-      // The terminal's layout cleanup retains its mount later in this same commit.
-      queueMicrotask(this.prune)
-    }
+  scrollBookmark(
+    workspaceKey: string,
+    identity: AgentTerminalViewIdentity
+  ): TerminalScrollBookmark | undefined {
+    const binding = this.bindings.get(workspaceKey)
+    return binding && matches(binding, identity) ? binding.scroll : undefined
   }
 
   remember(binding: AgentSessionBinding): void {
-    const previous = this.bindings.get(binding.workspaceKey)?.session.runtime.terminal.viewIdentity
-    const next = binding.session.runtime.terminal.viewIdentity
-    if (
+    const previous = this.bindings.get(binding.workspaceKey)
+    const identity = liveIdentity(binding.session)
+    const unchanged =
       previous &&
-      (!next || createTerminalSurfaceKey(previous) !== createTerminalSurfaceKey(next))
-    ) {
-      this.surfaces.forget(previous)
+      identity &&
+      previous.session.sessionId === binding.session.sessionId &&
+      matches(previous, identity)
+    if (previous && !unchanged) this.invalidate(previous)
+    if (identity) {
+      this.bindings.set(binding.workspaceKey, {
+        ...binding,
+        identity,
+        scroll: unchanged ? previous.scroll : {}
+      })
     }
-    this.bindings.set(binding.workspaceKey, binding)
+  }
+
+  invalidate(binding: AgentSessionBinding): void {
+    const current = this.bindings.get(binding.workspaceKey)
+    const identity = liveIdentity(binding.session)
+    if (
+      !current ||
+      !identity ||
+      current.session.sessionId !== binding.session.sessionId ||
+      !matches(current, identity)
+    )
+      return
+    this.bindings.delete(binding.workspaceKey)
+    this.surfaces.forget(current.identity)
   }
 
   accept(event: AgentRuntimeChangedEvent): void {
-    for (const binding of [...this.bindings.values()]) {
+    for (const binding of this.bindings.values()) {
       if (binding.session.agentId !== event.agentId) continue
       const session = applyAgentRuntimeEvent(binding.session, event)
-      if (session !== binding.session) this.remember({ ...binding, session })
-    }
-    this.prune()
-  }
-
-  readonly prune = (): void => {
-    for (const [key, binding] of this.bindings) {
-      const identity = binding.session.runtime.terminal.viewIdentity
-      if (!this.consumers.has(key) && (!identity || !this.surfaces.hasRetained(identity))) {
-        this.bindings.delete(key)
-      }
+      if (session === binding.session) continue
+      // Only an attached console can establish a binding for a new terminal generation.
+      const identity = liveIdentity(session)
+      if (!identity || !matches(binding, identity)) this.invalidate(binding)
+      else this.bindings.set(binding.workspaceKey, { ...binding, session })
     }
   }
 }

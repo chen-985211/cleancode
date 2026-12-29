@@ -96,6 +96,62 @@ it.each(['webgl', 'dom'] as const)(
   30_000
 )
 
+it.each(['webgl', 'dom'] as const)(
+  'keeps a stable grid when rebuilding an evicted Agent view with %s',
+  async (renderer) => {
+    await mountAgentWorkspace(renderer)
+    await page.evaluate(() => window.agentWorkspacePresentation.select('second'))
+    await waitForReady()
+    const before = await page.evaluate(() => {
+      const fixture = window.agentWorkspacePresentation
+      fixture.evict('first-0')
+      return fixture.state().counts
+    })
+    await page.evaluate(() => window.agentWorkspacePresentation.select('first'))
+    await waitForReady()
+    const counts = await page.evaluate(() => window.agentWorkspacePresentation.state().counts)
+    expect(counts.snapshots).toBe(before.snapshots + 1)
+    expect(counts.resizes).toBe(before.resizes)
+  }
+)
+
+it.each(['history', 'history-full'])(
+  'restores the same history line in a new Agent view without another session attach (%s)',
+  async (history) => {
+    await page.goto(
+      `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?dom&${history}`
+    )
+    await waitForReady()
+    const screen = page.locator(
+      '[data-current-workspace] [data-agent-terminal-agent-id="first-0"] .xterm-screen'
+    )
+    const firstLine = () => screen.locator('.xterm-rows > div').first().textContent()
+    expect(await firstLine()).toContain('first-0 latest 1')
+    await screen.hover()
+    await page.mouse.wheel(0, -310)
+    await expect.poll(firstLine).toContain('first-0 row ')
+    const line = await firstLine()
+    await page.evaluate(() => {
+      window.agentWorkspacePresentation.remember()
+      window.agentWorkspacePresentation.select('second')
+    })
+    await waitForReady()
+    const before = await page.evaluate(() => {
+      const fixture = window.agentWorkspacePresentation
+      fixture.evict('first-0')
+      return fixture.state().counts
+    })
+    await page.evaluate(() => window.agentWorkspacePresentation.select('first'))
+    await waitForReady()
+    const { frames, counts } = await page.evaluate(() => window.agentWorkspacePresentation.state())
+    expect(counts.agentAttachments).toBe(before.agentAttachments)
+    expect(counts.snapshots).toBe(before.snapshots + 1)
+    expect(frames.filter((frame) => !frame.reused).map((frame) => frame.key)).toEqual(['first-0'])
+    expect(await firstLine()).toEqual(line)
+  },
+  15_000
+)
+
 it('keeps the Agent terminal grid and scrollbar aligned with its content frame', async () => {
   await mountAgentWorkspace('webgl')
   const terminal = page.locator('.agent-terminal-viewport').first()

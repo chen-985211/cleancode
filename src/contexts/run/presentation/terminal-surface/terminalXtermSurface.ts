@@ -4,7 +4,7 @@ import { TerminalFilePreviews } from './terminalFilePreviews'
 import { TerminalSurfacePresentation } from './terminalSurfacePresentation'
 import { createRetainedTerminalHost } from './terminalSurfaceRetention'
 import { FitAddon } from '@xterm/addon-fit'
-import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
+import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal as XTerm, type IDisposable } from '@xterm/xterm'
@@ -24,7 +24,7 @@ import type {
   TerminalSurfaceWorkloadTarget
 } from './terminalSurfaceRegistry'
 import {
-  readTerminalSearchTheme,
+  readSearchDecorations,
   readCanonicalTerminalTheme,
   readTerminalSourceTheme,
   type TerminalColorPair
@@ -96,6 +96,7 @@ class XtermTerminalSurface implements TerminalSurface {
   private fileLinkProviderSubscription: IDisposable | null = null
   private pendingFitAnimationFrame: number | null = null
   private lastReportedDimensions: TerminalDimensions | null = null
+  private fitAfterRendererReady = false
   private isResizeSuspended = false
   private hasDeferredResizeFit = false
   private isOpened = false
@@ -168,8 +169,9 @@ class XtermTerminalSurface implements TerminalSurface {
       attachment.resume && this.retainedHost && this.hasSnapshot && !this.isRestoring
     )
     this.isRestoring = !resume
+    this.fitAfterRendererReady = Boolean(attachment.fitAfterRendererReady)
     this.presentationSequence = this.lastQueuedSequence
-    this.presentation.attach(attachment.element, resume)
+    this.presentation.attach(attachment.element, resume, attachment.scrollBookmark)
     this.element = attachment.element
     if (!resume) this.xtermRasterTarget.attach(attachment.element)
     this.element.dataset.terminalRenderer = this.rendererController.state
@@ -286,6 +288,9 @@ class XtermTerminalSurface implements TerminalSurface {
   isBracketedPasteMode(): boolean {
     return this.terminal.modes.bracketedPasteMode
   }
+  get dimensions(): TerminalDimensions {
+    return { columns: this.terminal.cols, rows: this.terminal.rows }
+  }
 
   getTextBeforeCursor(maximumLength = 128): string {
     const buffer = this.terminal.buffer.active
@@ -324,7 +329,7 @@ class XtermTerminalSurface implements TerminalSurface {
     if (this.isDisposed || revision !== this.restoreRevision) return 'retry'
 
     const previousBuffer = this.terminal.buffer.active
-    const bottomOffset = this.hasSnapshot ? previousBuffer.baseY - previousBuffer.viewportY : 0
+    const bottomOffset = this.hasSnapshot ? previousBuffer.baseY - previousBuffer.viewportY : null
     const canReuseBuffer =
       this.hasSnapshot &&
       !this.restoreRequired &&
@@ -360,9 +365,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.notifyPendingOutputChange()
     this.notifyOutputSettledChange()
     this.fitAndReportDimensions()
-    if (bottomOffset > 0) {
-      this.terminal.scrollToLine(Math.max(0, this.terminal.buffer.active.baseY - bottomOffset))
-    } else this.terminal.scrollToBottom()
+    this.presentation.restoreScroll(bottomOffset)
     if (this.searchQuery) this.find(this.searchQuery, 'incremental')
     this.presentRestoredContent()
     return 'ready'
@@ -563,8 +566,11 @@ class XtermTerminalSurface implements TerminalSurface {
       this.isRendererActivationSettled = true
       if (this.element) this.element.dataset.terminalRendererReady = 'true'
       this.notifyNonCriticalWorkChange()
-      this.requestFitAndReportDimensions()
-      this.presentRestoredContent()
+      if (this.fitAfterRendererReady && !this.isResizeSuspended) this.fitAndReportDimensions()
+      else {
+        this.requestFitAndReportDimensions()
+        this.presentRestoredContent()
+      }
     }
   }
 
@@ -661,11 +667,14 @@ class XtermTerminalSurface implements TerminalSurface {
 
   private fitAndReportDimensions(): void {
     if (!this.element) return
+    // A provisional DOM grid can force a live TUI to redraw before WebGL takes over.
+    if (this.fitAfterRendererReady && (!this.isRendererActivationSettled || this.isRestoring))
+      return
     const { cols, rows } = this.terminal
     this.fitAddon.fit()
     if (cols !== this.terminal.cols || rows !== this.terminal.rows) this.presentation.conceal()
     this.presentRestoredContent()
-    const dimensions = { columns: this.terminal.cols, rows: this.terminal.rows }
+    const dimensions = this.dimensions
     if (
       dimensions.columns <= 0 ||
       dimensions.rows <= 0 ||
@@ -684,17 +693,4 @@ function hasContiguousSequence(
   snapshotSequence: number
 ): boolean {
   return outputs.every((output, index) => output.sequence === snapshotSequence + index + 1)
-}
-
-function readSearchDecorations(element?: HTMLElement): NonNullable<ISearchOptions['decorations']> {
-  const theme = readTerminalSearchTheme(element)
-
-  return {
-    activeMatchBackground: theme.active,
-    activeMatchBorder: theme.border,
-    activeMatchColorOverviewRuler: theme.active,
-    matchBackground: theme.match,
-    matchBorder: theme.match,
-    matchOverviewRuler: theme.match
-  }
 }

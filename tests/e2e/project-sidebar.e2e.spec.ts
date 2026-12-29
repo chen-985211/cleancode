@@ -1,8 +1,13 @@
 // @vitest-environment node
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Page } from 'playwright'
+import { readFakeCodexCliReports } from '../fixtures/contexts/agent/fakeCodexCli'
+import { agentCliReadyTimeoutMs } from '../support/e2eAgentRuntime'
+import { pollUntilState } from '../support/e2ePolling'
+import { setElectronContentSize } from '../support/e2eWindow'
+import { waitForCanvasViewportToSettle } from '../support/terminalSelectionE2e'
 import { execGit } from '../support/e2eGitProject'
 import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import { selectEnglish, selectTheme } from '../support/e2eSettings'
@@ -268,6 +273,127 @@ describe('sidebar project navigation', () => {
       const dialog = page.getByRole('dialog', { name: '选择默认工作区分支' })
       await dialog.getByRole('button', { name: 'created-externally', exact: true }).waitFor()
       expect(await dialog.getByRole('button', { name: 'main', exact: true }).count()).toBe(1)
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
+    'resumes ten Agents across four projects beyond the mounted terminal budget',
+    async () => {
+      const { page, fakeCodex } = await launchWorkspaceAgentsE2e(
+        resources,
+        'cleancode-sidebar-cycle',
+        {
+          capturePrompt: true
+        }
+      )
+      await setElectronContentSize(resources.electronApp!, { width: 1580, height: 930 })
+      const originals = await page.evaluateHandle(() => new WeakSet<Element>())
+      const consoles = page.locator('.agent-terminal-viewport')
+      const ready = async (count: number) => {
+        await waitForAgentTerminals(page, count)
+        await page.waitForFunction((expected) => {
+          const nodes = document.querySelectorAll(
+            '[data-terminal-content-ready="true"].agent-terminal-viewport'
+          )
+          return nodes.length === expected
+        }, count)
+        return consoles.evaluateAll(
+          (nodes, seen) =>
+            nodes.map((element) => {
+              const terminal = element as HTMLElement
+              const textarea = terminal.querySelector('textarea')!
+              const reused = seen.has(textarea)
+              seen.add(textarea)
+              return {
+                session: terminal.dataset.agentTerminalSessionId,
+                pid: terminal.dataset.agentTerminalProcessId,
+                reused
+              }
+            }),
+          originals
+        )
+      }
+      const projects = [
+        ['alpha', 3],
+        ['beta', 3],
+        ['gamma', 2],
+        ['delta', 2]
+      ] as const
+      const identities = new Map<string, { name: string; pid: string }>()
+      const reports = () => readFakeCodexCliReports(fakeCodex.reportPath)
+      const pending = new Map<string, string>()
+      const probe = '/color-query'
+      for (const [name, count] of projects) {
+        await addProject(name, true)
+        for (let n = 1; n <= count; n++) {
+          await createCodexAgent(page)
+          await waitForAgentTerminals(page, n)
+          await page.locator('.agent-create-menu').waitFor({ state: 'detached' })
+        }
+        await page.getByRole('button', { name: '适应画布', exact: true }).click()
+        await waitForCanvasViewportToSettle(page)
+        const terminals = await ready(count)
+        for (const terminal of terminals) {
+          identities.set(terminal.session!, { name, pid: terminal.pid! })
+        }
+        if (name === 'alpha') {
+          await pollUntilState({
+            description: 'the first project accepts unsent drafts',
+            timeoutMs: agentCliReadyTimeoutMs,
+            observe: async () => (await reports()).filter((r) => r.kind === 'session').length,
+            accept: (total) => total === count
+          })
+          // Only the original process can complete its distinct, unfinished command.
+          for (const [index, terminal] of terminals.entries()) {
+            const split = 4 + index
+            await consoles.nth(index).locator('.xterm-helper-textarea').focus()
+            await page.keyboard.type(probe.slice(0, split))
+            pending.set(terminal.session!, probe.slice(split))
+          }
+        }
+      }
+      expect(identities.size).toBe(10)
+      await pollUntilState({
+        description: 'all ten local Agent processes are listening',
+        timeoutMs: agentCliReadyTimeoutMs,
+        observe: async () => (await reports()).filter((r) => r.kind === 'session').length,
+        accept: (count) => count === 10
+      })
+      let reused = 0
+      for (const [name, count] of projects) {
+        await page.locator('.project-switch__button', { hasText: name }).click()
+        const directory = join(resources.workbench!.projectDirectory, name)
+        await page.getByText(directory, { exact: true }).and(page.locator('.status-path')).waitFor()
+        const terminals = await ready(count)
+        for (const { session, pid } of terminals)
+          expect(identities.get(session!)).toEqual({ name, pid })
+        reused += terminals.filter((t) => t.reused).length
+        if (name === 'alpha') {
+          const restored = terminals.findIndex((terminal) => !terminal.reused)
+          expect(restored).toBeGreaterThanOrEqual(0)
+          await consoles.nth(restored).locator('.xterm-helper-textarea').focus()
+          await page.keyboard.type(pending.get(terminals[restored]!.session!)!)
+          await page.keyboard.press('Enter')
+          await pollUntilState({
+            description: 'the rebuilt terminal completes its draft from before eviction',
+            timeoutMs: agentCliReadyTimeoutMs,
+            observe: async () => (await reports()).filter((r) => r.kind === 'color-query-response'),
+            accept: (responses) => responses.some((r) => basename(r.cwd) === name)
+          })
+        }
+      }
+      expect(reused).toBeGreaterThanOrEqual(8)
+      const final = await reports()
+      expect(final.filter((report) => report.kind === 'session')).toHaveLength(10)
+      expect(final.filter((r) => r.kind === 'color-query-response')).toHaveLength(1)
+      const otherInputs = final.filter(
+        (r) => r.kind === 'prompt-input' && basename(r.cwd) !== 'alpha'
+      )
+      expect(
+        Buffer.concat(otherInputs.map((r) => Buffer.from(r.inputBase64!, 'base64'))).toString()
+      ).not.toContain('query')
+      await originals.dispose()
     },
     electronScenarioTimeoutMs
   )
