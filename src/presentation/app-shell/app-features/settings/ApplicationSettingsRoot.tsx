@@ -13,7 +13,8 @@ import {
 } from './InterfacePreferences'
 import { AgentMcpSettingsPane } from '../../../../contexts/agent/presentation/components/AgentMcpSettingsPane'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
+import Settings01Icon from '@hugeicons/core-free-icons/Settings01Icon'
+import { HugeiconsIcon } from '@hugeicons/react'
 import {
   useCallback,
   useEffect,
@@ -173,7 +174,14 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             props.onOpen()
           }}
         >
-          <GearSixIcon className="toolbar-utility-button" size={18} aria-hidden="true" />
+          <HugeiconsIcon
+            icon={Settings01Icon}
+            className="toolbar-utility-button"
+            size={18}
+            absoluteStrokeWidth
+            strokeWidth={1.3}
+            aria-hidden="true"
+          />
         </button>
       </TooltipLabel>
       <InterfacePreferences />

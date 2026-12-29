@@ -1,10 +1,9 @@
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CaretUpIcon } from '@phosphor-icons/react/dist/csr/CaretUp'
 import { useState, type Ref } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
 function SessionLink({
   item,
@@ -51,7 +50,6 @@ export function WorkspaceSessions({
   const limit = 3
   // Recency determines which three sessions are included, not where each row appears.
   const visible = items.slice(0, expanded ? items.length : limit).sort((a, b) => a.order - b.order)
-  const Caret = expanded ? CaretUpIcon : CaretDownIcon
   return (
     <div className="workspace-sessions">
       {visible.map((item) => (
@@ -64,7 +62,7 @@ export function WorkspaceSessions({
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
-          <Caret size={12} aria-hidden="true" />
+          <ProjectSidebarIcon name={expanded ? 'up' : 'down'} size={12} />
           {expanded
             ? t('sidebar.showLessSessions')
             : t('sidebar.showMoreSessions', { count: items.length - limit })}

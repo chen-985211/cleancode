@@ -500,9 +500,10 @@
   --cc-foreground: light-dark(#1c1c21, #ededf1);
   --cc-muted-strong: light-dark(#63636b, #a1a1aa);
   --cc-muted: light-dark(#85858d, #8b8b94);
-  --cc-sidebar-hover: light-dark(#f1f1f4, #2d2d33);
+  --cc-sidebar-hover: light-dark(#e5e5ea, #35353d);
+  --cc-sidebar-hover-surface: light-dark(#ffffff, #34343b);
   --cc-sidebar-selection: light-dark(rgb(28 28 33 / 6.5%), rgb(237 237 241 / 6.5%));
-  --cc-sidebar-selection-hover: var(--cc-sidebar-selection);
+  --cc-sidebar-selection-hover: light-dark(#dcdce1, #3b3b42);
   --cc-sidebar-stroke: light-dark(rgb(22 24 31 / 9%), rgb(255 255 255 / 7%));
   --cc-sidebar-shadow: light-dark(rgb(15 18 28 / 7%), rgb(0 0 0 / 17%));
   --cc-segment-track: light-dark(#ededf0, #19191c);

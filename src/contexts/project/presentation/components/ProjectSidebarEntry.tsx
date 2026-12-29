@@ -1,17 +1,10 @@
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
-import { PlusSquareIcon } from '@phosphor-icons/react/dist/csr/PlusSquare'
-import { PushPinIcon } from '@phosphor-icons/react/dist/csr/PushPin'
-import { PushPinSlashIcon } from '@phosphor-icons/react/dist/csr/PushPinSlash'
-import { XIcon } from '@phosphor-icons/react/dist/csr/X'
 import { useId, useImperativeHandle, useRef, useState, type Ref, type PointerEvent } from 'react'
 
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 import { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { BranchWorkspaceForm } from './BranchWorkspaceForm'
 import { ProjectSidebarProjectRemovalPopover } from './ProjectSidebarProjectRemovalPopover'
 import { ProjectCurrentMarker } from './ProjectCurrentMarker'
@@ -73,7 +66,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
     ? t('sidebar.switchProject') + ' · ' + name
     : name + ' · ' + t('sidebar.switchProject')
   const pin = isPinned ? (
-    <PushPinIcon weight="fill" className="sidebar-pin" size={12} aria-hidden="true" />
+    <ProjectSidebarIcon name="pinned" className="sidebar-pin" size={12} />
   ) : null
   const trigger = tree ? anchor : triggerRef
   const close = () => setPopup(null)
@@ -172,7 +165,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             {name}
           </span>
           {tree && pin}
-          {picker?.dropdown && <CaretDownIcon size={13} weight="bold" aria-hidden="true" />}
+          {picker?.dropdown && <ProjectSidebarIcon name="down" size={13} />}
         </button>
       </TooltipLabel>
       {tree && (
@@ -188,7 +181,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
               ref={triggerRef}
               onClick={form.toggle}
             >
-              <PlusSquareIcon size={16} aria-hidden="true" />
+              <ProjectSidebarIcon name="newWorkspace" />
             </button>
           </TooltipLabel>
           <TooltipLabel content={label}>
@@ -201,7 +194,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
               aria-haspopup="menu"
               onClick={() => (popup === 'actions' ? close() : openActions())}
             >
-              <DotsThreeIcon size={16} weight="bold" aria-hidden="true" />
+              <ProjectSidebarIcon name="more" />
             </button>
           </TooltipLabel>
         </>
@@ -242,7 +235,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             form.open()
           }}
         >
-          <PlusSquareIcon size={16} aria-hidden="true" />
+          <ProjectSidebarIcon name="newWorkspace" />
           {t('sidebar.createWorkspace')}
         </button>
         <button
@@ -254,15 +247,11 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             trigger.current?.focus({ preventScroll: true })
           }}
         >
-          {isPinned ? (
-            <PushPinSlashIcon size={16} aria-hidden="true" />
-          ) : (
-            <PushPinIcon size={16} aria-hidden="true" />
-          )}
+          {isPinned ? <ProjectSidebarIcon name="unpin" /> : <ProjectSidebarIcon name="pin" />}
           {isPinned ? t('sidebar.unpin') : t('sidebar.pin')}
         </button>
         <button type="button" role="menuitem" onClick={() => setPopup('remove')}>
-          <XIcon size={16} aria-hidden="true" />
+          <ProjectSidebarIcon name="remove" />
           {t('sidebar.removeProjectFromList')}
         </button>
       </SidebarPopover>
@@ -308,14 +297,14 @@ function ProjectChoices<T extends ProjectWorkbenchViewModel>({
             onClick={() => onSelect(item)}
             aria-current={item.project.id === current}
           >
-            <CheckIcon
+            <ProjectSidebarIcon
+              name="check"
               size={14}
-              aria-hidden="true"
               style={{ visibility: item.project.id === current ? 'visible' : 'hidden' }}
             />
             <span className="project-card__name truncate">{item.project.name}</span>
             {query && pinned.includes(item.project.id) && (
-              <PushPinIcon size={12} weight="fill" aria-hidden="true" />
+              <ProjectSidebarIcon name="pinned" size={12} className="sidebar-pin" />
             )}
           </button>
         ))}
@@ -325,7 +314,7 @@ function ProjectChoices<T extends ProjectWorkbenchViewModel>({
   return (
     <>
       <label className="sidebar-popover__search">
-        <MagnifyingGlassIcon size={15} aria-hidden="true" />
+        <ProjectSidebarIcon name="search" size={15} />
         <input
           autoComplete="off"
           spellCheck={false}

@@ -61,14 +61,15 @@
   text-align: left;
 }
 
-.project-sidebar__task-navigation svg {
-  width: 14px;
-  height: 14px;
+.project-sidebar__device > svg,
+.project-sidebar__task-navigation svg,
+.project-folder {
+  fill: currentColor;
+  fill-opacity: 0.09;
 }
 
-.project-sidebar__task-navigation:hover:not(:disabled),
 .project-sidebar__task-navigation[aria-expanded='true'] {
-  background: var(--cc-surface-subtle);
+  background: var(--cc-sidebar-selection);
   color: var(--cc-foreground);
 }
 
@@ -89,10 +90,23 @@
   color: var(--cc-muted);
 }
 
+.project-sidebar__add,
+.project-sidebar__device .icon-button,
+.project-sidebar__task-navigation,
+.project-switch__button,
+.sidebar-history .sidebar-session {
+  transition:
+    color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
+    background-color var(--cc-motion-duration-feedback) var(--cc-easing-standard),
+    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
 .project-sidebar__add:hover:not(:disabled),
-.project-sidebar__device .icon-button:hover:not(:disabled) {
+.project-sidebar__device .icon-button:hover:not(:disabled),
+.project-sidebar__task-navigation:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--cc-sidebar-hover);
+  background: var(--cc-sidebar-hover-surface);
+  box-shadow: var(--cc-sidebar-hover-shadow);
   color: var(--cc-foreground);
 }
 
@@ -132,7 +146,8 @@
   width: auto;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-sidebar-hover);
+  background: var(--cc-sidebar-hover-surface);
+  box-shadow: var(--cc-sidebar-hover-shadow);
   opacity: 0;
   transform: translate3d(0, var(--cc-selection-motion-y, 0px), 0);
   transition:
@@ -314,9 +329,10 @@
   color: var(--cc-muted-strong);
 }
 
-.project-card__branch:hover {
+.project-card__header .icon-button:hover:not(:disabled),
+.project-card__fold:hover {
   border-color: transparent;
-  background: var(--cc-neutral-overlay);
+  background: var(--cc-sidebar-action-hover);
   color: var(--cc-foreground);
 }
 
@@ -388,6 +404,10 @@
 
 .project-card[data-selected] .project-card__header {
   background: var(--cc-sidebar-selection);
+}
+
+.project-card[data-selected] .project-card__header:hover {
+  background: var(--cc-sidebar-selection-hover);
 }
 
 .project-card__header[data-current] .project-card__select {

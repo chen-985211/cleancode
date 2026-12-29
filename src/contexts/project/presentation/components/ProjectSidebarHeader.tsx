@@ -1,12 +1,10 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
-import { LaptopIcon } from '@phosphor-icons/react/dist/csr/Laptop'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { ElasticSegmentedControl } from '../../../../presentation/shared/components/ElasticSegmentedControl'
 import type { ChoiceMenuInitialFocus } from '../../../../presentation/shared/menus/choiceMenuNavigation'
 import type { ProjectStyle } from '../view-models/useProjectSidebarPreferences'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { SidebarPopover } from './SidebarPopover'
 
 type View = 'projects' | 'sessions'
@@ -37,7 +35,7 @@ export function ProjectSidebarHeader({
   return (
     <>
       <div className="project-sidebar__device">
-        <LaptopIcon size={17} aria-hidden="true" />
+        <ProjectSidebarIcon name="computer" size={17} />
         <span>{t('sidebar.computer')}</span>
         <TooltipLabel content={t('sidebar.style')}>
           <button
@@ -55,7 +53,7 @@ export function ProjectSidebarHeader({
               setInitialFocus(event.key === 'ArrowDown' ? 'first' : 'last')
             }}
           >
-            <DotsThreeIcon size={18} weight="bold" aria-hidden="true" />
+            <ProjectSidebarIcon name="more" size={18} />
           </button>
         </TooltipLabel>
         <SidebarPopover
@@ -79,9 +77,9 @@ export function ProjectSidebarHeader({
                 trigger.current?.focus()
               }}
             >
-              <CheckIcon
+              <ProjectSidebarIcon
+                name="check"
                 size={14}
-                aria-hidden="true"
                 style={{ visibility: style === key ? 'visible' : 'hidden' }}
               />
               {styles[key]}

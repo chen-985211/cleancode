@@ -1,12 +1,9 @@
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass'
-import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
 import { useLayoutEffect, useState, type RefObject } from 'react'
 
 import type { GitBranchNavigationItemSnapshot } from '../../application/dto/GitBranchNavigationSnapshot'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../../presentation/shared/components/SurfaceMotion'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
 type GitBranchNavigationItem = GitBranchNavigationItemSnapshot
 
@@ -89,7 +86,7 @@ export function BranchSelectorPopover({
         {t('branchSelector.search')}
       </label>
       <div className="branch-selector-search">
-        <MagnifyingGlassIcon size={15} aria-hidden="true" />
+        <ProjectSidebarIcon name="search" size={15} />
         <input
           id="branch-selector-search"
           value={searchQuery}
@@ -117,7 +114,7 @@ export function BranchSelectorPopover({
               disabled={isDisabled}
               onClick={() => onChooseBranch(branch)}
             >
-              <GitBranchIcon size={15} aria-hidden="true" />
+              <ProjectSidebarIcon name="branch" size={15} />
               <span className="branch-selector-option__content">
                 <span className="truncate">{branch.name}</span>
                 {isWorktreeBranch ? (
@@ -126,9 +123,7 @@ export function BranchSelectorPopover({
                   </span>
                 ) : null}
               </span>
-              {branch.isMainWorkspaceBranch ? (
-                <CheckIcon size={17} weight="bold" aria-hidden="true" />
-              ) : null}
+              {branch.isMainWorkspaceBranch ? <ProjectSidebarIcon name="check" size={17} /> : null}
             </button>
           )
         })}
@@ -139,7 +134,7 @@ export function BranchSelectorPopover({
         ) : null}
       </div>
       <button className="branch-selector-create" type="button" disabled>
-        <PlusIcon size={16} weight="bold" aria-hidden="true" />
+        <ProjectSidebarIcon name="add" />
         {t('branchSelector.create')}
       </button>
     </AnchoredSurfaceMotion>

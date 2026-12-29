@@ -1,9 +1,8 @@
-import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen'
-import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { createSpringProgressMotionController } from '../../../../presentation/shared/motion/springProgressMotion'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
 export function ProjectCurrentMarker({
   current,
@@ -47,13 +46,11 @@ export function ProjectCurrentMarker({
     hasPresentedRef.current = true
   }, [controller, current, reducedMotion])
 
-  const Folder = expanded ? FolderOpenIcon : FolderIcon
   return (
-    <Folder
+    <ProjectSidebarIcon
+      name={expanded ? 'folderOpen' : 'folder'}
       ref={markerRef}
       className={current ? 'project-folder project-folder--active' : 'project-folder'}
-      size={16}
-      aria-hidden="true"
     />
   )
 }

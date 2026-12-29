@@ -41,7 +41,7 @@
 
 .default-branch-selector__toggle:hover,
 .default-branch-selector__toggle[aria-expanded='true'] {
-  background: var(--cc-sidebar-selection-hover);
+  background: var(--cc-sidebar-action-hover);
   color: var(--cc-sidebar-selection-foreground);
 }
 

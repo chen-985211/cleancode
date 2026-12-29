@@ -1,9 +1,7 @@
-import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
-import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
 import type { RefObject } from 'react'
 
 import { useI18n } from '../../../../presentation/i18n/useI18n'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { SidebarPopover } from './SidebarPopover'
 
 interface WorkspaceRowMenuProps {
@@ -61,12 +59,12 @@ export function WorkspaceRowMenu({
       >
         {compact ? (
           <>
-            <GitBranchIcon size={16} aria-hidden="true" />
+            <ProjectSidebarIcon name="branch" />
             <span className="workspace-row-menu__scope">
               <span className="truncate">{workspaceName}</span>
               <span className="truncate">{projectName}</span>
             </span>
-            {current && <CheckIcon size={14} aria-hidden="true" />}
+            {current && <ProjectSidebarIcon name="check" size={14} />}
           </>
         ) : (
           t('sidebar.openCanvas')
@@ -93,7 +91,7 @@ export function WorkspaceRowMenu({
               onArchive()
             }}
           >
-            {compact && <ArchiveIcon size={16} aria-hidden="true" />}
+            {compact && <ProjectSidebarIcon name="archive" />}
             {t('sidebar.archiveWorkspace')}
           </button>
         </>

@@ -155,12 +155,10 @@
 
 .sidebar-pin {
   flex: none;
+  fill: currentColor;
   color: var(--cc-muted);
 }
 
-.project-switch__button:hover,
-.project-switch__button[aria-expanded='true'],
-.project-card__fold:hover,
 .workspace-sessions__more:hover,
 .sidebar-empty button:hover,
 .sidebar-popover button:hover,
@@ -173,6 +171,17 @@
   background: var(--cc-segment-thumb);
   color: var(--cc-segment-active-text);
   box-shadow: var(--cc-sidebar-tab-shadow);
+}
+
+.project-switch__button:is(:hover, [aria-expanded='true']) {
+  background: var(--cc-sidebar-hover);
+  color: var(--cc-foreground);
+  box-shadow: var(--cc-sidebar-hover-shadow);
+}
+
+.project-switch__button[aria-pressed='true']:hover,
+.project-switch__button[aria-pressed='true'][aria-expanded='true'] {
+  background: var(--cc-sidebar-hover-surface);
 }
 
 .workspace-sessions {
@@ -233,12 +242,17 @@
 
 .sidebar-history .sidebar-session:hover,
 .project-list:not([data-sidebar-hover-visible]) .sidebar-session:hover {
-  background: var(--cc-sidebar-hover);
+  background: var(--cc-sidebar-hover-surface);
+  box-shadow: var(--cc-sidebar-hover-shadow);
 }
 
 .project-list .sidebar-session[aria-current='true'] {
   background: var(--cc-sidebar-selection);
   color: var(--cc-foreground);
+}
+
+.project-list .sidebar-session[aria-current='true']:hover {
+  background: var(--cc-sidebar-selection-hover);
 }
 
 .workspace-sessions__more,

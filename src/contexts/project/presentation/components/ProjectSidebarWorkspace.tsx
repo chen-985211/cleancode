@@ -1,11 +1,9 @@
-import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { DotsThreeIcon } from '@phosphor-icons/react/dist/csr/DotsThree'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { useOutsidePointerDismiss } from '../../../../presentation/shared/hooks/useOutsidePointerDismiss'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { BranchSelectorPopover } from './ProjectSidebarBranchSelector'
 import { WorkspaceRowMenu } from './WorkspaceRowMenu'
 
@@ -144,7 +142,7 @@ export function ProjectSidebarWorkspace({
               }
             }}
           >
-            {archiving && <ArchiveIcon size={14} aria-hidden="true" />}
+            {archiving && <ProjectSidebarIcon name="archive" size={14} />}
             <span className="workspace-row__name truncate">{name}</span>
             {badge && (
               <span className="workspace-row__metadata">
@@ -164,7 +162,7 @@ export function ProjectSidebarWorkspace({
               aria-haspopup="dialog"
               onClick={() => (branchesOpen ? close() : setPopup('branches'))}
             >
-              <CaretDownIcon size={13} weight="bold" aria-hidden="true" />
+              <ProjectSidebarIcon name="down" size={13} />
             </button>
           </TooltipLabel>
         )}
@@ -185,7 +183,7 @@ export function ProjectSidebarWorkspace({
               }}
               onClick={() => (menuOpen ? close() : setPopup('actions'))}
             >
-              <DotsThreeIcon size={15} weight="bold" aria-hidden="true" />
+              <ProjectSidebarIcon name="more" size={15} />
             </button>
           </TooltipLabel>
         )}

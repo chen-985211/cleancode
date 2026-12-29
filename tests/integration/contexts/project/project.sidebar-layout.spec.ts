@@ -15,12 +15,16 @@ const host = useElectronComponentWindow(
 )
 beforeAll(() => assertElectronRunsInBackground(host.application))
 
-async function mountSidebar(projects: number, style: '树状' | '标签' = '树状') {
+async function mountSidebar(
+  projects: number,
+  style: '树状' | '标签' = '树状',
+  theme: 'light' | 'dark' = 'light'
+) {
   await setElectronContentSize(host.application, { width: 1100, height: 640 })
+  await host.page.emulateMedia({ colorScheme: theme })
   await host.page.goto(
     host.baseUrl +
-      'tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=' +
-      projects
+      `tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=${projects}&theme=${theme}`
   )
   await selectProjectStyle(host.page, style)
   await host.page
@@ -134,6 +138,40 @@ it('scrolls overflowing projects inside the sidebar', async () => {
   expect(overflowingLayout.right).toBeCloseTo(segmentRight, 0)
   await expectBranchFormToFit(page, projectList)
 }, 30_000)
+
+it.each(['light', 'dark'] as const)(
+  'gives the hovered project a distinct shadow without moving its actions or changing selection in %s',
+  async (theme) => {
+    const { page } = await mountSidebar(2, '树状', theme)
+    expect(await page.locator('html').getAttribute('data-theme')).toBe(theme)
+    const current = page.locator('.project-card__header[data-current] .project-card__name')
+    const selected = await current.textContent()
+    const header = page.locator('.project-card__header:not([data-current])').first()
+    const title = header.locator('.project-card__name')
+    const actions = header.locator('.project-card__actions')
+    const hover = page.locator('.project-list__hover')
+    const before = await title.boundingBox()
+    const target = await actions.boundingBox()
+    await title.hover()
+    await hover.waitFor()
+    const surface = await hover.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished))
+      const style = getComputedStyle(el)
+      return { opacity: style.opacity, shadow: style.boxShadow, hitTest: style.pointerEvents }
+    })
+    expect(surface.opacity).toBe('1')
+    expect(surface.hitTest).toBe('none')
+    expect(surface.shadow).not.toBe('none')
+    await actions.hover()
+    expect(await current.textContent()).toBe(selected)
+    expect(await actions.boundingBox()).toEqual(target)
+    expect(await title.boundingBox()).toEqual(before)
+    await page.locator('.project-sidebar__section-header').hover()
+    await hover.waitFor({ state: 'hidden' })
+    expect(await title.boundingBox()).toEqual(before)
+  },
+  30_000
+)
 
 it('keeps wrapped project tabs in place when selection moves to another row', async () => {
   const { page } = await mountSidebar(4, '标签')

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type ComponentProps } from 'react'
-import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks'
+import CheckmarkSquare02Icon from '@hugeicons/core-free-icons/CheckmarkSquare02Icon'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { AppShellSidebar } from './AppShellSidebar'
 import { IssueMenuSelect } from '../../../../contexts/project/presentation/components/IssueMenuSelect'
 import { ProjectIssuesPanel } from '../../../../contexts/project/presentation/components/ProjectIssuesPanel'
@@ -102,7 +103,13 @@ export function AppShellProjectArea({
                 setOpen(true)
               }}
             >
-              <ListChecksIcon size={17} aria-hidden="true" />
+              <HugeiconsIcon
+                icon={CheckmarkSquare02Icon}
+                size={14}
+                absoluteStrokeWidth
+                strokeWidth={1.25}
+                aria-hidden="true"
+              />
               <span>{t('tasks.title')}</span>
             </button>
           ) : undefined
