@@ -199,6 +199,59 @@ describe('sidebar project navigation', () => {
   )
 
   it(
+    'reopens the visible project if the final click fails after an intermediate selection',
+    async () => {
+      const fixture = await createE2eWorkbench('cleancode-sidebar-rollback')
+      resources.workbench = fixture
+      let page = await reopen()
+      await addProject('unavailable')
+      await addProject('intermediate')
+      await addProject('visible')
+      const directory = join(fixture.projectDirectory, 'visible')
+      const expectVisible = async (windowPage: Page) => {
+        await windowPage
+          .getByRole('button', { name: /visible · 切换项目/, pressed: true })
+          .waitFor()
+        await windowPage
+          .getByText(directory, { exact: true })
+          .and(windowPage.locator('.status-path'))
+          .waitFor()
+      }
+
+      // Simulate a stale tab. Both clicks must reach the renderer before the first IPC reply.
+      const selections = await page.evaluate(
+        async (projectDirectory) => {
+          await window.cleancode!.removeProject({ projectDirectory })
+          const selected = []
+          for (const name of ['intermediate', 'unavailable']) {
+            const tabs = document.querySelectorAll<HTMLButtonElement>('.project-switch__button')
+            const tab = Array.from(tabs).find((button) => button.textContent?.trim() === name)
+            if (!tab) throw new Error('Missing project tab: ' + name)
+            tab.click()
+            await Promise.resolve()
+            selected.push(
+              document
+                .querySelector('.project-switch__button[aria-pressed="true"]')
+                ?.textContent?.trim()
+            )
+          }
+          return selected
+        },
+        join(fixture.projectDirectory, 'unavailable')
+      )
+      expect(selections).toEqual(['intermediate', 'unavailable'])
+      await page.getByText('切换工作区失败', { exact: true }).first().waitFor()
+      await expectVisible(page)
+      await closeElectronApp(resources.electronApp!)
+      resources.electronApp = undefined
+      resources.page = undefined
+      page = await reopen()
+      await expectVisible(page)
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
     'refreshes unbound branches changed outside an open project on a return visit',
     async () => {
       const fixture = await createE2eWorkbench('cleancode-sidebar-git-refresh')

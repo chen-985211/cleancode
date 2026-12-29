@@ -76,6 +76,7 @@ export function useBranchWorkspaceActions({
   const currentSelectionAttemptRef = useRef<{
     readonly key: string
     readonly occurrenceId: string
+    skippedSelection?: { projectId: string; workspaceId: string }
   } | null>(null)
 
   useEffect(() => {
@@ -145,7 +146,11 @@ export function useBranchWorkspaceActions({
       }
 
       const occurrenceId = beginActionAttempt(key)
-      currentSelectionAttemptRef.current = { key, occurrenceId }
+      currentSelectionAttemptRef.current = {
+        key,
+        occurrenceId,
+        skippedSelection: previous?.skippedSelection
+      }
       return occurrenceId
     },
     [beginActionAttempt]
@@ -196,6 +201,48 @@ export function useBranchWorkspaceActions({
     [settleCurrentActionAttempt]
   )
 
+  // Main serializes selections. A superseded success still changes what a restart opens.
+  const rememberSkippedSelection = useCallback((workbench: WorkbenchSnapshot) => {
+    const pending = currentSelectionAttemptRef.current
+    if (pending) {
+      pending.skippedSelection = {
+        projectId: workbench.project.id,
+        workspaceId: workbench.graph.workspaceId
+      }
+    }
+  }, [])
+  const failSelection = useCallback(
+    async (
+      failure: Parameters<typeof publishActionError>[0]
+    ): Promise<WorkspaceSelectionResult> => {
+      const { key, occurrenceId } = failure
+      if (!isCurrentSelectionAttempt(key, occurrenceId)) return 'superseded'
+      const skipped = currentSelectionAttemptRef.current?.skippedSelection
+      const visible = currentWorkbenchRef.current
+      if (
+        skipped &&
+        visible &&
+        (skipped.projectId !== visible.project.id ||
+          skipped.workspaceId !== visible.graph.workspaceId)
+      ) {
+        try {
+          const restored = await window.cleancode?.switchBranchWorkspace({
+            projectDirectory: visible.project.directory,
+            workspaceId: visible.graph.workspaceId
+          })
+          if (restored) rememberSkippedSelection(restored)
+        } catch {
+          // IPC records both failures. Keep the user's original action as the notification.
+        }
+        if (!isCurrentSelectionAttempt(key, occurrenceId)) return 'superseded'
+      }
+      currentSelectionAttemptRef.current = null
+      publishActionError(failure)
+      return 'failed'
+    },
+    [isCurrentSelectionAttempt, publishActionError, rememberSkippedSelection]
+  )
+
   const selectWorkspaceWithResult = useCallback(
     async (
       workbench: WorkbenchSnapshot,
@@ -224,7 +271,10 @@ export function useBranchWorkspaceActions({
           workspaceId
         })
 
-        if (!isCurrentSelectionAttempt(key, occurrenceId)) return 'superseded'
+        if (!isCurrentSelectionAttempt(key, occurrenceId)) {
+          if (switchedWorkbench) rememberSkippedSelection(switchedWorkbench)
+          return 'superseded'
+        }
         if (switchedWorkbench) {
           window.dispatchEvent(new CustomEvent(manualWorkspaceSelectionBrowserEventName))
           clearCurrentBlockSelection()
@@ -233,16 +283,13 @@ export function useBranchWorkspaceActions({
         if (settleSelectionAttempt(key, occurrenceId)) dismissPublishedActionError(key)
         return switchedWorkbench ? 'selected' : 'failed'
       } catch (error) {
-        if (!isCurrentSelectionAttempt(key, occurrenceId)) return 'superseded'
-        currentSelectionAttemptRef.current = null
-        publishActionError({
+        return failSelection({
           error,
           fallbackKey: 'workspaceAction.selectFailed',
           key,
           occurrenceId,
           titleKey: 'workspaceAction.selectFailedTitle'
         })
-        return 'failed'
       }
     },
     [
@@ -250,8 +297,9 @@ export function useBranchWorkspaceActions({
       beginSelectionAttempt,
       currentWorkbench,
       dismissPublishedActionError,
+      failSelection,
       isCurrentSelectionAttempt,
-      publishActionError,
+      rememberSkippedSelection,
       replaceWorkbench,
       settleSelectionAttempt
     ]
@@ -401,6 +449,7 @@ export function useBranchWorkspaceActions({
           if ((appliedCheckoutEpochs.current.get(projectId) ?? 0) > epoch) return
           appliedCheckoutEpochs.current.set(projectId, epoch)
           if (!isCurrentSelectionAttempt(key, occurrenceId)) {
+            rememberSkippedSelection(checkedOutWorkbench)
             rememberCheckout(workbench, checkedOutWorkbench)
             return
           }
@@ -408,9 +457,7 @@ export function useBranchWorkspaceActions({
         }
         if (settleSelectionAttempt(key, occurrenceId)) dismissPublishedActionError(key)
       } catch (error) {
-        if (!isCurrentSelectionAttempt(key, occurrenceId)) return
-        currentSelectionAttemptRef.current = null
-        publishActionError({
+        await failSelection({
           error,
           fallbackKey: 'workspaceAction.checkoutFailed',
           key,
@@ -422,9 +469,10 @@ export function useBranchWorkspaceActions({
     [
       beginSelectionAttempt,
       dismissPublishedActionError,
+      failSelection,
       isCurrentSelectionAttempt,
-      publishActionError,
       rememberCheckout,
+      rememberSkippedSelection,
       replaceWorkbench,
       settleSelectionAttempt
     ]
