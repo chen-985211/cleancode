@@ -124,6 +124,28 @@ describe('terminal xterm raster target', () => {
     expect(onCostChange).toHaveBeenCalledOnce()
   })
 
+  it('retains the latest measured CSS size only for the attached viewport', () => {
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2)
+    const { target, viewport } = createAttachedTarget(intersectionObservers)
+    defineElementSize(viewport, 500, 300)
+    resizeObservers[0]?.emit()
+    expect(target.sizeForRetention(viewport)).toMatchObject({ width: 500, height: 300 })
+
+    target.detach(viewport, true)
+    const next = document.createElement('div')
+    defineElementSize(next, 640, 360)
+    expect(target.sizeForRetention(next)).toMatchObject({ width: 640, height: 360 })
+  })
+
+  it('measures on demand when the viewport was hidden at the last observation', () => {
+    const { target, viewport } = createAttachedTarget(intersectionObservers, {
+      width: 0,
+      height: 0
+    })
+    defineElementSize(viewport, 640, 360)
+    expect(target.sizeForRetention(viewport)).toMatchObject({ width: 640, height: 360 })
+  })
+
   it('shares canvas visibility, geometry, and window resize observation across terminal surfaces', () => {
     const addWindowListener = vi.spyOn(window, 'addEventListener')
     const removeWindowListener = vi.spyOn(window, 'removeEventListener')

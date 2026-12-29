@@ -426,7 +426,8 @@ class XtermTerminalSurface implements TerminalSurface {
     host.setAttribute('aria-hidden', 'true')
     // Keep the renderer connected and measurable without exposing pixels or keyboard input.
     // Opacity also lets xterm paint accepted background output before a hot reveal.
-    host.style.cssText = `position:fixed;left:0;top:0;opacity:0;pointer-events:none;contain:strict;width:${element.clientWidth}px;height:${element.clientHeight}px;`
+    const { width, height } = this.xtermRasterTarget.sizeForRetention(element)
+    host.style.cssText = `position:fixed;left:0;top:0;opacity:0;pointer-events:none;contain:strict;width:${width}px;height:${height}px;`
     document.body.append(host)
     this.retainedHost = host
     this.onInput = handlers.onInput

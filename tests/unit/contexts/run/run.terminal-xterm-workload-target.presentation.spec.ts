@@ -1,4 +1,4 @@
-import type { TerminalSnapshot } from '../../../../src/contexts/run/application/dto/TerminalModelSnapshot'
+import { createTerminalSnapshot } from '../../../fixtures/contexts/run/terminalSnapshot'
 import { createTerminalXtermSurface } from '../../../../src/contexts/run/presentation/terminal-surface/terminalXtermSurface'
 
 const xtermState = vi.hoisted(() => ({
@@ -164,6 +164,8 @@ describe('terminal xterm workload target', () => {
     })
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
+    const width = vi.spyOn(element, 'clientWidth', 'get').mockReturnValue(640)
+    const height = vi.spyOn(element, 'clientHeight', 'get').mockReturnValue(360)
     const next = document.createElement('div')
     document.body.append(element, next)
     const attachment = {
@@ -177,14 +179,20 @@ describe('terminal xterm workload target', () => {
       onSearchResultsChange: vi.fn()
     }
     surface.attach(attachment)
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     for (const callback of frames.splice(0)) callback(performance.now())
     xtermState.render?.({ start: 0, end: 23 })
     for (const callback of frames.splice(0)) callback(performance.now())
     const terminalElement = element.firstElementChild as HTMLElement
     const respond = vi.fn()
+    width.mockClear()
+    height.mockClear()
     expect(surface.retain?.({ onInput: respond, onRestoreRequired: vi.fn() })).toBe(true)
+    expect(width).not.toHaveBeenCalled()
+    expect(height).not.toHaveBeenCalled()
+    expect(terminalElement.closest<HTMLElement>('[inert]')?.style.width).toBe('640px')
+    expect(terminalElement.closest<HTMLElement>('[inert]')?.style.height).toBe('360px')
     element.remove()
     expect(terminalElement.isConnected).toBe(true)
     expect(terminalElement.closest('[inert]')).not.toBeNull()
@@ -229,7 +237,7 @@ describe('terminal xterm workload target', () => {
       onSearchResultsChange: vi.fn()
     })
     expect((element.firstElementChild as HTMLElement).style.opacity).toBe('0')
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     expect(element.dataset.terminalContentReady).toBe('false')
     await surface.workloadTarget?.runInitialization?.()
     for (const callback of frames.splice(0)) callback(performance.now())
@@ -260,7 +268,7 @@ describe('terminal xterm workload target', () => {
       onRestoreRequired: vi.fn(),
       onSearchResultsChange: vi.fn()
     })
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     for (const callback of frames.splice(0)) callback(performance.now())
     xtermState.render?.({ start: 0, end: 23 })
@@ -290,7 +298,7 @@ describe('terminal xterm workload target', () => {
       onSearchResultsChange: vi.fn()
     })
     surface.write({ sequence: 1, data: 'accepted during attach' })
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     for (const callback of frames.splice(0)) callback(performance.now())
     xtermState.render?.({ start: 0, end: 23 })
@@ -332,7 +340,7 @@ describe('terminal xterm workload target', () => {
       onRestoreRequired: vi.fn(),
       onSearchResultsChange: vi.fn()
     })
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     flushFrames()
     xtermState.render?.({ start: 0, end: 23 })
@@ -345,9 +353,9 @@ describe('terminal xterm workload target', () => {
 
   it('reconciles a changed authoritative screen even when output sequence and dimensions match', async () => {
     const surface = createTerminalXtermSurface('dark')
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     xtermState.terminals[0]!.write.mockClear()
-    await surface.restore({ ...createSnapshot(), content: 'screen changed by resize' })
+    await surface.restore({ ...createTerminalSnapshot(), content: 'screen changed by resize' })
     expect(xtermState.terminals[0]!.write).toHaveBeenCalledWith(
       'screen changed by resize',
       expect.any(Function)
@@ -357,12 +365,12 @@ describe('terminal xterm workload target', () => {
 
   it('keeps the parsed buffer on an unchanged authoritative snapshot after reuse', async () => {
     const surface = createTerminalXtermSurface('dark')
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     const terminal = xtermState.terminals[0]!
     terminal.write.mockClear()
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     expect(terminal.write).not.toHaveBeenCalled()
-    await surface.restore({ ...createSnapshot(), sequence: 1, content: 'new output' })
+    await surface.restore({ ...createTerminalSnapshot(), sequence: 1, content: 'new output' })
     expect(terminal.write).toHaveBeenCalledWith('new output', expect.any(Function))
     surface.dispose()
   })
@@ -381,7 +389,7 @@ describe('terminal xterm workload target', () => {
       onRestoreRequired: vi.fn(),
       onSearchResultsChange: vi.fn()
     })
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     const terminal = xtermState.terminals[0]!
 
     expect(surface.workloadTarget?.hasPendingInitialization?.()).toBe(true)
@@ -402,7 +410,7 @@ describe('terminal xterm workload target', () => {
 
   it('notifies the scheduler only when drainable output availability changes', async () => {
     const surface = createTerminalXtermSurface('dark')
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     const onPendingOutputChange = vi.fn()
     const unsubscribe = surface.workloadTarget?.onOutputPendingChange(onPendingOutputChange)
 
@@ -417,7 +425,7 @@ describe('terminal xterm workload target', () => {
 
   it('checks the UTF-8 byte length of the queue head without consuming or skipping it', async () => {
     const surface = createTerminalXtermSurface('dark')
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     const target = surface.workloadTarget!
     const data = '界'.repeat(2048)
     surface.write({ sequence: 1, data })
@@ -437,7 +445,7 @@ describe('terminal xterm workload target', () => {
 
   it('reports output as settled only after xterm consumes the final queued write', async () => {
     const surface = createTerminalXtermSurface('dark')
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     const terminal = xtermState.terminals[0]!
     const onOutputSettled = vi.fn()
     const unsubscribe = surface.onOutputSettled(onOutputSettled)
@@ -549,7 +557,7 @@ describe('terminal xterm workload target', () => {
       onSearchResultsChange: vi.fn()
     }
     surface.attach(attachment)
-    await surface.restore(createSnapshot())
+    await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     flushFrames()
     xtermState.render?.({ start: 0, end: 23 })
@@ -660,41 +668,3 @@ describe('terminal xterm workload target', () => {
     surface.dispose()
   })
 })
-
-function createSnapshot(): TerminalSnapshot {
-  return {
-    content: '',
-    dimensions: { columns: 80, rows: 24 },
-    identity: {
-      blockId: 'terminal-1',
-      generation: 1,
-      gitBranch: 'main',
-      projectDirectory: '/tmp/project',
-      projectId: 'project-1',
-      runId: 'run-1',
-      sessionId: 'session-1',
-      workspaceDirectory: '/tmp/project',
-      workspaceId: 'main'
-    },
-    modes: {
-      applicationCursorKeysMode: false,
-      applicationKeypadMode: false,
-      bracketedPasteMode: false,
-      insertMode: false,
-      mouseTrackingMode: 'none',
-      originMode: false,
-      reverseWraparoundMode: false,
-      sendFocusMode: false,
-      synchronizedOutputMode: false,
-      wraparoundMode: true
-    },
-    restoreMarker: { sequence: 0, viewId: 'view-1' },
-    scrollbackRows: 1000,
-    sequence: 0,
-    terminalSourceTheme: 'dark',
-    title: '',
-    transcript: '',
-    unicodeVersion: '11',
-    workingDirectory: '/tmp/project'
-  }
-}
