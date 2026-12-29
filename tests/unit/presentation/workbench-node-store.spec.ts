@@ -6,6 +6,27 @@ import {
 } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 
 describe('workbench node store', () => {
+  it('projects each workspace once on a round trip without reusing stale selection or writers', () => {
+    const main = { projectId: 'project', workspaceId: 'main' }
+    const renderCanvas = vi.fn()
+    const view = renderHook(
+      (scope: typeof main) => {
+        const store = useWorkspaceNodeStore(scope)
+        renderCanvas(scope.workspaceId)
+        return store
+      },
+      { initialProps: main }
+    )
+    const firstVisit = view.result.current
+    firstVisit.selection.select({ id: 'terminal-1', type: 'terminal' })
+    view.rerender({ ...main, workspaceId: 'branch' })
+    view.rerender(main)
+    firstVisit.setNodes([{ id: 'terminal-1', type: 'terminal', data: {} } as WorkbenchFlowNode])
+    expect(view.result.current.selection.get()).toEqual({})
+    expect(view.result.current.getNodes()).toEqual([])
+    expect(renderCanvas.mock.calls).toEqual([['main'], ['branch'], ['main']])
+  })
+
   it('isolates selection and pending projections by both project and workspace', () => {
     const initial = { projectId: 'project', workspaceId: 'main' }
     const view = renderHook((scope: typeof initial) => useWorkspaceNodeStore(scope), {

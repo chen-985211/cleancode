@@ -161,8 +161,19 @@ export function useAgentToolApprovals({
   )
 
   return useMemo(
-    () => ({ approvals, approve, clearForAgent, dismiss, locate, reject }),
-    [approvals, approve, clearForAgent, dismiss, locate, reject]
+    () => ({
+      // The new canvas reads this projection before layout effects clear the previous scope.
+      approvals: approvals.filter(
+        ({ request }) =>
+          request.projectDirectory === projectDirectory && request.workspaceId === workspaceId
+      ),
+      approve,
+      clearForAgent,
+      dismiss,
+      locate,
+      reject
+    }),
+    [approvals, approve, clearForAgent, dismiss, locate, projectDirectory, reject, workspaceId]
   )
 }
 

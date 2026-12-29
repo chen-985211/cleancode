@@ -1,10 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { StrictMode, type PropsWithChildren } from 'react'
+import { StrictMode, useLayoutEffect, type PropsWithChildren } from 'react'
 
 import type { AgentToolApprovalRequest } from '../../../src/contexts/agent/application/dto/AgentSessionProtocol'
 import { AgentSessionBindingContext } from '../../../src/presentation/app-shell/coordinators/agentSessionBindingContext'
 import { AgentSessionBindingStore } from '../../../src/presentation/app-shell/coordinators/agentSessionBindingStore'
 import { useAgentSessionAttachment } from '../../../src/presentation/app-shell/coordinators/useAgentSessionAttachment'
+import type { AgentTerminalMeasurement } from '../../../src/presentation/app-shell/workbench/nodes/agent/agentConsoleModel'
 import { useAgentToolApprovals } from '../../../src/presentation/app-shell/coordinators/useAgentToolApprovals'
 import {
   createAgentSessionSnapshot,
@@ -13,7 +14,62 @@ import {
 } from '../../fixtures/presentation/appShellFixtures'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   Object.defineProperty(window, 'cleancode', { configurable: true, value: undefined })
+})
+
+it('keeps a retained Agent ready while the reconnected terminal reports its size', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
+  const fixture = createFixture()
+  const { result } = renderHook(fixture.useWorkspace, {
+    initialProps: { workspaceId: 'main' },
+    wrapper: fixture.wrapper
+  })
+  const operation = result.current.attachment.operation
+  expect(operation.status).toBe('idle')
+  expect(result.current.attachment.session).toBe(fixture.sessions.main)
+  fixture.dimensionsRef.current = { workspaceKey: 'main', dimensions: { columns: 121, rows: 36 } }
+  act(() => result.current.attachment.onTerminalMeasured())
+  expect(result.current.attachment.operation).toBe(operation)
+  expect(fixture.api.attachAgentSession).not.toHaveBeenCalled()
+})
+
+it('only starts a retained Agent restart once the destination supplies its own dimensions', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
+  const fixture = createFixture()
+  const { result } = renderHook(fixture.useWorkspace, {
+    initialProps: { workspaceId: 'main' },
+    wrapper: fixture.wrapper
+  })
+  fixture.dimensionsRef.current = { workspaceKey: 'other', dimensions: { columns: 40, rows: 8 } }
+  act(() => result.current.attachment.requestRestart('new'))
+  expect(fixture.api.attachAgentSession).not.toHaveBeenCalled()
+  expect(result.current.attachment.operation.status).toBe('measuring')
+  fixture.dimensionsRef.current = { workspaceKey: 'main', dimensions: { columns: 121, rows: 36 } }
+  await act(async () => result.current.attachment.onTerminalMeasured())
+  expect(fixture.api.attachAgentSession).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ workspaceId: 'main', restartMode: 'new', columns: 121, rows: 36 })
+  )
+})
+
+it('never projects a pending approval into the first frame of a different workspace', () => {
+  const fixture = createFixture()
+  const otherFrames: number[] = []
+  const { rerender, result } = renderHook(
+    (workspaceId: string) => {
+      const { approvals } = fixture.useWorkspace({ workspaceId })
+      useLayoutEffect(() => {
+        if (workspaceId === 'other') otherFrames.push(approvals.approvals.length)
+      }, [approvals, workspaceId])
+      return approvals.approvals
+    },
+    { initialProps: 'main', wrapper: fixture.wrapper }
+  )
+  act(() => fixture.requestApproval())
+  expect(result.current).toHaveLength(1)
+  rerender('other')
+  expect(otherFrames[0]).toBe(0)
+  expect(result.current).toHaveLength(0)
 })
 
 it.each(['before leaving', 'while hidden'] as const)(
@@ -79,7 +135,7 @@ function createFixture() {
   const listeners = new Set<(request: AgentToolApprovalRequest) => void>()
   const pending = new Map<string, AgentToolApprovalRequest>()
   const workbench = createWorkbenchSnapshot('/repo/app', 'app')
-  const dimensionsRef = { current: null }
+  const dimensionsRef: { current: AgentTerminalMeasurement | null } = { current: null }
   const reactFlowInstanceRef = { current: null }
   const setCurrentGraph = vi.fn()
   const store = new AgentSessionBindingStore({ hasRetained: () => true, forget: vi.fn() })
@@ -162,6 +218,7 @@ function createFixture() {
   Object.defineProperty(window, 'cleancode', { configurable: true, value: api })
   return {
     api,
+    dimensionsRef,
     request,
     requestApproval: () => {
       pending.set(request.approvalId, request)
@@ -181,8 +238,7 @@ function createFixture() {
         currentWorkbench: workbench,
         currentWorkspace: { ...workbench.project.workspaces[0]!, workspaceId },
         currentWorkspaceKey: workspaceId,
-        dimensionsRef,
-        measuredTerminalKey: workspaceId
+        dimensionsRef
       })
     }),
     wrapper: ({ children }: PropsWithChildren) => (

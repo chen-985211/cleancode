@@ -45,6 +45,7 @@ export interface WorkbenchCanvasProps {
   readonly currentWorkbench: WorkbenchSnapshot | null
   readonly currentWorkspace: CurrentWorkspace | undefined
   readonly notifications?: AppNotificationController
+  readonly initialNodes?: WorkbenchFlowNode[]
   readonly nodeStore: WorkbenchNodeStore
   readonly nodeTypes: NodeTypes
   readonly canvasSizeRef?: MutableRefObject<{ width: number; height: number }>

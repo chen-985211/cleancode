@@ -8,6 +8,19 @@ interface RetainableSurface {
 const retainedSurfaceLimit = 6
 const retainedSurfaceLifetimeMs = 5 * 60_000
 
+/** Keep xterm painting accepted output at its last size without exposing pixels or input. */
+export function createRetainedTerminalHost(
+  document: Document,
+  { width, height }: { width: number; height: number }
+): HTMLDivElement {
+  const host = document.createElement('div')
+  host.setAttribute('inert', '')
+  host.setAttribute('aria-hidden', 'true')
+  host.style.cssText = `position:fixed;left:0;top:0;opacity:0;pointer-events:none;contain:strict;width:${width}px;height:${height}px;`
+  document.body.append(host)
+  return host
+}
+
 interface RetainedSurface<Surface> {
   readonly surface: Surface
   readonly timer: ReturnType<typeof setTimeout>

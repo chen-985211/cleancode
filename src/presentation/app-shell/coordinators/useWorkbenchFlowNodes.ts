@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type Dispatch,
@@ -100,7 +101,7 @@ export function useWorkbenchFlowNodes({
   onRenameAgent,
   onResizeAgent,
   onSelectAgent
-}: UseWorkbenchFlowNodesInput): void {
+}: UseWorkbenchFlowNodesInput): WorkbenchFlowNode[] {
   // Agent disposal can publish its final runtime event before the graph loses the node.
   const [pendingAgentRemovals, setPendingAgentRemovals] = useState<
     Pick<WorkspaceAgentSnapshot, 'agentId' | 'projectId' | 'workspaceId'>[]
@@ -119,7 +120,6 @@ export function useWorkbenchFlowNodes({
     [onRemoveAgent]
   )
   const previousGraphKeyRef = useRef<string | null>(null)
-  const agentToolApprovalsRef = useRef(agentToolApprovals)
   const activeObjectEntrancesRef = useRef(new Map<string, WorkbenchObjectMotion>())
   const exitingObjectNodesRef = useRef(new Map<string, WorkbenchFlowNode>())
   const parkedCollapsedMemberNodesRef = useRef(new Map<string, WorkbenchFlowNode>())
@@ -180,77 +180,112 @@ export function useWorkbenchFlowNodes({
   )
 
   useLayoutEffect(() => {
-    agentToolApprovalsRef.current = agentToolApprovals
     setNodes((currentNodes) =>
       projectAgentApprovalsOntoNodes(currentNodes, agentToolApprovals, graph)
     )
   }, [agentToolApprovals, graph, setNodes])
 
+  // Compute the destination once for both the first canvas render and the store handoff.
+  const source = useMemo(() => {
+    const terminalNodeTemplates = createTerminalFlowNodes({
+      approvalNodeIntents: createAgentApprovalNodeIntents(agentToolApprovals.approvals, graph),
+      graph,
+      handlers,
+      hoveredTerminalBlockId,
+      activeWorkflowRunIdByRootBlockId,
+      stoppingWorkflowRunIds,
+      launchCommandEditRequest,
+      editingTerminalGroupId,
+      selectedTerminalBlockIds,
+      selectedTerminalGroupId,
+      terminalStateStore,
+      includeCollapsedMembers: true,
+      workflowBuildPresentation: terminalWorkflowBuildPresentation,
+      workflowNodeStates
+    })
+    const collapsedGraphMemberIds = new Set(
+      (graph?.terminalGroups ?? [])
+        .filter((group) => group.isCollapsed)
+        .flatMap((group) => group.memberBlockIds)
+    )
+    const terminalNodes = terminalNodeTemplates.filter(
+      (node) => node.type !== 'terminal' || !collapsedGraphMemberIds.has(node.id)
+    )
+    const agents = resolveWorkspaceAgents(currentWorkbench)
+    const nextNodes = [
+      ...agents.map((agent) =>
+        createAgentConsoleFlowNode({
+          agent,
+          approvalController: agentToolApprovals,
+          currentWorkbench,
+          currentWorkspace: currentWorkspace ?? null,
+          isRemovalPending: pendingAgentRemovals.some(
+            (entry) =>
+              entry.agentId === agent.agentId &&
+              entry.projectId === agent.projectId &&
+              entry.workspaceId === agent.workspaceId
+          ),
+          isSelected: selectedAgentId === agent.agentId,
+          onGraphUpdated: onAgentGraphUpdated,
+          onMcpCapabilityChange,
+          onRemove: removeAgent,
+          onRename: onRenameAgent,
+          onResize: onResizeAgent,
+          onSelect: onSelectAgent
+        })
+      ),
+      ...terminalNodes
+    ]
+    return {
+      terminalNodeTemplates,
+      nextNodes: nextNodes.filter(
+        ({ data }) =>
+          data.identity.projectId === graph?.projectId &&
+          data.identity.workspaceId === graph.workspaceId
+      )
+    }
+  }, [
+    agentToolApprovals,
+    currentWorkbench,
+    currentWorkspace,
+    graph,
+    handlers,
+    hoveredTerminalBlockId,
+    activeWorkflowRunIdByRootBlockId,
+    stoppingWorkflowRunIds,
+    launchCommandEditRequest,
+    selectedAgentId,
+    editingTerminalGroupId,
+    isTerminalGroupSelectionMode,
+    selectedTerminalBlockIds,
+    selectedTerminalGroupId,
+    onAgentGraphUpdated,
+    terminalStateStore,
+    workflowNodeStates,
+    terminalWorkflowBuildPresentation,
+    pendingAgentRemovals,
+    removeAgent,
+    onMcpCapabilityChange,
+    onRenameAgent,
+    onResizeAgent,
+    onSelectAgent
+  ])
+
   useEffect(() => {
-    const currentAgentToolApprovals = agentToolApprovalsRef.current
     const graphKey = graph ? JSON.stringify([graph.projectId, graph.workspaceId, graph.id]) : null
     const isContinuingGraph = previousGraphKeyRef.current === graphKey
     previousGraphKeyRef.current = graphKey
 
+    const { terminalNodeTemplates, nextNodes } = source
+    setNodeTemplates?.(terminalNodeTemplates)
+    if (!isContinuingGraph) {
+      activeObjectEntrancesRef.current.clear()
+      exitingObjectNodesRef.current.clear()
+      parkedCollapsedMemberNodesRef.current.clear()
+    }
+
     const projectWorkspace = (currentNodes: WorkbenchFlowNode[]) => {
-      const terminalNodeTemplates = createTerminalFlowNodes({
-        approvalNodeIntents: createAgentApprovalNodeIntents(
-          currentAgentToolApprovals.approvals,
-          graph
-        ),
-        graph,
-        handlers,
-        hoveredTerminalBlockId,
-        activeWorkflowRunIdByRootBlockId,
-        stoppingWorkflowRunIds,
-        launchCommandEditRequest,
-        editingTerminalGroupId,
-        selectedTerminalBlockIds,
-        selectedTerminalGroupId,
-        terminalStateStore,
-        includeCollapsedMembers: true,
-        workflowBuildPresentation: terminalWorkflowBuildPresentation,
-        workflowNodeStates
-      })
-      setNodeTemplates?.(terminalNodeTemplates)
-      const collapsedGraphMemberIds = new Set(
-        (graph?.terminalGroups ?? [])
-          .filter((group) => group.isCollapsed)
-          .flatMap((group) => group.memberBlockIds)
-      )
-      const terminalNodes = terminalNodeTemplates.filter(
-        (node) => node.type !== 'terminal' || !collapsedGraphMemberIds.has(node.id)
-      )
-      const agents = resolveWorkspaceAgents(currentWorkbench)
-      const nextNodes = [
-        ...agents.map((agent) =>
-          createAgentConsoleFlowNode({
-            agent,
-            approvalController: currentAgentToolApprovals,
-            currentWorkbench,
-            currentWorkspace: currentWorkspace ?? null,
-            isRemovalPending: pendingAgentRemovals.some(
-              (entry) =>
-                entry.agentId === agent.agentId &&
-                entry.projectId === agent.projectId &&
-                entry.workspaceId === agent.workspaceId
-            ),
-            isSelected: selectedAgentId === agent.agentId,
-            onGraphUpdated: onAgentGraphUpdated,
-            onMcpCapabilityChange,
-            onRemove: removeAgent,
-            onRename: onRenameAgent,
-            onResize: onResizeAgent,
-            onSelect: onSelectAgent
-          })
-        ),
-        ...terminalNodes
-      ]
-      if (!isContinuingGraph) {
-        activeObjectEntrancesRef.current.clear()
-        exitingObjectNodesRef.current.clear()
-        parkedCollapsedMemberNodesRef.current.clear()
-      } else {
+      if (isContinuingGraph) {
         const terminalTemplatesById = new Map(
           terminalNodeTemplates
             .filter((node) => node.type === 'terminal')
@@ -355,41 +390,24 @@ export function useWorkbenchFlowNodes({
       return nodesWithExits
     }
     setNodes((nodes) =>
-      refreshWorkbenchNodeSource(nodes, graph, 'workbench', projectWorkspace, {
-        preserveLayout: isContinuingGraph,
-        protectedNodeIds: protectedLayoutNodeIds
-      })
+      !isContinuingGraph && !nodes.length
+        ? nextNodes
+        : refreshWorkbenchNodeSource(nodes, graph, 'workbench', projectWorkspace, {
+            preserveLayout: isContinuingGraph,
+            protectedNodeIds: protectedLayoutNodeIds
+          })
     )
   }, [
+    source,
     setNodeTemplates,
     canvasArrangementMotion,
-    currentWorkbench,
-    currentWorkspace,
     completeObjectMotion,
     graph,
-    handlers,
-    hoveredTerminalBlockId,
-    activeWorkflowRunIdByRootBlockId,
-    stoppingWorkflowRunIds,
-    launchCommandEditRequest,
-    selectedAgentId,
-    editingTerminalGroupId,
-    isTerminalGroupSelectionMode,
-    selectedTerminalBlockIds,
-    selectedTerminalGroupId,
     protectedLayoutNodeIds,
-    onAgentGraphUpdated,
-    setNodes,
-    terminalStateStore,
-    workflowNodeStates,
-    terminalWorkflowBuildPresentation,
-    pendingAgentRemovals,
-    removeAgent,
-    onMcpCapabilityChange,
-    onRenameAgent,
-    onResizeAgent,
-    onSelectAgent
+    setNodes
   ])
+
+  return source.nextNodes
 }
 
 function parkCollapsedTerminalNode(node: WorkbenchFlowNode): WorkbenchFlowNode {

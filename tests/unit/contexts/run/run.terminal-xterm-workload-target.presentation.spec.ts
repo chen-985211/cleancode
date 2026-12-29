@@ -202,17 +202,28 @@ describe('terminal xterm workload target', () => {
     expect(respond).toHaveBeenCalledOnce()
     const writes = xtermState.terminals[0]!.write.mock.calls.length
     // The new host gets its final dimensions when the retained viewport returns.
-    vi.spyOn(next, 'clientWidth', 'get').mockImplementation(() =>
-      next.contains(terminalElement) ? 480 : 0
-    )
+    const measure = vi
+      .spyOn(next, 'clientWidth', 'get')
+      .mockImplementation(() => (next.contains(terminalElement) ? 480 : 0))
     vi.spyOn(next, 'clientHeight', 'get').mockReturnValue(300)
     surface.attach({ ...attachment, element: next, resume: true })
-    expect(surface.rasterTarget?.getRasterCost(1)).toBe(480 * 300)
     expect(next.firstElementChild).toBe(terminalElement)
+    // Sibling viewports can move in the same commit before any layout read.
+    expect(measure).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(surface.rasterTarget?.getRasterCost(1)).toBe(480 * 300)
     expect(next.dataset.terminalContentReady).toBe('true')
     expect(terminalElement.style.opacity).toBe('')
     expect(xtermState.terminals[0]!.write).toHaveBeenCalledTimes(writes)
     expect(terminalElement.closest('[inert]')).toBeNull()
+
+    // An interrupted return must never fit the outgoing view or notify its old writer.
+    expect(surface.retain?.({ onInput: respond, onRestoreRequired: vi.fn() })).toBe(true)
+    const onDimensionsChange = vi.fn()
+    surface.attach({ ...attachment, element: next, resume: true, onDimensionsChange })
+    surface.detach(next)
+    await Promise.resolve()
+    expect(onDimensionsChange).not.toHaveBeenCalled()
     surface.dispose()
     next.remove()
   })

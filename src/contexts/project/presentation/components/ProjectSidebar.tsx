@@ -159,19 +159,29 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     // The old trigger may have been replaced. Don't take focus back from another surface.
     if (
       requested === current &&
+      selected !== document.activeElement &&
       (document.activeElement === document.body || picker.contains(document.activeElement))
     ) {
       selected?.focus({ preventScroll: true })
     }
-    if (picker.scrollHeight > picker.clientHeight) selected?.scrollIntoView?.({ block: 'nearest' })
+    if (!selected) return
+    // Let the canvas and the sidebar finish committing before reading layout.
+    const frame = requestAnimationFrame(() => {
+      if (picker.scrollHeight > picker.clientHeight) selected.scrollIntoView?.({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [current, isCollapsed, projectsOpen, style])
   useLayoutEffect(() => {
     if (isCollapsed || !projectsOpen) return
     const list = projectListRef.current
-    const target =
-      list?.querySelector('.sidebar-session[aria-current="true"]') ??
-      list?.querySelector('[aria-current="page"]')
-    target?.scrollIntoView?.({ block: 'nearest' })
+    if (!list) return
+    const frame = requestAnimationFrame(() => {
+      const target =
+        list.querySelector('.sidebar-session[aria-current="true"]') ??
+        list.querySelector('[aria-current="page"]')
+      target?.scrollIntoView?.({ block: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [current, selection, isCollapsed, projectsOpen, style])
 
   const selectProject = (item: T) => {

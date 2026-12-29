@@ -474,7 +474,7 @@ export function AppShell({
       writeTerminalImmediately
     ]
   )
-  useWorkbenchFlowNodes({
+  const initialNodes = useWorkbenchFlowNodes({
     setNodeTemplates: nodeStore.setNodeTemplates,
     agentToolApprovals,
     canvasArrangementMotion: canvasArrangement.motionChoreography,
@@ -629,7 +629,7 @@ export function AppShell({
           currentWorkbench={currentWorkbench}
           currentWorkspace={currentWorkspace}
           notifications={notifications}
-          nodeStore={nodeStore}
+          {...{ nodeStore, initialNodes }}
           nodeTypes={workbenchNodeTypes}
           canvasSizeRef={canvasSizeRef}
           canvasLeftInset={isProjectSidebarCollapsed ? 0 : projectSidebarExpandedWidth}

@@ -199,6 +199,30 @@ describe('sidebar project and session views', () => {
     expect(background()).toBeNull()
   })
 
+  it('only scrolls the latest confirmed selection in the next frame without retaking focus', async () => {
+    const { props, rerender, container } = setup()
+    const picker = container.querySelector('.project-switch')!
+    const measure = vi.fn(() => 260)
+    Object.defineProperty(picker, 'scrollHeight', { get: measure })
+    const tools = button('tools')
+    const cli = button('cli')
+    const scrollTools = vi.fn()
+    const scrollCli = vi.fn()
+    tools.scrollIntoView = scrollTools
+    cli.scrollIntoView = scrollCli
+    tools.focus()
+    fireEvent.click(tools)
+    rerender(<ProjectSidebar {...props} currentWorkbench={workbenches[2]} />)
+    expect(tools).toHaveFocus()
+    rerender(<ProjectSidebar {...props} currentWorkbench={workbenches[3]} />)
+    expect(measure).not.toHaveBeenCalled()
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    expect(measure).toHaveBeenCalledTimes(1)
+    expect(scrollTools).not.toHaveBeenCalled()
+    expect(scrollCli).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(tools).toHaveFocus()
+  })
+
   it('anchors directly without layout reads or animation when motion is reduced', () => {
     const preference = vi.spyOn(motionPreferenceStore, 'getSnapshot').mockReturnValue(true)
     try {

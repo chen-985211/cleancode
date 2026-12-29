@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
+import { useMemo, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 
 import type { WorkbenchFlowNode } from '../../types/workbenchFlowNode'
 import { createWorkbenchSelectionState, projectWorkbenchSelection } from './workbenchSelectionState'
@@ -17,8 +17,11 @@ export interface WorkbenchNodeStore {
   readonly subscribe: (listener: () => void) => () => void
 }
 
+// Distinguish a new visit from an intentionally empty projection (e.g. after deletion).
+const awaitingProjection: WorkbenchFlowNode[] = []
+
 export function createWorkbenchNodeStore(
-  initialNodes: WorkbenchFlowNode[] = []
+  initialNodes: WorkbenchFlowNode[] = awaitingProjection
 ): WorkbenchNodeStore {
   let nodes = initialNodes
   let templates = new Map(initialNodes.map((node) => [node.id, node]))
@@ -56,19 +59,20 @@ export function createWorkbenchNodeStore(
   }
 }
 
-export function useWorkbenchNodes(store: WorkbenchNodeStore): WorkbenchFlowNode[] {
-  return useSyncExternalStore(store.subscribe, store.getNodes, store.getNodes)
+export function useWorkbenchNodes(
+  store: WorkbenchNodeStore,
+  initialNodes?: WorkbenchFlowNode[]
+): WorkbenchFlowNode[] {
+  const read = () => {
+    const nodes = store.getNodes()
+    return nodes === awaitingProjection && initialNodes ? initialNodes : nodes
+  }
+  return useSyncExternalStore(store.subscribe, read, read)
 }
 
 export function useWorkspaceNodeStore(
   scope: Pick<WorkbenchFlowNode['data']['identity'], 'projectId' | 'workspaceId'> | undefined
 ): WorkbenchNodeStore {
-  const key = JSON.stringify([scope?.projectId, scope?.workspaceId])
-  const [current, setCurrent] = useState(() => ({ key, store: createWorkbenchNodeStore() }))
-  if (current.key === key) return current.store
-
-  // Callbacks already in flight keep writing to their originating store.
-  const next = { key, store: createWorkbenchNodeStore() }
-  setCurrent(next)
-  return next.store
+  // A new visit owns new writers, even on A → B → A. Derive it without restarting AppShell.
+  return useMemo(() => createWorkbenchNodeStore(), [scope?.projectId, scope?.workspaceId])
 }

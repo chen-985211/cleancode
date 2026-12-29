@@ -2,6 +2,7 @@ import { watchSelection } from './inputPreferences'
 import { displayOptions, watchTerminalDisplay } from './terminalDisplay'
 import { TerminalFilePreviews } from './terminalFilePreviews'
 import { TerminalSurfacePresentation } from './terminalSurfacePresentation'
+import { createRetainedTerminalHost } from './terminalSurfaceRetention'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -209,16 +210,22 @@ class XtermTerminalSurface implements TerminalSurface {
     this.retainedHost?.remove()
     this.retainedHost = null
     if (!resume || !this.isOutputSettled()) this.presentation.conceal()
-    // On a hot return, measure the adopted viewport and fit it in the same layout pass.
-    if (resume) this.xtermRasterTarget.attach(attachment.element)
-    this.fitAndReportDimensions()
-    if (resume) this.terminal.refresh(0, this.terminal.rows - 1)
+    if (!resume) this.fitAndReportDimensions()
     this.stopDisplay?.()
     this.selectionCopy?.dispose()
     this.selectionCopy = watchSelection(this.terminal)
     this.stopDisplay = watchTerminalDisplay(this.terminal, this.requestFitAndReportDimensions)
-    this.resizeObserver = new ResizeObserver(this.requestFitAndReportDimensions)
-    this.resizeObserver.observe(attachment.element)
+    const observer = new ResizeObserver(this.requestFitAndReportDimensions)
+    this.resizeObserver = observer
+    observer.observe(attachment.element)
+    if (!resume) return
+    // Move all retained viewports first. Measure once the commit is complete, before paint.
+    queueMicrotask(() => {
+      if (this.resizeObserver !== observer) return
+      this.xtermRasterTarget.attach(attachment.element)
+      this.fitAndReportDimensions()
+      this.terminal.refresh(0, this.terminal.rows - 1)
+    })
   }
   detach(element: HTMLDivElement, preserve = false): void {
     if (this.element !== element) return
@@ -421,14 +428,8 @@ class XtermTerminalSurface implements TerminalSurface {
     const element = this.element
     if (!element || !this.hasSnapshot || this.isRestoring || !this.isRendererActivationSettled)
       return false
-    const host = document.createElement('div')
-    host.setAttribute('inert', '')
-    host.setAttribute('aria-hidden', 'true')
-    // Keep the renderer connected and measurable without exposing pixels or keyboard input.
-    // Opacity also lets xterm paint accepted background output before a hot reveal.
-    const { width, height } = this.xtermRasterTarget.sizeForRetention(element)
-    host.style.cssText = `position:fixed;left:0;top:0;opacity:0;pointer-events:none;contain:strict;width:${width}px;height:${height}px;`
-    document.body.append(host)
+    const size = this.xtermRasterTarget.sizeForRetention(element)
+    const host = createRetainedTerminalHost(element.ownerDocument, size)
     this.retainedHost = host
     this.onInput = handlers.onInput
     this.onRestoreRequired = handlers.onRestoreRequired

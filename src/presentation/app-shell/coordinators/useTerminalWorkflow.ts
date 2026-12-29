@@ -1,7 +1,7 @@
 import { sendAlert, setNotificationScope } from '../../shared/notifications/alertPreferences'
 import { workflowAlert } from '../context-adapters/run/workflowAlerts'
 import type { Connection, Edge } from '@xyflow/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import type {
   TerminalBlockSnapshot,
@@ -26,6 +26,9 @@ import { readTerminalSourceTheme } from '../../../contexts/run/presentation/term
 
 type CurrentWorkspace = WorkbenchSnapshot['project']['workspaces'][number]
 
+const emptyRuns: readonly WorkflowRunSnapshot[] = []
+const emptyStoppingRunIds: readonly string[] = []
+
 interface UseTerminalWorkflowInput {
   readonly currentWorkbench: WorkbenchSnapshot | null
   readonly currentWorkspace: CurrentWorkspace | undefined
@@ -42,13 +45,29 @@ export function useTerminalWorkflow({
   setCurrentGraph
 }: UseTerminalWorkflowInput) {
   const { t } = useI18n()
-  const [runs, setRuns] = useState<readonly WorkflowRunSnapshot[]>([])
-  const [stoppingRunIds, setStoppingRunIds] = useState<readonly string[]>([])
-  const stoppingRunIdsRef = useRef(new Set<string>())
+  const [reportedRuns, setRuns] = useState(emptyRuns)
+  const [reportedStops, setStoppingRunIds] = useState(emptyStoppingRunIds)
   const graphId = currentWorkbench?.graph.id ?? null
   const projectId = currentWorkbench?.project.id ?? null
   const projectDirectory = currentWorkbench?.project.directory ?? null
   const workspaceId = currentWorkspace?.workspaceId ?? null
+  // Node projection reads this render before the old subscription is released.
+  const belongsToWorkspace = reportedRuns.every(
+    (run) =>
+      run.projectId === projectId && run.workspaceId === workspaceId && run.graphId === graphId
+  )
+  const runs = belongsToWorkspace ? reportedRuns : emptyRuns
+  const stoppingRunIds = belongsToWorkspace ? reportedStops : emptyStoppingRunIds
+  const visit = useMemo(
+    () => ({ active: false, stopping: new Set<string>() }),
+    [graphId, projectDirectory, projectId, workspaceId]
+  )
+  useLayoutEffect(() => {
+    visit.active = true
+    return () => {
+      visit.active = false
+    }
+  }, [visit])
   const { notify } = notifications
   const seen = useRef(new Set<string>())
   const translate = useRef(t)
@@ -62,8 +81,8 @@ export function useTerminalWorkflow({
 
   useEffect(() => {
     const api = window.cleancode
-    stoppingRunIdsRef.current.clear()
-    setStoppingRunIds([])
+    setStoppingRunIds(emptyStoppingRunIds)
+    setRuns(emptyRuns)
 
     if (
       !api ||
@@ -73,13 +92,11 @@ export function useTerminalWorkflow({
       typeof api.onTerminalWorkflowEvent !== 'function' ||
       typeof api.getTerminalWorkflows !== 'function'
     ) {
-      setRuns([])
       return undefined
     }
 
     let isActive = true
     const liveRuns = new Map<string, WorkflowRunSnapshot>()
-    setRuns([])
     const unsubscribe = api.onTerminalWorkflowEvent((event) => {
       if (event.type === 'run-updated') {
         const run = event.run,
@@ -115,7 +132,7 @@ export function useTerminalWorkflow({
         setRuns(
           [...liveRuns.values()].reduce<readonly WorkflowRunSnapshot[]>(
             (current, liveRun) => upsertWorkflowRun(current, liveRun),
-            workspaceRuns
+            workspaceRuns.length ? workspaceRuns : emptyRuns
           )
         )
       }
@@ -227,10 +244,10 @@ export function useTerminalWorkflow({
           scope
         })
 
-        if (nextRun) setRuns((current) => upsertWorkflowRun(current, nextRun))
+        if (visit.active && nextRun) setRuns((current) => upsertWorkflowRun(current, nextRun))
       })
     },
-    [currentWorkbench, currentWorkspace, notify, t]
+    [currentWorkbench, currentWorkspace, notify, t, visit]
   )
   const start = useCallback(
     (blockId?: string) => startScope(blockId ? { type: 'from-block', blockId } : { type: 'full' }),
@@ -243,10 +260,10 @@ export function useTerminalWorkflow({
 
   const stop = useCallback(
     async (runId: string) => {
-      if (!projectDirectory || !workspaceId || stoppingRunIdsRef.current.has(runId)) return
+      if (!projectDirectory || !workspaceId || !visit.active || visit.stopping.has(runId)) return
 
-      stoppingRunIdsRef.current.add(runId)
-      setStoppingRunIds([...stoppingRunIdsRef.current])
+      visit.stopping.add(runId)
+      setStoppingRunIds([...visit.stopping])
       try {
         await performAction(notify, t, async () => {
           const stoppedRun = await window.cleancode?.stopTerminalWorkflow({
@@ -254,6 +271,7 @@ export function useTerminalWorkflow({
             workspaceId,
             runId
           })
+          if (!visit.active) return
           setRuns((current) =>
             stoppedRun
               ? upsertWorkflowRun(current, stoppedRun)
@@ -261,11 +279,12 @@ export function useTerminalWorkflow({
           )
         })
       } finally {
-        stoppingRunIdsRef.current.delete(runId)
-        setStoppingRunIds([...stoppingRunIdsRef.current])
+        visit.stopping.delete(runId)
+        if (visit.active)
+          setStoppingRunIds(visit.stopping.size ? [...visit.stopping] : emptyStoppingRunIds)
       }
     },
-    [notify, projectDirectory, t, workspaceId]
+    [notify, projectDirectory, t, visit, workspaceId]
   )
 
   useTerminalWorkflowNotifications({

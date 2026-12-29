@@ -48,7 +48,7 @@ export function useCanvasConnectionInteraction({
     selectedIds: [],
     context: null
   })
-  if (state.scopeKey !== scopeKey) {
+  if (state.scopeKey !== scopeKey && (state.selectedIds.length > 0 || state.context)) {
     setState({ scopeKey, selectedIds: [], context: null })
   }
   const current = state.scopeKey === scopeKey ? state : { selectedIds: [], context: null }

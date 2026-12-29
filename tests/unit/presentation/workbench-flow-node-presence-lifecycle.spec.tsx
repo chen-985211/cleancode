@@ -1,11 +1,14 @@
 import { act, render, waitFor } from '@testing-library/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 import type { BlockGraphSnapshot } from '../../../src/contexts/block-graph/application/dto/BlockGraphSnapshot'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../../../src/presentation/app-shell/types/workbenchSnapshot'
 import { useWorkbenchFlowNodes } from '../../../src/presentation/app-shell/coordinators/useWorkbenchFlowNodes'
-import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
+import {
+  useWorkbenchNodes,
+  useWorkspaceNodeStore
+} from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
 
 describe('workbench flow node presence lifecycle', () => {
@@ -27,6 +30,38 @@ describe('workbench flow node presence lifecycle', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('commits the destination nodes together with the workspace on every visit', () => {
+    const onFrame = vi.fn()
+    const view = render(<Harness onReady={noop} onFrame={onFrame} />)
+    const second = {
+      ...initialWorkbench,
+      agents: [],
+      graph: { ...initialGraph, workspaceId: 'second' }
+    }
+    view.rerender(<Harness onReady={noop} onFrame={onFrame} destination={second} />)
+    view.rerender(<Harness onReady={noop} onFrame={onFrame} />)
+    expect(onFrame.mock.calls).toEqual([
+      ['main', ['agent:agent-1', 'terminal-1']],
+      ['second', ['terminal-1']],
+      ['main', ['agent:agent-1', 'terminal-1']]
+    ])
+  })
+
+  it('can show restored terminals and Agents before React Flow observes the first resize', () => {
+    const onReady = vi.fn<(controls: HarnessControls) => void>()
+    render(<Harness onReady={onReady} />)
+
+    const nodes = onReady.mock.calls[0]![0].getNodes()
+    expect(nodes.map((node) => node.type)).toEqual(['agentConsole', 'terminal'])
+    for (const node of nodes) {
+      expect(node.measured).toBeUndefined()
+      expect([node.initialWidth, node.initialHeight]).toEqual([
+        node.style?.width,
+        node.style?.height
+      ])
+    }
   })
 
   it.each([
@@ -91,16 +126,22 @@ interface HarnessControls {
 
 function Harness({
   onReady,
+  destination,
+  onFrame,
   onRemoveAgent = noopAsync
 }: {
   readonly onReady: (controls: HarnessControls) => void
+  readonly destination?: WorkbenchSnapshot
+  readonly onFrame?: (workspaceId: string, ids: string[]) => void
   readonly onRemoveAgent?: () => Promise<void>
 }) {
-  const [graph, setGraph] = useState(initialGraph)
-  const [workbench, setWorkbench] = useState(initialWorkbench)
-  const [nodeStore] = useState(() => createWorkbenchNodeStore())
+  const [localGraph, setGraph] = useState(initialGraph)
+  const [localWorkbench, setWorkbench] = useState(initialWorkbench)
+  const workbench = destination ?? localWorkbench
+  const graph = destination?.graph ?? localGraph
+  const nodeStore = useWorkspaceNodeStore(graph)
 
-  useWorkbenchFlowNodes({
+  const startingNodes = useWorkbenchFlowNodes({
     agentToolApprovals,
     currentWorkbench: workbench,
     currentWorkspace,
@@ -123,6 +164,13 @@ function Harness({
     setNodes: nodeStore.setNodes,
     terminalStates: {}
   })
+  const visible = useWorkbenchNodes(nodeStore, startingNodes)
+  useLayoutEffect(() => {
+    onFrame?.(
+      graph.workspaceId,
+      visible.map((node) => node.id)
+    )
+  }, [graph.workspaceId, onFrame, visible])
 
   useEffect(
     () =>

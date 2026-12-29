@@ -132,6 +132,7 @@ export type WorkbenchViewportCommand =
   | {
       readonly intent: WorkbenchViewportMotionIntent
       readonly type: 'set-viewport'
+      readonly reuseIfUnchanged?: boolean
       readonly viewport: Viewport
     }
   | { readonly intent: WorkbenchViewportMotionIntent; readonly type: 'zoom-in' }
@@ -204,6 +205,7 @@ export function resolveWorkbenchViewportCommandTarget(
   command: WorkbenchViewportCommand,
   currentViewport = instance.getViewport()
 ): Viewport {
+  if (command.type === 'set-viewport') return command.viewport
   const canvasSize = resolveWorkbenchCommandCanvasSize(command.intent, fallbackCanvasSize)
 
   switch (command.type) {
@@ -242,8 +244,6 @@ export function resolveWorkbenchViewportCommandTarget(
         command.padding ?? 0.1
       )
     }
-    case 'set-viewport':
-      return command.viewport
     case 'zoom-in':
       return resolveWorkbenchZoomTarget(currentViewport, canvasSize, 0.3)
     case 'zoom-out':
@@ -360,9 +360,12 @@ export function createWorkbenchViewportMotionController(
 
   const applyPresentedViewport = (
     instance: ReactFlowInstance<WorkbenchFlowNode, Edge>,
-    viewport: Viewport
+    viewport: Viewport,
+    alreadyPresented = false
   ): Promise<boolean> => {
-    const applied = applyWorkbenchViewport(instance, viewport)
+    const applied = alreadyPresented
+      ? Promise.resolve(true)
+      : applyWorkbenchViewport(instance, viewport)
     void applied.then((didApply) => {
       if (didApply) {
         presentationListeners.get(instance)?.forEach((listener) => listener(viewport))
@@ -482,9 +485,7 @@ export function createWorkbenchViewportMotionController(
     command: WorkbenchViewportCommand
   ): Promise<boolean> => {
     const currentViewport = readPresentation(instance)
-    const canvasSize = resolveWorkbenchCommandCanvasSize(command.intent, fallbackCanvasSize)
     const target = resolveWorkbenchViewportCommandTarget(instance, command, currentViewport)
-    const targetCamera = resolveWorkbenchViewportCamera(target, canvasSize)
     const transitionOptions = resolveWorkbenchViewportTransition({
       currentViewport,
       intent: command.intent,
@@ -494,16 +495,19 @@ export function createWorkbenchViewportMotionController(
     const requestId = nextRequestId
     nextRequestId += 1
 
-    if (
-      transitionOptions.response === undefined ||
-      areWorkbenchViewportsEqual(currentViewport, target)
-    ) {
+    const stationary = areWorkbenchViewportsEqual(currentViewport, target)
+    if (transitionOptions.response === undefined || stationary) {
+      // A settled camera still publishes completion without starting another pan/zoom.
+      const canReuse = command.type === 'set-viewport' && command.reuseIfUnchanged
+      const alreadyPresented = canReuse && stationary && !latestRequest && !activeMotion
       cancelActiveMotion()
       latestRequest = { instance, requestId, targetZoom: target.zoom }
-      return applyPresentedViewport(instance, target).then((applied) =>
+      return applyPresentedViewport(instance, target, alreadyPresented).then((applied) =>
         completeRequest(instance, requestId, applied, { intent: command.intent, viewport: target })
       )
     }
+    const canvasSize = resolveWorkbenchCommandCanvasSize(command.intent, fallbackCanvasSize)
+    const targetCamera = resolveWorkbenchViewportCamera(target, canvasSize)
     const springResponse = transitionOptions.response
 
     return new Promise<boolean>((resolve) => {

@@ -35,7 +35,6 @@ interface UseAgentSessionAttachmentInput {
   readonly currentWorkspace: WorkbenchSnapshot['project']['workspaces'][number] | null
   readonly currentWorkspaceKey: string | null
   readonly dimensionsRef: MutableRefObject<AgentTerminalMeasurement | null>
-  readonly measuredTerminalKey: string | null
 }
 
 export function useAgentSessionAttachment({
@@ -43,8 +42,7 @@ export function useAgentSessionAttachment({
   currentWorkbench,
   currentWorkspace,
   currentWorkspaceKey,
-  dimensionsRef,
-  measuredTerminalKey
+  dimensionsRef
 }: UseAgentSessionAttachmentInput) {
   const bindingStore = useContext(AgentSessionBindingContext)
   const retainedBinding = currentWorkspaceKey
@@ -82,6 +80,11 @@ export function useAgentSessionAttachment({
   )
 
   const setOperation = useCallback((nextOperation: AgentAttachOperation) => {
+    if (
+      (nextOperation.status === 'idle' || nextOperation.status === 'measuring') &&
+      operationRef.current.status === nextOperation.status
+    )
+      return
     operationRef.current = nextOperation
     setOperationState(nextOperation)
   }, [])
@@ -133,11 +136,6 @@ export function useAgentSessionAttachment({
       setOperation({ status: 'idle' })
       return undefined
     }
-    if (!isTestRuntime() && measuredTerminalKey !== currentWorkspaceKey) {
-      setOperation({ status: 'measuring' })
-      return undefined
-    }
-
     const restartRequest = restartRequestRef.current
     const mode =
       restartRequest?.workspaceKey === currentWorkspaceKey ? restartRequest.mode : 'initial'
@@ -146,6 +144,10 @@ export function useAgentSessionAttachment({
       return undefined
     }
     if (inFlightRef.current?.workspaceKey === currentWorkspaceKey) return undefined
+    if (!isTestRuntime() && dimensionsRef.current?.workspaceKey !== currentWorkspaceKey) {
+      setOperation({ status: 'measuring' })
+      return undefined
+    }
 
     restartRequestRef.current = null
     const requestId = ++requestSequenceRef.current
@@ -222,7 +224,6 @@ export function useAgentSessionAttachment({
     currentWorkspaceKey,
     dimensionsRef,
     gitBranch,
-    measuredTerminalKey,
     projectDirectory,
     projectId,
     setOperation,
@@ -277,6 +278,16 @@ export function useAgentSessionAttachment({
     currentWorkspaceKey,
     session?.sessionId
   ])
+
+  // useAgentTerminalView records every size in dimensionsRef. A retained session
+  // can resize in place without sending the entire console through React again.
+  const onTerminalMeasured = useCallback(() => {
+    if (
+      operationRef.current.status === 'measuring' &&
+      dimensionsRef.current?.workspaceKey === currentWorkspaceKey
+    )
+      setAttachAttempt((attempt) => attempt + 1)
+  }, [currentWorkspaceKey, dimensionsRef])
 
   const requestAttach = useCallback(
     (mode: AgentAttachMode) => {
@@ -336,6 +347,7 @@ export function useAgentSessionAttachment({
 
   return {
     applyRuntimeChange,
+    onTerminalMeasured,
     operation,
     replaceSession,
     requestRestart: requestAttach,

@@ -28,7 +28,7 @@ export function useWorkbenchObjectMotionPresentation(
   suspended = false
 ): WorkbenchObjectMotionPresentation {
   const [presentation, setPresentation] = useState(motion)
-  const [surfaceElement, setSurfaceElement] = useState<HTMLElement | null>(null)
+  const surfaceElement = useRef<HTMLElement | null>(null)
   const completedMotionIdRef = useRef<string | null>(null)
   const onCompleteRef = useRef(onComplete)
   const controller = useMemo(() => createWorkbenchObjectSpringController(), [])
@@ -59,17 +59,22 @@ export function useWorkbenchObjectMotionPresentation(
   }, [])
 
   const surfaceRef = useCallback<RefCallback<HTMLElement>>((surface) => {
-    setSurfaceElement(surface)
+    surfaceElement.current = surface
   }, [])
 
   useLayoutEffect(() => {
+    // Reading the ref here also follows a replaced surface during an ongoing motion.
+    if (!presentation) {
+      controller.dispose()
+      return
+    }
     controller.motionChanged(
-      surfaceElement,
-      presentation ?? null,
+      surfaceElement.current,
+      presentation,
       reducedMotion,
       completeSpatialMotion
     )
-  }, [completeSpatialMotion, controller, presentation, reducedMotion, surfaceElement])
+  })
 
   useEffect(() => () => controller.dispose(), [controller])
 

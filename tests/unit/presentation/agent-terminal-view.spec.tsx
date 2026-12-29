@@ -522,7 +522,7 @@ function AttachmentHarness() {
   const dimensionsRef = useRef(null)
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
   const workspaceKey = 'project-1\0main\0agent\0agent-1'
-  const { session } = useAgentSessionAttachment({
+  const { session, onTerminalMeasured } = useAgentSessionAttachment({
     activeAgent: {
       agentId: 'agent-1',
       name: 'Agent 1',
@@ -535,8 +535,7 @@ function AttachmentHarness() {
     currentWorkbench: workbench,
     currentWorkspace: workbench.project.workspaces[0]!,
     currentWorkspaceKey: workspaceKey,
-    dimensionsRef,
-    measuredTerminalKey: workspaceKey
+    dimensionsRef
   })
   useAgentTerminalView({
     dimensionsRef,
@@ -544,7 +543,7 @@ function AttachmentHarness() {
     session,
     terminalElementRef,
     workspaceKey,
-    onDimensionsChange: () => {}
+    onDimensionsChange: onTerminalMeasured
   })
   return (
     <>

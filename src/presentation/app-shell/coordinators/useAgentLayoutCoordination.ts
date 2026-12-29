@@ -161,7 +161,7 @@ export function useAgentLayoutCoordination({
   useEffect(() => {
     dragProtectionByNodeIdRef.current.clear()
     setLayoutFocusRequest(null)
-    setProtectedLayoutNodeIds(new Set())
+    setProtectedLayoutNodeIds((current) => (current.size ? new Set() : current))
   }, [currentProjectId, currentWorkspaceId])
 
   useWorkbenchLayoutFocus({

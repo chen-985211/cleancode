@@ -50,6 +50,8 @@ export function createAgentConsoleFlowNode({
     position: agent.layout.position,
     selectable: false,
     selected: isSelected,
+    initialWidth: agent.layout.size.width,
+    initialHeight: agent.layout.size.height,
     style: agent.layout.size,
     data: {
       identity: createCanvasObjectIdentity({
