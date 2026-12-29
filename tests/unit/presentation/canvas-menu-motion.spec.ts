@@ -79,6 +79,26 @@ describe('canvas menu motion', () => {
     expect(harness.current).toEqual({ phase: 'open', progress: 1, velocity: 0 })
   })
 
+  it('completes only a pending close when resetting to the closed state', async () => {
+    const { controller, scheduler } = createHarness()
+    const opening = controller.setOpen(true)
+    controller.reset()
+    await expect(opening).resolves.toBe(false)
+    void controller.setOpen(true)
+    scheduler.step()
+    const closing = controller.setOpen(false)
+    controller.reset()
+    await expect(closing).resolves.toBe(true)
+    expect(scheduler.pendingFrames).toBe(0)
+    expect(scheduler.pendingTimeouts).toBe(0)
+
+    void controller.setOpen(true)
+    scheduler.step()
+    const detached = controller.setOpen(false)
+    controller.dispose()
+    await expect(detached).resolves.toBe(false)
+  })
+
   it('settles to the latest target when the display stops delivering frames', async () => {
     const harness = createHarness()
     const completion = harness.controller.setOpen(true)

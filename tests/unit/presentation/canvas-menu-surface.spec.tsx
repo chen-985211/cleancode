@@ -181,6 +181,43 @@ describe('canvas menu surface', () => {
     expect(scheduler.pendingTimeouts).toBe(0)
   })
 
+  it.each([true, false])(
+    'retires a closing menu once on a workspace switch (stable callback: %s)',
+    async (stable) => {
+      const scheduler = new TestFrameScheduler()
+      const close = vi.fn()
+      const exit = vi.fn()
+      const view = (resetKey: string, open: boolean) => (
+        <CanvasMenuMotionProvider resetKey={resetKey} scheduler={scheduler}>
+          <CanvasMenuSurface
+            anchor={{ x: 24, y: 24 }}
+            menuId="picker"
+            motionReady
+            open={open}
+            role="menu"
+            onRequestClose={stable ? close : () => close()}
+            onExitComplete={exit}
+          />
+        </CanvasMenuMotionProvider>
+      )
+      const { rerender } = render(view('first', true))
+      const menu = screen.getByRole('menu')
+      act(() => scheduler.step())
+      rerender(view('first', false))
+      expect(menu).toHaveAttribute('data-motion-state', 'closing')
+      await act(async () => rerender(view('second', false)))
+
+      expect(menu).not.toBeInTheDocument()
+      expect(close).not.toHaveBeenCalled()
+      expect(exit).toHaveBeenCalledOnce()
+      expect(scheduler.pendingFrames).toBe(0)
+      expect(scheduler.pendingTimeouts).toBe(0)
+      rerender(view('second', true))
+      act(() => scheduler.finish())
+      expect(screen.getByRole('menu')).toHaveAttribute('data-motion-state', 'open')
+    }
+  )
+
   it('retains live menu motion when the system preference changes at runtime', () => {
     const media = createMutableMediaQueryList(false)
     vi.spyOn(window, 'matchMedia').mockReturnValue(media.value)

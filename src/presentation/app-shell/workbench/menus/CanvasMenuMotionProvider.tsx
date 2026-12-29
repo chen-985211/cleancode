@@ -222,12 +222,18 @@ export const CanvasMenuSurface = forwardRef<HTMLDivElement, CanvasMenuSurfacePro
       if (open) return
 
       coordinator.deactivate(menuId)
+      // Renders can subscribe to the same closing spring. Only the latest
+      // subscription owns the exit, including a reset during the final frame.
+      let subscribed = true
       void controller.setOpen(false).then((completed) => {
-        if (!completed || openRef.current) return
+        if (!subscribed || !completed || openRef.current) return
         setIsPresent(false)
         coordinator.release(menuId)
         exitCompleteRef.current?.()
       })
+      return () => {
+        subscribed = false
+      }
     }, [coordinator, isPresent, menuId, motionReady, onRequestClose, open])
 
     if (!isPresent) return null
@@ -369,7 +375,7 @@ function createCanvasMenuCoordinator({
       updateDismissLayer()
     },
     reset: () => {
-      const closeRequests = [...records.values()].map((record) => record.onRequestClose)
+      const active = activeMenuId ? records.get(activeMenuId) : undefined
       resetting = true
       controllers.forEach((controller) => controller.reset())
       resetting = false
@@ -377,7 +383,7 @@ function createCanvasMenuCoordinator({
       setSecondaryContextMenuPending(false)
       records.clear()
       updateDismissLayer()
-      closeRequests.forEach((close) => close())
+      active?.onRequestClose()
     },
     setReducedMotion: (nextReducedMotion) => {
       currentReducedMotion = nextReducedMotion

@@ -123,7 +123,7 @@ export function createCanvasMenuMotionController({
     scheduleFrame()
   }
 
-  const reset = (): void => {
+  const cancel = (): void => {
     cancelSchedule()
     invalidateActiveRequest()
     axis = { value: 0, velocity: 0 }
@@ -132,8 +132,13 @@ export function createCanvasMenuMotionController({
   }
 
   return {
-    dispose: reset,
-    reset,
+    dispose: cancel,
+    reset: () => {
+      // Workspace reset reaches the close target. Let a pending exit retire its
+      // surface, while disposal and interrupted openings still cancel the request.
+      if (activeRequest?.open === false) finish(activeRequest.requestId)
+      else cancel()
+    },
     setReducedMotion: (nextReducedMotion) => {
       if (prefersReducedMotion === nextReducedMotion) return
       prefersReducedMotion = nextReducedMotion
