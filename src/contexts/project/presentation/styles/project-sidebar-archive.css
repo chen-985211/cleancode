@@ -1,6 +1,6 @@
 .workspace-row__select {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
   height: 100%;
   flex: 1 1 auto;
@@ -12,6 +12,10 @@
   color: inherit;
   font: inherit;
   text-align: left;
+}
+
+.workspace-row__select:has(> svg) {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
 }
 
 .workspace-archive-row {
@@ -118,8 +122,8 @@
 }
 
 .workspace-row:hover .workspace-row__menu-button,
-.workspace-row:focus-within .workspace-row__menu-button,
-.workspace-row--active .workspace-row__menu-button {
+.workspace-row:has(:focus-visible) .workspace-row__menu-button,
+.workspace-row__menu-button[aria-expanded='true'] {
   opacity: 1;
 }
 
@@ -129,60 +133,24 @@
   color: var(--cc-sidebar-selection-foreground);
 }
 
-.workspace-row-menu {
-  position: fixed;
-  z-index: 200;
+.workspace-row-menu [role='separator'] {
+  height: 1px;
+  flex: none;
+  margin: 4px;
+  background: var(--cc-divider);
+}
+
+.workspace-row-menu__scope {
   display: grid;
-  min-width: 160px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
-  gap: 1px;
-  overflow-y: auto;
-  border: 1px solid var(--cc-border-strong);
-  border-radius: calc(12px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface-overlay);
-  padding: 6px;
-  box-shadow: var(--cc-shadow-floating);
-  transform-origin: left top;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  padding-block: 5px;
 }
 
-.workspace-row-menu[data-side='top'] {
-  transform-origin: left bottom;
-}
-
-.workspace-row-menu__item {
-  display: flex;
-  width: 100%;
-  height: 28px;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: calc(7px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: transparent;
-  padding: 0 8px;
-  color: var(--cc-foreground);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  text-align: left;
-}
-
-.workspace-row-menu__item svg {
-  flex: 0 0 auto;
-  color: var(--cc-muted-strong);
-}
-
-.workspace-row-menu__item:hover,
-.workspace-row-menu__item:focus-visible {
-  background: var(--cc-neutral-overlay);
-  color: var(--cc-foreground);
-  outline: none;
-}
-
-.workspace-row-menu__item:focus-visible {
-  box-shadow: 0 0 0 1px var(--cc-border-strong) inset;
+.workspace-row-menu__scope > :last-child {
+  font-size: 11.5px;
+  color: var(--cc-muted);
 }
 
 .project-sidebar-confirmation-dialog__backdrop {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useSidebarPopoverPosition } from '../view-models/useSidebarPopoverPosition'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { AnchoredSurfaceMotion } from '../../../../presentation/shared/components/SurfaceMotion'
 import { useOutsidePointerDismiss } from '../../../../presentation/shared/hooks/useOutsidePointerDismiss'
@@ -20,6 +21,7 @@ export function ProjectSidebarProjectRemovalPopover({
 }: ProjectSidebarProjectRemovalPopoverProps) {
   const { t } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
+  const position = useSidebarPopoverPosition(open, triggerRef, rootRef, 'end')
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
 
   const cancelAndRestoreFocus = useCallback((): void => {
@@ -59,6 +61,9 @@ export function ProjectSidebarProjectRemovalPopover({
     <AnchoredSurfaceMotion
       className="project-removal-popover anchored-surface-motion"
       ref={rootRef}
+      portalContainer={document.body}
+      data-side={position?.side}
+      style={{ left: position?.left, top: position?.top }}
       open={open}
       role="dialog"
       aria-label={t('projectRemoval.dialog', { projectName })}

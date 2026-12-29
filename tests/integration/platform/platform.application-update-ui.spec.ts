@@ -5,6 +5,7 @@ import { _electron as electron, type Locator } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { EventEmitter } from 'node:events'
+import { selectProjectStyle } from '../../support/e2eProjectSidebar'
 import packageJson from '../../../package.json'
 import { createApplicationUpdateService } from '../../../src/platform/electron-main/applicationUpdateService'
 import type { UpdateFixtureWindow } from '../../fixtures/presentation/applicationUpdate'
@@ -110,6 +111,7 @@ describe('application update Electron UI', () => {
         })
         await page.goto(fixtureUrl + '&about')
         await page.locator('.application-update-footer').waitFor()
+        await selectProjectStyle(page, theme === 'dark' ? 'Tree' : '树状')
         const gear = page.getByRole('button', {
           name: theme === 'dark' ? 'Settings' : '设置',
           exact: true

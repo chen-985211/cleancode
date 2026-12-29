@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 
 import type { ElectronApplication, Locator, Page } from 'playwright'
 
+import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import {
   createE2eWorkbench,
   electronScenarioTimeoutMs,
@@ -61,6 +62,7 @@ describe('service port management across worktrees e2e', () => {
     page = await electronApp.firstWindow()
     resources.page = page
     await page.waitForLoadState('domcontentloaded')
+    await selectProjectStyle(page, '树状')
     await page.emulateMedia({ reducedMotion: 'reduce' })
   }, electronScenarioTimeoutMs)
 

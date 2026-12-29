@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 
 import type { ElectronApplication, Locator, Page } from 'playwright'
 
+import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import {
   terminalWorkspaceRetentionEarlyMarker,
   terminalWorkspaceRetentionFixtureFileName,
@@ -83,6 +84,7 @@ describe('git branch workspaces e2e', () => {
     page = await electronApp.firstWindow()
     resources.page = page
     await page.waitForLoadState('domcontentloaded')
+    await selectProjectStyle(page, '树状')
   }, electronScenarioTimeoutMs)
 
   afterEach(async ({ task }) => {

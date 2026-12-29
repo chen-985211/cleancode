@@ -1,5 +1,5 @@
 .default-branch-selector {
-  height: 32px;
+  height: 28px;
   gap: 0;
   padding: 0;
 }
@@ -18,7 +18,7 @@
 
 .default-branch-selector__select {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   gap: 8px;
   padding: 0 7px 0 8px;
@@ -34,7 +34,6 @@
   corner-shape: var(--cc-corner-shape);
 }
 
-.workspace-list:has(.workspace-row--active) .default-branch-selector__toggle,
 .default-branch-selector:hover .default-branch-selector__toggle,
 .default-branch-selector:has(:focus-visible) .default-branch-selector__toggle,
 .default-branch-selector__toggle[aria-expanded='true'] {

@@ -52,3 +52,15 @@
 .app-shell--sidebar-collapsed .canvas-minimap-panel {
   margin-top: calc(var(--cc-titlebar-height) + 12px);
 }
+
+:root[data-theme='dark'] .project-sidebar-column,
+:root[data-theme='dark'] .branch-selector-popover {
+  --cc-sidebar-selection: var(--cc-sidebar-hover);
+  --cc-sidebar-selection-hover: var(--cc-sidebar-hover);
+  --cc-sidebar-foreground: var(--cc-muted-strong);
+  --cc-sidebar-selection-foreground: var(--cc-foreground);
+  --cc-sidebar-branch-badge-surface: var(--cc-surface-subtle);
+  --cc-sidebar-branch-badge-foreground: var(--cc-muted-strong);
+  --cc-sidebar-branch-badge-border: var(--cc-border);
+  --cc-sidebar-drag-surface: var(--cc-surface-subtle);
+}

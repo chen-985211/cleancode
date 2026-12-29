@@ -6,7 +6,12 @@ import { basename, dirname, join } from 'node:path'
 
 import type { AgentSessionRepository } from '../../application/ports/AgentSessionRepository'
 import type { AgentCreationRepository } from '../../application/ports/AgentCreationRepository'
-import { toWorkspaceAgentSnapshot } from '../../application/dto/WorkspaceAgentSnapshot'
+import {
+  toWorkspaceAgentSnapshot,
+  type AgentNavigationEntry,
+  type AgentNavigationScope
+} from '../../application/dto/WorkspaceAgentSnapshot'
+import type { AgentNavigationReader } from '../../application/ports/AgentNavigationReader'
 
 import type {
   AgentWorkspaceInitializer,
@@ -35,7 +40,11 @@ interface AgentSessionStore {
 }
 
 export class FileSystemAgentSessionRepository
-  implements AgentSessionRepository, AgentWorkspaceInitializer, AgentCreationRepository
+  implements
+    AgentSessionRepository,
+    AgentWorkspaceInitializer,
+    AgentCreationRepository,
+    AgentNavigationReader
 {
   private saveQueue = Promise.resolve()
   private readonly registeredProviderIds: ReadonlySet<string>
@@ -72,6 +81,27 @@ export class FileSystemAgentSessionRepository
     const workspace = findWorkspace(store.workspaces, projectId, workspaceId)
 
     return workspace ? this.hydrateRegistered(workspace.agents) : null
+  }
+
+  async readNavigation(
+    scopes: readonly AgentNavigationScope[]
+  ): Promise<readonly AgentNavigationEntry[]> {
+    const requested = new Map<string, Set<string>>()
+    for (const { projectId, workspaceId } of scopes) {
+      const workspaces = requested.get(projectId) ?? new Set<string>()
+      workspaces.add(workspaceId)
+      requested.set(projectId, workspaces)
+    }
+    const entries: AgentNavigationEntry[] = []
+    for (const { projectId, workspaceId, agents } of (await this.readStore()).workspaces) {
+      if (!requested.get(projectId)?.has(workspaceId)) continue
+      for (const { agentId, name, providerId } of agents) {
+        if (this.registeredProviderIds.has(providerId)) {
+          entries.push({ projectId, workspaceId, agentId, name, providerId })
+        }
+      }
+    }
+    return entries
   }
 
   async findCreation(projectId: string, workspaceId: string, operationId: string) {

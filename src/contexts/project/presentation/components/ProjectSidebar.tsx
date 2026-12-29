@@ -1,35 +1,24 @@
-import { CaretDownIcon } from '@phosphor-icons/react/dist/csr/CaretDown'
-import { ArchiveIcon } from '@phosphor-icons/react/dist/csr/Archive'
-import { GitBranchIcon } from '@phosphor-icons/react/dist/csr/GitBranch'
-import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus'
-import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash'
+import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
   type Ref
 } from 'react'
-
-import { BranchSelectorPopover } from './ProjectSidebarBranchSelector'
-import { ArchiveWorkspaceDialog } from './ArchiveWorkspaceDialog'
-import { BranchWorkspaceForm } from './BranchWorkspaceForm'
-import { ProjectSidebarProjectRemovalPopover } from './ProjectSidebarProjectRemovalPopover'
-import { ProjectCurrentMarker } from './ProjectCurrentMarker'
-import { WorkspaceRowMenu } from './WorkspaceRowMenu'
-import { WorkspaceArchiveMotion } from './WorkspaceArchiveMotion'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
-import { useOutsidePointerDismiss } from '../../../../presentation/shared/hooks/useOutsidePointerDismiss'
-import { useSelectionIndicatorMotion } from '../../../../presentation/shared/hooks/useSelectionMotion'
-import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
-import { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
-import { useProjectSidebarReorder } from '../view-models/useProjectSidebarReorder'
-import { useWorkspaceArchivePresentation } from '../view-models/useWorkspaceArchivePresentation'
-import { useProjectDisclosureMotion } from '../motion/useProjectDisclosureMotion'
 import { useProjectSidebarHoverMotion } from '../motion/useProjectSidebarHoverMotion'
+import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
+import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
+import { useProjectSidebarPreferences } from '../view-models/useProjectSidebarPreferences'
+import { useProjectSidebarReorder } from '../view-models/useProjectSidebarReorder'
+import { ProjectSidebarCard } from './ProjectSidebarCard'
+import { ProjectSidebarEntry } from './ProjectSidebarEntry'
+import { ProjectSidebarHeader } from './ProjectSidebarHeader'
+import { SidebarSessionList } from './SidebarSessionList'
 
 export interface ProjectSidebarIntent {
   readonly id: number
@@ -43,6 +32,8 @@ interface ProjectSidebarShortcutTooltips {
 }
 
 interface ProjectSidebarProps<TWorkbench extends ProjectWorkbenchViewModel> {
+  readonly sessions?: SidebarSessions
+  readonly tasksOpen?: boolean
   readonly footer?: ReactNode
   readonly navigation?: ReactNode
   readonly workbenches: readonly TWorkbench[]
@@ -70,7 +61,7 @@ interface ProjectSidebarProps<TWorkbench extends ProjectWorkbenchViewModel> {
   readonly onSelectWorkspace: (workbench: TWorkbench, workspaceId: string) => void
 }
 
-export function ProjectSidebar<TWorkbench extends ProjectWorkbenchViewModel>({
+export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   footer,
   navigation,
   workbenches,
@@ -79,8 +70,10 @@ export function ProjectSidebar<TWorkbench extends ProjectWorkbenchViewModel>({
   isDesktopRuntime,
   motionSurfaceRef,
   isReorderPending = false,
-  intent = null,
+  intent,
   shortcutTooltips,
+  sessions,
+  tasksOpen,
   onAddProject,
   onArchiveBranchWorkspace,
   onCheckoutMainBranch,
@@ -88,28 +81,112 @@ export function ProjectSidebar<TWorkbench extends ProjectWorkbenchViewModel>({
   onRemoveProject,
   onReorderProject,
   onSelectWorkspace
-}: ProjectSidebarProps<TWorkbench>) {
+}: ProjectSidebarProps<T>) {
   const { t } = useI18n()
-  const addProjectTooltip = shortcutTooltips?.addProject ?? t('sidebar.addProject')
-  const createBranchWorkspaceTooltip =
-    shortcutTooltips?.createBranchWorkspace ?? t('sidebar.newBranchWorkspace')
+  const [sessionsView, setSessionsView] = useState<{ intentId?: number } | null>(null)
+  const projectsOpen = !sessionsView || sessionsView.intentId !== intent?.id
+  const setView = (view: 'projects' | 'sessions') =>
+    setSessionsView(view === 'sessions' ? { intentId: intent?.id } : null)
+  const [reselection, setReselection] = useState(0)
+  const historyScroll = useRef(0)
+  const historyRef = useCallback((list: HTMLDivElement | null) => {
+    if (!list) return
+    list.scrollTop = historyScroll.current
+    return () => {
+      historyScroll.current = list.scrollTop
+    }
+  }, [])
+  const intentTarget = useRef<((createWorkspace: boolean) => void) | null>(null)
+  const current = currentWorkbench?.project.id
+  const prefs = useProjectSidebarPreferences(workbenches, current, sessions?.items ?? [])
+  const { style, pinned, ordered, visible, recent, history } = prefs
+  const tree = style === 'tree'
+  const active = workbenches.find((item) => item.project.id === current) ?? workbenches[0]
+  const cards = tree ? ordered : active ? [active] : []
+  const projectSwitchRef = useRef<HTMLDivElement>(null)
+  const pendingProjectFocus = useRef<string | null>(null)
   const projectListRef = useRef<HTMLDivElement>(null)
-  const canReorderProjects = isDesktopRuntime && !isReorderPending && workbenches.length > 1
-  const projectReorder = useProjectSidebarReorder({
-    canReorder: canReorderProjects,
+  const canReorder = tree && isDesktopRuntime && !isReorderPending && workbenches.length > 1
+  const reorder = useProjectSidebarReorder({
+    canReorder,
     getProjectList: () => projectListRef.current,
     isReorderPending,
-    onReorderProject,
-    workbenches
+    workbenches: ordered,
+    pinnedCount: pinned.length,
+    onReorderProject: (item, before) => {
+      if (!pinned.includes(item.project.id)) onReorderProject(item, before)
+      else
+        prefs.movePin(
+          item.project.id,
+          ordered.find((entry) => entry.project.directory === before)?.project.id
+        )
+    }
   })
-  const {
-    indicatorRef: hoverIndicatorRef,
-    onPointerMove: onHoverPointerMove,
-    onPointerLeave: onHoverPointerLeave
-  } = useProjectSidebarHoverMotion(
+  const { indicatorRef, onPointerMove, onPointerLeave } = useProjectSidebarHoverMotion(
     projectListRef,
-    isCollapsed || projectReorder.draggingProjectId !== null
+    isCollapsed || !projectsOpen || !!reorder.draggingProjectId
   )
+  const sessionGroups = useMemo(() => {
+    const groups = new Map<string, Map<string, SidebarSession[]>>()
+    for (const item of history) {
+      const byWorkspace = groups.get(item.projectId) ?? new Map<string, SidebarSession[]>()
+      const group = byWorkspace.get(item.workspaceId) ?? []
+      group.push(item)
+      byWorkspace.set(item.workspaceId, group)
+      groups.set(item.projectId, byWorkspace)
+    }
+    return groups
+  }, [history])
+  const selection =
+    history.find((item) => item.current)?.key ??
+    currentWorkbench?.project.workspaces.find((item) => item.isCurrent)?.workspaceId
+  useLayoutEffect(() => {
+    if (intent?.id !== undefined) intentTarget.current?.(intent?.type === 'createBranchWorkspace')
+  }, [intent?.id, intent?.type])
+  useLayoutEffect(() => {
+    const requested = pendingProjectFocus.current
+    pendingProjectFocus.current = null
+    const picker = projectSwitchRef.current
+    if (!picker || isCollapsed || !projectsOpen) return
+    const selected = picker.querySelector<HTMLButtonElement>(
+      '[data-current] .project-switch__button'
+    )
+    // The old trigger may have been replaced. Don't take focus back from another surface.
+    if (
+      requested === current &&
+      (document.activeElement === document.body || picker.contains(document.activeElement))
+    ) {
+      selected?.focus({ preventScroll: true })
+    }
+    if (picker.scrollHeight > picker.clientHeight) selected?.scrollIntoView?.({ block: 'nearest' })
+  }, [current, isCollapsed, projectsOpen, style])
+  useLayoutEffect(() => {
+    if (isCollapsed || !projectsOpen) return
+    const list = projectListRef.current
+    const target =
+      list?.querySelector('.sidebar-session[aria-current="true"]') ??
+      list?.querySelector('[aria-current="page"]')
+    target?.scrollIntoView?.({ block: 'nearest' })
+  }, [current, selection, isCollapsed, projectsOpen, style])
+
+  const selectProject = (item: T) => {
+    const workspace =
+      item.project.workspaces.find((space) => space.isCurrent) ?? item.project.workspaces[0]
+    if (!workspace) return
+    if (!tree) pendingProjectFocus.current = item.project.id
+    onSelectWorkspace(item, workspace.workspaceId)
+  }
+  const entryProps = (item: T) => ({
+    workbench: item,
+    current: item === active,
+    pinned,
+    onSelect: selectProject,
+    intentTarget: intent?.projectId === item.project.id ? intentTarget : undefined,
+    onTogglePin: () => prefs.togglePin(item.project.id),
+    onCreate: (branch: string, base: string) => onCreateBranchWorkspace(item, branch, base),
+    onRemove: () => onRemoveProject(item)
+  })
+
   return (
     <aside
       id="project-sidebar"
@@ -119,530 +196,142 @@ export function ProjectSidebar<TWorkbench extends ProjectWorkbenchViewModel>({
       inert={isCollapsed}
     >
       <div ref={motionSurfaceRef} className="project-sidebar__motion-surface">
-        {!isDesktopRuntime ? (
+        {!isDesktopRuntime && (
           <div className="runtime-warning" role="status">
             {t('sidebar.previewWarning')}
           </div>
-        ) : null}
-        {navigation}
-        <div className="project-sidebar__section-header">
-          <span className="project-sidebar__label">{t('sidebar.projects')}</span>
-          <TooltipLabel content={addProjectTooltip}>
-            <button
-              className="project-sidebar__add icon-button icon-button--small"
-              type="button"
-              aria-label={t('sidebar.addProject')}
-              onClick={onAddProject}
-              disabled={!isDesktopRuntime}
-            >
-              <PlusIcon size={14} weight="bold" aria-hidden="true" />
-            </button>
-          </TooltipLabel>
-        </div>
+        )}
+        <ProjectSidebarHeader
+          navigation={navigation}
+          style={style}
+          view={projectsOpen ? 'projects' : 'sessions'}
+          onView={setView}
+          onStyle={(next) => {
+            prefs.changeStyle(next)
+            setView('projects')
+          }}
+        />
         <div
-          className={
-            projectReorder.draggingProjectId
-              ? 'project-list project-list--dragging'
-              : 'project-list'
-          }
-          ref={projectListRef}
-          onPointerMove={onHoverPointerMove}
-          onPointerLeave={onHoverPointerLeave}
+          id="sidebar-projects"
+          className="project-sidebar__projects"
+          data-style={style}
+          hidden={!projectsOpen}
         >
-          <span
-            ref={hoverIndicatorRef}
-            className="selection-motion-indicator project-list__hover"
-            aria-hidden="true"
-          />
-          {projectReorder.dropIndicatorY !== null ? (
-            <div
-              className="project-list__drop-indicator"
-              role="presentation"
-              style={{ top: projectReorder.dropIndicatorY }}
-            >
-              <span />
-              <span />
-              <span />
-            </div>
-          ) : null}
-          {workbenches.map((workbench) => (
-            <ProjectCard
-              key={workbench.project.id}
-              workbench={workbench}
-              currentWorkbench={currentWorkbench}
-              onArchiveBranchWorkspace={onArchiveBranchWorkspace}
-              onCheckoutMainBranch={onCheckoutMainBranch}
-              onCreateBranchWorkspace={onCreateBranchWorkspace}
-              onRemoveProject={onRemoveProject}
-              isDragging={projectReorder.draggingProjectId === workbench.project.id}
-              canReorder={canReorderProjects}
-              intent={intent?.projectId === workbench.project.id ? intent : null}
-              createBranchWorkspaceTooltip={createBranchWorkspaceTooltip}
-              onProjectPointerDown={projectReorder.onProjectPointerDown}
-              onSelectWorkspace={onSelectWorkspace}
+          <div className="project-sidebar__section-header">
+            <h2 className="project-sidebar__label">{t('sidebar.projects')}</h2>
+            <TooltipLabel content={shortcutTooltips?.addProject ?? t('sidebar.addProject')}>
+              <button
+                className="project-sidebar__add icon-button icon-button--small"
+                type="button"
+                aria-label={t('sidebar.addProject')}
+                onClick={onAddProject}
+                disabled={!isDesktopRuntime}
+              >
+                <FolderPlusIcon size={16} aria-hidden="true" />
+              </button>
+            </TooltipLabel>
+          </div>
+          {!tree && active && (
+            <>
+              <div
+                ref={projectSwitchRef}
+                className="project-switch"
+                role="group"
+                aria-label={style === 'tabs' ? t('sidebar.frequent') : t('sidebar.switchProject')}
+              >
+                {(style === 'tabs' ? visible : [active]).map((item) => (
+                  <ProjectSidebarEntry
+                    key={item.project.id}
+                    {...entryProps(item)}
+                    picker={{ dropdown: style === 'dropdown', ordered, recent }}
+                  />
+                ))}
+              </div>
+              <h2 className="project-sidebar__label project-sidebar__workspace-label">
+                {t('sidebar.workspaces')}
+              </h2>
+            </>
+          )}
+          <div
+            className={
+              reorder.draggingProjectId ? 'project-list project-list--dragging' : 'project-list'
+            }
+            ref={projectListRef}
+            onPointerMove={onPointerMove}
+            onPointerLeave={onPointerLeave}
+          >
+            <span
+              ref={indicatorRef}
+              className="selection-motion-indicator project-list__hover"
+              aria-hidden="true"
             />
-          ))}
+            {reorder.dropIndicatorY !== null && (
+              <div
+                className="project-list__drop-indicator"
+                role="presentation"
+                style={{ top: reorder.dropIndicatorY }}
+              >
+                <span />
+                <span />
+                <span />
+              </div>
+            )}
+            {!cards.length && <div className="sidebar-empty">{t('sidebar.noProjects')}</div>}
+            {cards.map((item) => (
+              <ProjectSidebarCard
+                key={item.project.id}
+                workbench={item}
+                currentProjectId={current}
+                reselection={item.project.id === current ? reselection : 0}
+                dragging={reorder.draggingProjectId === item.project.id}
+                sessions={sessionGroups.get(item.project.id)}
+                tasksOpen={tasksOpen}
+                onArchiveBranchWorkspace={onArchiveBranchWorkspace}
+                onCheckoutMainBranch={onCheckoutMainBranch}
+                onSelectWorkspace={onSelectWorkspace}
+                header={
+                  tree
+                    ? (expanded, setExpanded) => (
+                        <ProjectSidebarEntry
+                          {...entryProps(item)}
+                          tree={{
+                            expanded,
+                            setExpanded,
+                            canReorder,
+                            onPointerDown: (event) => reorder.onProjectPointerDown(event, item),
+                            tooltip:
+                              shortcutTooltips?.createBranchWorkspace ??
+                              t('sidebar.newBranchWorkspace')
+                          }}
+                        />
+                      )
+                    : undefined
+                }
+              />
+            ))}
+          </div>
         </div>
+        {!projectsOpen && (
+          <SidebarSessionList
+            ref={historyRef}
+            onReselect={() => setReselection((value) => value + 1)}
+            sessions={sessions}
+            history={history}
+            workbenches={workbenches}
+            tasksOpen={tasksOpen}
+            onProjects={() => setView('projects')}
+          />
+        )}
+        {sessions?.failed && (
+          <div className="sidebar-empty" role="status">
+            {t('sidebar.loadSessionsFailed')}
+            <button type="button" onClick={sessions.retry}>
+              {t('sidebar.retry')}
+            </button>
+          </div>
+        )}
         {footer}
       </div>
     </aside>
-  )
-}
-
-interface ProjectCardProps<TWorkbench extends ProjectWorkbenchViewModel> {
-  readonly workbench: TWorkbench
-  readonly currentWorkbench: TWorkbench | null
-  readonly onArchiveBranchWorkspace: (
-    workbench: TWorkbench,
-    workspaceId: string,
-    lockedWorktreeConfirmation?: { readonly lockReason: string | null }
-  ) => void | Promise<void>
-  readonly onCheckoutMainBranch: (workbench: TWorkbench, branchName: string) => void
-  readonly onCreateBranchWorkspace: (
-    workbench: TWorkbench,
-    branchName: string,
-    baseBranch: string
-  ) => void | Promise<boolean>
-  readonly onRemoveProject: (workbench: TWorkbench) => void
-  readonly isDragging: boolean
-  readonly canReorder: boolean
-  readonly intent: ProjectSidebarIntent | null
-  readonly createBranchWorkspaceTooltip: string
-  readonly onProjectPointerDown: (
-    event: React.PointerEvent<HTMLElement>,
-    workbench: TWorkbench
-  ) => void
-  readonly onSelectWorkspace: (workbench: TWorkbench, workspaceId: string) => void
-}
-
-interface ArchiveWorkspacePresentation<TWorkbench extends ProjectWorkbenchViewModel> {
-  readonly lock: Pick<TWorkbench['gitBranches'][number], 'isLocked' | 'lockReason'> | null
-  readonly open: boolean
-  readonly workspace: TWorkbench['project']['workspaces'][number]
-}
-
-function ProjectCard<TWorkbench extends ProjectWorkbenchViewModel>({
-  workbench,
-  currentWorkbench,
-  onArchiveBranchWorkspace,
-  onCheckoutMainBranch,
-  onCreateBranchWorkspace,
-  onRemoveProject,
-  isDragging,
-  canReorder,
-  intent,
-  createBranchWorkspaceTooltip,
-  onProjectPointerDown,
-  onSelectWorkspace
-}: ProjectCardProps<TWorkbench>) {
-  const { t } = useI18n()
-  const currentProjectId = currentWorkbench?.project.id
-  const isCurrentProject = currentProjectId === workbench.project.id
-  const currentWorkspaceId = isCurrentProject
-    ? (workbench.project.workspaces.find((workspace) => workspace.isCurrent)?.workspaceId ?? null)
-    : null
-  const [
-    workspaceSelectionContainerRef,
-    workspaceSelectionIndicatorRef,
-    refreshWorkspaceSelection
-  ] = useSelectionIndicatorMotion(currentWorkspaceId ?? '')
-  const workspaceArchive = useWorkspaceArchivePresentation(workbench.project.workspaces)
-  useLayoutEffect(refreshWorkspaceSelection, [
-    refreshWorkspaceSelection,
-    workspaceArchive.rows.length
-  ])
-  const [branchSelector, setBranchSelector] = useState<{
-    openedFromProjectId: string | undefined
-  } | null>(null)
-  const isBranchSelectorOpen = branchSelector !== null
-  const [isExpanded, setIsExpanded] = useState(true)
-  const disclosureMotionRef = useProjectDisclosureMotion(isExpanded)
-  const [branchSearchQuery, setBranchSearchQuery] = useState('')
-  const [openWorkspaceMenuId, setOpenWorkspaceMenuId] = useState<string | null>(null)
-  const [archivePresentation, setArchivePresentation] =
-    useState<ArchiveWorkspacePresentation<TWorkbench> | null>(null)
-  const [isRemoveProjectDialogOpen, setIsRemoveProjectDialogOpen] = useState(false)
-  const [handledIntentId, setHandledIntentId] = useState<number | null>(null)
-  const branchSelectorPopoverRef = useRef<HTMLDivElement>(null)
-  const branchSelectorRootRef = useRef<HTMLDivElement>(null)
-  const removeProjectButtonRef = useRef<HTMLButtonElement>(null)
-  const workspaceForm = useBranchWorkspaceForm(
-    workbench.project.directory,
-    (newBranchName, baseBranch) => onCreateBranchWorkspace(workbench, newBranchName, baseBranch)
-  )
-  const {
-    triggerRef,
-    isSubmitting,
-    isOpen: isBranchWorkspaceFormOpen,
-    open: openBranchWorkspaceForm,
-    close: closeBranchWorkspaceForm,
-    toggle: toggleBranchWorkspaceForm
-  } = workspaceForm
-  if (branchSelector && branchSelector.openedFromProjectId !== currentProjectId) {
-    setBranchSelector(null)
-    setBranchSearchQuery('')
-  }
-  if (intent && intent.id !== handledIntentId) {
-    setHandledIntentId(intent.id)
-    setIsExpanded(true)
-    setBranchSelector(null)
-    setBranchSearchQuery('')
-    setOpenWorkspaceMenuId(null)
-    setIsRemoveProjectDialogOpen(false)
-    if (intent.type === 'createBranchWorkspace') {
-      openBranchWorkspaceForm()
-    }
-  }
-  const closeBranchSelector = useCallback((): void => {
-    setBranchSelector(null)
-    setBranchSearchQuery('')
-  }, [])
-  const closeBranchSelectorAndRestoreFocus = useCallback((): void => {
-    closeBranchSelector()
-    branchSelectorRootRef.current
-      ?.querySelector<HTMLButtonElement>('.default-branch-selector__toggle')
-      ?.focus({ preventScroll: true })
-  }, [closeBranchSelector])
-  const toggleBranchSelector = (): void => {
-    if (isBranchSelectorOpen) {
-      closeBranchSelector()
-      return
-    }
-
-    setBranchSelector({ openedFromProjectId: currentProjectId })
-  }
-  const toggleProjectExpanded = (): void => {
-    if (isExpanded) {
-      closeBranchSelector()
-      closeBranchWorkspaceForm()
-      setOpenWorkspaceMenuId(null)
-    }
-
-    setIsExpanded((expanded) => !expanded)
-  }
-  const workspaceListId = `project-${workbench.project.id}-workspaces`
-  const closeWorkspaceMenu = useCallback(() => {
-    setOpenWorkspaceMenuId(null)
-  }, [])
-  const toggleWorkspaceMenu = useCallback((workspaceId: string) => {
-    setOpenWorkspaceMenuId((menuId) => (menuId === workspaceId ? null : workspaceId))
-  }, [])
-
-  useOutsidePointerDismiss({
-    active: isBranchSelectorOpen,
-    isInside: (target) =>
-      branchSelectorRootRef.current?.contains(target) === true ||
-      branchSelectorPopoverRef.current?.contains(target) === true,
-    onDismiss: closeBranchSelectorAndRestoreFocus,
-    pointerPolicy: 'consume'
-  })
-
-  useEffect(() => {
-    if (!isBranchSelectorOpen) {
-      return undefined
-    }
-
-    const closeBranchSelectorOnEscape = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.preventDefault()
-      closeBranchSelectorAndRestoreFocus()
-    }
-
-    document.addEventListener('keydown', closeBranchSelectorOnEscape)
-
-    return () => {
-      document.removeEventListener('keydown', closeBranchSelectorOnEscape)
-    }
-  }, [closeBranchSelectorAndRestoreFocus, isBranchSelectorOpen])
-
-  return (
-    <section
-      ref={disclosureMotionRef}
-      className={isDragging ? 'project-card project-card--dragging' : 'project-card'}
-      data-project-card-id={workbench.project.id}
-      role="group"
-      aria-label={t('sidebar.projectGroup', { projectName: workbench.project.name })}
-    >
-      <div className="project-card__header">
-        <TooltipLabel
-          content={t(isExpanded ? 'sidebar.collapseProject' : 'sidebar.expandProject', {
-            projectName: workbench.project.name
-          })}
-        >
-          <button
-            className={
-              canReorder
-                ? 'project-card__select project-card__select--draggable'
-                : 'project-card__select'
-            }
-            type="button"
-            aria-controls={workspaceListId}
-            aria-expanded={isExpanded}
-            aria-label={workbench.project.name}
-            onClick={toggleProjectExpanded}
-            onPointerDown={(event) => onProjectPointerDown(event, workbench)}
-          >
-            <ProjectCurrentMarker current={isCurrentProject} />
-            <span className="project-card__name truncate">{workbench.project.name}</span>
-          </button>
-        </TooltipLabel>
-        <TooltipLabel
-          content={
-            isCurrentProject ? createBranchWorkspaceTooltip : t('sidebar.newBranchWorkspace')
-          }
-        >
-          <button
-            className="project-card__branch icon-button"
-            type="button"
-            aria-controls={`${workbench.project.id}-branch-workspace-form`}
-            aria-expanded={isBranchWorkspaceFormOpen}
-            aria-label={t('sidebar.newBranchWorkspace')}
-            disabled={isSubmitting}
-            ref={triggerRef}
-            onClick={toggleBranchWorkspaceForm}
-          >
-            <PlusIcon size={14} weight="bold" aria-hidden="true" />
-          </button>
-        </TooltipLabel>
-        <TooltipLabel content={t('sidebar.removeProjectFromList')}>
-          <button
-            className="project-card__remove icon-button"
-            type="button"
-            aria-label={t('sidebar.removeProject')}
-            ref={removeProjectButtonRef}
-            onClick={() => setIsRemoveProjectDialogOpen((isOpen) => !isOpen)}
-          >
-            <TrashIcon size={14} weight="bold" aria-hidden="true" />
-          </button>
-        </TooltipLabel>
-        <BranchWorkspaceForm
-          id={`${workbench.project.id}-branch-workspace-form`}
-          form={workspaceForm}
-        />
-      </div>
-      <div
-        className={
-          isExpanded
-            ? 'project-card__disclosure'
-            : 'project-card__disclosure project-card__disclosure--collapsed'
-        }
-        aria-hidden={!isExpanded}
-        inert={!isExpanded ? true : undefined}
-      >
-        <div className="project-card__disclosure-content">
-          <div ref={workspaceSelectionContainerRef} id={workspaceListId} className="workspace-list">
-            {currentWorkspaceId ? (
-              <span
-                ref={workspaceSelectionIndicatorRef}
-                className="selection-motion-indicator workspace-list__selection"
-                data-selection-motion-target={currentWorkspaceId}
-                aria-hidden="true"
-              />
-            ) : null}
-            {workspaceArchive.rows.map(({ workspace, present }) => {
-              const isActiveWorkspace = present && workspace.isCurrent && isCurrentProject
-              const isArchiving = workspaceArchive.pending.has(workspace.workspaceId)
-              const boundBranchName = workspace.gitBranch ?? workspace.displayName
-              const isDefaultWorkspace = workspace.workspaceKind === 'default'
-              const isGitUninitialized =
-                isDefaultWorkspace && !workspace.gitBranch && workbench.gitBranches.length === 0
-              const isWorktreeWorkspace = workspace.workspaceKind === 'linked-worktree'
-              const workspaceDisplayName = isGitUninitialized
-                ? t('sidebar.gitUninitialized')
-                : workspace.displayName
-              const shouldDescribeDefaultWorkspace =
-                isDefaultWorkspace && (!workspace.gitBranch || workspace.gitBranch === 'main')
-              const shouldShowGitBranchBadge =
-                Boolean(workspace.gitBranch) && workspace.gitBranch !== workspace.displayName
-              const workspaceButtonLabel = [
-                workspaceDisplayName,
-                shouldDescribeDefaultWorkspace ? t('sidebar.defaultWorkspace') : null,
-                isWorktreeWorkspace ? t('sidebar.separateWorkspace') : null,
-                shouldShowGitBranchBadge ? workspace.gitBranch : null
-              ]
-                .filter(Boolean)
-                .join(' ')
-
-              return (
-                <WorkspaceArchiveMotion
-                  key={workspace.workspaceId}
-                  workspaceId={workspace.workspaceId}
-                  present={present}
-                  archiving={isArchiving}
-                  rootRef={isDefaultWorkspace ? branchSelectorRootRef : undefined}
-                  onExit={workspaceArchive.completeExit}
-                  onLayoutChange={refreshWorkspaceSelection}
-                >
-                  {isDefaultWorkspace && workbench.gitBranches.length > 0 ? (
-                    <>
-                      <div
-                        className={
-                          isActiveWorkspace
-                            ? 'workspace-row workspace-row--active default-branch-selector'
-                            : 'workspace-row default-branch-selector'
-                        }
-                      >
-                        <TooltipLabel content={boundBranchName}>
-                          <button
-                            aria-label={t('sidebar.switchDefaultWorkspace', {
-                              branchName: boundBranchName
-                            })}
-                            aria-current={isActiveWorkspace ? 'page' : undefined}
-                            className="default-branch-selector__select"
-                            type="button"
-                            onClick={() => onSelectWorkspace(workbench, workspace.workspaceId)}
-                          >
-                            <span className="workspace-row__branch-icon" aria-hidden="true">
-                              <GitBranchIcon size={14} />
-                            </span>
-                            <span className="workspace-row__name truncate">{boundBranchName}</span>
-                          </button>
-                        </TooltipLabel>
-                        <TooltipLabel content={t('sidebar.chooseDefaultBranchTitle')}>
-                          <button
-                            aria-label={t('sidebar.chooseDefaultBranch', {
-                              branchName: boundBranchName
-                            })}
-                            aria-expanded={isBranchSelectorOpen}
-                            aria-haspopup="dialog"
-                            className="default-branch-selector__toggle"
-                            type="button"
-                            onClick={toggleBranchSelector}
-                          >
-                            <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
-                          </button>
-                        </TooltipLabel>
-                      </div>
-                      <BranchSelectorPopover
-                        open={isBranchSelectorOpen}
-                        anchorRef={branchSelectorRootRef}
-                        branches={workbench.gitBranches}
-                        popoverRef={branchSelectorPopoverRef}
-                        searchQuery={branchSearchQuery}
-                        onSearchQueryChange={setBranchSearchQuery}
-                        onChooseBranch={(branch) => {
-                          closeBranchSelector()
-
-                          if (branch.isMainWorkspaceBranch) {
-                            onSelectWorkspace(workbench, workspace.workspaceId)
-                            return
-                          }
-
-                          if (branch.isSelectableInMainWorkspace) {
-                            onCheckoutMainBranch(workbench, branch.name)
-                          }
-                        }}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <div
-                        className={[
-                          isActiveWorkspace
-                            ? 'workspace-row workspace-row--active'
-                            : 'workspace-row',
-                          isWorktreeWorkspace ? 'workspace-row--with-actions' : null
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                      >
-                        <TooltipLabel content={workspaceButtonLabel}>
-                          <button
-                            aria-label={workspaceButtonLabel}
-                            aria-current={isActiveWorkspace ? 'page' : undefined}
-                            className="workspace-row__select"
-                            type="button"
-                            disabled={isArchiving}
-                            onClick={() => onSelectWorkspace(workbench, workspace.workspaceId)}
-                          >
-                            <span className="workspace-row__branch-icon" aria-hidden="true">
-                              {isArchiving || !present ? (
-                                <ArchiveIcon size={14} />
-                              ) : (
-                                <GitBranchIcon size={14} />
-                              )}
-                            </span>
-                            <span className="workspace-row__name truncate">
-                              {workspaceDisplayName}
-                            </span>
-                            {shouldShowGitBranchBadge ? (
-                              <span className="workspace-row__metadata">
-                                <span className="badge badge--git">{workspace.gitBranch}</span>
-                              </span>
-                            ) : null}
-                          </button>
-                        </TooltipLabel>
-                        {isWorktreeWorkspace && !isArchiving && present ? (
-                          <WorkspaceRowMenu
-                            isOpen={openWorkspaceMenuId === workspace.workspaceId}
-                            workspaceName={workspace.displayName}
-                            onArchive={() => {
-                              const lock =
-                                workbench.gitWorktrees?.find(
-                                  (candidate) => candidate.directory === workspace.directory
-                                ) ??
-                                workbench.gitBranches.find(
-                                  (candidate) =>
-                                    candidate.name === workspace.gitBranch &&
-                                    candidate.worktreeDirectory === workspace.directory
-                                ) ??
-                                null
-                              setArchivePresentation({ lock, open: true, workspace })
-                            }}
-                            onClose={closeWorkspaceMenu}
-                            onToggle={() => toggleWorkspaceMenu(workspace.workspaceId)}
-                          />
-                        ) : null}
-                      </div>
-                    </>
-                  )}
-                  {!isDefaultWorkspace && workspace.gitBranch ? (
-                    <span className="workspace-git-branch sr-only">{workspace.gitBranch}</span>
-                  ) : null}
-                </WorkspaceArchiveMotion>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-      <ProjectSidebarProjectRemovalPopover
-        open={isRemoveProjectDialogOpen}
-        projectName={workbench.project.name}
-        triggerRef={removeProjectButtonRef}
-        onCancel={() => setIsRemoveProjectDialogOpen(false)}
-        onConfirm={() => {
-          setIsRemoveProjectDialogOpen(false)
-          onRemoveProject(workbench)
-        }}
-      />
-      {archivePresentation ? (
-        <ArchiveWorkspaceDialog
-          gitBranch={archivePresentation.workspace.gitBranch}
-          open={archivePresentation.open}
-          workspaceName={archivePresentation.workspace.displayName}
-          isCurrentWorkspace={archivePresentation.workspace.isCurrent && isCurrentProject}
-          isLocked={archivePresentation.lock?.isLocked ?? false}
-          lockReason={archivePresentation.lock?.lockReason ?? null}
-          onCancel={() =>
-            setArchivePresentation((current) => (current ? { ...current, open: false } : current))
-          }
-          onExitComplete={() => {
-            setArchivePresentation((current) => (current?.open ? current : null))
-          }}
-          onConfirm={() => {
-            workspaceArchive.archive(archivePresentation.workspace.workspaceId, () =>
-              onArchiveBranchWorkspace(
-                workbench,
-                archivePresentation.workspace.workspaceId,
-                archivePresentation.lock?.isLocked
-                  ? { lockReason: archivePresentation.lock.lockReason }
-                  : undefined
-              )
-            )
-            setArchivePresentation((current) => (current ? { ...current, open: false } : current))
-          }}
-        />
-      ) : null}
-    </section>
   )
 }

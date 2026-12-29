@@ -27,9 +27,13 @@ describe('project sidebar project removal', () => {
     })
 
     render(<AppShell />)
-    const projectCard = await screen.findByRole('group', { name: '项目 alpha-project' })
+    const project = await screen.findByRole('button', { name: /alpha-project.*切换项目/ })
+    const requestRemoval = () => {
+      fireEvent.contextMenu(project)
+      fireEvent.click(screen.getByRole('menuitem', { name: '从列表移除…' }))
+    }
 
-    fireEvent.click(within(projectCard).getByRole('button', { name: '移除项目' }))
+    requestRemoval()
 
     const dialog = screen.getByRole('dialog', { name: '移除项目 alpha-project' })
     expect(removeProject).not.toHaveBeenCalled()
@@ -44,7 +48,7 @@ describe('project sidebar project removal', () => {
     expect(screen.queryByRole('dialog', { name: '移除项目 alpha-project' })).not.toBeInTheDocument()
     expect(removeProject).not.toHaveBeenCalled()
 
-    fireEvent.click(within(projectCard).getByRole('button', { name: '移除项目' }))
+    requestRemoval()
     fireEvent.click(
       within(screen.getByRole('dialog', { name: '移除项目 alpha-project' })).getByRole('button', {
         name: '取消'
@@ -55,7 +59,7 @@ describe('project sidebar project removal', () => {
     expect(screen.getByRole('group', { name: '项目 alpha-project' })).toBeInTheDocument()
     expect(removeProject).not.toHaveBeenCalled()
 
-    fireEvent.click(within(projectCard).getByRole('button', { name: '移除项目' }))
+    requestRemoval()
     fireEvent.click(
       within(screen.getByRole('dialog', { name: '移除项目 alpha-project' })).getByRole('button', {
         name: '移除'

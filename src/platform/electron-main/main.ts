@@ -279,6 +279,7 @@ const {
   messageMailbox,
   peerCreationRegistry,
   createWorkspaceAgentUseCase,
+  listAgentNavigationUseCase,
   listWorkspaceAgentsUseCase,
   renameWorkspaceAgentUseCase,
   updateWorkspaceAgentLayoutUseCase
@@ -504,6 +505,7 @@ const disposeAgentPeerRequests = registerAgentIpcHandlers({
   getAgentProviderPreferences: () => getAgentProviderPreferencesUseCase.execute(),
   inspectAgentProvider: (providerId) => inspectAgentProviderUseCase.execute(providerId),
   listAgentActivities: () => agentActivityRuntime.list(),
+  listAgentNavigation: (scopes) => listAgentNavigationUseCase.execute(scopes),
   listAgentProviders: () => listAgentProvidersUseCase.execute(),
   ipcMain,
   logger: consoleLogger,

@@ -101,16 +101,10 @@ describe('status and pane motion styles', () => {
     expect(surfaceRule).not.toContain('transition:')
   })
 
-  it('elevates the project card that owns the project removal surface', () => {
-    const owningProjectCardRule = readRule(
-      projectRemovalStyles,
-      '.project-card:has(> .project-removal-popover)'
-    )
+  it('places the portaled project removal confirmation above the sidebar scroll area', () => {
     const surfaceRule = readRule(projectRemovalStyles, '.project-removal-popover')
-
-    expect(owningProjectCardRule).toContain('z-index: 7;')
-    expect(surfaceRule).toContain('position: absolute;')
-    expect(surfaceRule).toContain('z-index: 55;')
+    expect(surfaceRule).toContain('position: fixed;')
+    expect(surfaceRule).toContain('z-index: 200;')
   })
 
   it('limits full settings travel to 24px on entry and 16px on the shorter exit', () => {

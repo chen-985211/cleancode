@@ -1,9 +1,17 @@
+import { FolderOpenIcon } from '@phosphor-icons/react/dist/csr/FolderOpen'
+import { FolderIcon } from '@phosphor-icons/react/dist/csr/Folder'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { createSpringProgressMotionController } from '../../../../presentation/shared/motion/springProgressMotion'
 
-export function ProjectCurrentMarker({ current }: { readonly current: boolean }) {
+export function ProjectCurrentMarker({
+  current,
+  expanded
+}: {
+  readonly current: boolean
+  readonly expanded: boolean
+}) {
   const rootRef = useRef<SVGSVGElement | null>(null)
   const hasPresentedRef = useRef(false)
   const reducedMotion = usePrefersReducedMotion()
@@ -39,16 +47,13 @@ export function ProjectCurrentMarker({ current }: { readonly current: boolean })
     hasPresentedRef.current = true
   }, [controller, current, reducedMotion])
 
+  const Folder = expanded ? FolderOpenIcon : FolderIcon
   return (
-    <svg
+    <Folder
       ref={markerRef}
-      className={current ? 'project-dot project-dot--active' : 'project-dot'}
-      width="7"
-      height="12"
-      viewBox="0 0 7 12"
+      className={current ? 'project-folder project-folder--active' : 'project-folder'}
+      size={16}
       aria-hidden="true"
-    >
-      <rect className="project-dot__shape" />
-    </svg>
+    />
   )
 }

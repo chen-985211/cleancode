@@ -134,3 +134,12 @@
   position-visibility: anchors-visible;
   z-index: 1500;
 }
+
+.branch-workspace-surface[data-anchored][data-side='bottom'] {
+  left: 16px;
+  right: auto;
+  top: calc(anchor(bottom) + 6px);
+  bottom: auto;
+  width: min(246px, calc(100vw - 32px));
+  transform-origin: top left;
+}

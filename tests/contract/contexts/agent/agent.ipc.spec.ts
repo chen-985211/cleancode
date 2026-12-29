@@ -12,6 +12,35 @@ import {
 } from './agentIpcContractHarness'
 
 describe('agent IPC contract', () => {
+  it('limits navigation to well-formed workspace identities without attaching an Agent', async () => {
+    const ipcMain = new FakeIpcMain()
+    const scope = { projectId: 'app', workspaceId: 'feature' }
+    const entries = [{ ...scope, agentId: 'a', providerId: 'codex', name: 'Review' }]
+    const listAgentNavigation = vi.fn(async () => entries)
+    const attachAgentSession = vi.fn<AgentIpcHandlersInput['attachAgentSession']>()
+    registerAgentIpcHandlers(
+      createAgentIpcHandlersInput({ ipcMain, listAgentNavigation, attachAgentSession })
+    )
+    const channel = 'cleancode:list-agent-navigation'
+    await expect(ipcMain.invoke(channel, [scope])).resolves.toEqual({ ok: true, value: entries })
+    expect(listAgentNavigation).toHaveBeenCalledWith([scope])
+    for (const invalid of [
+      null,
+      scope,
+      [null],
+      [{ ...scope, projectId: ' ' }],
+      [{ ...scope, workspaceId: 1 }],
+      [{ ...scope, directory: '/tmp' }]
+    ]) {
+      await expect(ipcMain.invoke(channel, invalid)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'INVALID_IPC_COMMAND' }
+      })
+    }
+    expect(listAgentNavigation).toHaveBeenCalledOnce()
+    expect(attachAgentSession).not.toHaveBeenCalled()
+  })
+
   it('lists current terminal Agent activity snapshots through a dedicated channel', async () => {
     const ipcMain = new FakeIpcMain()
     const listAgentActivities = vi.fn(() => [])

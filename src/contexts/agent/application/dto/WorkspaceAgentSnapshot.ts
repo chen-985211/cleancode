@@ -12,6 +12,13 @@ export interface WorkspaceAgentSnapshot {
   readonly workspaceId: string
 }
 
+export type AgentNavigationScope = Pick<WorkspaceAgentSnapshot, 'projectId' | 'workspaceId'>
+
+export type AgentNavigationEntry = Pick<
+  WorkspaceAgentSnapshot,
+  'projectId' | 'workspaceId' | 'agentId' | 'name' | 'providerId'
+>
+
 export function toWorkspaceAgentSnapshot(agent: AgentSession): WorkspaceAgentSnapshot {
   return {
     agentId: agent.id,

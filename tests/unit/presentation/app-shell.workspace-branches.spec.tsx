@@ -149,7 +149,7 @@ describe('app shell workspace branches', () => {
 
     expect(worktreeWorkspaceButton).toBeEnabled()
     expect(worktreeWorkspaceButton).toHaveAccessibleName('feature/worktree 独立工作区')
-    expect(worktreeWorkspaceButton.querySelectorAll('svg')).toHaveLength(1)
+    expect(worktreeWorkspaceButton.querySelectorAll('svg')).toHaveLength(0)
     expect(within(worktreeWorkspaceButton).queryByText('worktree')).not.toBeInTheDocument()
 
     const branchTrigger = within(projectCard).getByRole('button', {

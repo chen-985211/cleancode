@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import type { WorkbenchSnapshot } from '../../../src/presentation/app-shell/types/workbenchSnapshot'
 import { AppShellProjectArea } from '../../../src/presentation/app-shell/shell/project-sidebar/AppShellProjectArea'
@@ -138,8 +138,7 @@ async function startCreation() {
 
 it('keeps a reopened task surface open after a superseded issue creation completes', async () => {
   const { entry, finish, switchWorkspace } = await startCreation()
-  const otherGroup = screen.getByRole('group', { name: /Two/ })
-  fireEvent.click(within(otherGroup).getByRole('button', { name: '切换到默认工作区 main' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Two' }))
   await waitFor(() => expect(screen.getByTestId('canvas')).toHaveTextContent('Two'))
   expect(entry).toHaveAttribute('aria-expanded', 'false')
   fireEvent.click(entry)
@@ -163,7 +162,9 @@ it.each(['任务项目', '标签'])(
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     fireEvent.pointerDown(screen.getByTestId('canvas'), { pointerId: 1 })
     expect(onCanvasPointerDown).toHaveBeenCalledOnce()
-    fireEvent.click(entry)
+    await act(async () => {
+      fireEvent.click(entry)
+    })
     expect(entry).toHaveAttribute('aria-expanded', 'true')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   }

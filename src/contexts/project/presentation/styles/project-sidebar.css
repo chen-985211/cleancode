@@ -10,6 +10,8 @@
 }
 
 .project-sidebar__motion-surface {
+  --cc-sidebar-hover: color-mix(in srgb, var(--cc-sidebar-selection) 47%, transparent);
+  --cc-segment-track: var(--cc-sidebar-hover);
   display: flex;
   width: var(--cc-sidebar-expanded-width);
   min-width: var(--cc-sidebar-expanded-width);
@@ -28,14 +30,16 @@
   min-height: 26px;
   align-items: center;
   justify-content: space-between;
-  margin: 6px 4px 0;
+  margin: 8px 4px 3px 2px;
+  padding-left: 8px;
 }
 
 .project-sidebar__label {
   color: var(--cc-muted);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 590;
+  line-height: 22px;
 }
 
 .project-sidebar__task-navigation {
@@ -74,6 +78,7 @@
 }
 
 .project-sidebar__add {
+  padding: 0;
   color: var(--cc-muted);
 }
 
@@ -101,7 +106,7 @@
   position: relative;
   min-height: 0;
   flex: 1 1 auto;
-  margin-top: 6px;
+  margin-top: 1px;
   /* Put the stable gutter in the sidebar padding so rows align with the heading. */
   margin-inline-end: calc(-1 * var(--project-scrollbar-width));
   padding: 0 4px 44px;
@@ -220,7 +225,7 @@
 }
 
 .project-card + .project-card {
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .project-card__header {
@@ -250,12 +255,12 @@
 .project-card__select {
   height: 32px;
   flex: 1 1 auto;
-  gap: 9px;
+  gap: 5px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  padding: 0 6px;
-  font-size: 13px;
-  font-weight: 650;
+  padding: 0 2px;
+  font-size: 13.5px;
+  font-weight: 560;
   transition:
     background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
@@ -283,7 +288,8 @@
 }
 
 .project-card__branch,
-.project-card__remove {
+.project-card__actions {
+  padding: 0;
   width: 26px;
   height: 26px;
   flex: 0 0 auto;
@@ -303,17 +309,16 @@
 .project-card__branch:hover {
   border-color: transparent;
   background: var(--cc-neutral-overlay);
-  color: var(--cc-primary);
+  color: var(--cc-foreground);
 }
 
-.project-card__remove {
+.project-card__actions {
   color: var(--cc-muted);
 }
 
-.project-card:hover .project-card__branch,
-.project-card:focus-within .project-card__branch,
-.project-card:hover .project-card__remove,
-.project-card:focus-within .project-card__remove {
+.project-card__header:is(:hover, :has(:focus-visible), :has([aria-haspopup][aria-expanded='true']))
+  :is(.project-card__branch, .project-card__actions),
+.project-card__branch[aria-expanded='true'] {
   opacity: 1;
 }
 
@@ -327,29 +332,39 @@
   box-shadow: 0 0 0 2px var(--cc-chrome);
 }
 
-.project-dot {
-  --cc-project-marker-progress: 0;
-
-  width: 7px;
-  height: 12px;
-  flex: 0 0 auto;
+.project-card__fold {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  padding: 0;
+  background: transparent;
 }
 
-.project-dot--active {
+.project-folder {
+  --cc-project-marker-progress: 0;
+  color: color-mix(
+    in srgb,
+    var(--cc-foreground) calc(var(--cc-project-marker-progress) * 100%),
+    var(--cc-muted)
+  );
+}
+
+.project-folder--active {
   --cc-project-marker-progress: 1;
 }
 
-.project-dot__shape {
-  x: calc(2px * var(--cc-project-marker-progress));
-  y: calc(2.5px * (1 - var(--cc-project-marker-progress)));
-  width: calc(7px - 4px * var(--cc-project-marker-progress));
-  height: calc(7px + 5px * var(--cc-project-marker-progress));
-  rx: calc(3.5px - 2px * var(--cc-project-marker-progress));
-  fill: color-mix(
-    in srgb,
-    var(--cc-sidebar-current-marker) calc(clamp(0, var(--cc-project-marker-progress) * 4, 1) * 100%),
-    var(--cc-border-strong)
-  );
+.project-card[data-selected] .project-card__header {
+  background: var(--cc-sidebar-selection);
+}
+
+.project-card__header[data-current] .project-card__select {
+  color: var(--cc-foreground);
+  font-weight: 650;
 }
 
 .status-dot--running {
@@ -379,11 +394,13 @@
 
   position: relative;
   min-height: 0;
-  margin-left: 9px;
-  border-left: 1px solid var(--cc-border);
-  padding: 2px 0 0 9px;
+  padding: 1px 0 0;
   isolation: isolate;
   transform: translateY(calc(-6px * (1 - var(--project-disclosure-progress, 1))));
+}
+
+[data-style='tree'] .workspace-list {
+  margin-left: 26px;
 }
 
 .workspace-list > .workspace-list__selection {
@@ -409,13 +426,14 @@
 
 .workspace-row {
   position: relative;
-  height: 32px;
+  height: 28px;
   gap: 8px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   padding: 0 8px;
-  color: var(--cc-sidebar-foreground);
-  font-size: 12px;
+  color: var(--cc-muted);
+  font-weight: 550;
+  font-size: 12.5px;
   transition:
     background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
@@ -476,21 +494,6 @@
   border-color: var(--cc-sidebar-branch-badge-border);
   background: var(--cc-sidebar-branch-badge-surface);
   color: var(--cc-sidebar-branch-badge-foreground);
-}
-
-.workspace-row__branch-icon {
-  display: inline-flex;
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  align-items: center;
-  justify-content: center;
-}
-
-.workspace-row__branch-icon svg {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 auto;
 }
 
 .workspace-row__name {

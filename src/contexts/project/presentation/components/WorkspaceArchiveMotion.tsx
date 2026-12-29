@@ -55,10 +55,15 @@ export function WorkspaceArchiveMotion({
   useLayoutEffect(() => {
     const height = content.current?.offsetHeight ?? 0
     if (!present && root.current?.contains(document.activeElement)) {
-      root.current
-        .closest('.project-card')
-        ?.querySelector<HTMLButtonElement>('.project-card__select')
-        ?.focus()
+      const project = root.current.closest('.project-card')
+      const trigger =
+        project?.querySelector<HTMLButtonElement>('.project-card__select') ??
+        project
+          ?.closest('.project-sidebar__projects')
+          ?.querySelector<HTMLButtonElement>(
+            '.project-switch [data-current] .project-switch__button'
+          )
+      trigger?.focus()
     }
     const showRow = (visible: boolean): void => {
       controller.intentChanged(root.current, {

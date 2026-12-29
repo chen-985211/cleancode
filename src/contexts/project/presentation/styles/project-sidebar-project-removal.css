@@ -1,12 +1,6 @@
-.project-card:has(> .project-removal-popover) {
-  z-index: 7;
-}
-
 .project-removal-popover {
-  position: absolute;
-  top: 32px;
-  right: 0;
-  z-index: 55;
+  position: fixed;
+  z-index: 200;
   width: 188px;
   border: 1px solid var(--cc-border);
   border-radius: calc(9px * var(--cc-corner-radius-scale));

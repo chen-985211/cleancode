@@ -1,0 +1,116 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
+import { useSidebarSessions } from '../../../src/presentation/app-shell/shell/project-sidebar/useSidebarSessions'
+
+const fixture = createWorkbenchSnapshot('/tmp/app', 'app', { gitBranch: 'main' })
+const projectId = fixture.project.id
+const main = fixture.project.workspaces[0]
+const linked = {
+  ...main,
+  workspaceId: 'side',
+  workspaceKind: 'linked-worktree' as const,
+  isCurrent: false
+}
+const entry = {
+  agentId: 'shared',
+  providerId: 'codex',
+  projectId,
+  workspaceId: 'side',
+  name: 'Inactive'
+}
+const active = {
+  ...fixture,
+  project: { ...fixture.project, workspaces: [main, linked] },
+  agents: [
+    {
+      ...entry,
+      workspaceId: 'main',
+      name: 'Active',
+      cleancodeMcpEnabled: false,
+      layout: { position: { x: 0, y: 0 }, size: { width: 500, height: 300 } }
+    }
+  ]
+}
+
+describe('sidebar session projection', () => {
+  const original = window.cleancode
+  afterEach(() => {
+    window.cleancode = original
+  })
+
+  it('batches inactive scopes, gives live data precedence, and opens the precise canvas identity', async () => {
+    const navigate = vi.fn()
+    const listAgentNavigation = vi.fn(async () => [
+      entry,
+      { ...entry, workspaceId: 'main', name: 'Old' }
+    ])
+    Object.assign(window, { cleancode: { listAgentNavigation } })
+    const { result, rerender } = renderHook(
+      (workbench) => useSidebarSessions([workbench], workbench, 'shared', navigate),
+      { initialProps: active }
+    )
+    await waitFor(() => expect(result.current.items).toHaveLength(2))
+    expect(listAgentNavigation).toHaveBeenCalledExactlyOnceWith([
+      { projectId, workspaceId: 'side' }
+    ])
+    expect(result.current.items.map(({ name, current }) => [name, current])).toEqual([
+      ['Active', true],
+      ['Inactive', false]
+    ])
+    result.current.items[1].open()
+    expect(navigate).toHaveBeenCalledWith({
+      target: { projectId, workspaceId: 'side', objectKind: 'agent', objectId: 'shared' }
+    })
+    rerender({ ...active, agents: [] })
+    expect(result.current.items.map((item) => item.name)).toEqual(['Inactive'])
+    expect(listAgentNavigation).toHaveBeenCalledOnce()
+  })
+
+  it('ignores an obsolete read after archive and retries a failed read without hiding live rows', async () => {
+    let finish!: (value: (typeof entry)[]) => void
+    const pending = new Promise<(typeof entry)[]>((resolve) => {
+      finish = resolve
+    })
+    const listAgentNavigation = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(pending)
+    Object.assign(window, { cleancode: { listAgentNavigation } })
+    const { result, rerender } = renderHook(
+      (workbench) => useSidebarSessions([workbench], workbench, null, vi.fn()),
+      { initialProps: active }
+    )
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current.items[0].name).toBe('Active')
+    act(() => result.current.retry())
+    expect(listAgentNavigation).toHaveBeenCalledTimes(2)
+    rerender({ ...active, project: { ...active.project, workspaces: [main] } })
+    await act(async () => finish([entry]))
+    expect(result.current.items.map((item) => item.name)).toEqual(['Active'])
+    expect(result.current.failed).toBe(false)
+  })
+
+  it('does not reuse a previous result when an inactive scope is removed and later restored', async () => {
+    let finish!: (value: (typeof entry)[]) => void
+    const listAgentNavigation = vi
+      .fn()
+      .mockResolvedValueOnce([entry])
+      .mockReturnValueOnce(
+        new Promise<(typeof entry)[]>((resolve) => {
+          finish = resolve
+        })
+      )
+    Object.assign(window, { cleancode: { listAgentNavigation } })
+    const { result, rerender } = renderHook(
+      (workbench) => useSidebarSessions([workbench], workbench, null),
+      { initialProps: active }
+    )
+    await waitFor(() => expect(result.current.items).toHaveLength(2))
+    rerender({ ...active, project: { ...active.project, workspaces: [main] } })
+    rerender(active)
+    expect(result.current.loading).toBe(true)
+    expect(result.current.items.map((item) => item.name)).toEqual(['Active'])
+    await act(async () => finish([{ ...entry, name: 'Updated' }]))
+    expect(result.current.items.map((item) => item.name)).toEqual(['Active', 'Updated'])
+  })
+})

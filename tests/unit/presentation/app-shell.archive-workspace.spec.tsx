@@ -106,9 +106,9 @@ describe('app shell worktree archive', () => {
     expect(menu.parentElement).toBe(document.body)
     await waitFor(() => expect(menu).toHaveStyle({ left: '170px', top: '134px' }))
     expect(menu).toHaveAttribute('data-side', 'bottom')
-    expect(archive).toHaveFocus()
-
-    fireEvent.keyDown(archive, { key: 'ArrowDown' })
+    const open = screen.getByRole('menuitem', { name: '打开画布' })
+    expect(open).toHaveFocus()
+    fireEvent.keyDown(open, { key: 'ArrowDown' })
     expect(archive).toHaveFocus()
     fireEvent.keyDown(document, { key: 'Escape' })
 
@@ -121,7 +121,7 @@ describe('app shell worktree archive', () => {
     expect(menu).not.toBeInTheDocument()
 
     fireEvent.keyDown(trigger, { key: 'ArrowDown' })
-    expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
     firePointerSequence(document.body)
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()

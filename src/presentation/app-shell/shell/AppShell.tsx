@@ -598,6 +598,8 @@ export function AppShell({
             />
           }
           {...{ workbenches, currentWorkbench, isDesktopRuntime, shortcutTooltips }}
+          {...{ selectedAgentId, onAgentActivityNavigate }}
+          onReturnToCanvas={workbenchNodeSelection.clearWorkbenchSelection}
           isCollapsed={isProjectSidebarCollapsed}
           toggleRef={projectSidebarToggleRef}
           motion={projectSidebarMotion}
@@ -605,13 +607,12 @@ export function AppShell({
           onToggle={toggleProjectSidebar}
           intent={shortcutNavigation.projectSidebarIntent}
           isReorderPending={isReorderingProject}
-          onAddProject={addProject}
           onArchiveBranchWorkspace={branchWorkspaceActions.archiveBranchWorkspace}
           onCheckoutMainBranch={branchWorkspaceActions.checkoutMainBranch}
           onCreateIssueWorkspace={workspaceInitialization.createIssueWorkspace}
           onProjectChanged={updateIssueRepository}
           onCreateBranchWorkspace={workspaceInitialization.createBranchWorkspace}
-          onRemoveProject={removeProject}
+          {...{ onAddProject: addProject, onRemoveProject: removeProject }}
           onReorderProject={reorderProject}
           onSelectWorkspace={branchWorkspaceActions.selectWorkspace}
         />

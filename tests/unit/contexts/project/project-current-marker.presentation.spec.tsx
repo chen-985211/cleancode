@@ -1,3 +1,4 @@
+import { startWithProjectTree } from '../../../fixtures/presentation/projectSidebar'
 import { act, cleanup, render } from '@testing-library/react'
 
 import { ProjectSidebar } from '../../../../src/contexts/project/presentation/components/ProjectSidebar'
@@ -5,7 +6,9 @@ import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShell
 
 const progressProperty = '--cc-project-marker-progress'
 
-describe('current project marker morph', () => {
+describe('current project folder emphasis', () => {
+  beforeEach(startWithProjectTree)
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
   })
@@ -17,7 +20,7 @@ describe('current project marker morph', () => {
   })
 
   it.each([0, 1])(
-    'keeps both marker shapes continuous while project %s selection changes immediately',
+    'keeps both folder transitions continuous while project %s selection changes immediately',
     (initialIndex) => {
       const props = createProps()
       const nextIndex = 1 - initialIndex
@@ -85,7 +88,7 @@ function createProps() {
 
 function markerFor(projectId: string): SVGSVGElement {
   return document.querySelector<SVGSVGElement>(
-    `[data-project-card-id="${projectId}"] .project-dot`
+    `[data-project-card-id="${projectId}"] .project-folder`
   )!
 }
 

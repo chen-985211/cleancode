@@ -1,4 +1,5 @@
 import type { Locator, Page } from 'playwright'
+import { selectProjectStyle } from '../../../support/e2eProjectSidebar'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { pollUntilState } from '../../../support/e2ePolling'
 import { setElectronContentSize } from '../../../support/e2eWindow'
@@ -21,7 +22,11 @@ async function mountSidebar(projects: number) {
       'tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=' +
       projects
   )
-  await host.page.locator('.project-card').last().waitFor()
+  await selectProjectStyle(host.page, '树状')
+  await host.page
+    .locator('.project-card')
+    .nth(projects - 1)
+    .waitFor()
   return host
 }
 
@@ -39,6 +44,7 @@ it('scrolls overflowing projects inside the sidebar', async () => {
   if (!headerBox || !labelBox || !addProjectBox) {
     throw new Error('Projects heading geometry is not measurable.')
   }
+  expect((await addProjectButton.locator('svg').boundingBox())?.width).toBe(16)
   expect(addProjectBox.x).toBeGreaterThan(labelBox.x + labelBox.width + 100)
   expect(addProjectBox.x + addProjectBox.width).toBeCloseTo(headerBox.x + headerBox.width, 0)
 
@@ -60,12 +66,21 @@ it('scrolls overflowing projects inside the sidebar', async () => {
       .evaluate((button) => getComputedStyle(button).opacity)
   await branchRow.getByRole('button', { name: '切换到默认工作区 main' }).click()
   await branchRow.locator('[aria-current="page"]').waitFor()
-  await otherRow.hover()
+  await branchRow.hover()
   expect(await arrowOpacity(branchRow)).toBe('1')
+  await otherRow.hover()
+  expect(await arrowOpacity(branchRow)).toBe('0')
   expect(await arrowOpacity(otherRow)).toBe('1')
   await projectsLabel.hover()
-  expect(await arrowOpacity(branchRow)).toBe('1')
+  expect(await arrowOpacity(branchRow)).toBe('0')
   expect(await arrowOpacity(otherRow)).toBe('0')
+  const arrow = branchRow.locator('.default-branch-selector__toggle')
+  await arrow.focus()
+  await arrow.press('Enter')
+  expect(await arrowOpacity(branchRow)).toBe('1')
+  await page.keyboard.press('Escape')
+  await arrow.and(page.locator(':focus')).waitFor()
+  expect(await arrowOpacity(branchRow)).toBe('1')
   await projectList.evaluate((list) => {
     list.scrollTop = 0
   })

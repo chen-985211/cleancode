@@ -40,6 +40,7 @@ interface PendingProjectReorder {
 
 interface UseProjectSidebarReorderInput<TWorkbench extends ProjectWorkbenchViewModel> {
   readonly canReorder: boolean
+  readonly pinnedCount?: number
   readonly getProjectList: () => HTMLElement | null
   readonly isReorderPending: boolean
   readonly onReorderProject: (workbench: TWorkbench, beforeProjectDirectory: string | null) => void
@@ -54,6 +55,7 @@ interface ProjectCardRect {
 
 export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchViewModel>({
   canReorder,
+  pinnedCount = 0,
   getProjectList,
   isReorderPending,
   onReorderProject,
@@ -126,7 +128,10 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
       }
 
       const rects = measureProjectCardRects(projectList, controller.offsetFor)
-      const dropIndex = resolveProjectDropIndex(pointerY, rects)
+      const target = resolveProjectDropIndex(pointerY, rects)
+      const source = rects.findIndex((item) => item.projectId === session.workbench.project.id)
+      const dropIndex =
+        source < pinnedCount ? Math.min(target, pinnedCount) : Math.max(target, pinnedCount)
       const beforeProjectDirectory = resolveProjectReorderTarget(
         workbenchesRef.current,
         session.workbench.project.directory,
@@ -153,7 +158,7 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
         )
       }
     },
-    [controller.offsetFor]
+    [controller.offsetFor, pinnedCount]
   )
 
   const finishDrag = useCallback(

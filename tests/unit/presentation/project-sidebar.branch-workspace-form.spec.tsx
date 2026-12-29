@@ -1,3 +1,4 @@
+import { startWithProjectTree } from '../../fixtures/presentation/projectSidebar'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { AppShell } from '../../../src/presentation/app-shell/shell/AppShell'
@@ -7,6 +8,8 @@ import {
 } from '../../fixtures/presentation/appShellFixtures'
 
 describe('project sidebar branch workspace form', () => {
+  beforeEach(startWithProjectTree)
+
   beforeEach(() => {
     Object.defineProperty(window, 'cleancode', {
       configurable: true,

@@ -16,6 +16,7 @@ describe('Agent workspace runtime composition', () => {
       find: vi.fn(async () => null),
       findAgent: vi.fn(async () => null),
       findWorkspace: vi.fn(async () => []),
+      readNavigation: vi.fn(async () => []),
       initializeWorkspace: vi.fn(async () => []),
       save: vi.fn(async (agent: AgentSession) => {
         receipt = toWorkspaceAgentSnapshot(agent)
@@ -44,6 +45,11 @@ describe('Agent workspace runtime composition', () => {
       workspaceId: 'workspace-1'
     }
 
+    const scopes = [{ projectId: command.projectId, workspaceId: command.workspaceId }]
+    await runtime.listAgentNavigationUseCase.execute([])
+    await runtime.listAgentNavigationUseCase.execute(scopes)
+    expect(repository.readNavigation).toHaveBeenCalledExactlyOnceWith(scopes)
+    expect(repository.initializeWorkspace).not.toHaveBeenCalled()
     const first = await runtime.createWorkspaceAgentUseCase.execute(command, 'initialization-item')
     const retried = await runtime.createWorkspaceAgentUseCase.execute(
       command,

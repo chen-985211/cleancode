@@ -9,6 +9,24 @@ describe('workspace row menu interaction', () => {
     vi.restoreAllMocks()
   })
 
+  it('opens the named worktree from the compact menu without triggering archive', () => {
+    const { trigger, onSelectWorkspace, onArchiveBranchWorkspace } = renderSidebar(false)
+    clickWithFocus(trigger)
+    const canvas = screen.getByRole('menuitem', { name: '打开画布' })
+    expect(canvas).toHaveFocus()
+    expect(canvas).toHaveTextContent('feat')
+    expect(canvas).toHaveTextContent('alpha-project')
+    fireEvent.click(canvas)
+    expectMenuClosed(trigger)
+    expect(onSelectWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({
+        project: expect.objectContaining({ name: 'alpha-project' })
+      }),
+      'feature'
+    )
+    expect(onArchiveBranchWorkspace).not.toHaveBeenCalled()
+  })
+
   describe.each([true, false])('when the worktree is current: %s', (isCurrent) => {
     it.each(['pointer', 'ArrowDown', 'ArrowUp'] as const)(
       'closes on a second trigger click and reopens after opening with %s',
@@ -23,7 +41,7 @@ describe('workspace row menu interaction', () => {
         }
 
         expect(trigger).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+        expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
 
         clickWithFocus(trigger)
 
@@ -33,7 +51,7 @@ describe('workspace row menu interaction', () => {
         clickWithFocus(trigger)
 
         expect(trigger).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+        expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
         expect(onSelectWorkspace).not.toHaveBeenCalled()
         expect(onArchiveBranchWorkspace).not.toHaveBeenCalled()
       }
@@ -46,6 +64,8 @@ describe('workspace row menu interaction', () => {
       const { trigger } = renderSidebar(true)
       clickWithFocus(trigger)
       const archive = screen.getByRole('menuitem', { name: '归档工作区' })
+      fireEvent.keyDown(screen.getByRole('menuitem', { name: '打开画布' }), { key: 'ArrowDown' })
+      expect(archive).toHaveFocus()
 
       switch (dismissal) {
         case 'outside focus':
@@ -120,7 +140,7 @@ describe('workspace row menu interaction', () => {
       expect(screen.getByRole('menu')).toBe(menu)
       expect(readOpacity(menu)).toBe(1)
       expect(menu).toHaveAttribute('data-surface-motion-state', 'open')
-      expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+      expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
 
       clickWithFocus(trigger)
       expect(menu).toHaveStyle({ ...position, visibility: 'visible' })
@@ -146,7 +166,7 @@ describe('workspace row menu interaction', () => {
     } else {
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
       expect(readOpacity(screen.getByRole('menu'))).toBe(1)
-      expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+      expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
     }
   })
 
@@ -168,7 +188,7 @@ describe('workspace row menu interaction', () => {
     expect(readOpacity(screen.getByRole('menu'))).toBeLessThan(1)
     frames.finish()
     expect(readOpacity(screen.getByRole('menu'))).toBe(1)
-    expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
 
     clickWithFocus(trigger)
     expectMenuClosed(trigger)
@@ -180,7 +200,7 @@ describe('workspace row menu interaction', () => {
     expect(readOpacity(screen.getByRole('menu'))).toBeLessThan(1)
     frames.finish()
     expect(readOpacity(screen.getByRole('menu'))).toBe(1)
-    expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
   })
 })
 

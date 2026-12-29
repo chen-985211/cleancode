@@ -298,6 +298,8 @@ const cleancodeApi = {
   discoverCreatableAgentProviders: (command?: unknown) =>
     invokeCleancode('cleancode:discover-creatable-agent-providers', command),
   listAgentActivities: () => invokeCleancode('cleancode:list-agent-activities'),
+  listAgentNavigation: (scopes: unknown) =>
+    invokeCleancode('cleancode:list-agent-navigation', scopes),
   listAgentProviders: () => invokeCleancode('cleancode:list-agent-providers'),
   attachAgentSession: (command: unknown) =>
     invokeCleancode('cleancode:attach-agent-session', command),

@@ -10,7 +10,7 @@ import {
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { createSelectionIndicatorMotionController } from '../../../../presentation/shared/motion/selectionMotion'
 
-const rowSelector = '.project-card__header, .workspace-row'
+const rowSelector = '.project-card__header, .workspace-row, .sidebar-session'
 
 export function useProjectSidebarHoverMotion(
   listRef: RefObject<HTMLDivElement | null>,

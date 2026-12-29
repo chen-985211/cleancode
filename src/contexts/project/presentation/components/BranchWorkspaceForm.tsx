@@ -10,6 +10,7 @@ import { useBranchWorkspaceFormSpring } from '../motion/useBranchWorkspaceFormSp
 export function BranchWorkspaceForm({
   id,
   anchorName,
+  anchorSide = 'top',
   form: {
     base,
     branchName,
@@ -25,6 +26,7 @@ export function BranchWorkspaceForm({
 }: {
   id: string
   anchorName?: string
+  anchorSide?: 'top' | 'bottom'
   form: ReturnType<typeof useBranchWorkspaceForm>
 }) {
   const { t } = useI18n()
@@ -64,7 +66,7 @@ export function BranchWorkspaceForm({
     <div
       id={id}
       data-anchored={anchorName ? true : undefined}
-      data-side={anchorName ? 'top' : undefined}
+      data-side={anchorName ? anchorSide : undefined}
       data-shortcut-capture={anchorName ? '' : undefined}
       style={anchorName ? { positionAnchor: anchorName } : undefined}
       onKeyDown={(event) => {

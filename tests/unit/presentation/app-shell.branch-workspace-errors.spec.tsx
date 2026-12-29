@@ -1,3 +1,4 @@
+import { startWithProjectTree } from '../../fixtures/presentation/projectSidebar'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import {
@@ -8,6 +9,8 @@ import { NotifiedAppShell } from '../../fixtures/presentation/NotifiedAppShell'
 import { createClientAppError } from '../../../src/shared-kernel/application/errors/AppError'
 
 describe('app shell branch workspace errors', () => {
+  beforeEach(startWithProjectTree)
+
   beforeEach(() => {
     Object.defineProperty(window, 'cleancode', {
       configurable: true,

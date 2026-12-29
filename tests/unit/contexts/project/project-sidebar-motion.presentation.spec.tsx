@@ -1,3 +1,4 @@
+import { startWithProjectTree } from '../../../fixtures/presentation/projectSidebar'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -6,6 +7,8 @@ import { ProjectSidebar } from '../../../../src/contexts/project/presentation/co
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 
 describe('project sidebar hover and disclosure motion', () => {
+  beforeEach(startWithProjectTree)
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
   })
@@ -53,13 +56,13 @@ describe('project sidebar hover and disclosure motion', () => {
     '.project-card__header',
     '.project-card__select',
     '.project-card__branch',
-    '.project-card__remove'
+    '.project-card__actions'
   ])('highlights the complete project header when hovering %s', (selector) => {
     const props = createProps()
     render(<ProjectSidebar {...props} />)
     const list = document.querySelector<HTMLElement>('.project-list')!
     const header = list.querySelector<HTMLElement>('.project-card__header')!
-    const title = header.querySelector<HTMLElement>('.project-card__select')!
+    const title = header.querySelector<HTMLElement>('.project-card__fold')!
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(rect(0, 0, 250, 400))
     vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(rect(4, 20, 242, 34))
     vi.spyOn(title, 'getBoundingClientRect').mockReturnValue(rect(4, 21, 186, 32))
@@ -80,7 +83,7 @@ describe('project sidebar hover and disclosure motion', () => {
   it('keeps disclosure mounted and non-interactive while reversing from its live presentation', () => {
     const props = createProps()
     render(<ProjectSidebar {...props} />)
-    const title = screen.getByRole('button', { name: 'motion-alpha' })
+    const title = screen.getByRole('button', { name: '收起项目 motion-alpha' })
     const card = title.closest<HTMLElement>('.project-card')!
     const disclosure = card.querySelector<HTMLElement>('.project-card__disclosure')!
     const workspaceList = disclosure.querySelector('.workspace-list')!
@@ -171,7 +174,7 @@ describe('project sidebar hover and disclosure motion', () => {
 
   it('releases active hover and disclosure frames when the sidebar unmounts', () => {
     const { unmount } = render(<ProjectSidebar {...createProps()} />)
-    fireEvent.click(screen.getByRole('button', { name: 'motion-alpha' }))
+    fireEvent.click(screen.getByRole('button', { name: '收起项目 motion-alpha' }))
     act(() => vi.advanceTimersByTime(48))
     unmount()
     expect(vi.getTimerCount()).toBe(0)
@@ -201,7 +204,7 @@ describe('project sidebar hover and disclosure motion', () => {
       fireEvent.pointerMove(workspace)
       expect(getComputedStyle(highlight).display).toBe('block')
       fireEvent.pointerLeave(list)
-      fireEvent.click(screen.getByRole('button', { name: 'motion-alpha' }))
+      fireEvent.click(screen.getByRole('button', { name: '收起项目 motion-alpha' }))
       act(() => vi.advanceTimersByTime(1000))
       expect(getComputedStyle(highlight).display).toBe('none')
 
@@ -218,7 +221,7 @@ describe('project sidebar hover and disclosure motion', () => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     vi.spyOn(window, 'matchMedia').mockReturnValue({ ...media, matches: true })
     const { unmount } = render(<ProjectSidebar {...createProps()} />)
-    const title = screen.getByRole('button', { name: 'motion-alpha' })
+    const title = screen.getByRole('button', { name: '收起项目 motion-alpha' })
     const card = title.closest<HTMLElement>('.project-card')!
     fireEvent.click(title)
     act(() => vi.advanceTimersByTime(64))

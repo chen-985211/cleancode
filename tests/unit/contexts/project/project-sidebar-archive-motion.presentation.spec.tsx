@@ -15,6 +15,23 @@ describe('project sidebar workspace archive feedback', () => {
     vi.useRealTimers()
   })
 
+  it('restores focus to the active project when a focused workspace goes away in tabs', () => {
+    const props = createProps()
+    const { rerender } = render(<ProjectSidebar {...props} />)
+    const row = screen.getByRole('button', { name: 'feature 独立工作区' })
+    act(() => row.focus())
+    const { project } = props.currentWorkbench
+    const updated = {
+      ...props.currentWorkbench,
+      project: {
+        ...project,
+        workspaces: project.workspaces.filter((item) => item.workspaceId !== 'feature')
+      }
+    }
+    rerender(<ProjectSidebar {...props} currentWorkbench={updated} workbenches={[updated]} />)
+    expect(screen.getByRole('button', { name: /archive-motion.*切换项目/ })).toHaveFocus()
+  })
+
   it.each([false, true])(
     'keeps the complete row busy until the operation settles (detached: %s)',
     async (detached) => {

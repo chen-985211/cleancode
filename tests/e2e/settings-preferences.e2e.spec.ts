@@ -1,6 +1,4 @@
 // @vitest-environment node
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, dirname, basename } from 'node:path'
 import type { Locator } from 'playwright'
@@ -12,6 +10,7 @@ import {
   teardownE2eScenario,
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
+import { execGit } from '../support/e2eGitProject'
 import { pollUntilState } from '../support/e2ePolling'
 
 async function settingsControlFill(control: Locator) {
@@ -97,7 +96,7 @@ describe('application preferences in the desktop runtime', () => {
           'initial'
         ]
       ])
-        await promisify(execFile)('git', args, { cwd })
+        await execGit(cwd, args)
       await writeFile(join(cwd, 'local.ini'), 'local fixture')
       const app = await launchApp(workbench)
       resources.electronApp = app
@@ -153,7 +152,7 @@ describe('application preferences in the desktop runtime', () => {
       expect(await expand.evaluate((el) => el === document.activeElement)).toBe(true)
       await expand.click()
       await button('添加项目').click()
-      await button('新建分支工作区').waitFor()
+      await page.locator('.project-switch__button[aria-pressed="true"]').waitFor()
       const wide = { width: 1052, height: 828 }
       await page.setViewportSize(wide)
       const noOverflow = async () =>
@@ -677,7 +676,8 @@ describe('application preferences in the desktop runtime', () => {
       await page.locator('#application-settings-dialog').waitFor({ state: 'hidden' })
       expect(await solidCanvasColor(canvas)).toBe(highDark)
       await page.screenshot({ path: 'test-results/settings/workbench-dark.png', scale: 'css' })
-      await button('新建分支工作区').click()
+      await page.locator('.project-switch__button').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: '新建工作区…' }).click()
       const input = page.getByLabel('分支名称', { exact: true })
       await pollUntilState({
         description: 'prefilled branch name',

@@ -63,6 +63,31 @@ describe('filesystem Agent session repository', () => {
     }
   )
 
+  it('reads scoped navigation entries without creating workspaces or exposing runtime state', async () => {
+    const main = { projectId: 'project-1', workspaceId: 'workspace-main' }
+    const feature = { projectId: 'project-1', workspaceId: 'feature' }
+    const missing = { projectId: 'project-2', workspaceId: 'missing' }
+    await expect(repository.readNavigation([missing])).resolves.toEqual([])
+    await expect(readFile(filePath)).rejects.toMatchObject({ code: 'ENOENT' })
+    const agent = createAgent('shared', 'First')
+    agent.bindProviderSession(
+      createScope(agent.id),
+      codexThread('0190d8a1-8b7d-7d75-9f62-7a663ef87e33')
+    )
+    await repository.save(agent)
+    const fields = { agentId: 'shared', providerId: 'codex', layout: defaultLayout }
+    await repository.save(AgentSession.create({ ...fields, ...feature, name: 'Second' }))
+    await repository.save(
+      AgentSession.create({ ...fields, ...feature, projectId: 'project-2', name: 'Unlisted' })
+    )
+    const before = await readFile(filePath, 'utf8')
+    await expect(repository.readNavigation([main, feature, missing, main])).resolves.toEqual([
+      { ...main, agentId: 'shared', name: 'First', providerId: 'codex' },
+      { ...feature, agentId: 'shared', name: 'Second', providerId: 'codex' }
+    ])
+    await expect(readFile(filePath, 'utf8')).resolves.toBe(before)
+  })
+
   it('persists execution location separately from canvas ownership and clears it with the conversation', async () => {
     const agent = createAgent('agent-1', 'Agent 1')
     agent.bindProviderSession(
@@ -279,6 +304,9 @@ describe('filesystem Agent session repository', () => {
       (await repository.findWorkspace(scope.projectId, scope.workspaceId))?.map(({ id }) => id)
     ).toEqual(['current'])
     expect(await repository.find(createScope('archived'))).toBeNull()
+    expect(await repository.readNavigation([scope])).toEqual([
+      { ...scope, agentId: 'current', name: 'Current', providerId: 'codex' }
+    ])
     expect(await repository.findCreation(scope.projectId, scope.workspaceId, 'original')).toBeNull()
     expect(await readFile(filePath, 'utf8')).toBe(original)
 
