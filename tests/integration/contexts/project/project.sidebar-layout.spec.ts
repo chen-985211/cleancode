@@ -41,14 +41,34 @@ function centerX(locator: Locator) {
   })
 }
 
+it.each(['light', 'dark'] as const)(
+  'aligns the device title with the project heading and task icon in %s',
+  async (theme) => {
+    const { page } = await mountSidebar(2, '标签', theme)
+    const device = page.locator('.project-sidebar__device')
+    expect(await device.locator(':scope > svg').count()).toBe(0)
+    const title = device.getByText(process.platform === 'darwin' ? '这台 Mac' : '这台电脑')
+    const taskIcon = page.getByRole('button', { name: '任务', exact: true }).locator('svg')
+    const heading = page.locator('.project-sidebar__section-header .project-sidebar__label')
+    const left = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().left)
+    const start = await left(title)
+    expect(start - (await left(page.locator('#project-sidebar')))).toBeCloseTo(24, 0)
+    expect(start).toBeCloseTo(await left(heading), 0)
+    expect(start).toBeCloseTo(await left(taskIcon), 0)
+    const typography = await title.evaluate((el) => {
+      const { fontSize, fontWeight, color } = getComputedStyle(el)
+      return { fontSize, fontWeight, color }
+    })
+    expect(typography).toEqual({
+      fontSize: '14px',
+      fontWeight: '600',
+      color: theme === 'light' ? 'rgb(17, 17, 20)' : 'rgb(245, 245, 247)'
+    })
+  }
+)
+
 it('scrolls overflowing projects inside the sidebar', async () => {
   const { page, application } = await mountSidebar(9)
-
-  const device = page.locator('.project-sidebar__device')
-  expect(await device.locator(':scope > svg').count()).toBe(0)
-  const title = device.getByText(process.platform === 'darwin' ? '这台 Mac' : '这台电脑')
-  const tasks = page.getByRole('button', { name: '任务', exact: true })
-  expect((await title.boundingBox())!.x).toEqual((await tasks.getByText('任务').boundingBox())!.x)
 
   const projectsHeader = page.locator('.project-sidebar__section-header')
   const projectsLabel = projectsHeader.locator('.project-sidebar__label')

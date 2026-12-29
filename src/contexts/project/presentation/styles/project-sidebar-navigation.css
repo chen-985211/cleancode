@@ -3,11 +3,11 @@
   align-items: center;
   min-height: 28px;
   margin-bottom: 4px;
-  padding: 0 3px 0 calc(12px + var(--sidebar-nav-icon) + var(--sidebar-nav-gap));
+  padding: 0 3px 0 12px;
   gap: 9px;
-  color: var(--cc-foreground);
-  font-size: calc(13px + var(--ui-step, 0px));
-  font-weight: 500;
+  color: var(--cc-sidebar-device-foreground);
+  font-size: calc(15px + var(--ui-step, 0px));
+  font-weight: 600;
   line-height: 1.4;
 }
 

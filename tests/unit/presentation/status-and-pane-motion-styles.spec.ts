@@ -108,7 +108,8 @@ describe('status and pane motion styles', () => {
   })
 
   it('limits full settings travel to 24px on entry and 16px on the shorter exit', () => {
-    const theme = readStyles('styles/theme.css')
+    expect(readStyles('styles/theme.css')).toContain("@import './motion-tokens.css';")
+    const motion = readStyles('styles/motion-tokens.css')
     const enter = readRule(
       applicationSettingsStyles,
       ".application-settings-surface[data-surface-motion-state='opening']"
@@ -118,12 +119,12 @@ describe('status and pane motion styles', () => {
       ".application-settings-surface[data-surface-motion-state='closing']"
     )
     expect(enter).toContain('transition-duration: var(--cc-motion-duration-settings-open)')
-    expect(theme).toContain('--cc-motion-duration-settings-open: 240ms;')
+    expect(motion).toContain('--cc-motion-duration-settings-open: 240ms;')
     expect(enter).toContain('@starting-style')
     expect(enter).toContain('transform: translateY(24px);')
     expect(exit).toContain('transform: translateY(16px);')
     expect(exit).toContain('transition-duration: var(--cc-motion-duration-surface)')
-    expect(theme).toContain('--cc-motion-duration-surface: 180ms;')
+    expect(motion).toContain('--cc-motion-duration-surface: 180ms;')
   })
 
   it('fades in only the new settings page from just below its final position', () => {

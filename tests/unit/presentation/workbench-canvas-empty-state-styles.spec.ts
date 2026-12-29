@@ -5,8 +5,8 @@ const canvasStyles = readFileSync(
   resolve(process.cwd(), 'src/presentation/app-shell/workbench/workbench-canvas.css'),
   'utf8'
 )
-const themeStyles = readFileSync(
-  resolve(process.cwd(), 'src/presentation/app-shell/styles/theme.css'),
+const motionTokens = readFileSync(
+  resolve(process.cwd(), 'src/presentation/app-shell/styles/motion-tokens.css'),
   'utf8'
 )
 
@@ -28,10 +28,10 @@ describe('workbench canvas empty state styles', () => {
     const trackingKeyframes = readRule('@keyframes canvas-empty-brand-tracking')
     const sweepKeyframes = readRule('@keyframes canvas-empty-brand-sweep')
 
-    expect(themeStyles).toContain('--cc-motion-delay-brand-reveal: 280ms;')
-    expect(themeStyles).toContain('--cc-motion-duration-brand-reveal: 700ms;')
-    expect(themeStyles).toContain('--cc-motion-delay-brand-sweep: 1480ms;')
-    expect(themeStyles).toContain('--cc-motion-duration-brand-sweep: 2300ms;')
+    expect(motionTokens).toContain('--cc-motion-delay-brand-reveal: 280ms;')
+    expect(motionTokens).toContain('--cc-motion-duration-brand-reveal: 700ms;')
+    expect(motionTokens).toContain('--cc-motion-delay-brand-sweep: 1480ms;')
+    expect(motionTokens).toContain('--cc-motion-duration-brand-sweep: 2300ms;')
     expect(normalizedBrandRule).toContain(
       'canvas-empty-brand-tracking var(--cc-motion-duration-brand-reveal) var(--cc-easing-enter) var(--cc-motion-delay-brand-reveal) both'
     )
@@ -77,8 +77,8 @@ describe('workbench canvas empty state styles', () => {
     expect(loadingTextRule).not.toContain('border:')
     expect(loadingTextRule).not.toContain('background:')
     expect(loadingTextRule).not.toContain('box-shadow:')
-    expect(themeStyles).toContain('--cc-motion-duration-loading-shimmer-wave: 1600ms;')
-    expect(themeStyles).toContain('--cc-easing-loading-shimmer-wave: ease-in-out;')
+    expect(motionTokens).toContain('--cc-motion-duration-loading-shimmer-wave: 1600ms;')
+    expect(motionTokens).toContain('--cc-easing-loading-shimmer-wave: ease-in-out;')
     expect(characterRule).toContain(
       'animation: canvas-empty-text-shimmer-wave var(--cc-motion-duration-loading-shimmer-wave) var(--cc-easing-loading-shimmer-wave) infinite;'
     )
