@@ -170,7 +170,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.presentationSequence = this.lastQueuedSequence
     this.presentation.attach(attachment.element, resume)
     this.element = attachment.element
-    this.xtermRasterTarget.attach(attachment.element)
+    if (!resume) this.xtermRasterTarget.attach(attachment.element)
     this.element.dataset.terminalRenderer = this.rendererController.state
     this.element.dataset.terminalRendererReady = String(this.isRendererActivationSettled)
     this.element.dataset.terminalSourceTheme = this.terminalSourceTheme
@@ -209,6 +209,8 @@ class XtermTerminalSurface implements TerminalSurface {
     this.retainedHost?.remove()
     this.retainedHost = null
     if (!resume || !this.isOutputSettled()) this.presentation.conceal()
+    // On a hot return, measure the adopted viewport and fit it in the same layout pass.
+    if (resume) this.xtermRasterTarget.attach(attachment.element)
     this.fitAndReportDimensions()
     if (resume) this.terminal.refresh(0, this.terminal.rows - 1)
     this.stopDisplay?.()

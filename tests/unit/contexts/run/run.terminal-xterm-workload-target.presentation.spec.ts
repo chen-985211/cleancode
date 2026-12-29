@@ -193,7 +193,13 @@ describe('terminal xterm workload target', () => {
     xtermState.terminals[0]!.processOsc(12, '?')
     expect(respond).toHaveBeenCalledOnce()
     const writes = xtermState.terminals[0]!.write.mock.calls.length
+    // The new host gets its final dimensions when the retained viewport returns.
+    vi.spyOn(next, 'clientWidth', 'get').mockImplementation(() =>
+      next.contains(terminalElement) ? 480 : 0
+    )
+    vi.spyOn(next, 'clientHeight', 'get').mockReturnValue(300)
     surface.attach({ ...attachment, element: next, resume: true })
+    expect(surface.rasterTarget?.getRasterCost(1)).toBe(480 * 300)
     expect(next.firstElementChild).toBe(terminalElement)
     expect(next.dataset.terminalContentReady).toBe('true')
     expect(terminalElement.style.opacity).toBe('')
