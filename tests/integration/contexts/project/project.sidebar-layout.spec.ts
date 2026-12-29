@@ -44,6 +44,12 @@ function centerX(locator: Locator) {
 it('scrolls overflowing projects inside the sidebar', async () => {
   const { page, application } = await mountSidebar(9)
 
+  const device = page.locator('.project-sidebar__device')
+  expect(await device.locator(':scope > svg').count()).toBe(0)
+  const title = device.getByText(process.platform === 'darwin' ? '这台 Mac' : '这台电脑')
+  const tasks = page.getByRole('button', { name: '任务', exact: true })
+  expect((await title.boundingBox())!.x).toEqual((await tasks.getByText('任务').boundingBox())!.x)
+
   const projectsHeader = page.locator('.project-sidebar__section-header')
   const projectsLabel = projectsHeader.locator('.project-sidebar__label')
   const addProjectButton = projectsHeader.getByRole('button', { name: '添加项目' })
@@ -218,11 +224,27 @@ it('keeps wrapped project tabs in place when selection moves to another row', as
         return { x, y, width, height }
       })
     )
+  const indicator = page.locator('.project-switch__selection')
+  expect(await indicator.count()).toBe(1)
+  expect(await indicator.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    'rgb(255, 255, 255)'
+  )
   const before = await bounds()
   expect(before.at(-1)!.y).toBeGreaterThan(before[0]!.y)
   await tabs.last().click()
   await tabs.last().and(page.locator('[aria-pressed=true]')).waitFor()
   expect(await bounds()).toEqual(before)
+  await pollUntilState({
+    description: 'the shared project background to fit the new tab on a different row',
+    observe: () => indicator.boundingBox(),
+    accept: (box) =>
+      !!box &&
+      ['x', 'y', 'width', 'height'].every((key) => {
+        const dimension = key as keyof typeof box
+        return Math.abs(box[dimension] - before.at(-1)![dimension]) < 0.5
+      }),
+    timeoutMs: 5000
+  })
 }, 30_000)
 
 it('shares the trailing tree action space with the pin without shortening the project name', async () => {

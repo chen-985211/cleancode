@@ -217,6 +217,7 @@ export const enProjectMessages = {
   'sidebar.addProject': 'Add project',
   'sidebar.previewWarning':
     'Browser preview does not connect to the local file system or terminals. Use the desktop app for live features.',
+  'sidebar.mac': 'This Mac',
   'sidebar.computer': 'This computer',
   'sidebar.style': 'Project style',
   'sidebar.tabs': 'Tabs',
@@ -240,8 +241,6 @@ export const enProjectMessages = {
   'sidebar.openCanvas': 'Open canvas',
   'sidebar.expandSessions': 'Expand sessions',
   'sidebar.collapseSessions': 'Collapse sessions',
-  'sidebar.showMoreSessions': 'Show {count} more',
-  'sidebar.showLessSessions': 'Show less',
   'sidebar.noProjects': 'No projects yet',
   'sidebar.noSessions': 'No Agent sessions yet',
   'sidebar.viewProjects': 'View projects',

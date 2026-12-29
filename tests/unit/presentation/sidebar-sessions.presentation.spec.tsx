@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { createDeferred } from '../../fixtures/deferred'
 import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
 import { useSidebarSessions } from '../../../src/presentation/app-shell/shell/project-sidebar/useSidebarSessions'
 
@@ -64,6 +65,62 @@ describe('sidebar session projection', () => {
     rerender({ ...active, agents: [] })
     expect(result.current.items.map((item) => item.name)).toEqual(['Inactive'])
     expect(listAgentNavigation).toHaveBeenCalledOnce()
+  })
+
+  it('keeps known rows during a workspace switch, then accepts the fresh inactive list', async () => {
+    const refresh = createDeferred<(typeof entry)[]>()
+    const listAgentNavigation = vi
+      .fn()
+      .mockResolvedValueOnce([entry])
+      .mockReturnValueOnce(refresh.promise)
+    Object.assign(window, { cleancode: { listAgentNavigation } })
+    const { result, rerender } = renderHook(
+      (workbench) => useSidebarSessions([workbench], workbench, 'shared'),
+      { initialProps: active }
+    )
+    await waitFor(() => expect(result.current.items).toHaveLength(2))
+    rerender({ ...active, agents: [{ ...active.agents[0]!, name: 'Renamed' }] })
+    rerender({
+      ...active,
+      graph: { ...active.graph, workspaceId: 'side' },
+      agents: [{ ...active.agents[0]!, workspaceId: 'side', name: 'Now live' }]
+    })
+    expect(result.current.loading).toBe(true)
+    expect(result.current.items.map((item) => [item.name, item.current])).toEqual([
+      ['Renamed', false],
+      ['Now live', true]
+    ])
+    expect(listAgentNavigation).toHaveBeenCalledTimes(2)
+    await act(async () => refresh.resolve([]))
+    expect(result.current.items.map((item) => item.name)).toEqual(['Now live'])
+    expect(result.current.loading).toBe(false)
+  })
+
+  it('keeps only still registered names on failure and replaces them on retry', async () => {
+    const listAgentNavigation = vi
+      .fn()
+      .mockResolvedValueOnce([entry])
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ ...entry, name: 'Fresh' }])
+    Object.assign(window, { cleancode: { listAgentNavigation } })
+    const { result, rerender } = renderHook(
+      (workbench) => useSidebarSessions([workbench], workbench, null),
+      { initialProps: active }
+    )
+    await waitFor(() => expect(result.current.items).toHaveLength(2))
+    rerender({
+      ...active,
+      project: {
+        ...active.project,
+        workspaces: [main, linked, { ...linked, workspaceId: 'other' }]
+      }
+    })
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    const names = () => result.current.items.map((item) => item.name)
+    expect(names()).toEqual(['Active', 'Inactive'])
+    act(() => result.current.retry())
+    expect(names()).toEqual(['Active', 'Inactive'])
+    await waitFor(() => expect(names()).toEqual(['Active', 'Fresh']))
   })
 
   it('ignores an obsolete read after archive and retries a failed read without hiding live rows', async () => {

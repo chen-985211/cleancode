@@ -10,6 +10,8 @@
 }
 
 .project-sidebar__motion-surface {
+  --sidebar-nav-icon: 17px;
+  --sidebar-nav-gap: 8px;
   display: flex;
   width: var(--cc-sidebar-expanded-width);
   min-width: var(--cc-sidebar-expanded-width);
@@ -47,7 +49,7 @@
   width: 100%;
   min-height: 32px;
   align-items: center;
-  gap: 8px;
+  gap: var(--sidebar-nav-gap);
   margin-bottom: 10px;
   border: 0;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
@@ -61,8 +63,12 @@
   text-align: left;
 }
 
-.project-sidebar__device > svg,
-.project-sidebar__task-navigation svg,
+.project-sidebar__task-navigation svg {
+  width: var(--sidebar-nav-icon);
+  height: var(--sidebar-nav-icon);
+  flex: none;
+}
+
 .project-folder {
   fill: currentColor;
   fill-opacity: 0.09;
@@ -354,7 +360,7 @@
 .project-card__header:is(
     :hover,
     :has(:focus-visible),
-    :has([aria-expanded='true']:not(.project-card__fold))
+    :has(:is(.project-card__branch, .project-card__actions)[aria-expanded='true'])
   )
   .sidebar-pin {
   opacity: 0;
@@ -478,7 +484,7 @@
   gap: 8px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  padding: 0 8px;
+  padding: 0;
   color: var(--cc-sidebar-foreground);
   font-weight: 400;
   font-size: calc(12.5px + var(--ui-step, 0px));
@@ -499,7 +505,7 @@
   height: 100%;
   align-items: center;
   border: 0;
-  padding: 0;
+  padding: 0 8px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -513,6 +519,34 @@
 
 .workspace-row__branch {
   opacity: 0.78;
+}
+
+/* The icon has its own hit target over the first grid cell. The row stays in place
+   when Agents load and the branch changes from a passive glyph to a control. */
+.workspace-row__fold {
+  position: absolute;
+  inset-inline-start: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(6px * var(--cc-corner-radius-scale));
+  background: transparent;
+  color: inherit;
+}
+
+.workspace-row__fold:is(:hover, :focus-visible) {
+  background: var(--cc-sidebar-action-hover);
+  color: var(--cc-sidebar-selection-foreground);
+}
+
+.workspace-row__fold[aria-expanded='false'] .workspace-row__branch {
+  opacity: 1;
 }
 
 [data-style='tree'] .workspace-row {
@@ -577,6 +611,7 @@
 }
 
 .workspace-row__name {
+  grid-column: 2;
   display: block;
 }
 

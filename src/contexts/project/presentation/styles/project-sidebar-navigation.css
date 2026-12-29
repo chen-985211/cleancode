@@ -3,7 +3,7 @@
   align-items: center;
   min-height: 28px;
   margin-bottom: 4px;
-  padding: 0 3px 0 12px;
+  padding: 0 3px 0 calc(12px + var(--sidebar-nav-icon) + var(--sidebar-nav-gap));
   gap: 9px;
   color: var(--cc-foreground);
   font-size: calc(13px + var(--ui-step, 0px));
@@ -73,6 +73,7 @@
 
 .project-switch {
   display: flex;
+  isolation: isolate;
   flex: none;
   flex-wrap: wrap;
   gap: 2px;
@@ -89,6 +90,7 @@
 
 .project-switch__tab {
   display: flex;
+  position: relative;
   max-width: 100%;
   min-width: 0;
   flex: none;
@@ -101,7 +103,6 @@
 
 .project-switch__button,
 .sidebar-session,
-.workspace-sessions__more,
 .sidebar-empty button,
 .sidebar-popover button {
   display: flex;
@@ -159,7 +160,6 @@
   color: var(--cc-muted);
 }
 
-.workspace-sessions__more:hover,
 .sidebar-empty button:hover,
 .sidebar-popover button:hover,
 .sidebar-popover button:focus-visible {
@@ -167,29 +167,46 @@
   color: var(--cc-foreground);
 }
 
-.project-switch__button[aria-pressed='true'] {
-  background: var(--cc-segment-thumb);
-  color: var(--cc-segment-active-text);
+.project-switch__selection {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--cc-sidebar-tab-surface);
   box-shadow: var(--cc-sidebar-tab-shadow);
 }
 
-.project-switch__button:is(:hover, [aria-expanded='true']) {
+.project-switch__tab .project-switch__name,
+.project-switch__selection {
+  transition: scale var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.project-switch__tab:has(.project-switch__button:is(:active, [aria-busy='true']))
+  :is(.project-switch__selection, .project-switch__name) {
+  scale: 0.96;
+}
+
+.project-switch__button[aria-pressed='true'] {
+  color: var(--cc-segment-active-text);
+}
+
+.project-switch__button:not([aria-pressed='true']):is(
+    :hover,
+    [aria-expanded='true'],
+    [aria-busy='true']
+  ) {
   background: var(--cc-sidebar-hover);
   color: var(--cc-foreground);
   box-shadow: var(--cc-sidebar-hover-shadow);
 }
 
-.project-switch__button[aria-pressed='true']:is(:hover, [aria-expanded='true']) {
-  background: var(--cc-sidebar-selection-hover);
-}
-
 .workspace-sessions {
   position: relative;
-  margin: 1px 0 8px;
+  margin: 1px 0 8px 25px;
 }
 
 [data-style='tree'] .workspace-sessions {
-  margin: 1px 0 5px 17px;
+  margin-bottom: 5px;
 }
 
 .sidebar-session {
@@ -254,7 +271,6 @@
   background: var(--cc-sidebar-selection-hover);
 }
 
-.workspace-sessions__more,
 .sidebar-empty button {
   min-height: 26px;
   padding: 0 9px;
@@ -357,7 +373,6 @@
   .project-switch__button,
   .project-card__fold,
   .sidebar-session,
-  .workspace-sessions__more,
   .sidebar-empty button,
   .sidebar-popover button
 ):focus-visible {

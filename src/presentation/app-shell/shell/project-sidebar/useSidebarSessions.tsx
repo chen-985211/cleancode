@@ -19,6 +19,27 @@ interface NavigationResult {
   readonly failed: boolean
 }
 
+interface NavigationRow extends AgentNavigationEntry {
+  readonly order: number
+}
+
+function sameRows(previous: readonly NavigationRow[], next: readonly NavigationRow[]) {
+  return (
+    previous.length === next.length &&
+    previous.every((row, index) => {
+      const other = next[index]!
+      return (
+        row.projectId === other.projectId &&
+        row.workspaceId === other.workspaceId &&
+        row.agentId === other.agentId &&
+        row.providerId === other.providerId &&
+        row.name === other.name &&
+        row.order === other.order
+      )
+    })
+  )
+}
+
 export function useSidebarSessions(
   workbenches: readonly WorkbenchSnapshot[],
   current: WorkbenchSnapshot | null,
@@ -60,41 +81,65 @@ export function useSidebarSessions(
     }
   }, [attempt, query, read])
 
-  const currentProjectId = current?.project.id
-  const items = useMemo(() => {
+  // Keep only display fields for still registered scopes while a new read is
+  // pending. Live workbenches and completed reads (including empty lists) win.
+  const [rows, setRows] = useState<readonly NavigationRow[]>([])
+  const inactive = !query
+    ? undefined
+    : result?.query === query && !result.failed
+      ? result.entries
+      : rows
+  const visible = useMemo(() => {
     const entries = new Map<string, AgentNavigationEntry[]>()
-    for (const agent of result?.entries ?? []) {
+    for (const agent of inactive ?? []) {
       const key = JSON.stringify([agent.projectId, agent.workspaceId])
       const group = entries.get(key) ?? []
       group.push(agent)
       entries.set(key, group)
     }
-    const providers = new Map(
-      catalog.status === 'ready' ? catalog.providers.map((p) => [p.id, p]) : []
-    )
     return projects.flatMap(({ project, graph, agents }) =>
       project.workspaces.flatMap(({ workspaceId }) => {
         const projectId = project.id
         const live = graph.workspaceId === workspaceId
-        const rows = live ? agents : entries.get(JSON.stringify([projectId, workspaceId]))
-        return (rows ?? []).map(({ agentId, name, providerId }, order) => {
-          const provider = providers.get(providerId)
-          const target = { projectId, workspaceId, objectId: agentId, objectKind: 'agent' as const }
-          return {
-            key: createCanvasObjectIdentityKey(target),
-            projectId,
-            workspaceId,
-            name,
-            order,
-            providerName: provider?.displayName ?? formatProviderDisplayName(providerId),
-            icon: <AgentProviderIcon icon={provider?.icon ?? null} />,
-            current: currentProjectId === projectId && live && selectedAgentId === agentId,
-            open: () => navigate?.({ target })
-          }
-        })
+        const source = live ? agents : entries.get(JSON.stringify([projectId, workspaceId]))
+        return (source ?? []).map(({ agentId, name, providerId }, order) => ({
+          agentId,
+          name,
+          order,
+          projectId,
+          providerId,
+          workspaceId
+        }))
       })
     )
-  }, [catalog, currentProjectId, navigate, projects, result, selectedAgentId])
+  }, [projects, inactive])
+  if (!sameRows(rows, visible)) setRows(visible)
+
+  const currentProjectId = current?.project.id
+  const currentWorkspaceId = current?.graph.workspaceId
+  const items = useMemo(() => {
+    const providers = new Map(
+      catalog.status === 'ready' ? catalog.providers.map((p) => [p.id, p]) : []
+    )
+    return rows.map(({ projectId, workspaceId, agentId, name, providerId, order }) => {
+      const provider = providers.get(providerId)
+      const target = { projectId, workspaceId, objectId: agentId, objectKind: 'agent' as const }
+      return {
+        key: createCanvasObjectIdentityKey(target),
+        projectId,
+        workspaceId,
+        name,
+        order,
+        providerName: provider?.displayName ?? formatProviderDisplayName(providerId),
+        icon: <AgentProviderIcon icon={provider?.icon ?? null} />,
+        current:
+          currentProjectId === projectId &&
+          currentWorkspaceId === workspaceId &&
+          selectedAgentId === agentId,
+        open: () => navigate?.({ target })
+      }
+    })
+  }, [catalog, currentProjectId, currentWorkspaceId, navigate, rows, selectedAgentId])
   return {
     items,
     loading: !!query && result?.query !== query,

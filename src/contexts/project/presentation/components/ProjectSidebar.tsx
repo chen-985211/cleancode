@@ -15,7 +15,7 @@ import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSess
 import { useProjectSidebarPreferences } from '../view-models/useProjectSidebarPreferences'
 import { useProjectSidebarReorder } from '../view-models/useProjectSidebarReorder'
 import { ProjectSidebarCard } from './ProjectSidebarCard'
-import { ProjectSidebarEntry } from './ProjectSidebarEntry'
+import { ProjectPicker, ProjectSidebarEntry } from './ProjectSidebarEntry'
 import { ProjectSidebarHeader } from './ProjectSidebarHeader'
 import { SidebarSessionList } from './SidebarSessionList'
 
@@ -57,7 +57,7 @@ interface ProjectSidebarProps<TWorkbench extends ProjectWorkbenchViewModel> {
   ) => void | Promise<boolean>
   readonly onRemoveProject: (workbench: TWorkbench) => void
   readonly onReorderProject: (workbench: TWorkbench, beforeProjectDirectory: string | null) => void
-  readonly onSelectWorkspace: (workbench: TWorkbench, workspaceId: string) => void
+  readonly onSelectWorkspace: (workbench: TWorkbench, workspaceId: string) => void | Promise<void>
 }
 
 export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
@@ -84,8 +84,11 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   const { t } = useI18n()
   const [sessionsView, setSessionsView] = useState<{ intentId?: number } | null>(null)
   const projectsOpen = !sessionsView || sessionsView.intentId !== intent?.id
-  const setView = (view: 'projects' | 'sessions') =>
-    setSessionsView(view === 'sessions' ? { intentId: intent?.id } : null)
+  const setView = useCallback(
+    (view: 'projects' | 'sessions') =>
+      setSessionsView(view === 'sessions' ? { intentId: intent?.id } : null),
+    [intent?.id]
+  )
   const [reselection, setReselection] = useState(0)
   const historyScroll = useRef(0)
   const historyRef = useCallback((list: HTMLDivElement | null) => {
@@ -127,15 +130,18 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   )
   const sessionGroups = useMemo(() => {
     const groups = new Map<string, Map<string, SidebarSession[]>>()
-    for (const item of history) {
+    for (const item of sessions?.items ?? []) {
       const byWorkspace = groups.get(item.projectId) ?? new Map<string, SidebarSession[]>()
       const group = byWorkspace.get(item.workspaceId) ?? []
       group.push(item)
       byWorkspace.set(item.workspaceId, group)
       groups.set(item.projectId, byWorkspace)
     }
+    for (const byWorkspace of groups.values()) {
+      for (const items of byWorkspace.values()) items.sort((a, b) => a.order - b.order)
+    }
     return groups
-  }, [history])
+  }, [sessions?.items])
   const selection =
     history.find((item) => item.current)?.key ??
     currentWorkbench?.project.workspaces.find((item) => item.isCurrent)?.workspaceId
@@ -172,14 +178,13 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     const workspace =
       item.project.workspaces.find((space) => space.isCurrent) ?? item.project.workspaces[0]
     if (!workspace) return
-    if (!tree) pendingProjectFocus.current = item.project.id
-    onSelectWorkspace(item, workspace.workspaceId)
+    pendingProjectFocus.current = item.project.id
+    return onSelectWorkspace(item, workspace.workspaceId)
   }
   const entryProps = (item: T) => ({
     workbench: item,
     current: item === active,
     pinned,
-    onSelect: selectProject,
     intentTarget: intent?.projectId === item.project.id ? intentTarget : undefined,
     onTogglePin: () => prefs.togglePin(item.project.id),
     onCreate: (branch: string, base: string) => onCreateBranchWorkspace(item, branch, base),
@@ -250,13 +255,14 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
                 role="group"
                 aria-label={style === 'tabs' ? t('sidebar.frequent') : t('sidebar.switchProject')}
               >
-                {(style === 'tabs' ? visible : [active]).map((item) => (
-                  <ProjectSidebarEntry
-                    key={item.project.id}
-                    {...entryProps(item)}
-                    picker={{ dropdown: style === 'dropdown', ordered, recent }}
-                  />
-                ))}
+                <ProjectPicker
+                  visible={style === 'tabs' ? visible : [active]}
+                  dropdown={style === 'dropdown'}
+                  entryProps={entryProps}
+                  ordered={ordered}
+                  recent={recent}
+                  onSelect={selectProject}
+                />
               </div>
               <h2 className="project-sidebar__label project-sidebar__workspace-label">
                 {t('sidebar.workspaces')}

@@ -1,9 +1,8 @@
-import { useState, type Ref } from 'react'
+import { memo, type Ref } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
-import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
 function SessionLink({
   item,
@@ -38,39 +37,21 @@ function SessionLink({
   )
 }
 
-export function WorkspaceSessions({
+export const WorkspaceSessions = memo(function WorkspaceSessions({
   items,
   tasksOpen
 }: {
   items: readonly SidebarSession[]
   tasksOpen?: boolean
 }) {
-  const { t } = useI18n()
-  const [expanded, setExpanded] = useState(false)
-  const limit = 3
-  // Recency determines which three sessions are included, not where each row appears.
-  const visible = items.slice(0, expanded ? items.length : limit).sort((a, b) => a.order - b.order)
   return (
     <div className="workspace-sessions">
-      {visible.map((item) => (
+      {items.map((item) => (
         <SessionLink key={item.key} item={item} tasksOpen={tasksOpen} />
       ))}
-      {items.length > limit && (
-        <button
-          type="button"
-          className="workspace-sessions__more"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          <ProjectSidebarIcon name={expanded ? 'up' : 'down'} size={12} />
-          {expanded
-            ? t('sidebar.showLessSessions')
-            : t('sidebar.showMoreSessions', { count: items.length - limit })}
-        </button>
-      )}
     </div>
   )
-}
+})
 
 export function SidebarSessionList({
   ref,

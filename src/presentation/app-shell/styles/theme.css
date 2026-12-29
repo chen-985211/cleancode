@@ -487,7 +487,8 @@
 
 .project-sidebar-column {
   --cc-sidebar-hover-shadow: 0 1px 2px var(--cc-sidebar-shadow);
-  --cc-sidebar-tab-shadow: none;
+  --cc-sidebar-tab-surface: light-dark(#ffffff, #232327);
+  --cc-sidebar-tab-shadow: 0 0 0 1px light-dark(rgb(0 0 0 / 7%), transparent);
   --cc-sidebar-branch-badge-surface: light-dark(#e7eaf0, #333333);
   --cc-sidebar-branch-badge-foreground: light-dark(#545d6b, var(--cc-muted-strong));
   --cc-sidebar-branch-badge-border: light-dark(#d0d5df, var(--cc-border));

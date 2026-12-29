@@ -81,7 +81,7 @@
 }
 
 .workspace-row--with-actions .workspace-row__select {
-  padding-left: 8px;
+  padding-right: 0;
 }
 
 .workspace-row__menu-button {

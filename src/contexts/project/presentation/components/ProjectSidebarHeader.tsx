@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { memo, useId, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { ElasticSegmentedControl } from '../../../../presentation/shared/components/ElasticSegmentedControl'
@@ -26,7 +26,6 @@ export function ProjectSidebarHeader({
   const trigger = useRef<HTMLButtonElement>(null)
   const [initialFocus, setInitialFocus] = useState<ChoiceMenuInitialFocus | null>(null)
   const open = initialFocus !== null
-  const viewsLabel = useId()
   const styles = {
     tabs: t('sidebar.tabs'),
     dropdown: t('sidebar.dropdown'),
@@ -35,8 +34,7 @@ export function ProjectSidebarHeader({
   return (
     <>
       <div className="project-sidebar__device">
-        <ProjectSidebarIcon name="computer" size={17} />
-        <span>{t('sidebar.computer')}</span>
+        <span>{t(navigator.platform.startsWith('Mac') ? 'sidebar.mac' : 'sidebar.computer')}</span>
         <TooltipLabel content={t('sidebar.style')}>
           <button
             ref={trigger}
@@ -88,6 +86,23 @@ export function ProjectSidebarHeader({
         </SidebarPopover>
       </div>
       {navigation}
+      <SidebarViews view={view} onView={onView} />
+    </>
+  )
+}
+
+// A project or Agent change should not force the segmented control to measure its layout.
+const SidebarViews = memo(function SidebarViews({
+  view,
+  onView
+}: {
+  readonly view: View
+  readonly onView: (view: View) => void
+}) {
+  const { t } = useI18n()
+  const viewsLabel = useId()
+  return (
+    <>
       <span className="sr-only" id={viewsLabel}>
         {t('sidebar.views')}
       </span>
@@ -102,4 +117,4 @@ export function ProjectSidebarHeader({
       />
     </>
   )
-}
+})

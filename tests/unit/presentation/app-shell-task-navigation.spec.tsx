@@ -1,5 +1,5 @@
 import { stubImmediateMotion } from '../../support/applicationMotion'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { AppShellProjectArea } from '../../../src/presentation/app-shell/shell/project-sidebar/AppShellProjectArea'
 import { useProjectSidebarMotion } from '../../../src/presentation/app-shell/shell/project-sidebar/useProjectSidebarMotion'
@@ -161,7 +161,9 @@ describe('task navigation', () => {
     expect(document.querySelector('.app-shell__workspace')).toBe(canvas)
     expect(canvas.inert).toBe(false)
     expect(settings).not.toHaveAttribute('aria-hidden')
-    fireEvent.click(entry)
+    await act(async () => {
+      fireEvent.click(entry)
+    })
     expect(screen.getByRole('button', { name: '任务项目' })).toHaveTextContent('Two')
   })
 })

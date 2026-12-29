@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState, type ComponentProps } from 'react'
-import CheckmarkSquare02Icon from '@hugeicons/core-free-icons/CheckmarkSquare02Icon'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks'
 import { AppShellSidebar } from './AppShellSidebar'
 import { IssueMenuSelect } from '../../../../contexts/project/presentation/components/IssueMenuSelect'
 import { ProjectIssuesPanel } from '../../../../contexts/project/presentation/components/ProjectIssuesPanel'
@@ -82,7 +81,7 @@ export function AppShellProjectArea({
           ) {
             onReturnToCanvas?.()
           }
-          props.onSelectWorkspace(item, id)
+          return props.onSelectWorkspace(item, id)
         }}
         navigation={
           props.isDesktopRuntime ? (
@@ -103,13 +102,7 @@ export function AppShellProjectArea({
                 setOpen(true)
               }}
             >
-              <HugeiconsIcon
-                icon={CheckmarkSquare02Icon}
-                size={14}
-                absoluteStrokeWidth
-                strokeWidth={1.25}
-                aria-hidden="true"
-              />
+              <ListChecksIcon size={17} aria-hidden="true" />
               <span>{t('tasks.title')}</span>
             </button>
           ) : undefined

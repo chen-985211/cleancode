@@ -77,13 +77,13 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
     setSelection({ active, selectedSession, tree, reselection })
     if (active) {
       setExpanded(true)
-      setSessionsVisible(active, true)
+      if (selectedSession) setSessionsVisible(active, true)
     }
   }
   const open = !tree || expanded
   const disclosureMotionRef = useProjectDisclosureMotion(open)
   const currentWorkspaceId =
-    !tasksOpen && active && (!selectedSession || (tree && hidden.has(active))) ? active : null
+    !tasksOpen && active && (!selectedSession || hidden.has(active)) ? active : null
   const [container, indicator, refreshWorkspaceSelection] = useSelectionIndicatorMotion(
     currentWorkspaceId ?? ''
   )
@@ -132,7 +132,7 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
               const { workspaceId } = workspace
               const archiving = workspaceArchive.pending.has(workspaceId)
               const items = sessions?.get(workspaceId)
-              const show = !tree || !hidden.has(workspaceId)
+              const show = !hidden.has(workspaceId)
               return (
                 <Fragment key={workspaceId}>
                   <WorkspaceArchiveMotion

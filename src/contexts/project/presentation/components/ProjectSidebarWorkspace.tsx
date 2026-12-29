@@ -71,6 +71,11 @@ export function ProjectSidebarWorkspace({
     : [name, isDefault ? t('sidebar.defaultWorkspace') : t('sidebar.separateWorkspace'), badge]
         .filter(Boolean)
         .join(' ')
+  const foldLabel = t(sessionsOpen ? 'sidebar.collapseSessions' : 'sidebar.expandSessions')
+  const canFold = !archiving && sessionsOpen !== undefined
+  const branchIcon = (
+    <ProjectSidebarIcon name="branch" className="workspace-row__branch" size={14} />
+  )
   const actionLabel = t('sidebar.openWorkspaceMenu', { workspaceName: workspace.displayName })
   const dismissBranches = useCallback(() => {
     close()
@@ -97,7 +102,6 @@ export function ProjectSidebarWorkspace({
 
   const select = () => {
     close()
-    onToggleSessions(true)
     onSelect()
   }
   return (
@@ -118,6 +122,22 @@ export function ProjectSidebarWorkspace({
           setPopup('actions')
         }}
       >
+        {canFold && (
+          <TooltipLabel content={foldLabel}>
+            <button
+              type="button"
+              className="workspace-row__fold"
+              aria-expanded={sessionsOpen}
+              aria-label={foldLabel + ' · ' + name}
+              onClick={() => {
+                close()
+                onToggleSessions(!sessionsOpen)
+              }}
+            >
+              {branchIcon}
+            </button>
+          </TooltipLabel>
+        )}
         <TooltipLabel content={hasBranches ? name : label}>
           <button
             ref={link}
@@ -126,11 +146,16 @@ export function ProjectSidebarWorkspace({
             disabled={archiving}
             className={hasBranches ? 'default-branch-selector__select' : 'workspace-row__select'}
             aria-current={current ? 'page' : undefined}
-            aria-keyshortcuts={tree ? 'Shift+F10 ArrowLeft ArrowRight' : undefined}
+            aria-keyshortcuts={
+              [tree && 'Shift+F10', canFold && 'ArrowLeft ArrowRight'].filter(Boolean).join(' ') ||
+              undefined
+            }
             onClick={select}
             onKeyDown={(event) => {
-              if (!tree) return
-              if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
+              if (
+                tree &&
+                ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu')
+              ) {
                 event.preventDefault()
                 setPopup('actions')
               } else if (
@@ -144,8 +169,8 @@ export function ProjectSidebarWorkspace({
           >
             {archiving ? (
               <ProjectSidebarIcon name="archive" size={14} />
-            ) : (
-              <ProjectSidebarIcon name="branch" className="workspace-row__branch" size={14} />
+            ) : canFold ? null : (
+              branchIcon
             )}
             <span className="workspace-row__name truncate">{name}</span>
             {badge && (

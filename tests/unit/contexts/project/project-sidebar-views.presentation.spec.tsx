@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { createDeferred } from '../../../fixtures/deferred'
 import { ProjectSidebar } from '../../../../src/contexts/project/presentation/components/ProjectSidebar'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 
@@ -121,6 +122,99 @@ describe('sidebar project and session views', () => {
     expect(add).toHaveFocus()
   })
 
+  it('does not remeasure the unchanged project/session switch during project selection', () => {
+    const { props, rerender } = setup()
+    const segment = screen.getByRole('radiogroup')
+    const measure = vi.fn(() => 240)
+    Object.defineProperty(segment, 'clientWidth', { configurable: true, get: measure })
+
+    rerender(<ProjectSidebar {...props} currentWorkbench={workbenches[2]} />)
+    expect(button(/tools.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
+    expect(measure).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
+    expect(screen.getByRole('region', { name: '会话' })).toBeVisible()
+  })
+
+  it('does not rebuild workspaces or visible Agent rows for pending project feedback', async () => {
+    const { props, rerender } = setup()
+    const current = workbenches[0]!
+    const branches = vi.fn(() => current.gitBranches)
+    const active = {
+      ...current,
+      get gitBranches() {
+        return branches()
+      }
+    }
+    rerender(
+      <ProjectSidebar
+        {...props}
+        currentWorkbench={active}
+        workbenches={[active, ...workbenches.slice(1)]}
+      />
+    )
+    branches.mockClear()
+    const selection = createDeferred<void>()
+    props.onSelectWorkspace.mockReturnValueOnce(selection.promise)
+    const provider = vi.fn(() => 'Codex')
+    Object.defineProperty(props.sessions.items[0]!, 'providerName', {
+      configurable: true,
+      get: provider
+    })
+    fireEvent.click(button('tools'))
+    expect(button('tools')).toHaveAttribute('aria-busy', 'true')
+    await act(async () => selection.resolve())
+    expect(provider).not.toHaveBeenCalled()
+    expect(branches).not.toHaveBeenCalled()
+  })
+
+  it('acknowledges pending switches immediately and lets a click back on the current tab win', async () => {
+    const { props } = setup()
+    const first = createDeferred<void>()
+    const second = createDeferred<void>()
+    props.onSelectWorkspace.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const alpha = button(/alpha.*切换项目/)
+    const tools = button('tools')
+    fireEvent.click(tools)
+    expect(tools).toHaveAttribute('aria-busy', 'true')
+    expect(alpha).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(alpha)
+    expect(screen.queryByRole('searchbox')).toBeNull()
+    expect(props.onSelectWorkspace).toHaveBeenLastCalledWith(workbenches[0], 'main')
+    expect(alpha).toHaveAttribute('aria-busy', 'true')
+    await act(async () => first.resolve())
+    expect(alpha).toHaveAttribute('aria-busy', 'true')
+    await act(async () => second.resolve())
+    expect(alpha).not.toHaveAttribute('aria-busy')
+    expect(tools).not.toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(alpha)
+    expect(screen.getByRole('searchbox')).toHaveFocus()
+  })
+
+  it('lets the current dropdown choice supersede an unfinished navigation', async () => {
+    const { props } = setup()
+    changeStyle('下拉框')
+    const picker = button(/切换项目.*alpha/)
+    const choose = (name: string) => {
+      fireEvent.click(picker)
+      fireEvent.click(button(name))
+    }
+    choose('alpha')
+    expect(props.onSelectWorkspace).not.toHaveBeenCalled()
+    const first = createDeferred<void>()
+    const last = createDeferred<void>()
+    props.onSelectWorkspace.mockReturnValueOnce(first.promise).mockReturnValueOnce(last.promise)
+    choose('tools')
+    expect(picker).toHaveAttribute('aria-busy', 'true')
+    choose('alpha')
+    expect(props.onSelectWorkspace).toHaveBeenCalledTimes(2)
+    expect(props.onSelectWorkspace).toHaveBeenLastCalledWith(workbenches[0], 'main')
+    await act(async () => first.resolve())
+    expect(picker).toHaveAttribute('aria-busy', 'true')
+    await act(async () => last.resolve())
+    expect(picker).not.toHaveAttribute('aria-busy')
+    expect(picker).toHaveFocus()
+  })
+
   it('keeps pins first without navigating or overwriting the registered order, across styles and remounts', () => {
     const { props, unmount } = setup()
     fireEvent.contextMenu(button('tools'))
@@ -147,11 +241,10 @@ describe('sidebar project and session views', () => {
     expect(screen.getAllByRole('group', { name: /^项目 / })[0]).toHaveAccessibleName('项目 alpha')
   })
 
-  it('keeps the selected session in the compact preview and exposes all workspaces in Sessions', () => {
+  it('shows all Agents by default and exposes all workspaces in Sessions', () => {
     const { props } = setup()
     expect(button('Four0')).toHaveAttribute('aria-current', 'true')
-    expect(screen.getAllByTestId('provider')).toHaveLength(3)
-    fireEvent.click(button(/展开另外 1 个会话/))
+    expect(screen.queryByRole('button', { name: /展开另外|^收起$/ })).toBeNull()
     expect(screen.getAllByTestId('provider')).toHaveLength(4)
     fireEvent.click(screen.getByRole('radio', { name: '会话' }))
     expect(screen.queryByRole('heading', { name: '工作区' })).toBeNull()
@@ -189,7 +282,11 @@ describe('sidebar project and session views', () => {
     fireEvent.click(button('收起项目 tools'))
     expect(props.onSelectWorkspace).not.toHaveBeenCalled()
     fireEvent.click(button('tools'))
-    expect(props.onSelectWorkspace).toHaveBeenCalledWith(workbenches[2], 'main')
+    expect(button('tools')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('收起项目 tools')).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(button('tools'))
+    expect(button('展开项目 tools')).toHaveAttribute('aria-expanded', 'false')
+    expect(props.onSelectWorkspace).not.toHaveBeenCalled()
     const alpha = screen.getByRole('group', { name: '项目 alpha' })
     const workspace = within(alpha).getByRole('button', { name: /切换到默认工作区 main/ })
     fireEvent.keyDown(workspace, { key: 'ArrowLeft' })
@@ -197,6 +294,63 @@ describe('sidebar project and session views', () => {
     fireEvent.contextMenu(workspace)
     fireEvent.click(menuItem('展开会话'))
     expect(button('Four0')).toBeInTheDocument()
+  })
+
+  it.each(['标签', '下拉框', '树状'])(
+    'separates Agent disclosure, workspace navigation and Agent location in %s',
+    (style) => {
+      const { props } = setup()
+      changeStyle(style)
+      const project = within(screen.getByRole('group', { name: '项目 alpha' }))
+      const select = project.getByRole('button', { name: /切换到默认工作区 main/ })
+      const fold = project.getByRole('button', { name: /收起会话.*main/ })
+      expect(fold).toHaveAttribute('aria-expanded', 'true')
+      expect(project.getAllByTestId('provider')).toHaveLength(4)
+      fireEvent.click(fold)
+      expect(fold).toHaveAttribute('aria-expanded', 'false')
+      expect(project.queryByTestId('provider')).toBeNull()
+      expect(props.onSelectWorkspace).not.toHaveBeenCalled()
+      expect(props.sessions.items[3].open).not.toHaveBeenCalled()
+      if (style === '树状') expect(button('Four1')).toBeInTheDocument()
+      fireEvent.keyDown(select, { key: 'ArrowRight' })
+      expect(fold).toHaveAttribute('aria-expanded', 'true')
+      fireEvent.click(button('Two0'))
+      expect(props.sessions.items[1].open).toHaveBeenCalledOnce()
+      expect(props.onSelectWorkspace).not.toHaveBeenCalled()
+      fireEvent.click(select)
+      expect(props.onSelectWorkspace).toHaveBeenCalledExactlyOnceWith(workbenches[0], 'main')
+    }
+  )
+
+  it('keeps an explicit Agent collapse when opening the workspace itself', () => {
+    const { props, rerender } = setup()
+    const fold = button(/收起会话.*main/)
+    fireEvent.click(fold)
+    fireEvent.click(button(/切换到默认工作区 main/))
+    expect(props.onSelectWorkspace).toHaveBeenCalledExactlyOnceWith(workbenches[0], 'main')
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    const sessions = {
+      ...props.sessions,
+      items: props.sessions.items.map((item) => ({ ...item, current: false }))
+    }
+    rerender(<ProjectSidebar {...props} sessions={sessions} />)
+    expect(fold).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Four0' })).toBeNull()
+    rerender(<ProjectSidebar {...props} />)
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Four0')).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('folds the whole project on its name without leaving the current workspace', () => {
+    const { props } = setup()
+    changeStyle('树状')
+    fireEvent.click(button('alpha'))
+    expect(screen.queryByRole('button', { name: 'Four0' })).toBeNull()
+    expect(button('Four1')).toBeInTheDocument()
+    expect(button('alpha')).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button('alpha'))
+    expect(button('Four0')).toHaveAttribute('aria-current', 'true')
+    expect(props.onSelectWorkspace).not.toHaveBeenCalled()
   })
 
   it('remembers the history scroll position and reveals a reselected session inside a collapsed project', () => {
@@ -238,18 +392,16 @@ describe('sidebar project and session views', () => {
     expect(screen.getByRole('textbox', { name: '分支名称' })).toHaveFocus()
   })
 
-  it('preserves source order in the workspace preview while history puts visits first', () => {
+  it('preserves source order in the full workspace list while history puts visits first', () => {
     const { props, rerender } = setup()
     const names = () =>
       [...document.querySelectorAll('.workspace-sessions .sidebar-session')].map(
         (node) => node.textContent
       )
-    expect(names()).toEqual(['One0', 'Two0', 'Four0'])
+    expect(names()).toEqual(['One0', 'Two0', 'Three0', 'Four0'])
     expect(button('Four0')).toHaveAccessibleDescription('Codex')
     const items = props.sessions.items.map((item, index) => ({ ...item, current: index === 2 }))
     rerender(<ProjectSidebar {...props} sessions={{ ...props.sessions, items }} />)
-    expect(names()).toEqual(['One0', 'Three0', 'Four0'])
-    fireEvent.click(button(/展开另外/))
     expect(names()).toEqual(['One0', 'Two0', 'Three0', 'Four0'])
     fireEvent.click(screen.getByRole('radio', { name: '会话' }))
     const list = screen.getByRole('region', { name: '会话' })

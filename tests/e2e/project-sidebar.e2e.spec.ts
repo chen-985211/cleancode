@@ -199,6 +199,27 @@ describe('sidebar project navigation', () => {
   )
 
   it(
+    'refreshes unbound branches changed outside an open project on a return visit',
+    async () => {
+      const fixture = await createE2eWorkbench('cleancode-sidebar-git-refresh')
+      resources.workbench = fixture
+      const page = await reopen()
+      await addProject('one', true)
+      await addProject('two', true)
+      const directory = join(fixture.projectDirectory, 'one')
+      await execGit(directory, ['branch', 'created-externally'])
+
+      await page.getByRole('button', { name: 'one', exact: true }).click()
+      await page.getByText(directory, { exact: true }).and(page.locator('.status-path')).waitFor()
+      await page.getByRole('button', { name: '选择默认工作区分支 main' }).click()
+      const dialog = page.getByRole('dialog', { name: '选择默认工作区分支' })
+      await dialog.getByRole('button', { name: 'created-externally', exact: true }).waitFor()
+      expect(await dialog.getByRole('button', { name: 'main', exact: true }).count()).toBe(1)
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
     'opens the right Agent across projects even when names match, then returns to its canvas',
     async () => {
       const { page } = await launchWorkspaceAgentsE2e(resources, 'cleancode-sidebar-agents')
@@ -226,11 +247,44 @@ describe('sidebar project navigation', () => {
         .locator('.project-switch__button[aria-pressed="true"]', { hasText: 'cleancode' })
         .waitFor()
       await page.locator('.workspace-sessions [aria-current="true"]').waitFor()
-      await captureSidebar(page, 'project-tabs')
-      await selectProjectStyle(page, '下拉框')
-      await captureSidebar(page, 'project-dropdown')
-      await selectProjectStyle(page, '树状')
-      await captureSidebar(page, 'project-tree')
+      const project = page.getByRole('group', { name: '项目 cleancode', exact: true })
+      const activeAgent = page.locator(
+        `[data-agent-console-node="${first}"][data-selection-state="selected"]`
+      )
+      for (const [style, shot] of [
+        ['标签', 'tabs'],
+        ['下拉框', 'dropdown'],
+        ['树状', 'tree']
+      ] as const) {
+        if (style !== '标签') await selectProjectStyle(page, style)
+        const toggle = project.getByRole('button', { name: /收起会话.*main/ })
+        const provider = project.locator('.sidebar-session .agent-provider-icon')
+        await provider.waitFor()
+        const label = project.locator('.workspace-row__name')
+        expect((await provider.boundingBox())!.x).toBeGreaterThanOrEqual(
+          (await label.boundingBox())!.x - 1
+        )
+        await captureSidebar(page, 'project-' + shot)
+        await toggle.click()
+        await provider.waitFor({ state: 'hidden' })
+        await activeAgent.waitFor()
+        await project.getByRole('button', { name: /展开会话.*main/ }).press('Space')
+        await provider.waitFor()
+      }
+      const other = page.getByRole('group', { name: '项目 cli', exact: true })
+      await other.getByRole('button', { name: 'cli', exact: true }).click()
+      await other.getByRole('button', { name: 'cli', exact: true, expanded: false }).waitFor()
+      await other
+        .locator('.project-card__disclosure[aria-hidden="true"][inert]')
+        .waitFor({ state: 'hidden' })
+      await activeAgent.waitFor()
+      await other.getByRole('button', { name: 'cli', exact: true }).click()
+      await other.locator('.sidebar-session').click()
+      await page
+        .locator(`[data-agent-console-node="${second}"][data-selection-state="selected"]`)
+        .waitFor()
+      await project.locator('.sidebar-session').click()
+      await activeAgent.waitFor()
       await page
         .getByRole('group', { name: '项目 cleancode', exact: true })
         .getByRole('button', { name: '切换到默认工作区 main' })

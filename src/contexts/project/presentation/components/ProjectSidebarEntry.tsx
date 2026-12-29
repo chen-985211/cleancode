@@ -1,6 +1,8 @@
+import { motion } from 'motion/react'
 import { useId, useImperativeHandle, useRef, useState, type Ref, type PointerEvent } from 'react'
 
 import { useI18n } from '../../../../presentation/i18n/useI18n'
+import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 import { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
@@ -20,6 +22,9 @@ interface TreeEntry {
 
 interface Picker<T extends ProjectWorkbenchViewModel> {
   readonly dropdown: boolean
+  readonly tabSelectionId: string
+  readonly pendingId?: string
+  readonly onSelect: (item: T) => void
   readonly ordered: readonly T[]
   readonly recent: readonly string[]
 }
@@ -31,10 +36,40 @@ interface ProjectEntryProps<T extends ProjectWorkbenchViewModel> {
   readonly tree?: TreeEntry
   readonly picker?: Picker<T>
   readonly intentTarget?: Ref<(createWorkspace: boolean) => void>
-  readonly onSelect: (item: T) => void
   readonly onTogglePin: () => void
   readonly onCreate: (branch: string, base: string) => void | Promise<boolean>
   readonly onRemove: () => void
+}
+
+// Press feedback belongs to the picker. Do not render the current workspace
+// tree again while a different project is loading.
+export function ProjectPicker<T extends ProjectWorkbenchViewModel>({
+  visible,
+  entryProps,
+  onSelect,
+  ...picker
+}: Pick<Picker<T>, 'dropdown' | 'ordered' | 'recent'> & {
+  visible: readonly T[]
+  entryProps: (item: T) => ProjectEntryProps<T>
+  onSelect: (item: T) => void | Promise<void>
+}) {
+  const tabSelectionId = useId()
+  const [pending, setPending] = useState<{ id: string } | null>(null)
+  const select = (item: T) => {
+    const selection = onSelect(item)
+    if (!selection) return
+    const request = { id: item.project.id }
+    setPending(request)
+    const settle = () => setPending((current) => (current === request ? null : current))
+    void selection.then(settle, settle)
+  }
+  return visible.map((item) => (
+    <ProjectSidebarEntry
+      key={item.project.id}
+      {...entryProps(item)}
+      picker={{ ...picker, tabSelectionId, pendingId: pending?.id, onSelect: select }}
+    />
+  ))
 }
 
 export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
@@ -44,12 +79,12 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   tree,
   picker,
   intentTarget,
-  onSelect,
   onTogglePin,
   onCreate,
   onRemove
 }: ProjectEntryProps<T>) {
   const { t } = useI18n()
+  const reducedMotion = usePrefersReducedMotion()
   const { id, name, directory } = workbench.project
   const isPinned = pinned.includes(id)
   const [popup, setPopup] = useState<'actions' | 'remove' | 'picker' | null>(null)
@@ -62,6 +97,8 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   const foldLabel = t(tree?.expanded ? 'sidebar.collapseProject' : 'sidebar.expandProject', {
     projectName: name
   })
+  // Clicking the still-current tab while another project loads is a new selection.
+  const opensPicker = picker && current && (picker.dropdown || !picker.pendingId)
   const pickerLabel = picker?.dropdown
     ? t('sidebar.switchProject') + ' · ' + name
     : name + ' · ' + t('sidebar.switchProject')
@@ -101,6 +138,15 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
         openActions()
       }}
     >
+      {picker && !picker.dropdown && current && (
+        <motion.span
+          aria-hidden="true"
+          className="project-switch__selection"
+          layoutId={reducedMotion ? undefined : picker.tabSelectionId}
+          style={{ borderRadius: 7 }}
+          transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
+        />
+      )}
       {tree && (
         <TooltipLabel content={foldLabel}>
           <button
@@ -127,8 +173,12 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
           aria-label={picker && current ? pickerLabel : name}
           aria-description={isPinned ? t('sidebar.pinned') : undefined}
           aria-pressed={picker && !picker.dropdown ? current : undefined}
-          aria-haspopup={picker && current ? 'dialog' : undefined}
-          aria-expanded={picker && current ? popup === 'picker' : undefined}
+          aria-busy={
+            (picker?.dropdown ? Boolean(picker.pendingId) : picker?.pendingId === id) || undefined
+          }
+          aria-haspopup={opensPicker ? 'dialog' : undefined}
+          aria-controls={tree ? 'project-' + id + '-workspaces' : undefined}
+          aria-expanded={tree ? tree.expanded : opensPicker ? popup === 'picker' : undefined}
           aria-keyshortcuts={tree ? 'Shift+F10 ArrowLeft ArrowRight' : 'Shift+F10'}
           onPointerDown={tree?.onPointerDown}
           onClick={() => {
@@ -136,15 +186,10 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
               close()
               return
             }
-            if (form.isOpen) {
-              form.dismiss()
-              return
-            }
-            if (picker && current) setPopup('picker')
-            else {
-              expand(true)
-              onSelect(workbench)
-            }
+            if (tree) expand(!tree.expanded)
+            else if (form.isOpen) form.dismiss()
+            else if (opensPicker) setPopup('picker')
+            else picker?.onSelect(workbench)
           }}
           onKeyDown={(event) => {
             if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
@@ -214,7 +259,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             onSelect={(item) => {
               close()
               trigger.current?.focus({ preventScroll: true })
-              if (item.project.id !== id) onSelect(item)
+              if (item.project.id !== id || picker.pendingId) picker.onSelect(item)
             }}
           />
         </SidebarPopover>
@@ -281,7 +326,7 @@ function ProjectChoices<T extends ProjectWorkbenchViewModel>({
   pinned,
   recent,
   onSelect
-}: Picker<T> & { current: string; pinned: readonly string[]; onSelect: (item: T) => void }) {
+}: Picker<T> & { current: string; pinned: readonly string[] }) {
   const { t } = useI18n()
   const [search, setSearch] = useState('')
   const query = search.trim().toLocaleLowerCase()
