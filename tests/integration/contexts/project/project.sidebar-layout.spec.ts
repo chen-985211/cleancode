@@ -15,19 +15,26 @@ const host = useElectronComponentWindow(
 )
 beforeAll(() => assertElectronRunsInBackground(host.application))
 
-async function mountSidebar(projects: number) {
+async function mountSidebar(projects: number, style: '树状' | '标签' = '树状') {
   await setElectronContentSize(host.application, { width: 1100, height: 640 })
   await host.page.goto(
     host.baseUrl +
       'tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=' +
       projects
   )
-  await selectProjectStyle(host.page, '树状')
+  await selectProjectStyle(host.page, style)
   await host.page
-    .locator('.project-card')
+    .locator(style === '树状' ? '.project-card' : '.project-switch__tab')
     .nth(projects - 1)
     .waitFor()
   return host
+}
+
+function centerX(locator: Locator) {
+  return locator.evaluate((element) => {
+    const { x, width } = element.getBoundingClientRect()
+    return x + width / 2
+  })
 }
 
 it('scrolls overflowing projects inside the sidebar', async () => {
@@ -118,8 +125,68 @@ it('scrolls overflowing projects inside the sidebar', async () => {
     return list.clientHeight === list.scrollHeight
   })
   expect(await readBranchLayout()).toEqual(overflowingLayout)
-  expect(overflowingLayout.right).toBeCloseTo(headerBox.x + headerBox.width, 5)
+  const actionCenter = await centerX(addProjectButton)
+  expect(await centerX(arrow)).toBeCloseTo(actionCenter, 0)
+  expect(await centerX(page.getByRole('button', { name: '项目样式' }))).toBeCloseTo(actionCenter, 0)
+  const segmentRight = await page
+    .getByRole('radiogroup')
+    .evaluate((el) => el.getBoundingClientRect().right)
+  expect(overflowingLayout.right).toBeCloseTo(segmentRight, 0)
   await expectBranchFormToFit(page, projectList)
+}, 30_000)
+
+it('keeps wrapped project tabs in place when selection moves to another row', async () => {
+  const { page } = await mountSidebar(4, '标签')
+  const tabs = page.locator('.project-switch__tab .project-switch__button')
+  const bounds = () =>
+    tabs.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect()
+        return { x, y, width, height }
+      })
+    )
+  const before = await bounds()
+  expect(before.at(-1)!.y).toBeGreaterThan(before[0]!.y)
+  await tabs.last().click()
+  await tabs.last().and(page.locator('[aria-pressed=true]')).waitFor()
+  expect(await bounds()).toEqual(before)
+}, 30_000)
+
+it('shares the trailing tree action space with the pin without shortening the project name', async () => {
+  const { page } = await mountSidebar(2)
+  const header = page.locator('.project-card__header').first()
+  const title = header.locator('.project-card__select')
+  const name = title.locator('.project-card__name')
+  const textBounds = () =>
+    name.evaluate((el) => {
+      const { x, width } = el.getBoundingClientRect()
+      return { x, width }
+    })
+  const pin = header.locator('.sidebar-pin')
+  const menu = header.locator('.project-card__actions')
+  const before = await textBounds()
+  const expectSlot = async (visible: Locator, hidden: Locator) => {
+    await pollUntilState({
+      description: 'tree pin and menu to alternate in the same slot',
+      observe: () =>
+        Promise.all(
+          [visible, hidden].map((item) => item.evaluate((el) => getComputedStyle(el).opacity))
+        ),
+      accept: ([shown, concealed]) => shown === '1' && concealed === '0',
+      timeoutMs: 5_000
+    })
+    expect(await textBounds()).toEqual(before)
+  }
+  await title.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '置顶', exact: true }).click()
+  await page.locator('.project-sidebar__section-header').hover()
+  await expectSlot(pin, menu)
+  expect(await centerX(pin)).toBeCloseTo(await centerX(menu), 0)
+  await title.hover()
+  await expectSlot(menu, pin)
+  await title.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '取消置顶', exact: true }).click()
+  await pin.waitFor({ state: 'detached' })
 }, 30_000)
 
 it('keeps project reorder direct while neighboring cards spring into the authoritative order', async () => {

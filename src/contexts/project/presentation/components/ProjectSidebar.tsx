@@ -1,4 +1,3 @@
-import { FolderPlusIcon } from '@phosphor-icons/react/dist/csr/FolderPlus'
 import {
   useCallback,
   useLayoutEffect,
@@ -227,7 +226,19 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
                 onClick={onAddProject}
                 disabled={!isDesktopRuntime}
               >
-                <FolderPlusIcon size={16} aria-hidden="true" />
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.65"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M20.5 10V9q0-2-2-2H12L9 4H4.5q-2 0-2 2v11q0 2 2 2H11M14 16h8m-4-4v8" />
+                </svg>
               </button>
             </TooltipLabel>
           </div>

@@ -31,13 +31,6 @@
   --cc-sidebar-foreground: var(--cc-muted-strong);
   --cc-sidebar-selection-foreground: #43474c;
   --cc-sidebar-focus-ring: var(--cc-ring);
-  --cc-sidebar-current-marker: #737373;
-  --cc-sidebar-branch-badge-surface: #e7eaf0;
-  --cc-sidebar-branch-badge-foreground: #545d6b;
-  --cc-sidebar-branch-badge-border: #d0d5df;
-  --cc-sidebar-drag-surface: #e6e7e8;
-  --cc-sidebar-drag-border: #9b9b9b;
-  --cc-sidebar-drag-indicator: #737373;
   --cc-settings-selection-surface: #d1d5d9;
   --cc-settings-selection-foreground: #43474c;
   --cc-settings-selection-accent: #777777;
@@ -176,18 +169,8 @@
   );
   --cc-chrome-translucent: rgb(23 27 34 / 82%);
   --cc-sidebar-hover: #2a2e35;
-  --cc-sidebar-selection: var(--cc-sidebar-hover);
-  --cc-sidebar-selection-hover: var(--cc-sidebar-hover);
   --cc-sidebar-foreground: #d0d5dc;
   --cc-sidebar-selection-foreground: #eceff3;
-  --cc-sidebar-focus-ring: var(--cc-ring);
-  --cc-sidebar-current-marker: #a3a3a3;
-  --cc-sidebar-branch-badge-surface: #2a3039;
-  --cc-sidebar-branch-badge-foreground: #c4cad3;
-  --cc-sidebar-branch-badge-border: #3b424d;
-  --cc-sidebar-drag-surface: #2a2c2f;
-  --cc-sidebar-drag-border: #696969;
-  --cc-sidebar-drag-indicator: #b0b0b0;
   --cc-settings-selection-surface: #292d32;
   --cc-settings-selection-foreground: #e4e7eb;
   --cc-settings-selection-accent: #b0b0b0;
@@ -485,29 +468,45 @@
   --cc-divider: var(--cc-border);
 }
 
-:root[data-theme='dark'] .project-sidebar-column,
-:root[data-theme='dark'] .sidebar-popover,
 :root[data-theme='dark'] .branch-selector-popover {
   --cc-chrome: #2a2a2a;
-  --cc-foreground: #eeeeee;
-  --cc-muted: #b4b4b4;
-  --cc-muted-strong: #b4b4b4;
   --cc-surface-subtle: #313131;
   --cc-border: #484848;
-  --cc-border-strong: #606060;
   --cc-divider: var(--cc-border);
-  --cc-scrollbar: rgb(180 180 180 / 48%);
   --cc-sidebar-hover: #3a3a3a;
 }
 
 :root[data-theme='dark'] .project-sidebar-column {
-  --cc-chrome: #242424;
-  --cc-foreground: #e2e2e2;
-  --cc-muted: #aaaaaa;
-  --cc-muted-strong: #aaaaaa;
   --cc-surface-subtle: #333333;
   --cc-border: #424242;
   --cc-scrollbar: rgb(170 170 170 / 48%);
+  --cc-sidebar-tab-shadow: inset 0 0.5px 0 rgb(255 255 255 / 8%), 0 1px 2px rgb(0 0 0 / 30%);
+}
+
+.project-sidebar-column {
+  --cc-sidebar-tab-shadow: 0 0 0 1px rgb(0 0 0 / 7%);
+  --cc-sidebar-branch-badge-surface: light-dark(#e7eaf0, #333333);
+  --cc-sidebar-branch-badge-foreground: light-dark(#545d6b, var(--cc-muted-strong));
+  --cc-sidebar-branch-badge-border: light-dark(#d0d5df, var(--cc-border));
+  --cc-sidebar-drag-surface: light-dark(#e6e7e8, var(--cc-surface-subtle));
+  --cc-sidebar-drag-border: light-dark(#9b9b9b, #696969);
+  --cc-sidebar-drag-indicator: light-dark(#737373, #b0b0b0);
+}
+
+:root :is(.project-sidebar-column, .sidebar-popover),
+:root[data-theme='dark'] :is(.project-sidebar-column, .sidebar-popover) {
+  --cc-chrome: light-dark(#f4f4f6, #1a1a1e);
+  --cc-divider: light-dark(#e3e3e8, #333339);
+  --cc-foreground: light-dark(#1c1c21, #ededf1);
+  --cc-muted-strong: light-dark(#63636b, #a1a1aa);
+  --cc-muted: light-dark(#85858d, #8b8b94);
+  --cc-sidebar-hover: light-dark(#f1f1f4, #2d2d33);
+  --cc-sidebar-selection: light-dark(rgb(28 28 33 / 6.5%), rgb(237 237 241 / 6.5%));
+  --cc-sidebar-selection-hover: var(--cc-sidebar-selection);
+  --cc-sidebar-stroke: light-dark(rgb(22 24 31 / 9%), rgb(255 255 255 / 7%));
+  --cc-sidebar-shadow: light-dark(rgb(15 18 28 / 7%), rgb(0 0 0 / 17%));
+  --cc-segment-track: light-dark(#ededf0, #19191c);
+  --cc-segment-thumb: light-dark(#ffffff, #232327);
 }
 
 :root {

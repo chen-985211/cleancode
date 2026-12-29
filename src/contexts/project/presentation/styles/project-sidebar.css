@@ -10,8 +10,6 @@
 }
 
 .project-sidebar__motion-surface {
-  --cc-sidebar-hover: color-mix(in srgb, var(--cc-sidebar-selection) 47%, transparent);
-  --cc-segment-track: var(--cc-sidebar-hover);
   display: flex;
   width: var(--cc-sidebar-expanded-width);
   min-width: var(--cc-sidebar-expanded-width);
@@ -21,44 +19,51 @@
   overflow: visible;
   border-right: 1px solid var(--cc-divider);
   background: var(--cc-chrome);
-  padding: 12px;
+  padding: 8px 12px 12px;
   box-shadow: 8px 0 24px -22px var(--cc-shadow-color);
 }
 
 .project-sidebar__section-header {
   display: flex;
-  min-height: 26px;
+  min-height: 28px;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  margin: 8px 4px 3px 2px;
+  margin: 9px 5px 2px 4px;
   padding-left: 8px;
 }
 
 .project-sidebar__label {
   color: var(--cc-muted);
   margin: 0;
-  font-size: 12px;
-  font-weight: 590;
-  line-height: 22px;
+  font-size: calc(11px + var(--ui-step, 0px));
+  font-weight: 500;
+  line-height: 1.43;
+  letter-spacing: 0.04em;
 }
 
 .project-sidebar__task-navigation {
   display: flex;
   width: 100%;
-  min-height: 36px;
+  min-height: 32px;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   margin-bottom: 10px;
   border: 0;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  padding: 0 10px;
+  padding: 0 12px;
   background: transparent;
-  color: var(--cc-sidebar-foreground);
+  color: color-mix(in srgb, var(--cc-foreground) 78%, transparent);
   font: inherit;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: calc(12.5px + var(--ui-step, 0px));
+  line-height: 1.4;
   text-align: left;
+}
+
+.project-sidebar__task-navigation svg {
+  width: 14px;
+  height: 14px;
 }
 
 .project-sidebar__task-navigation:hover:not(:disabled),
@@ -78,13 +83,16 @@
 }
 
 .project-sidebar__add {
+  width: 28px;
+  height: 28px;
   padding: 0;
   color: var(--cc-muted);
 }
 
-.project-sidebar__add:hover:not(:disabled) {
+.project-sidebar__add:hover:not(:disabled),
+.project-sidebar__device .icon-button:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--cc-neutral-overlay);
+  background: var(--cc-sidebar-hover);
   color: var(--cc-foreground);
 }
 
@@ -159,7 +167,7 @@
 .project-list::-webkit-scrollbar-thumb {
   border-radius: 999px;
   corner-shape: round;
-  background: color-mix(in srgb, var(--cc-scrollbar) 45%, transparent);
+  background: color-mix(in srgb, var(--cc-muted) 23%, transparent);
 }
 
 .project-list::-webkit-scrollbar-thumb:hover,
@@ -225,7 +233,7 @@
 }
 
 .project-card + .project-card {
-  margin-top: 8px;
+  margin-top: 7px;
 }
 
 .project-card__header {
@@ -234,7 +242,7 @@
   min-width: 0;
   height: 34px;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
 }
@@ -255,12 +263,12 @@
 .project-card__select {
   height: 32px;
   flex: 1 1 auto;
-  gap: 5px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  padding: 0 2px;
-  font-size: 13.5px;
-  font-weight: 560;
+  padding: 0;
+  color: var(--cc-sidebar-foreground);
+  font-size: calc(13.5px + var(--ui-step, 0px));
+  font-weight: 500;
   transition:
     background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
@@ -313,7 +321,27 @@
 }
 
 .project-card__actions {
+  width: 30px;
   color: var(--cc-muted);
+}
+
+/* The pin and menu share a slot so pinning never changes the width of the name. */
+.project-card__header .sidebar-pin {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.project-card__header:is(
+    :hover,
+    :has(:focus-visible),
+    :has([aria-expanded='true']:not(.project-card__fold))
+  )
+  .sidebar-pin {
+  opacity: 0;
 }
 
 .project-card__header:is(:hover, :has(:focus-visible), :has([aria-haspopup][aria-expanded='true']))
@@ -334,7 +362,7 @@
 
 .project-card__fold {
   display: grid;
-  width: 30px;
+  width: 33px;
   height: 30px;
   flex: none;
   place-items: center;
@@ -364,7 +392,7 @@
 
 .project-card__header[data-current] .project-card__select {
   color: var(--cc-foreground);
-  font-weight: 650;
+  font-weight: 570;
 }
 
 .status-dot--running {
@@ -426,17 +454,22 @@
 
 .workspace-row {
   position: relative;
-  height: 28px;
+  height: 30px;
   gap: 8px;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   padding: 0 8px;
-  color: var(--cc-muted);
-  font-weight: 550;
-  font-size: 12.5px;
+  color: var(--cc-sidebar-foreground);
+  font-weight: 400;
+  font-size: calc(12.5px + var(--ui-step, 0px));
+  line-height: 1.4;
   transition:
     background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+[data-style='tree'] .workspace-row {
+  height: 28px;
 }
 
 .workspace-row:hover,
@@ -450,7 +483,7 @@
 .workspace-row--active:focus-within {
   background: var(--workspace-selection);
   color: var(--cc-sidebar-selection-foreground);
-  font-weight: 620;
+  font-weight: 500;
 }
 
 .workspace-row--active .workspace-row__menu-button {
