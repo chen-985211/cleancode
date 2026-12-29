@@ -9,8 +9,6 @@
 }
 
 .project-sidebar-column {
-  --cc-sidebar-hover-shadow:
-    inset 0 0 0 1px var(--cc-sidebar-stroke), 0 1px 4px var(--cc-sidebar-shadow);
   --cc-sidebar-action-hover: color-mix(in srgb, var(--cc-foreground) 10%, transparent);
   --cc-sidebar-foreground: var(--cc-muted-strong);
   --cc-sidebar-selection-foreground: var(--cc-foreground);

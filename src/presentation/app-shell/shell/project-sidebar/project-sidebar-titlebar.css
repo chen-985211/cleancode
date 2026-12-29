@@ -83,7 +83,7 @@
 }
 
 .project-sidebar-toggle:hover {
-  background: var(--cc-sidebar-hover-surface);
+  background: var(--cc-sidebar-hover);
   box-shadow: var(--cc-sidebar-hover-shadow);
   color: var(--cc-foreground);
 }

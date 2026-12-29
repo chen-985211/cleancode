@@ -105,7 +105,7 @@
 .project-sidebar__device .icon-button:hover:not(:disabled),
 .project-sidebar__task-navigation:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--cc-sidebar-hover-surface);
+  background: var(--cc-sidebar-hover);
   box-shadow: var(--cc-sidebar-hover-shadow);
   color: var(--cc-foreground);
 }
@@ -146,7 +146,7 @@
   width: auto;
   border-radius: calc(7px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
-  background: var(--cc-sidebar-hover-surface);
+  background: var(--cc-sidebar-hover);
   box-shadow: var(--cc-sidebar-hover-shadow);
   opacity: 0;
   transform: translate3d(0, var(--cc-selection-motion-y, 0px), 0);

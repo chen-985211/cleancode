@@ -140,7 +140,7 @@ it('scrolls overflowing projects inside the sidebar', async () => {
 }, 30_000)
 
 it.each(['light', 'dark'] as const)(
-  'gives the hovered project a distinct shadow without moving its actions or changing selection in %s',
+  'uses a shaded hover without moving project actions or changing selection in %s',
   async (theme) => {
     const { page } = await mountSidebar(2, '树状', theme)
     expect(await page.locator('html').getAttribute('data-theme')).toBe(theme)
@@ -157,11 +157,23 @@ it.each(['light', 'dark'] as const)(
     const surface = await hover.evaluate(async (el) => {
       await Promise.all(el.getAnimations().map((animation) => animation.finished))
       const style = getComputedStyle(el)
-      return { opacity: style.opacity, shadow: style.boxShadow, hitTest: style.pointerEvents }
+      const rgb = (target: Element) =>
+        getComputedStyle(target).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number)
+      const sidebar = rgb(el.closest('.project-sidebar__motion-surface')!)
+      return {
+        opacity: style.opacity,
+        shadow: style.boxShadow,
+        hitTest: style.pointerEvents,
+        change: rgb(el).map((value, index) => value - sidebar[index]!)
+      }
     })
     expect(surface.opacity).toBe('1')
     expect(surface.hitTest).toBe('none')
     expect(surface.shadow).not.toBe('none')
+    for (const channel of surface.change) {
+      if (theme === 'light') expect(channel).toBeLessThan(0)
+      else expect(channel).toBeGreaterThan(0)
+    }
     await actions.hover()
     expect(await current.textContent()).toBe(selected)
     expect(await actions.boundingBox()).toEqual(target)

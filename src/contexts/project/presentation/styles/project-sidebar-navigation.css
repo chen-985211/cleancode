@@ -76,7 +76,7 @@
   flex: none;
   flex-wrap: wrap;
   gap: 2px;
-  /* Keep the selected tab's 1px ring inside the scrollport. */
+  /* Keep the tab shadow inside the scrollport. */
   padding: 2px 1px;
   margin: 0 3px;
   min-width: 0;
@@ -179,9 +179,8 @@
   box-shadow: var(--cc-sidebar-hover-shadow);
 }
 
-.project-switch__button[aria-pressed='true']:hover,
-.project-switch__button[aria-pressed='true'][aria-expanded='true'] {
-  background: var(--cc-sidebar-hover-surface);
+.project-switch__button[aria-pressed='true']:is(:hover, [aria-expanded='true']) {
+  background: var(--cc-sidebar-selection-hover);
 }
 
 .workspace-sessions {
@@ -242,7 +241,7 @@
 
 .sidebar-history .sidebar-session:hover,
 .project-list:not([data-sidebar-hover-visible]) .sidebar-session:hover {
-  background: var(--cc-sidebar-hover-surface);
+  background: var(--cc-sidebar-hover);
   box-shadow: var(--cc-sidebar-hover-shadow);
 }
 
