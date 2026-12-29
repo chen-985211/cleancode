@@ -139,6 +139,29 @@ it('scrolls overflowing projects inside the sidebar', async () => {
   await expectBranchFormToFit(page, projectList)
 }, 30_000)
 
+it('keeps the workspace branch icon before the name as the switcher appears in each layout', async () => {
+  const { page } = await mountSidebar(1)
+  const workspace = page.getByRole('button', { name: '切换到默认工作区 main' })
+  const icon = workspace.locator('.workspace-row__branch')
+  const name = workspace.locator('.workspace-row__name')
+  const switcher = page.getByRole('button', { name: '选择默认工作区分支 main' })
+  for (const style of ['树状', '标签', '下拉框'] as const) {
+    if (style !== '树状') await selectProjectStyle(page, style)
+    await page.locator('.project-sidebar__section-header').hover()
+    await workspace.waitFor()
+    expect(await icon.isVisible()).toBe(true)
+    const box = await icon.boundingBox()
+    const label = await name.boundingBox()
+    expect(box!.x + box!.width).toBeLessThan(label!.x)
+    expect(box!.y + box!.height / 2).toBeCloseTo(label!.y + label!.height / 2, 0)
+    expect(await switcher.evaluate((el) => getComputedStyle(el).opacity)).toBe('0')
+    await icon.hover()
+    expect(await switcher.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+    expect(await name.boundingBox()).toEqual(label)
+    expect(await icon.boundingBox()).toEqual(box)
+  }
+}, 30_000)
+
 it.each(['light', 'dark'] as const)(
   'uses a shaded hover without moving project actions or changing selection in %s',
   async (theme) => {

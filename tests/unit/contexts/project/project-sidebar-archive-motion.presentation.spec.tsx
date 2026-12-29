@@ -41,6 +41,8 @@ describe('project sidebar workspace archive feedback', () => {
       render(<ProjectSidebar {...props} />)
       const select = screen.getByRole('button', { name: 'feature 独立工作区' })
       const row = select.closest('.workspace-group')!
+      const branch = () => select.querySelector('.workspace-row__branch')
+      expect(branch()).toHaveAttribute('aria-hidden', 'true')
 
       const confirm = confirmArchive()
       fireEvent.click(confirm)
@@ -48,6 +50,8 @@ describe('project sidebar workspace archive feedback', () => {
       expect(row).toHaveAttribute('aria-busy', 'true')
       expect(row.querySelector('.workspace-archive-row__liquid')).not.toBeNull()
       expect(select).toBeDisabled()
+      expect(branch()).toBeNull()
+      expect(select.querySelectorAll('svg')).toHaveLength(1)
       fireEvent.click(select)
       expect(props.onSelectWorkspace).not.toHaveBeenCalled()
       expect(props.onArchiveBranchWorkspace).toHaveBeenCalledTimes(1)
@@ -58,6 +62,7 @@ describe('project sidebar workspace archive feedback', () => {
       await act(async () => operation.resolve())
       expect(row).not.toHaveAttribute('aria-busy')
       expect(select).toBeEnabled()
+      expect(branch()).toBeInTheDocument()
       expect(row).toBeInTheDocument()
     }
   )

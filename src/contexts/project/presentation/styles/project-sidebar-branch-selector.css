@@ -3,7 +3,10 @@
   padding: 0;
 }
 
-.default-branch-selector__select,
+.default-branch-selector__select {
+  padding: 0 7px 0 8px;
+}
+
 .default-branch-selector__toggle {
   display: flex;
   min-width: 0;
@@ -13,18 +16,6 @@
   background: transparent;
   color: inherit;
   font: inherit;
-}
-
-.default-branch-selector__select {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  flex: 1 1 auto;
-  gap: 8px;
-  padding: 0 7px 0 8px;
-  text-align: left;
-}
-
-.default-branch-selector__toggle {
   opacity: 0;
   width: 30px;
   flex: 0 0 auto;

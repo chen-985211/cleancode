@@ -488,6 +488,33 @@
     color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
 }
 
+.workspace-row__select,
+.default-branch-selector__select {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 9px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.workspace-row__select > svg,
+.default-branch-selector__select > svg {
+  justify-self: center;
+}
+
+.workspace-row__branch {
+  opacity: 0.78;
+}
+
 [data-style='tree'] .workspace-row {
   height: 28px;
 }

@@ -142,7 +142,11 @@ export function ProjectSidebarWorkspace({
               }
             }}
           >
-            {archiving && <ProjectSidebarIcon name="archive" size={14} />}
+            {archiving ? (
+              <ProjectSidebarIcon name="archive" size={14} />
+            ) : (
+              <ProjectSidebarIcon name="branch" className="workspace-row__branch" size={14} />
+            )}
             <span className="workspace-row__name truncate">{name}</span>
             {badge && (
               <span className="workspace-row__metadata">
