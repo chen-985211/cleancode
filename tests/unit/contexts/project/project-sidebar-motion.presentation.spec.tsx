@@ -19,6 +19,25 @@ describe('project sidebar hover and disclosure motion', () => {
     vi.useRealTimers()
   })
 
+  it.each(['tree', 'tabs', 'dropdown'])(
+    'does not measure drag targets on a normal %s project switch',
+    (style) => {
+      localStorage.setItem('cleancode.project-sidebar', JSON.stringify({ version: 1, style }))
+      const props = createProps()
+      const measure = vi.fn()
+      const original = HTMLElement.prototype.getBoundingClientRect
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        if (this.hasAttribute('data-project-card-id')) measure()
+        return original.call(this)
+      })
+      const { rerender } = render(<ProjectSidebar {...props} />)
+      rerender(<ProjectSidebar {...props} currentWorkbench={props.workbenches[1]} />)
+      expect(measure).not.toHaveBeenCalled()
+    }
+  )
+
   it('hands one hover surface between project and workspace rows without changing selection', () => {
     const props = createProps()
     render(<ProjectSidebar {...props} />)

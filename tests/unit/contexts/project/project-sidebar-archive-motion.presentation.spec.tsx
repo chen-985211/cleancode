@@ -15,6 +15,46 @@ describe('project sidebar workspace archive feedback', () => {
     vi.useRealTimers()
   })
 
+  it('renders a single active workspace without measuring idle rows or a sliding indicator', () => {
+    const props = createProps()
+    const workbench = createWorkbenchSnapshot('/tmp/app', 'app', { gitBranch: 'main' })
+    const measured: HTMLElement[] = []
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.closest('.workspace-list')) measured.push(this)
+      return 30
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(224)
+    render(<ProjectSidebar {...props} workbenches={[workbench]} currentWorkbench={workbench} />)
+    act(() => vi.advanceTimersByTime(60))
+    const current = screen.getByRole('button', { name: '切换到默认工作区 main' })
+    expect(current).toHaveAttribute('aria-current', 'page')
+    expect(current.closest('.workspace-row')).toHaveClass('workspace-row--active')
+    expect(measured.map((element) => element.className)).toEqual([])
+  })
+
+  it('only measures archive content while animating a row', () => {
+    const props = createProps()
+    const read = vi.fn()
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.classList.contains('workspace-archive-row__surface')) read()
+      return 30
+    })
+    const { rerender } = render(<ProjectSidebar {...props} />)
+    expect(read).not.toHaveBeenCalled()
+    const { project } = props.currentWorkbench
+    const updated = {
+      ...props.currentWorkbench,
+      project: { ...project, workspaces: project.workspaces.slice(0, 2) }
+    }
+    rerender(<ProjectSidebar {...props} workbenches={[updated]} currentWorkbench={updated} />)
+    act(() => vi.advanceTimersByTime(2000))
+    expect(read).toHaveBeenCalledOnce()
+  })
+
   it('restores focus to the active project when a focused workspace goes away in tabs', () => {
     const props = createProps()
     const { rerender } = render(<ProjectSidebar {...props} />)

@@ -23,11 +23,38 @@ interface NavigationRow extends AgentNavigationEntry {
   readonly order: number
 }
 
+// Workbench and graph snapshots change on every canvas edit. A live Agent list is
+// immutable and can outlive both. Weak keys keep its display rows only while it lives.
+function createLiveRows() {
+  const cache = new WeakMap<readonly AgentNavigationEntry[], readonly NavigationRow[]>()
+  return (
+    agents: readonly AgentNavigationEntry[] | undefined,
+    projectId: string,
+    workspaceId: string
+  ) => {
+    if (!agents?.length) return []
+    const cached = cache.get(agents)
+    if (cached && cached[0]?.projectId === projectId && cached[0].workspaceId === workspaceId)
+      return cached
+    const rows = agents.map(({ agentId, name, providerId }, order) => ({
+      agentId,
+      name,
+      order,
+      projectId,
+      providerId,
+      workspaceId
+    }))
+    cache.set(agents, rows)
+    return rows
+  }
+}
+
 function sameRows(previous: readonly NavigationRow[], next: readonly NavigationRow[]) {
   return (
     previous.length === next.length &&
     previous.every((row, index) => {
       const other = next[index]!
+      if (row === other) return true
       return (
         row.projectId === other.projectId &&
         row.workspaceId === other.workspaceId &&
@@ -89,34 +116,33 @@ export function useSidebarSessions(
     : result?.query === query && !result.failed
       ? result.entries
       : rows
-  const visible = useMemo(() => {
-    const entries = new Map<string, AgentNavigationEntry[]>()
+  const liveRows = useMemo(() => createLiveRows(), [])
+  const byScope = useMemo(() => {
+    const entries = new Map<string, NavigationRow[]>()
     for (const agent of inactive ?? []) {
       const key = JSON.stringify([agent.projectId, agent.workspaceId])
       const group = entries.get(key) ?? []
-      group.push(agent)
+      group.push({ ...agent, order: group.length })
       entries.set(key, group)
     }
-    return projects.flatMap(({ project, graph, agents }) =>
-      project.workspaces.flatMap(({ workspaceId }) => {
-        const projectId = project.id
-        const live = graph.workspaceId === workspaceId
-        const source = live ? agents : entries.get(JSON.stringify([projectId, workspaceId]))
-        return (source ?? []).map(({ agentId, name, providerId }, order) => ({
-          agentId,
-          name,
-          order,
-          projectId,
-          providerId,
-          workspaceId
-        }))
-      })
-    )
-  }, [projects, inactive])
+    return entries
+  }, [inactive])
+  const visible = useMemo(
+    () =>
+      projects.flatMap(({ project, graph, agents }) =>
+        project.workspaces.flatMap(({ workspaceId }) =>
+          graph.workspaceId === workspaceId
+            ? liveRows(agents, project.id, workspaceId)
+            : (byScope.get(JSON.stringify([project.id, workspaceId])) ?? [])
+        )
+      ),
+    [projects, liveRows, byScope]
+  )
   if (!sameRows(rows, visible)) setRows(visible)
 
-  const currentProjectId = current?.project.id
-  const currentWorkspaceId = current?.graph.workspaceId
+  // When no Agent is selected the active canvas does not affect this list.
+  const currentProjectId = selectedAgentId ? current?.project.id : undefined
+  const currentWorkspaceId = selectedAgentId ? current?.graph.workspaceId : undefined
   const items = useMemo(() => {
     const providers = new Map(
       catalog.status === 'ready' ? catalog.providers.map((p) => [p.id, p]) : []

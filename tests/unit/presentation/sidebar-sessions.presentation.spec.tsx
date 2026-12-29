@@ -39,6 +39,44 @@ describe('sidebar session projection', () => {
     window.cleancode = original
   })
 
+  it('reuses unchanged lists across canvas updates and unselected project switches', () => {
+    const readName = vi.fn(() => 'First')
+    const first = {
+      ...fixture,
+      agents: [
+        {
+          ...active.agents[0]!,
+          get name() {
+            return readName()
+          }
+        }
+      ]
+    }
+    const other = createWorkbenchSnapshot('/tmp/other', 'other')
+    const second = {
+      ...other,
+      agents: [{ ...active.agents[0]!, projectId: other.project.id, name: 'Second' }]
+    }
+    const { result, rerender } = renderHook(
+      ({ current, selected }: { current: typeof second; selected: string | null }) =>
+        useSidebarSessions([first, second], current, selected),
+      { initialProps: { current: first, selected: null as string | null } }
+    )
+    const initial = result.current.items
+    expect(initial.map((item) => item.name)).toEqual(['First', 'Second'])
+    readName.mockClear()
+    rerender({ current: { ...first, graph: { ...first.graph } }, selected: null })
+    rerender({ current: { ...second, agents: [{ ...second.agents[0]! }] }, selected: null })
+    expect(result.current.items).toBe(initial)
+    expect(readName).not.toHaveBeenCalled()
+
+    rerender({ current: second, selected: 'shared' })
+    expect(result.current.items.map((item) => item.current)).toEqual([false, true])
+    rerender({ current: first, selected: 'shared' })
+    expect(result.current.items.map((item) => item.current)).toEqual([true, false])
+    expect(readName).not.toHaveBeenCalled()
+  })
+
   it('batches inactive scopes, gives live data precedence, and opens the precise canvas identity', async () => {
     const navigate = vi.fn()
     const listAgentNavigation = vi.fn(async () => [

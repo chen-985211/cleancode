@@ -120,7 +120,8 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
             id={'project-' + project.id + '-workspaces'}
             className="workspace-list"
           >
-            {currentWorkspaceId && (
+            {/* A single workspace has no sibling to slide to. Use the active row's own fill. */}
+            {currentWorkspaceId && workspaceArchive.rows.length > 1 && (
               <span
                 ref={indicator}
                 className="selection-motion-indicator workspace-list__selection"
