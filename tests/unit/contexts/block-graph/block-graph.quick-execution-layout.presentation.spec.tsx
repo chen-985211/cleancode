@@ -43,6 +43,24 @@ describe('quick execution dock layout continuity', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
+  it('skips dock measurements when switching between workspaces without bindings', () => {
+    const props = {
+      onAdd: vi.fn(),
+      onClear: vi.fn(),
+      onFocus: vi.fn(),
+      onExecute: vi.fn(),
+      onReorder: vi.fn()
+    }
+    const { rerender } = render(<QuickExecutionBar {...props} graph={graph([])} />)
+    const bar = document.querySelector<HTMLElement>('[data-quick-execution-bar]')!
+    const measure = vi.mocked(bar.getBoundingClientRect).mockClear()
+    rerender(<QuickExecutionBar {...props} graph={{ ...graph([]), workspaceId: 'other' }} />)
+    expect(measure.mock.contexts).not.toContain(bar)
+    rerender(<QuickExecutionBar {...props} graph={{ ...graph([1]), workspaceId: 'other' }} />)
+    expect(measure.mock.contexts).toContain(bar)
+    expect(offset(slot(1))).toBe(0)
+  })
+
   it.each([1, 2, 3] as const)(
     'preserves surviving entries at removal of position %s, then closes the gap smoothly',
     (removed) => {
