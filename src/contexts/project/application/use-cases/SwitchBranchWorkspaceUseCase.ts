@@ -3,6 +3,7 @@ import { Project } from '../../domain/aggregates/Project'
 
 import type { ProjectSnapshot } from '../dto/ProjectSnapshot'
 import type { ProjectRepository } from '../ports/ProjectRepository'
+import { areProjectSnapshotsEqual } from '../services/ProjectGitStateSynchronization'
 import { ProjectWorkspaceTransactionCoordinator } from './ProjectWorkspaceTransactionCoordinator'
 
 export interface SwitchBranchWorkspaceCommand {
@@ -35,8 +36,11 @@ export class SwitchBranchWorkspaceUseCase {
       command.workspaceId
     )
 
-    await this.projectRepository.save(project)
+    const selected = project.toSnapshot()
+    if (!areProjectSnapshotsEqual(projectSnapshot, selected)) {
+      await this.projectRepository.save(project)
+    }
 
-    return project.toSnapshot()
+    return selected
   }
 }

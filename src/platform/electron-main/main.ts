@@ -54,7 +54,6 @@ import { UpdateTerminalDefinitionUseCase } from '../../contexts/block-graph/appl
 import type { BlockGraphSnapshot } from '../../contexts/block-graph/application/dto/BlockGraphSnapshot'
 import { FileSystemBlockGraphRepository } from '../../contexts/block-graph/infrastructure/filesystem/FileSystemBlockGraphRepository'
 import { FileSystemBlockTemplateRepository } from '../../contexts/block-graph/infrastructure/filesystem/FileSystemBlockTemplateRepository'
-import { ListGitBranchNavigationUseCase } from '../../contexts/project/application/use-cases/ListGitBranchNavigationUseCase'
 import { ListRememberedProjectsUseCase } from '../../contexts/project/application/use-cases/ListRememberedProjectsUseCase'
 import { ProjectWorkspaceTransactionCoordinator } from '../../contexts/project/application/use-cases/ProjectWorkspaceTransactionCoordinator'
 import { ValidateProjectWorkspaceScopeUseCase } from '../../contexts/project/application/use-cases/ValidateProjectWorkspaceScopeUseCase'
@@ -85,6 +84,7 @@ import { createBlockTemplateRuntime } from './blockTemplateRuntimeComposition'
 import { createWorkspaceInitializationRuntime } from './workspaceInitializationRuntime'
 import { createCanvasArrangementRuntime } from './canvasArrangementRuntimeComposition'
 import { registerProjectIpcHandlers } from './projectIpcHandlers'
+import type { WorkbenchGitSource } from './workbenchGitNavigation'
 import { openProjectDirectoryPicker, resolveProjectPickerDirectory } from './projectDirectoryPicker'
 import { registerTerminalIpcHandlers } from './terminalIpcHandlers'
 import { registerTerminalWorkflowIpcHandlers } from './terminalWorkflowIpcHandlers'
@@ -175,10 +175,6 @@ const resolveManagedServiceOwner = createManagedServiceOwnerResolver(
 )
 const gitWorkspaceAdapter = new GitCliWorkspaceAdapter()
 const branchWorkspaceDirectoryResolver = new FileSystemBranchWorkspaceDirectoryResolver()
-const listGitBranchNavigationUseCase = new ListGitBranchNavigationUseCase(
-  projectRepository,
-  gitWorkspaceAdapter
-)
 const getDefaultGraphUseCase = new GetDefaultGraphUseCase(graphRepository)
 const arrangeTerminalLayoutUseCase = new ArrangeTerminalLayoutUseCase(graphRepository)
 const createTerminalBlockUseCase = new CreateTerminalBlockUseCase(graphRepository)
@@ -347,6 +343,7 @@ const workspaceAgentLifecycleAdapter = createAgentLifecycle(agentSessionService)
 const {
   createBranchWorkspaceUseCase,
   createOrOpenProjectUseCase,
+  gitNavigation,
   projectIpcHandlers,
   rememberProjectUseCase,
   selectCurrentProjectUseCase,
@@ -548,7 +545,10 @@ async function selectProjectDirectory(): Promise<string | null> {
     showOpenDialog: (options) => dialog.showOpenDialog(options)
   })
 }
-async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapshot> {
+async function loadWorkbench(
+  project: ProjectSnapshot,
+  source?: WorkbenchGitSource
+): Promise<WorkbenchSnapshot> {
   const currentWorkspace = project.workspaces.find((workspace) => workspace.isCurrent)
   if (!currentWorkspace) {
     throw createProjectError(
@@ -556,15 +556,13 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
       'Project has no current branch workspace.'
     )
   }
-  const graph = await getDefaultGraphUseCase.execute({
-    projectId: project.id,
-    projectDirectory: project.directory,
-    workspaceId: currentWorkspace.workspaceId
-  })
-  const agents = await listWorkspaceAgentsUseCase.execute({
-    projectId: project.id,
-    workspaceId: currentWorkspace.workspaceId
-  })
+  const scope = { projectId: project.id, workspaceId: currentWorkspace.workspaceId }
+  const [graph, agents, git, initialization] = await Promise.all([
+    getDefaultGraphUseCase.execute({ ...scope, projectDirectory: project.directory }),
+    listWorkspaceAgentsUseCase.execute(scope),
+    gitNavigation.read(project, source),
+    workspaceInitialization.load(project)
+  ])
   const canvasArrangement = await canvasArrangementRuntime.loadWorkspace({
     agents,
     graph,
@@ -574,10 +572,8 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
     projectId: project.id,
     workspaceId: currentWorkspace.workspaceId
   })
-  const { branches: gitBranches, worktrees: gitWorktrees } =
-    await listGitBranchNavigationUseCase.execute({
-      projectDirectory: project.directory
-    })
+  git.publish?.()
+  const { branches: gitBranches, worktrees: gitWorktrees } = git.navigation
   return {
     agents,
     canvasArrangement,
@@ -585,7 +581,7 @@ async function loadWorkbench(project: ProjectSnapshot): Promise<WorkbenchSnapsho
     gitBranches,
     ...(gitWorktrees ? { gitWorktrees } : {}),
     graph,
-    initialization: await workspaceInitialization.load(project)
+    initialization
   }
 }
 async function getDefaultGraphForAgent(command: {

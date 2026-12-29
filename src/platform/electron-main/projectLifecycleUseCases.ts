@@ -11,6 +11,7 @@ import { ArchiveBranchWorkspaceUseCase } from '../../contexts/project/applicatio
 import { CheckoutMainWorkspaceBranchUseCase } from '../../contexts/project/application/use-cases/CheckoutMainWorkspaceBranchUseCase'
 import { CreateBranchWorkspaceUseCase } from '../../contexts/project/application/use-cases/CreateBranchWorkspaceUseCase'
 import { CreateOrOpenProjectUseCase } from '../../contexts/project/application/use-cases/CreateOrOpenProjectUseCase'
+import { ListGitBranchNavigationUseCase } from '../../contexts/project/application/use-cases/ListGitBranchNavigationUseCase'
 import { ForgetProjectUseCase } from '../../contexts/project/application/use-cases/ForgetProjectUseCase'
 import { ProjectRegistryTransactionCoordinator } from '../../contexts/project/application/use-cases/ProjectRegistryTransactionCoordinator'
 import { ProjectWorkspaceTransactionCoordinator } from '../../contexts/project/application/use-cases/ProjectWorkspaceTransactionCoordinator'
@@ -24,6 +25,7 @@ import { createWorkspaceExternalOpenRuntime } from './workspaceExternalOpenRunti
 import { BrowseWorkspaceFiles } from '../../contexts/project/application/use-cases/BrowseWorkspaceFiles'
 import { FileSystemWorkspaceFiles } from '../../contexts/project/infrastructure/filesystem/FileSystemWorkspaceFiles'
 import { GitWorkspaceReader } from '../../contexts/project/infrastructure/filesystem/GitWorkspaceReader'
+import { createWorkbenchGitNavigation } from './workbenchGitNavigation'
 import { guardWorkspaceFileArchive } from './workspaceFileWindowLifecycle'
 
 export function createProjectLifecycleUseCases(input: {
@@ -91,15 +93,28 @@ export function createProjectLifecycleUseCases(input: {
     workspaceTransactions,
     input.runLifecycle
   )
+  const listNavigation = new ListGitBranchNavigationUseCase(input.projects, input.gitWorkspace)
+  const gitNavigation = createWorkbenchGitNavigation((projectDirectory) =>
+    listNavigation.execute({ projectDirectory })
+  )
   const projectIpcHandlers = {
     archiveBranchWorkspace: (command) => archiveBranchWorkspace.execute(command),
     checkoutMainWorkspaceBranch: (command) => checkoutMainWorkspaceBranch.execute(command),
     createBranchWorkspace: (command) => createBranchWorkspace.execute(command),
     createOrOpenProject: (command) => createOrOpenProjectUseCase.execute(command),
-    forgetProject: (directory) => forgetProject.execute({ directory }),
+    forgetProject: async (directory) => {
+      const result = await forgetProject.execute({ directory })
+      gitNavigation.forget(directory)
+      return result
+    },
     reorderProjects: (command) => reorderProjects.execute(command),
     switchBranchWorkspace: (command) => switchBranchWorkspace.execute(command),
-    synchronizeProjectGitState: (command) => synchronizeProjectGitState.execute(command),
+    synchronizeProjectGitState: async (command) => {
+      const { project, changed, navigation } =
+        await synchronizeProjectGitState.executeWithNavigation(command)
+      // Unchecked-out branches and lock reasons can change without changing Project.
+      return changed || !gitNavigation.matches(project, navigation) ? { project, navigation } : null
+    },
     ...createWorkspaceExternalOpenRuntime(input.projects)
   } satisfies Pick<
     ProjectIpcHandlersInput,
@@ -127,6 +142,7 @@ export function createProjectLifecycleUseCases(input: {
     createBranchWorkspaceUseCase: createBranchWorkspace,
     createOrOpenProjectUseCase,
     projectIpcHandlers,
+    gitNavigation,
     registryTransactions,
     rememberProjectUseCase,
     selectCurrentProjectUseCase

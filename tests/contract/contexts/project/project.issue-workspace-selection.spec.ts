@@ -324,7 +324,10 @@ function fixture() {
     selectCurrentProject,
     loadRememberedWorkbenches,
     switchBranchWorkspace: (value) => switchWorkspace.execute(value),
-    synchronizeProjectGitState: (value) => sync.execute(value),
+    synchronizeProjectGitState: async (value) => {
+      const update = await sync.executeWithNavigation(value)
+      return update.changed ? update : null
+    },
     createBranchWorkspace: (value) => preparation.create(value),
     selectProjectDirectory: vi.fn(),
     inferProjectName: vi.fn(),

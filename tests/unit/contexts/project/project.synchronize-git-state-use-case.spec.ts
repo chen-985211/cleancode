@@ -140,6 +140,15 @@ describe('project git state synchronization use case', () => {
       synchronizeProjectGitState.execute({ projectDirectory: '/work/app' })
     ).resolves.toBeNull()
 
+    const inspection = vi.spyOn(git, 'inspectRepository')
+    const result = await synchronizeProjectGitState.executeWithNavigation({
+      projectDirectory: '/work/app'
+    })
+    expect(result.changed).toBe(false)
+    expect(result.navigation.branches).toMatchObject([
+      { name: 'main', isMainWorkspaceBranch: true }
+    ])
+    expect(inspection).toHaveBeenCalledOnce()
     expect(repository.savedProjects).toEqual([])
   })
 

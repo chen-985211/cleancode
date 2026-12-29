@@ -3,6 +3,7 @@ import { ProjectRegistryTransactionCoordinator } from '../../contexts/project/ap
 import type { BlockGraphSnapshot } from '../../contexts/block-graph/application/dto/BlockGraphSnapshot'
 import type {
   GitBranchNavigationItemSnapshot,
+  GitBranchNavigationSnapshot,
   GitWorktreeNavigationItemSnapshot
 } from '../../contexts/project/application/dto/GitBranchNavigationSnapshot'
 import type { ProjectSnapshot } from '../../contexts/project/application/dto/ProjectSnapshot'
@@ -16,6 +17,7 @@ import { normalizeWorkspaceDefaults } from '../../contexts/project/domain/value-
 import type { IpcMainLike } from '../ipc/registerIpcHandler'
 import { registerIpcHandler } from '../ipc/registerIpcHandler'
 import type { Logger } from '../logging/Logger'
+import type { WorkbenchGitSource } from './workbenchGitNavigation'
 
 interface WorkbenchSnapshot {
   readonly project: ProjectSnapshot
@@ -49,9 +51,10 @@ export interface ProjectIpcHandlersInput {
     readonly projectDirectory: string
     readonly branchName: string
   }) => Promise<ProjectSnapshot>
-  readonly synchronizeProjectGitState: (command: {
-    readonly projectDirectory: string
-  }) => Promise<ProjectSnapshot | null>
+  readonly synchronizeProjectGitState: (command: { readonly projectDirectory: string }) => Promise<{
+    readonly project: ProjectSnapshot
+    readonly navigation: GitBranchNavigationSnapshot
+  } | null>
   readonly forgetProject: (directory: string) => Promise<unknown>
   readonly rememberProject: (directory: string) => Promise<void>
   readonly reorderProjects: (command: {
@@ -59,7 +62,10 @@ export interface ProjectIpcHandlersInput {
     readonly beforeProjectDirectory: string | null
   }) => Promise<unknown>
   readonly selectCurrentProject: (directory: string) => Promise<void>
-  readonly loadWorkbench: (project: ProjectSnapshot) => Promise<WorkbenchSnapshot>
+  readonly loadWorkbench: (
+    project: ProjectSnapshot,
+    source?: WorkbenchGitSource
+  ) => Promise<WorkbenchSnapshot>
   readonly loadRememberedWorkbenches: () => Promise<WorkbenchSnapshot[]>
   readonly getWorkspaceExternalOpenCapabilities: () => Promise<WorkspaceExternalOpenCapabilitiesSnapshot>
   readonly openWorkspaceExternally: (command: {
@@ -174,7 +180,7 @@ export function registerProjectIpcHandlers(input: ProjectIpcHandlersInput): void
           workspaceId: readStringField(command, 'workspaceId')
         })
 
-        return loadAndSelectWorkbench(input, project)
+        return loadAndSelectWorkbench(input, project, 'selection')
       }),
     ipcMain: input.ipcMain,
     logger: input.logger,
@@ -223,11 +229,11 @@ export function registerProjectIpcHandlers(input: ProjectIpcHandlersInput): void
   registerIpcHandler<unknown, WorkbenchSnapshot | null>({
     channel: 'cleancode:synchronize-project-git-state',
     handler: async (command) => {
-      const project = await input.synchronizeProjectGitState({
+      const update = await input.synchronizeProjectGitState({
         projectDirectory: readStringField(command, 'projectDirectory')
       })
 
-      return project ? input.loadWorkbench(project) : null
+      return update ? input.loadWorkbench(update.project, update.navigation) : null
     },
     ipcMain: input.ipcMain,
     logger: input.logger,
@@ -268,9 +274,10 @@ export function registerProjectIpcHandlers(input: ProjectIpcHandlersInput): void
 
 async function loadAndSelectWorkbench(
   input: ProjectIpcHandlersInput,
-  project: ProjectSnapshot
+  project: ProjectSnapshot,
+  reason?: 'selection'
 ): Promise<WorkbenchSnapshot> {
-  const workbench = await input.loadWorkbench(project)
+  const workbench = await input.loadWorkbench(project, reason)
 
   await input.selectCurrentProject(project.directory)
 
