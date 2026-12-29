@@ -201,7 +201,7 @@ export function useAgentTerminalView({
 
     surface.attach({
       element,
-      fitAfterRendererReady: true,
+      restoreAfterRendererReady: true,
       scrollBookmark: bindings?.scrollBookmark(workspaceKey, identity),
       resume: lease.retained,
       preview: terminalFilePreviewSource({ ...identity, viewId: lease.viewId }),

@@ -226,9 +226,9 @@ it('joins indented filename and extension breaks and drops hover on redraw', asy
   const page = await mountLinks('Result ./gallery/ima\r\n  ge.p\r\n  ng\r\n> ')
   const image = page.locator('.terminal-inline-image img[alt="./gallery/image.png"]')
   await image.waitFor({ timeout: 2000 })
-  const line = page.locator('.xterm-rows > div').filter({ hasText: 'gallery' })
-  const rect = (await line.boundingBox())!
-  await page.mouse.move(rect.x + 96, rect.y + rect.height / 2)
+  // Inline images can switch renderers. Hover the path on the settled grid,
+  // since resizing the temporary grid dismisses an in-progress preview.
+  await hoverCell('Result ./'.length, 0)
   const preview = page.locator('.terminal-image-preview')
   await preview.waitFor({ timeout: 2000 })
   await page.evaluate(() =>

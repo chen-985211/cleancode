@@ -55,6 +55,34 @@ it('reveals only the latest painted viewport on cold, cached and changed-generat
   await page.evaluate(() => window.terminalPresentationFixture.dispose())
 }, 30_000)
 
+it('releases the GPU context on eviction even while detached DOM is still reachable', async () => {
+  await page.reload()
+  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
+  await page.evaluate(() => window.terminalPresentationFixture.mount())
+  await restoreAndCheck('green', [0, 128, 0, 255])
+
+  const released = await page.evaluate(() => {
+    const screen = document.querySelector<HTMLElement>('.xterm-screen')!
+    const gl = Array.from(screen.querySelectorAll('canvas'), (canvas) =>
+      canvas.getContext('webgl2')
+    ).find((context) => context !== null)
+    if (!gl || gl.isContextLost()) throw new Error('Expected an active WebGL terminal')
+    const changes = new MutationObserver(() => {})
+    changes.observe(screen, { childList: true })
+    window.terminalPresentationFixture.dispose()
+    const recreatedRows = changes
+      .takeRecords()
+      .some((record) =>
+        Array.from(record.addedNodes).some(
+          (node) => node instanceof Element && node.matches('.xterm-rows')
+        )
+      )
+    changes.disconnect()
+    return { contextReleased: gl.isContextLost(), recreatedRows }
+  })
+  expect(released).toEqual({ contextReleased: true, recreatedRows: false })
+}, 15_000)
+
 it('preserves history reading position when a cached workspace returns', async () => {
   await page.reload()
   await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))

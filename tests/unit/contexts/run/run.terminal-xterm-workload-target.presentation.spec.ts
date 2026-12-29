@@ -129,13 +129,9 @@ describe('terminal xterm workload target', () => {
     }
   })
 
-  it('reattaches the measured terminal DOM without constructing or opening another xterm', () => {
-    const surface = createTerminalXtermSurface('dark')
-    const first = document.createElement('div')
-    const second = document.createElement('div')
-    document.body.append(first, second)
-    const attachment = {
-      element: first,
+  function makeAttachment(element: HTMLDivElement) {
+    return {
+      element,
       isResizeSuspended: false,
       onDimensionsChange: vi.fn(),
       onInput: vi.fn(),
@@ -144,6 +140,47 @@ describe('terminal xterm workload target', () => {
       onRestoreRequired: vi.fn(),
       onSearchResultsChange: vi.fn()
     }
+  }
+
+  it.each(['initialize', 'detach', 'dispose'])(
+    'does not replay an Agent snapshot into the provisional DOM renderer before %s',
+    async (action) => {
+      const surface = createTerminalXtermSurface('dark')
+      const element = document.createElement('div')
+      document.body.append(element)
+      surface.attach({ ...makeAttachment(element), restoreAfterRendererReady: true })
+      const snapshot = {
+        ...createTerminalSnapshot(),
+        content: 'Agent output before the renderer is ready'
+      }
+      const pending = surface.restore(snapshot)
+      const terminal = xtermState.terminals[0]!
+      await Promise.resolve()
+      expect(terminal.write).not.toHaveBeenCalled()
+      if (action === 'initialize') {
+        await surface.workloadTarget?.runInitialization?.()
+        expect(await pending).toBe('ready')
+        expect(terminal.write).toHaveBeenCalledExactlyOnceWith(
+          snapshot.content,
+          expect.any(Function)
+        )
+      } else {
+        if (action === 'detach') surface.detach(element)
+        else surface.dispose()
+        expect(await pending).toBe('retry')
+        expect(terminal.write).not.toHaveBeenCalled()
+      }
+      surface.dispose()
+      element.remove()
+    }
+  )
+
+  it('reattaches the measured terminal DOM without constructing or opening another xterm', () => {
+    const surface = createTerminalXtermSurface('dark')
+    const first = document.createElement('div')
+    const second = document.createElement('div')
+    document.body.append(first, second)
+    const attachment = makeAttachment(first)
     surface.attach(attachment)
     const terminalElement = first.firstElementChild
     surface.detach(first)
@@ -168,16 +205,7 @@ describe('terminal xterm workload target', () => {
     const height = vi.spyOn(element, 'clientHeight', 'get').mockReturnValue(360)
     const next = document.createElement('div')
     document.body.append(element, next)
-    const attachment = {
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    }
+    const attachment = makeAttachment(element)
     surface.attach(attachment)
     await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
@@ -237,16 +265,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach(makeAttachment(element))
     expect((element.firstElementChild as HTMLElement).style.opacity).toBe('0')
     await surface.restore(createTerminalSnapshot())
     expect(element.dataset.terminalContentReady).toBe('false')
@@ -269,16 +288,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach(makeAttachment(element))
     await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     for (const callback of frames.splice(0)) callback(performance.now())
@@ -298,16 +308,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach(makeAttachment(element))
     surface.write({ sequence: 1, data: 'accepted during attach' })
     await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
@@ -341,16 +342,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach(makeAttachment(element))
     await surface.restore(createTerminalSnapshot())
     await surface.workloadTarget?.runInitialization?.()
     flushFrames()
@@ -390,16 +382,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach(makeAttachment(element))
     await surface.restore(createTerminalSnapshot())
     const terminal = xtermState.terminals[0]!
 

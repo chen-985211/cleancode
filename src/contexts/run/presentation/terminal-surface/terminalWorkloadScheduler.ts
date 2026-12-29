@@ -514,6 +514,13 @@ export function measureTerminalOutput(output: SequencedTerminalOutput): Measured
   }
 }
 
+export function hasContiguousSequence(
+  outputs: readonly MeasuredTerminalOutput[],
+  snapshotSequence: number
+): boolean {
+  return outputs.every((output, index) => output.sequence === snapshotSequence + index + 1)
+}
+
 export function takeTerminalOutputBatch(
   outputs: readonly MeasuredTerminalOutput[],
   maximumBatchBytes: number

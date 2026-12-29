@@ -1,3 +1,4 @@
+import type { WebglAddon } from '@xterm/addon-webgl'
 import type { IDisposable } from '@xterm/xterm'
 
 import type { TerminalRasterScale } from './terminalZoomRasterPolicy'
@@ -12,6 +13,7 @@ interface TerminalRendererAddon {
 }
 
 interface TerminalRendererHost {
+  readonly element?: HTMLElement
   readonly rows: number
   loadAddon(addon: TerminalRendererAddon): void
   refresh(start: number, end: number): void
@@ -91,15 +93,32 @@ export class TerminalRendererController {
     }
   }
 
-  dispose(): void {
+  dispose(terminal?: IDisposable): void {
     if (this.isDisposed) return
     this.isDisposed = true
     this.activationId += 1
+    // xterm owns installed addons. Disposing the addon first rebuilds a DOM
+    // renderer even when the entire terminal is about to disappear.
+    this.releaseRenderer(terminal)
+    this.terminal = null
+  }
+
+  private releaseRenderer(owner: IDisposable | null = this.addon): void {
+    if (!owner) return
     this.contextLossSubscription?.dispose()
     this.contextLossSubscription = null
-    this.addon?.dispose()
+    const canvases = this.terminal?.element?.querySelectorAll('canvas')
+    owner.dispose()
     this.addon = null
-    this.terminal = null
+    // Removing a canvas does not return its WebGL slot until GC. Release only
+    // canvases removed by this addon, after its own loss handlers are gone.
+    for (const canvas of canvases ?? []) {
+      if (canvas.parentNode) continue
+      const context = canvas.getContext('webgl2')
+      if (context && !context.isContextLost()) {
+        context.getExtension('WEBGL_lose_context')?.loseContext()
+      }
+    }
   }
 
   // A WebGL canvas cannot move individual text rows. Use xterm's DOM renderer
@@ -114,12 +133,8 @@ export class TerminalRendererController {
   private fallBackToDom(): void {
     if (this.isDisposed || this.currentState !== 'webgl') return
     const terminal = this.terminal
-    const addon = this.addon
-    this.contextLossSubscription?.dispose()
-    this.contextLossSubscription = null
-    this.addon = null
+    this.releaseRenderer()
     this.terminal = null
-    addon?.dispose()
     this.setState('dom')
     if (!terminal) return
     terminal.refresh(0, Math.max(0, terminal.rows - 1))
@@ -146,7 +161,10 @@ function scheduleRendererRefresh(refresh: () => void): void {
   requestAnimationFrame(() => requestAnimationFrame(refresh))
 }
 
+// Re-entering the dynamic loader can push activation past the idle turn.
+// Cache only the successfully loaded code, never a renderer or its context.
+let WebglRenderer: typeof WebglAddon | undefined
 async function loadWebglAddon(): Promise<TerminalRendererAddon> {
-  const { WebglAddon } = await import('@xterm/addon-webgl')
-  return new WebglAddon()
+  WebglRenderer ??= (await import('@xterm/addon-webgl')).WebglAddon
+  return new WebglRenderer()
 }

@@ -27,7 +27,7 @@ import {
  */
 
 export interface TerminalSurfaceAttachment {
-  readonly fitAfterRendererReady?: boolean
+  readonly restoreAfterRendererReady?: boolean
   readonly scrollBookmark?: TerminalScrollBookmark
   readonly preview?: TerminalFilePreviewSource
   readonly resume?: boolean
