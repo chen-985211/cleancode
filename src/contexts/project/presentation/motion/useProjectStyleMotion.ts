@@ -35,8 +35,12 @@ function departingPicker(panel: HTMLElement) {
   return { preview, top: picker.scrollTop }
 }
 
-function captureLayout(panel: HTMLElement, workspace: HTMLElement) {
-  const anchor = projectSelection(workspace) ?? workspace
+function captureLayout(panel: HTMLElement, workspace: HTMLElement, next: ProjectStyle) {
+  // Tree mode folds even the selected Agent. Anchor a row visible on both sides.
+  const anchor =
+    (next === 'tree'
+      ? workspace.querySelector<HTMLElement>('[aria-current="page"]')
+      : projectSelection(workspace)) ?? workspace
   const rect = anchor.getBoundingClientRect()
   const viewport = panel.querySelector('.project-list')!.getBoundingClientRect()
   const visible = rect.bottom > viewport.top && rect.top < viewport.bottom
@@ -106,7 +110,7 @@ export function useProjectStyleMotion(style: ProjectStyle | null, active: string
     const node = panel.current
     if (!style || next === style || !node?.animate || origin.current) return
     const workspace = document.getElementById('project-' + active + '-workspaces')
-    if (workspace && node.contains(workspace)) origin.current = captureLayout(node, workspace)
+    if (workspace && node.contains(workspace)) origin.current = captureLayout(node, workspace, next)
   }
 
   useLayoutEffect(() => {

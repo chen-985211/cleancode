@@ -39,6 +39,44 @@ describe('project sidebar hover and disclosure motion', () => {
     }
   )
 
+  it('starts tree workspaces folded even when the selected Agent arrives after the project', () => {
+    const props = createProps()
+    const { rerender } = render(<ProjectSidebar {...props} />)
+    const items = props.workbenches.flatMap(({ project }, index) =>
+      project.workspaces.map(({ workspaceId }) => ({
+        key: project.id + workspaceId,
+        name: project.name + '-' + workspaceId,
+        projectId: project.id,
+        workspaceId,
+        providerName: 'Test',
+        current: index === 0 && workspaceId === 'main',
+        icon: null,
+        order: 1,
+        open: vi.fn()
+      }))
+    )
+    const sessions = { items, loading: false, failed: false, retry: vi.fn() }
+    rerender(<ProjectSidebar {...props} sessions={sessions} />)
+    const folded = () => screen.getAllByRole('button', { name: /展开会话/, expanded: false })
+    expect(folded()).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /收起项目/ })).toHaveLength(2)
+    expect(document.querySelector('.workspace-row--active')).toBeInTheDocument()
+    fireEvent.click(folded()[0]!)
+    expect(folded()).toHaveLength(3)
+    expect(screen.getByRole('button', { name: items[0]!.name })).toHaveAttribute(
+      'aria-current',
+      'true'
+    )
+    for (const name of ['标签', '树状']) {
+      fireEvent.click(screen.getByRole('button', { name: '项目样式' }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name }))
+      if (name === '标签')
+        expect(screen.getAllByRole('button', { name: /收起会话/ })).toHaveLength(2)
+    }
+    expect(folded()).toHaveLength(4)
+    expect(props.onSelectWorkspace).not.toHaveBeenCalled()
+  })
+
   it.each([false, true])(
     'only introduces a changed, visible project style (reduced motion: %s)',
     (reduced) => {

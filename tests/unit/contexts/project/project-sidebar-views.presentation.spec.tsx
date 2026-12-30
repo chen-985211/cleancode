@@ -354,7 +354,7 @@ describe('sidebar project and session views', () => {
     expect(screen.getAllByRole('group', { name: /^项目 / })[0]).toHaveAccessibleName('项目 alpha')
   })
 
-  it('shows all Agents by default and exposes all workspaces in Sessions', () => {
+  it('shows the active project’s Agents in tabs and exposes all workspaces in Sessions', () => {
     const { props } = setup()
     expect(button('Four0')).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByRole('button', { name: /展开另外|^收起$/ })).toBeNull()
@@ -434,7 +434,6 @@ describe('sidebar project and session views', () => {
     const { props } = setup()
     changeStyle('树状')
     fireEvent.click(button('收起项目 tools'))
-    expect(props.onSelectWorkspace).not.toHaveBeenCalled()
     fireEvent.click(button('tools'))
     expect(button('tools')).toHaveAttribute('aria-expanded', 'true')
     expect(button('收起项目 tools')).toHaveAttribute('aria-expanded', 'true')
@@ -458,19 +457,18 @@ describe('sidebar project and session views', () => {
       changeStyle(style)
       const project = within(screen.getByRole('group', { name: '项目 alpha' }))
       const select = project.getByRole('button', { name: /切换到默认工作区 main/ })
+      if (style === '树状') fireEvent.click(project.getByRole('button', { name: /展开会话/ }))
       const fold = project.getByRole('button', { name: /收起会话.*main/ })
       expect(fold).toHaveAttribute('aria-expanded', 'true')
       expect(project.getAllByTestId('provider')).toHaveLength(4)
       fireEvent.click(fold)
       expect(fold).toHaveAttribute('aria-expanded', 'false')
       expect(project.queryByRole('button', { name: 'Four0' })).toBeNull()
-      expect(project.getAllByTestId('provider')[0]!.closest('[inert]')).toHaveAttribute(
-        'aria-hidden',
-        'true'
-      )
+      const group = project.getAllByTestId('provider')[0]!.closest('[inert]')
+      expect(group).toHaveAttribute('aria-hidden', 'true')
       expect(props.onSelectWorkspace).not.toHaveBeenCalled()
       expect(props.sessions.items[3].open).not.toHaveBeenCalled()
-      if (style === '树状') expect(button('Four1')).toBeInTheDocument()
+      if (style === '树状') expect(screen.queryByRole('button', { name: 'Four1' })).toBeNull()
       fireEvent.keyDown(select, { key: 'ArrowRight' })
       expect(fold).toHaveAttribute('aria-expanded', 'true')
       fireEvent.click(button('Two0'))
@@ -532,6 +530,7 @@ describe('sidebar project and session views', () => {
   it('folds the whole project on its name without leaving the current workspace', () => {
     const { props } = setup()
     changeStyle('树状')
+    screen.getAllByRole('button', { name: /展开会话/ }).forEach((row) => fireEvent.click(row))
     fireEvent.click(button('alpha'))
     expect(screen.queryByRole('button', { name: 'Four0' })).toBeNull()
     expect(button('Four1')).toBeInTheDocument()

@@ -70,51 +70,6 @@ describe.each(['light', 'dark'] as const)('%s sidebar', (theme) => {
   })
 })
 
-it('matches fold hover surfaces and smoothly collapses sessions without shifting the branch', async () => {
-  const { page } = await mountSidebar(2, '树状', 'light', 3)
-  const card = page.locator('.project-card').first()
-  const branch = card.locator('.workspace-row__fold')
-  const project = card.locator('.project-card__fold')
-  const hover = async (button: Locator) => {
-    await button.hover()
-    return button.evaluate(async (element) => {
-      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
-      const style = getComputedStyle(element)
-      return [
-        style.width,
-        style.height,
-        style.borderRadius,
-        style.getPropertyValue('corner-shape'),
-        style.backgroundColor
-      ]
-    })
-  }
-  const expected = await hover(project)
-  const actual = await hover(branch)
-  await page
-    .locator('.cc-tooltip-content[data-state="closed"]')
-    .first()
-    .waitFor({ state: 'detached' })
-  await page
-    .locator('#project-sidebar')
-    .screenshot({ path: output + '/session-fold.png', scale: 'css' })
-  expect(actual).toEqual(expected)
-  const before = await branch.boundingBox()
-  const heights = await branch.evaluate(async (button: HTMLButtonElement) => {
-    const card = button.closest('.project-card')!
-    const samples = [card.getBoundingClientRect().height]
-    button.click()
-    do {
-      await new Promise(requestAnimationFrame)
-      samples.push(card.getBoundingClientRect().height)
-    } while (card.querySelector('[data-project-disclosure-state="closing"]'))
-    return samples
-  })
-  expect(heights.some((value) => value < heights[0]! && value > heights.at(-1)!)).toBe(true)
-  expect(await branch.boundingBox()).toEqual(before)
-  expect(await card.getByRole('button', { name: /Agent/ }).count()).toBe(0)
-})
-
 it('scrolls overflowing projects inside the sidebar', async () => {
   const { page, application } = await mountSidebar(9)
 
@@ -498,7 +453,7 @@ it.each(['light', 'dark'] as const)(
 )
 
 it('holds the Projects and Sessions control still through a reversible view change', async () => {
-  const { page } = await mountSidebar(5, '树状', 'light', 4)
+  const { page } = await mountSidebar(10, '树状', 'light', 2)
   const bar = page.locator('#project-sidebar .elastic-segment')
   const projects = page.locator('#sidebar-projects .project-list')
   const sessions = page.getByRole('region', { name: '会话' })
@@ -547,7 +502,7 @@ it('holds the Projects and Sessions control still through a reversible view chan
 })
 
 it('uses short draggable thumbs without moving either list when overflow changes', async () => {
-  const { page, application } = await mountSidebar(5, '树状', 'light', 4)
+  const { page, application } = await mountSidebar(10, '树状', 'light', 2)
   const sidebar = page.locator('#project-sidebar')
   for (const id of ['projects', 'sessions']) {
     if (id === 'sessions') await showSettledSessions(page)

@@ -99,7 +99,7 @@ describe('Agent terminal theme across workspaces e2e', () => {
         .locator('[data-agent-console-node]')
         .getAttribute('data-agent-console-node')
       await selectProjectStyle(page, '下拉框')
-      const project = page.locator('.project-switch__button')
+      const project = page.getByRole('button', { name: /^切换项目 · / })
       await project.click({ button: 'right' })
       await page.getByRole('menuitem', { name: '新建Worktree…', exact: true }).click()
       const form = page.getByRole('dialog', { name: '新建分支工作区' })
@@ -164,6 +164,7 @@ describe('Agent terminal theme across workspaces e2e', () => {
       await page
         .locator('.project-sidebar-column')
         .screenshot({ path: 'test-results/project-sidebar/tree.png', scale: 'css' })
+      await card.getByRole('button', { name: '展开会话 · ' + featureBranchName }).click()
       await card.locator('.sidebar-session:not([aria-current])').click()
       expect((await waitForAgentTerminal(page, featureBranchName, 'light')).sessionId).toBe(
         feature.sessionId

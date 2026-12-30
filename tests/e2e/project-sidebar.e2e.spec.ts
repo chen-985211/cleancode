@@ -603,6 +603,7 @@ describe('sidebar project navigation', () => {
       }
       await captureSidebar(page, 'sessions')
       await page.getByRole('radio', { name: '项目', exact: true }).click()
+      await page.locator('#sidebar-sessions').waitFor({ state: 'hidden' })
       await page
         .locator('.project-switch__button[aria-pressed="true"]', { hasText: 'cleancode' })
         .waitFor()
@@ -617,13 +618,19 @@ describe('sidebar project navigation', () => {
         ['树状', 'tree']
       ] as const) {
         if (style !== '标签') await selectProjectStyle(page, style)
+        if (style === '树状') {
+          await project.getByRole('button', { name: /展开会话.*main/ }).click()
+          await activeAgent.waitFor()
+        }
         const toggle = project.getByRole('button', { name: /收起会话.*main/ })
         const provider = project.locator('.sidebar-session .agent-provider-icon')
         await provider.waitFor()
-        const label = project.locator('.workspace-row__name')
-        expect((await provider.boundingBox())!.x).toBeGreaterThanOrEqual(
-          (await label.boundingBox())!.x - 1
-        )
+        const indent = await project.evaluate((element) => {
+          const left = (selector: string) =>
+            element.querySelector(selector)!.getBoundingClientRect().x
+          return left('.sidebar-session .agent-provider-icon') - left('.workspace-row__name')
+        })
+        expect(indent).toBeGreaterThanOrEqual(-1)
         await captureSidebar(page, 'project-' + shot)
         await toggle.click()
         await provider.waitFor({ state: 'hidden' })
@@ -639,6 +646,7 @@ describe('sidebar project navigation', () => {
         .waitFor({ state: 'hidden' })
       await activeAgent.waitFor()
       await other.getByRole('button', { name: 'cli', exact: true }).click()
+      await other.getByRole('button', { name: /展开会话.*main/ }).click()
       await other.locator('.sidebar-session').click()
       await page
         .locator(`[data-agent-console-node="${second}"][data-selection-state="selected"]`)

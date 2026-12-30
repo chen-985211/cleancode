@@ -164,6 +164,10 @@ export const WorkspaceSessions = memo(function WorkspaceSessions({
   onLayoutChange: () => void
 }) {
   const disclosure = useProjectDisclosureMotion(expanded, onLayoutChange)
+  // A large tree starts folded. Keep the spring container, but defer Agent
+  // buttons until first expansion and retain them through any reversal.
+  const [visited, setVisited] = useState(expanded)
+  if (expanded && !visited) setVisited(true)
   return (
     <div
       ref={disclosure}
@@ -173,7 +177,7 @@ export const WorkspaceSessions = memo(function WorkspaceSessions({
     >
       <div className="project-card__disclosure-content">
         <div className="workspace-sessions">
-          {items.length > 0 && (
+          {visited && items.length > 0 && (
             <SessionButtons rows={items.map((item) => ({ item }))} tasksOpen={tasksOpen} />
           )}
         </div>

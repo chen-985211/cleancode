@@ -61,6 +61,12 @@ it.each([
     const workspace = projects.locator('.workspace-row')
     const row = projects.locator('.sidebar-session').filter({ hasText: sessionTitle })
     const arrow = workspace.locator('.default-branch-selector__toggle')
+    if (style === 'tree') {
+      await workspace.getByRole('button', { name: /Expand sessions/ }).click()
+      await projects
+        .locator('.workspace-sessions-disclosure[data-project-disclosure-state="open"]')
+        .waitFor()
+    }
     await row.waitFor()
     await workspace.hover()
     await page.keyboard.press('Escape')

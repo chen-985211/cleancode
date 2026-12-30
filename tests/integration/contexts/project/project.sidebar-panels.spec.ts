@@ -1,3 +1,4 @@
+import type { Locator } from 'playwright'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
 import { selectProjectStyle } from '../../../support/e2eProjectSidebar'
@@ -20,6 +21,24 @@ async function mount(style: '树状' | '标签' | '下拉框') {
     .waitFor({ state: 'detached' })
   return page
 }
+
+it('keeps the tree at workspace depth and mounts other project sessions on first disclosure', async () => {
+  const page = await mount('树状')
+  const projects = page.locator('#sidebar-projects')
+  const rows = projects.locator('.workspace-row')
+  const toggles = rows.getByRole('button', { name: /展开会话/ })
+  expect(await toggles.count()).toBe(11)
+  expect(await projects.locator('.sidebar-session:visible').count()).toBe(0)
+  const other = projects.locator('.project-card').nth(1)
+  expect(await other.locator('.sidebar-session').count()).toBe(0)
+  await toggles.nth(1).click()
+  await other
+    .locator('.workspace-sessions-disclosure[data-project-disclosure-state="open"]')
+    .waitFor()
+  expect(await projects.locator('.sidebar-session:visible').count()).toBe(5)
+  expect(await toggles.count()).toBe(10)
+  expect(await rows.first().locator('[aria-current="page"]').count()).toBe(1)
+}, 30_000)
 
 it.each(['树状', '标签', '下拉框'] as const)(
   'moves the lists along the selected direction and reverses at the visible position in %s',
@@ -74,5 +93,55 @@ it.each(['树状', '标签', '下拉框'] as const)(
     if (style === '下拉框') expect(mid.picker).toBe(pickerX)
     await page.locator('#sidebar-sessions').waitFor({ state: 'hidden' })
     expect((await page.locator('#sidebar-projects .project-list').boundingBox())!.x).toBe(start)
-  }
+  },
+  30_000
 )
+
+it('matches fold hover surfaces and smoothly collapses sessions without shifting the branch', async () => {
+  const page = await mount('树状')
+  const card = page.locator('.project-card').first()
+  const branch = card.locator('.workspace-row__fold')
+  const project = card.locator('.project-card__fold')
+  const hover = async (button: Locator) => {
+    await button.hover()
+    return button.evaluate(async (element) => {
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      const style = getComputedStyle(element)
+      return [
+        style.width,
+        style.height,
+        style.borderRadius,
+        style.getPropertyValue('corner-shape'),
+        style.backgroundColor
+      ]
+    })
+  }
+  await branch.click()
+  await card
+    .locator('.workspace-sessions-disclosure[data-project-disclosure-state="open"]')
+    .waitFor()
+  const expected = await hover(project)
+  const actual = await hover(branch)
+  await page
+    .locator('.cc-tooltip-content[data-state="closed"]')
+    .first()
+    .waitFor({ state: 'detached' })
+  await page
+    .locator('#project-sidebar')
+    .screenshot({ path: 'test-results/sidebar-panels/session-fold.png', scale: 'css' })
+  expect(actual).toEqual(expected)
+  const before = await branch.boundingBox()
+  const heights = await branch.evaluate(async (button: HTMLButtonElement) => {
+    const card = button.closest('.project-card')!
+    const samples = [card.getBoundingClientRect().height]
+    button.click()
+    do {
+      await new Promise(requestAnimationFrame)
+      samples.push(card.getBoundingClientRect().height)
+    } while (card.querySelector('[data-project-disclosure-state="closing"]'))
+    return samples
+  })
+  expect(heights.some((value) => value < heights[0]! && value > heights.at(-1)!)).toBe(true)
+  expect(await branch.boundingBox()).toEqual(before)
+  expect(await card.getByRole('button', { name: /Agent/ }).count()).toBe(0)
+}, 30_000)

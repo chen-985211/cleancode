@@ -57,33 +57,35 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
     ? sessions?.get(active)?.find((item) => item.current)?.key
     : undefined
   const [expanded, setExpanded] = useState(true)
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
-  const [selection, setSelection] = useState({ active, selectedSession, tree, reselection })
+  const [visibility, setVisibility] = useState<ReadonlyMap<string, boolean>>(new Map())
+  const visible = (id: string) => visibility.get(id) ?? !tree
+  const loaded = !!sessions
+  const [selection, setSelection] = useState({ active, selectedSession, tree, reselection, loaded })
   const setSessionsVisible = (id: string, visible: boolean) => {
-    setHidden((previous) => {
-      if (previous.has(id) !== visible) return previous
-      const next = new Set(previous)
-      if (visible) next.delete(id)
-      else next.add(id)
-      return next
-    })
+    setVisibility((previous) =>
+      previous.get(id) === visible ? previous : new Map(previous).set(id, visible)
+    )
   }
   if (
     selection.active !== active ||
     selection.selectedSession !== selectedSession ||
+    selection.loaded !== loaded ||
     selection.tree !== tree ||
     selection.reselection !== reselection
   ) {
-    setSelection({ active, selectedSession, tree, reselection })
-    if (active) {
-      setExpanded(true)
-      if (selectedSession) setSessionsVisible(active, true)
+    setSelection({ active, selectedSession, tree, reselection, loaded })
+    // Neither changing layout nor the first batch of Agent metadata is a navigation.
+    if (selection.tree !== tree) setVisibility(new Map())
+    const reveal = selectedSession && (!tree || (selection.tree && selection.loaded))
+    if (active && (active !== selection.active || reveal)) setExpanded(true)
+    if (active && reveal) {
+      setSessionsVisible(active, true)
     }
   }
   const open = !tree || expanded
   const disclosureMotionRef = useProjectDisclosureMotion(open)
   const currentWorkspaceId =
-    !tasksOpen && active && (!selectedSession || hidden.has(active)) ? active : null
+    !tasksOpen && active && (!selectedSession || !visible(active)) ? active : null
   const [container, indicator, refreshWorkspaceSelection] = useSelectionIndicatorMotion(
     currentWorkspaceId ?? ''
   )
@@ -133,7 +135,7 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
               const { workspaceId } = workspace
               const archiving = workspaceArchive.pending.has(workspaceId)
               const items = sessions?.get(workspaceId)
-              const show = !hidden.has(workspaceId)
+              const show = visible(workspaceId)
               return (
                 <Fragment key={workspaceId}>
                   <WorkspaceArchiveMotion
