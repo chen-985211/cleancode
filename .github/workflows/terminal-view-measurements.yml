@@ -65,10 +65,12 @@ jobs:
         shell: bash
         run: |
           git diff --exit-code "$BASE" HEAD -- package.json pnpm-lock.yaml patches
-          mkdir "$RUNNER_TEMP/baseline"
-          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/baseline"
+          baseline="$RUNNER_TEMP/baseline"
+          if [ "$RUNNER_OS" = "Windows" ]; then baseline="$(cygpath -u "$RUNNER_TEMP")/baseline"; fi
+          mkdir "$baseline"
+          git archive "$BASE" | (cd "$baseline" && tar -xf -)
           node -e "const p = require('node:path'); require('node:fs').symlinkSync(p.resolve('node_modules'), p.join(process.env.RUNNER_TEMP, 'baseline', 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')"
-          (cd "$RUNNER_TEMP/baseline" && pnpm exec electron-vite build)
+          (cd "$baseline" && pnpm exec electron-vite build)
           pnpm build
       - name: Native pressure readings and retention policy
         shell: bash
