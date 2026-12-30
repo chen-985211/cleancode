@@ -311,7 +311,24 @@ describe('sidebar project navigation', () => {
         }
       )
       page.setDefaultTimeout(agentCliReadyTimeoutMs)
-      await setElectronContentSize(resources.electronApp!, { width: 1580, height: 930 })
+      const viewport = { width: 1580, height: 930 }
+      await setElectronContentSize(resources.electronApp!, viewport)
+      // On Windows the native size can change before Chromium has painted the
+      // resized workbench. Wait for the renderer before installing the test signal.
+      await page.getByRole('button', { name: '添加项目', exact: true }).waitFor()
+      await page.waitForFunction(
+        ({ width, height }) => innerWidth >= width && innerHeight >= height,
+        viewport
+      )
+      const initialSample = await page.evaluateHandle(() => {
+        const sample = { received: false }
+        const unsubscribe = window.cleancode!.onMemoryPressure(({ level, memoryGiB }) => {
+          if (level !== 'normal' || memoryGiB !== 16) return
+          sample.received = true
+          unsubscribe()
+        })
+        return sample
+      })
       // Only override the pressure signal in this isolated window. All PTYs, views and
       // lease handoffs are real. The host running the suite may itself be low on memory.
       const pressure = await resources.electronApp!.evaluateHandle(({ BrowserWindow }) => {
@@ -321,12 +338,14 @@ describe('sidebar project navigation', () => {
         let level = 'normal'
         const publish = () => send(channel, { level, memoryGiB: 16 })
         contents.send = (name, ...args) => (name === channel ? publish() : send(name, ...args))
+        publish()
         return (value: string) => {
           level = value
           publish()
         }
       })
-      await pressure.evaluate((set) => set('normal'))
+      await page.waitForFunction((sample) => sample.received, initialSample)
+      await initialSample.dispose()
       const originals = await page.evaluateHandle(() => new WeakMap<Element, string>())
       const consoles = page.locator('.agent-terminal-viewport')
       const ready = async (count: number) => {
