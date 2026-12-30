@@ -350,7 +350,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             trigger.current?.focus({ preventScroll: true })
           }}
         >
-          {isPinned ? <ProjectSidebarIcon name="unpin" /> : <ProjectSidebarIcon name="pin" />}
+          <ProjectSidebarIcon name={isPinned ? 'pinned' : 'pin'} />
           {isPinned ? t('sidebar.unpin') : t('sidebar.pin')}
         </button>
         <button type="button" role="menuitem" onClick={() => setPopup('remove')}>

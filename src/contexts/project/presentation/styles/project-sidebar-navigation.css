@@ -193,7 +193,6 @@
 
 .sidebar-pin {
   flex: none;
-  fill: currentColor;
   color: var(--cc-muted);
 }
 

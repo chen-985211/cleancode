@@ -315,8 +315,15 @@ describe('sidebar project and session views', () => {
 
   it('keeps pins first without navigating or overwriting the registered order, across styles and remounts', () => {
     const { props, unmount } = setup()
+    const shape = (icon: SVGSVGElement) =>
+      Array.from(icon.querySelectorAll('path'), (path) => path.getAttribute('d'))
     fireEvent.contextMenu(button('tools'))
+    const outline = menuItem('置顶').querySelector('svg')!
+    expect(outline).toHaveAttribute('fill', 'none')
     fireEvent.click(menuItem('置顶'))
+    const pinned = button('tools').querySelector<SVGSVGElement>('.sidebar-pin')!
+    expect(pinned).toHaveAttribute('fill', 'currentColor')
+    expect(shape(pinned)).toEqual(shape(outline))
     expect(
       within(screen.getByRole('group', { name: '项目标签' })).getAllByRole('button')[0]
     ).toHaveTextContent('tools')
@@ -335,7 +342,11 @@ describe('sidebar project and session views', () => {
     unmount()
     setup()
     fireEvent.keyDown(button('tools'), { key: 'F10', shiftKey: true })
+    const unpin = menuItem('取消置顶').querySelector('svg')!
+    expect(unpin).toHaveAttribute('fill', 'currentColor')
+    expect(shape(unpin)).toEqual(shape(outline))
     fireEvent.click(menuItem('取消置顶'))
+    expect(button('tools').querySelector('.sidebar-pin')).toBeNull()
     expect(screen.getAllByRole('group', { name: /^项目 / })[0]).toHaveAccessibleName('项目 alpha')
   })
 

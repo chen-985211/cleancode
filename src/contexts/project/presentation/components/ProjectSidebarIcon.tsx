@@ -6,8 +6,6 @@ import Folder01Icon from '@hugeicons/core-free-icons/Folder01Icon'
 import FolderOpenIcon from '@hugeicons/core-free-icons/FolderOpenIcon'
 import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon'
 import Pin02Icon from '@hugeicons/core-free-icons/Pin02Icon'
-import PinIcon from '@hugeicons/core-free-icons/PinIcon'
-import PinOffIcon from '@hugeicons/core-free-icons/PinOffIcon'
 import PlusIcon from '@hugeicons/core-free-icons/PlusIcon'
 import Search01Icon from '@hugeicons/core-free-icons/Search01Icon'
 import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon'
@@ -20,9 +18,7 @@ const icons = {
   folderOpen: FolderOpenIcon,
   newWorkspace: AddSquareIcon,
   archive: Archive03Icon,
-  pinned: Pin02Icon,
-  pin: PinIcon,
-  unpin: PinOffIcon,
+  pin: Pin02Icon,
   remove: Cancel01Icon,
   add: PlusIcon,
   search: Search01Icon,
@@ -32,7 +28,7 @@ const icons = {
 }
 
 type Props = Pick<ComponentProps<typeof HugeiconsIcon>, 'className' | 'ref' | 'style'> & {
-  readonly name: keyof typeof icons | 'branch'
+  readonly name: keyof typeof icons | 'branch' | 'pinned'
   readonly size?: number
 }
 
@@ -44,7 +40,8 @@ export function ProjectSidebarIcon({ name, size = 16, ...props }: Props) {
   return (
     <HugeiconsIcon
       {...props}
-      icon={icons[name]}
+      icon={icons[name === 'pinned' ? 'pin' : name]}
+      fill={name === 'pinned' ? 'currentColor' : 'none'}
       size={size}
       absoluteStrokeWidth
       strokeWidth={emphasis ? 1.5 : 1.25}
