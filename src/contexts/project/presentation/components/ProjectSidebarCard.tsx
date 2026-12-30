@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
+import { Fragment, memo, useLayoutEffect, useState, type ReactNode } from 'react'
 
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { useSelectionIndicatorMotion } from '../../../../presentation/shared/hooks/useSelectionMotion'
@@ -24,7 +24,7 @@ interface ProjectSidebarCardProps<T extends ProjectWorkbenchViewModel> {
   readonly dragging: boolean
   readonly tasksOpen?: boolean
   readonly sessions: ReadonlyMap<string, readonly SidebarSession[]> | undefined
-  readonly header?: (expanded: boolean, setExpanded: (value: boolean) => void) => ReactNode
+  readonly header?: (item: T, expanded: boolean, setExpanded: (value: boolean) => void) => ReactNode
   readonly onArchiveBranchWorkspace: (
     workbench: T,
     workspaceId: string,
@@ -34,7 +34,7 @@ interface ProjectSidebarCardProps<T extends ProjectWorkbenchViewModel> {
   readonly onSelectWorkspace: (workbench: T, workspaceId: string) => void
 }
 
-export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>({
+function ProjectCard<TWorkbench extends ProjectWorkbenchViewModel>({
   workbench,
   currentProjectId,
   reselection,
@@ -106,7 +106,7 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
       role="group"
       aria-label={t('sidebar.projectGroup', { projectName: project.name })}
     >
-      {header?.(expanded, setExpanded)}
+      {header?.(workbench, expanded, setExpanded)}
       <div
         className={
           open
@@ -217,3 +217,5 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
     </section>
   )
 }
+
+export const ProjectSidebarCard = memo(ProjectCard) as typeof ProjectCard

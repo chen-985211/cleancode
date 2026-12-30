@@ -52,7 +52,6 @@
 .project-sidebar__views {
   --panel-motion: var(--cc-motion-duration-surface) var(--cc-easing-standard);
   --panel-offset: var(--cc-sidebar-expanded-width);
-  --panel-edge-opacity: 0.45;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
@@ -65,24 +64,22 @@
   grid-area: 1 / 1;
   min-height: 0;
   min-width: 0;
-  transition:
-    translate var(--panel-motion),
-    opacity var(--panel-motion);
+  /* The lists slide side by side. Keep text at full contrast throughout. */
+  background-color: var(--cc-chrome);
+  transition: translate var(--panel-motion);
 }
 
 .project-sidebar__views > [inert] {
   /* Only delay hiding on exit. The incoming list must accept the next click immediately. */
-  transition-property: translate, opacity, visibility;
+  transition-property: translate, visibility;
   visibility: hidden;
   translate: var(--panel-offset);
-  opacity: var(--panel-edge-opacity);
   pointer-events: none;
 }
 
 @starting-style {
   .project-sidebar__views > [data-surface-motion-state='opening'] {
     translate: var(--panel-offset);
-    opacity: var(--panel-edge-opacity);
   }
 }
 
@@ -90,7 +87,6 @@
 .project-sidebar__projects[data-style='dropdown'],
 .project-sidebar__projects[data-style='dropdown'] ~ .project-sidebar__session-picker {
   translate: none;
-  opacity: 1;
 }
 
 .project-sidebar__projects[data-style='dropdown'] .project-sidebar__workspace-area {

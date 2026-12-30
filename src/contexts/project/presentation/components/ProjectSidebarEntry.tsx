@@ -1,6 +1,7 @@
 import { spring } from 'motion'
 import { animate } from 'motion/mini'
 import {
+  memo,
   useId,
   useImperativeHandle,
   useLayoutEffect,
@@ -52,7 +53,7 @@ interface ProjectEntryProps<T extends ProjectWorkbenchViewModel> {
 
 // The picker follows the latest click. The workspace tree and saved history
 // still follow the workbench, so a failure only has to clear this request.
-export function ProjectPicker<T extends ProjectWorkbenchViewModel>({
+function ProjectPickerContent<T extends ProjectWorkbenchViewModel>({
   active,
   entryProps,
   onSelect,
@@ -88,6 +89,8 @@ export function ProjectPicker<T extends ProjectWorkbenchViewModel>({
     </>
   )
 }
+
+export const ProjectPicker = memo(ProjectPickerContent) as typeof ProjectPickerContent
 
 function ProjectTabSelection({ targetId }: { targetId: string }) {
   const marker = useRef<HTMLSpanElement>(null)

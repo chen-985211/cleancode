@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { saveLocalPreference } from '../../../../presentation/shared/localPreferenceWrites'
 import type { ProjectWorkbenchViewModel } from './ProjectWorkbenchViewModel'
 import type { SidebarSessions } from './SidebarSessions'
@@ -96,7 +96,18 @@ export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel
   }, [preferences])
 
   const { style, recent, pinned, visits } = preferences
-  const ordered = [...new Set([...pinned, ...byId.keys()])].flatMap((id) => byId.get(id) ?? [])
+  const ordered = useMemo(
+    () => [...new Set([...pinned, ...byId.keys()])].flatMap((id) => byId.get(id) ?? []),
+    [byId, pinned]
+  )
+  const togglePin = useCallback((id: string) => {
+    setStored((prev) => ({
+      ...prev,
+      pinned: prev.pinned.includes(id)
+        ? prev.pinned.filter((item) => item !== id)
+        : [id, ...prev.pinned]
+    }))
+  }, [])
   const history = useMemo(() => {
     const items = sessions?.items ?? []
     if (!visits.length) return items
@@ -113,13 +124,7 @@ export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel
     ordered,
     history,
     changeStyle: (style: ProjectStyle) => setStored((prev) => ({ ...prev, style })),
-    togglePin: (id: string) =>
-      setStored((prev) => ({
-        ...prev,
-        pinned: prev.pinned.includes(id)
-          ? prev.pinned.filter((item) => item !== id)
-          : [id, ...prev.pinned]
-      })),
+    togglePin,
     movePin: (id: string, before: string | undefined) =>
       setStored((prev) => {
         const pins = prev.pinned.filter((item) => item !== id)

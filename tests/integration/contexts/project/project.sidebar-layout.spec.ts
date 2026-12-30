@@ -462,18 +462,19 @@ it('holds the Projects and Sessions control still through a reversible view chan
   const transition = await bar.evaluate(async (el) => {
     const [projects, sessions] = el.querySelectorAll('button')
     const body = document.getElementById('sidebar-projects')!
-    const opacity = () => Number(getComputedStyle(body).opacity)
+    const start = body.getBoundingClientRect()
+    const visibleFraction = () => (body.getBoundingClientRect().right - start.left) / start.width
     const nextFrame = () => new Promise(requestAnimationFrame)
     sessions!.click()
     await nextFrame()
     const top = el.getBoundingClientRect().top
     const inert = body.inert
-    while (opacity() === 1 && body.getAnimations().length) await nextFrame()
-    const before = opacity()
+    while (visibleFraction() === 1 && body.getAnimations().length) await nextFrame()
+    const before = visibleFraction()
     projects!.click()
     await Promise.resolve()
     const restored = !body.inert && document.getElementById('sidebar-sessions')?.inert
-    const after = opacity()
+    const after = visibleFraction()
     await Promise.allSettled(body.getAnimations().map((animation) => animation.finished))
     return { before, after, restored, inert, top }
   })

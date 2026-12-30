@@ -1,11 +1,48 @@
 import { join } from 'node:path'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { ProjectSidebar } from '../../../../src/contexts/project/presentation/components/ProjectSidebar'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 
 const selectedWorkspace = 'issue/249-feat-wezterm'
 const previousWorkspace = 'issue/273-feat-add-custom-fonts'
+
+describe('project and session view changes', () => {
+  afterEach(() => window.localStorage.removeItem('cleancode.project-sidebar'))
+
+  it.each(['tabs', 'tree'])('reuses unchanged %s rows and reflects edits while hidden', (style) => {
+    window.localStorage.setItem('cleancode.project-sidebar', JSON.stringify({ version: 1, style }))
+    const props = createSidebarProps(['main', selectedWorkspace])
+    const other = createWorkbenchSnapshot('/tmp/other', 'other', { gitBranch: 'main' })
+    const name = vi.fn(() => 'other')
+    const view = (label: () => string) => {
+      const item = {
+        ...other,
+        project: {
+          ...other.project,
+          get name() {
+            return label()
+          }
+        }
+      }
+      return <ProjectSidebar {...props} workbenches={[props.currentWorkbench, item]} />
+    }
+    const select = (name: string) => fireEvent.click(screen.getByRole('radio', { name }))
+    const { rerender } = render(view(name))
+    expect(screen.getByText('other')).toBeVisible()
+    name.mockClear()
+    select('会话')
+    select('项目')
+    expect(name).not.toHaveBeenCalled()
+
+    select('会话')
+    rerender(view(() => 'renamed'))
+    select('项目')
+    expect(screen.getByText('renamed')).toBeVisible()
+    expect(screen.queryByText('other')).toBeNull()
+  })
+})
+
 const layoutCases = [
   {
     name: 'sorts a newly registered Issue worktree before an existing worktree',

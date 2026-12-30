@@ -106,7 +106,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   const intentTarget = useRef<((createWorkspace: boolean) => void) | null>(null)
   const current = currentWorkbench?.project.id
   const prefs = useProjectSidebarPreferences(workbenches, current, sessions)
-  const { style, pinned, ordered, recent, history } = prefs
+  const { style, pinned, ordered, recent, history, togglePin } = prefs
   const tree = style === 'tree'
   const active = workbenches.find((item) => item.project.id === current) ?? workbenches[0]
   const {
@@ -202,22 +202,49 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     return () => cancelAnimationFrame(frame)
   }, [current, selection, isCollapsed, projectsOpen, style, reselection, styleOrigin])
 
-  const selectProject = (item: T) => {
-    const workspace =
-      item.project.workspaces.find((space) => space.isCurrent) ?? item.project.workspaces[0]
-    if (!workspace) return
-    pendingProjectFocus.current = item.project.id
-    return onSelectWorkspace(item, workspace.workspaceId)
-  }
-  const entryProps = (item: T, forSessions = false) => ({
-    workbench: item,
-    current: item === active,
-    pinned,
-    intentTarget: !forSessions && intent?.projectId === item.project.id ? intentTarget : undefined,
-    onTogglePin: () => prefs.togglePin(item.project.id),
-    onCreate: (branch: string, base: string) => onCreateBranchWorkspace(item, branch, base),
-    onRemove: () => onRemoveProject(item)
-  })
+  // A view change only moves the panels. Keep project controls independent
+  // from the visible panel so switching does not rebuild the entire tree.
+  const selectProject = useCallback(
+    (item: T) => {
+      const workspace =
+        item.project.workspaces.find((space) => space.isCurrent) ?? item.project.workspaces[0]
+      if (!workspace) return
+      pendingProjectFocus.current = item.project.id
+      return onSelectWorkspace(item, workspace.workspaceId)
+    },
+    [onSelectWorkspace]
+  )
+  const entryProps = useCallback(
+    (item: T, forSessions = false) => ({
+      workbench: item,
+      current: item === active,
+      pinned,
+      intentTarget:
+        !forSessions && intent?.projectId === item.project.id ? intentTarget : undefined,
+      onTogglePin: () => togglePin(item.project.id),
+      onCreate: (branch: string, base: string) => onCreateBranchWorkspace(item, branch, base),
+      onRemove: () => onRemoveProject(item)
+    }),
+    [active, pinned, intent?.projectId, togglePin, onCreateBranchWorkspace, onRemoveProject]
+  )
+  const sessionEntryProps = useCallback((item: T) => entryProps(item, true), [entryProps])
+  const { onProjectPointerDown } = reorder
+  const createTooltip = shortcutTooltips?.createBranchWorkspace ?? t('sidebar.newBranchWorkspace')
+  const renderTreeHeader = useCallback(
+    (item: T, expanded: boolean, setExpanded: (value: boolean) => void) => (
+      <ProjectSidebarEntry
+        {...entryProps(item)}
+        tree={{
+          expanded,
+          setExpanded,
+          canReorder,
+          onPointerDown: (event) => onProjectPointerDown(event, item),
+          tooltip: createTooltip
+        }}
+      />
+    ),
+    [entryProps, canReorder, onProjectPointerDown, createTooltip]
+  )
 
   // Each list keeps its own height and scroll position throughout a view change.
   const renderPicker = (view: 'projects' | 'sessions') => {
@@ -236,7 +263,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
           <ProjectPicker
             active={active}
             dropdown={dropdown}
-            entryProps={(item) => entryProps(item, forSessions)}
+            entryProps={forSessions ? sessionEntryProps : entryProps}
             ordered={ordered}
             recent={recent}
             onSelect={selectProject}
@@ -351,25 +378,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
                       onArchiveBranchWorkspace={onArchiveBranchWorkspace}
                       onCheckoutMainBranch={onCheckoutMainBranch}
                       onSelectWorkspace={onSelectWorkspace}
-                      header={
-                        tree
-                          ? (expanded, setExpanded) => (
-                              <ProjectSidebarEntry
-                                {...entryProps(item)}
-                                tree={{
-                                  expanded,
-                                  setExpanded,
-                                  canReorder,
-                                  onPointerDown: (event) =>
-                                    reorder.onProjectPointerDown(event, item),
-                                  tooltip:
-                                    shortcutTooltips?.createBranchWorkspace ??
-                                    t('sidebar.newBranchWorkspace')
-                                }}
-                              />
-                            )
-                          : undefined
-                      }
+                      header={tree ? renderTreeHeader : undefined}
                     />
                   ))}
                 </SidebarScrollContent>

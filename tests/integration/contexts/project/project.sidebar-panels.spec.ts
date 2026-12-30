@@ -41,7 +41,7 @@ it('keeps the tree at workspace depth and mounts other project sessions on first
 }, 30_000)
 
 it.each(['树状', '标签', '下拉框'] as const)(
-  'moves the lists along the selected direction and reverses at the visible position in %s',
+  'keeps both lists legible and reverses at the visible position in %s',
   async (style) => {
     const page = await mount(style)
     const result = await page.locator('#project-sidebar').evaluate(async (root) => {
@@ -59,6 +59,7 @@ it.each(['树状', '标签', '下拉框'] as const)(
       const position = () => ({
         left: list.getBoundingClientRect().x,
         right: history.getBoundingClientRect().x,
+        opacity: [projects, history].map((panel) => getComputedStyle(panel).opacity),
         picker: root
           .querySelector('.project-sidebar__session-picker .project-switch')
           ?.getBoundingClientRect().x,
@@ -86,6 +87,8 @@ it.each(['树状', '标签', '下拉框'] as const)(
     expect(first.right).toBeGreaterThan(mid.right)
     expect(mid.right).toBeGreaterThan(start + 4)
     expect(mid.active).toBe(true)
+    expect(mid.opacity).toEqual(['1', '1'])
+    expect(reverse.opacity).toEqual(mid.opacity)
     expect(reverse.active).toBe(false)
     expect(reverse.left).toBeCloseTo(mid.left, 0)
     expect(reverse.right).toBeCloseTo(mid.right, 0)
