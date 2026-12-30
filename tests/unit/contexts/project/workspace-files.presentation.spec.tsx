@@ -195,6 +195,8 @@ function show(
 }
 
 it('renders Markdown, previews the current draft and follows relative workspace links', async () => {
+  // Load the real lazy renderer outside the DOM assertion's retry window.
+  await import('../../../../src/contexts/project/presentation/components/workspace-files/WorkspaceMarkdown')
   const source = '# 指南\n\n| Name | Value |\n| --- | --- |\n| Size | 40 |\n\n[Notes](./notes.txt)'
   const save = vi
     .fn<WorkspaceFilesApi['save']>()
