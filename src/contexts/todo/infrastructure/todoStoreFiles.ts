@@ -1,7 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { open, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { isTodoItem, type TodoItem } from '../domain/ProjectTodoList'
+
+// Keep the project queue occupied while a Windows reader releases the file.
+// Only retry the blocked operation so edits and revision changes run once.
+async function withFileAccess<T>(operation: () => Promise<T>): Promise<T> {
+  if (process.platform !== 'win32') return operation()
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await operation()
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code
+      if (attempt >= 5 || !['EBUSY', 'EPERM', 'EACCES'].includes(code ?? '')) throw error
+      await delay(10 * 2 ** attempt)
+    }
+  }
+}
 
 export function missing(error: unknown) {
   return (error as NodeJS.ErrnoException)?.code === 'ENOENT'
@@ -13,7 +29,7 @@ interface TodoStore {
 export async function readTodoStore(dir: string): Promise<TodoStore> {
   let raw: string
   try {
-    raw = await readFile(join(dir, 'list.json'), 'utf8')
+    raw = await withFileAccess(() => readFile(join(dir, 'list.json'), 'utf8'))
   } catch (error) {
     if (missing(error)) return { items: [], retiredRevision: 0 }
     throw error
@@ -50,7 +66,7 @@ export async function replaceFile(dir: string, name: string, data: string | Buff
     } finally {
       await f.close()
     }
-    await rename(tmp, join(dir, name))
+    await withFileAccess(() => rename(tmp, join(dir, name)))
     await syncTodoDirectory(dir)
   } finally {
     await rm(tmp, { force: true })
