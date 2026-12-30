@@ -1,7 +1,7 @@
 import type { Locator } from 'playwright'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
-import { selectProjectStyle } from '../../../support/e2eProjectSidebar'
+import { showSettledProjectStyle } from '../../../support/e2eProjectSidebar'
 
 const host = useElectronComponentWindow(
   { CLEANCODE_RASTER_WINDOW_MODE: undefined },
@@ -14,11 +14,7 @@ async function mount(style: '树状' | '标签' | '下拉框') {
   await page.goto(
     baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=11&sessions=5'
   )
-  await selectProjectStyle(page, style)
-  await page
-    .locator('.sidebar-popover, #sidebar-projects[data-style-enter]')
-    .first()
-    .waitFor({ state: 'detached' })
+  await showSettledProjectStyle(page, style)
   return page
 }
 

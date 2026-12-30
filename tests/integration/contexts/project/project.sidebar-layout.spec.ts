@@ -1,5 +1,9 @@
 import type { Locator, Page } from 'playwright'
-import { selectProjectStyle, showSettledSessions } from '../../../support/e2eProjectSidebar'
+import {
+  selectProjectStyle,
+  showSettledProjectStyle,
+  showSettledSessions
+} from '../../../support/e2eProjectSidebar'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { pollUntilState } from '../../../support/e2ePolling'
 import { setElectronContentSize } from '../../../support/e2eWindow'
@@ -30,11 +34,7 @@ async function mountSidebar(
   const panel = host.page.locator('#sidebar-projects')
   const requested = style === '树状' ? 'tree' : 'tabs'
   if ((await panel.getAttribute('data-style')) !== requested) {
-    await selectProjectStyle(host.page, style)
-    await host.page
-      .locator('.sidebar-popover, #sidebar-projects[data-style-enter]')
-      .first()
-      .waitFor({ state: 'detached' })
+    await showSettledProjectStyle(host.page, style)
   }
   expect(await panel.getAttribute('data-style')).toBe(requested)
   const entries = host.page.locator(style === '树状' ? '.project-card' : '.project-switch__tab')

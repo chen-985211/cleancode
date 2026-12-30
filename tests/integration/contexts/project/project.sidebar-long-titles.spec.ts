@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import Pin02Icon from '@hugeicons/core-free-icons/Pin02Icon'
 import type { Locator } from 'playwright'
-import { selectProjectStyle, showSettledSessions } from '../../../support/e2eProjectSidebar'
+import { showSettledProjectStyle, showSettledSessions } from '../../../support/e2eProjectSidebar'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { setElectronContentSize } from '../../../support/e2eWindow'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
@@ -54,9 +54,7 @@ it.each([
     await page.emulateMedia({ colorScheme: theme })
     await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
     const sidebar = page.locator('#project-sidebar')
-    await sidebar.getByRole('button', { name: english ? 'Project style' : '项目样式' }).click()
-    await page.getByRole('menuitemradio', { name: option, exact: true }).click()
-    await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+    await showSettledProjectStyle(page, option)
     const projects = sidebar.locator('#sidebar-projects .project-list')
     const workspace = projects.locator('.workspace-row')
     const row = projects.locator('.sidebar-session').filter({ hasText: sessionTitle })
@@ -137,7 +135,7 @@ it('moves the existing workspace and its sessions between layouts while leaving 
   await page.goto(
     baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=9&sessions=2'
   )
-  await selectProjectStyle(page, '标签')
+  await showSettledProjectStyle(page, '标签')
   const trigger = page.getByRole('button', { name: '项目样式' })
   const header = page.locator('.project-sidebar__section-header')
   const bounds = await header.boundingBox()
@@ -160,6 +158,7 @@ it('moves the existing workspace and its sessions between layouts while leaving 
         const hit = document.elementFromPoint(x + width / 2, y + height / 2)
         return { x, y, gap: session.getBoundingClientRect().y - y, live: workspace.contains(hit) }
       }
+      const settled = !panel.hasAttribute('data-style-enter')
       const before = read()
       button.click()
       await Promise.resolve()
@@ -188,6 +187,7 @@ it('moves the existing workspace and its sessions between layouts while leaving 
       for (const animation of animations) animation.finish()
       await Promise.allSettled(animations.map((a) => a.finished))
       return {
+        settled,
         before,
         start,
         mid,
@@ -197,7 +197,7 @@ it('moves the existing workspace and its sessions between layouts while leaving 
       }
     })
     const { start, mid, end, before } = change
-    expect(change).toMatchObject({ style, opacity: '1' })
+    expect(change).toMatchObject({ style, opacity: '1', settled: true })
     expect(start.x).toBeCloseTo(before.x, 0)
     expect(start.y).toBeCloseTo(before.y, 0)
     expect(Math.abs(mid.y - start.y)).toBeGreaterThan(1)
@@ -220,7 +220,7 @@ it('moves the existing workspace and its sessions between layouts while leaving 
 it('retargets from the current workspace position when a second style interrupts the first', async () => {
   const { page, baseUrl } = host
   await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=9')
-  await selectProjectStyle(page, '标签')
+  await showSettledProjectStyle(page, '标签')
   const trigger = page.getByRole('button', { name: '项目样式' })
   await trigger.click()
   const result = await page
@@ -282,7 +282,7 @@ it('keeps the selected workspace visible through a layout change near the end of
   await page.goto(
     baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=18&sessions=5'
   )
-  await selectProjectStyle(page, '标签')
+  await showSettledProjectStyle(page, '标签')
   const panel = page.locator('#sidebar-projects')
   await panel.locator('.project-switch__tab button').last().click()
   await panel.locator('.sidebar-session').getByText('Agent 18.1').waitFor()
@@ -325,12 +325,11 @@ it('enlarges only the project tab pin and keeps it visible beside long names', a
   const { page, baseUrl } = host
   const query = new URLSearchParams({ projects: '1', projectName: 'long-project-name-'.repeat(3) })
   await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
-  await selectProjectStyle(page, '标签')
+  await showSettledProjectStyle(page, '标签')
   const entry = page.locator('#sidebar-projects [data-project-entry]')
   await entry.click({ button: 'right' })
   await page.getByRole('menuitem', { name: '置顶', exact: true }).click()
   const expectPin = async (parent: Locator, size: number) => {
-    await page.locator('#sidebar-projects[data-style-enter]').waitFor({ state: 'detached' })
     const pin = parent.locator('.sidebar-pin')
     await pin.waitFor()
     expect(await pin.boundingBox()).toMatchObject({ width: size, height: size })
@@ -344,7 +343,7 @@ it('enlarges only the project tab pin and keeps it visible beside long names', a
   }
   await expectPin(entry, 14)
   for (const style of ['下拉框', '树状'] as const) {
-    await selectProjectStyle(page, style)
+    await showSettledProjectStyle(page, style)
     await expectPin(entry, 12)
   }
   await page.getByRole('radio', { name: '会话' }).click()
