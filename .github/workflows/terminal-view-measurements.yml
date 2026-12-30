@@ -73,13 +73,20 @@ jobs:
         id: build
         shell: bash
         run: |
-          git diff --exit-code "$BASE" HEAD -- package.json pnpm-lock.yaml patches
+          # Match the runtime and PTY implementation. Each renderer must use its
+          # own locked xterm patch, including the revision before the image fix.
+          git diff --exit-code "$BASE" HEAD -- package.json pnpm-workspace.yaml .npmrc 'patches/node-pty*'
           baseline="$RUNNER_TEMP/baseline"
           if [ "$RUNNER_OS" = "Windows" ]; then baseline="$(cygpath -u "$RUNNER_TEMP")/baseline"; fi
           mkdir "$baseline"
           git archive "$BASE" | (cd "$baseline" && tar -xf -)
-          node -e "const p = require('node:path'); require('node:fs').symlinkSync(p.resolve('node_modules'), p.join(process.env.RUNNER_TEMP, 'baseline', 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')"
-          (cd "$baseline" && pnpm exec electron-vite build)
+          (
+            cd "$baseline"
+            pnpm install --frozen-lockfile --prefer-offline
+            node node_modules/electron/install.js
+            if [ "$RUNNER_OS" = "Windows" ]; then pnpm prepare:native; fi
+            pnpm exec electron-vite build
+          )
           pnpm build
       - name: Native pressure readings, retention and viewport diagnostics
         shell: bash
