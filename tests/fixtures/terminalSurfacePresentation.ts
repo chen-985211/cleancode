@@ -53,7 +53,7 @@ let sequence = 0
 let restoreCalls = 0
 let detachCalls = 0
 let hiddenLease: TerminalSurfaceLease | null = null
-let imageBarrier: Promise<boolean> | undefined
+let imageBarrier: { target?: string; ready: Promise<boolean> } | undefined
 const responses: string[] = []
 
 document.body.style.cssText = 'margin:24px;background:#202020;color:white;'
@@ -153,7 +153,9 @@ function mount(
             if (kind === 'image') {
               const requests = JSON.parse(host.dataset.imageRequests ?? '[]') as string[]
               host.dataset.imageRequests = JSON.stringify([...requests, rawTarget])
-              if (imageBarrier && !(await imageBarrier)) return null
+              if (imageBarrier && (!imageBarrier.target || rawTarget === imageBarrier.target)) {
+                if (!(await imageBarrier.ready)) return null
+              }
             }
             if (kind === 'code')
               return {
@@ -252,11 +254,12 @@ async function restore(color: 'green' | 'blue' | 'unchanged') {
 
 const fixture = {
   mount,
-  holdImages() {
+  holdImages(target?: string) {
     let release!: (allowed: boolean) => void
-    imageBarrier = new Promise<boolean>((resolve) => {
+    const ready = new Promise<boolean>((resolve) => {
       release = resolve
     })
+    imageBarrier = { target, ready }
     return (allowed = true) => {
       imageBarrier = undefined
       release(allowed)

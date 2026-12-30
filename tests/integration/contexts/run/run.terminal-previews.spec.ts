@@ -357,15 +357,26 @@ it('scrolls forward when dragging a selection below the viewport with an image i
 })
 
 it('uses the OSC 8 destination for inline images and hover, even for a non-path label', async () => {
+  // Decode the second image first to check that keyboard order follows the log.
+  const release = await fixture.page.evaluateHandle(() =>
+    window.terminalPresentationFixture.holdImages('/work/my shots/image.png')
+  )
   const page = await mountLinks(
     'Viewed image \x1b]8;;file:///work/my%20shots/image.png\x07branch-workspace.png\x1b]8;;\x07\r\n' +
       '\x1b]8;;./shots/image.png\x1b\\查看截图\x1b]8;;\x1b\\\r\n> '
   )
   const images = page.locator('.terminal-inline-image img')
+  const second = page.locator('.terminal-inline-image:has(img[alt="./shots/image.png"])')
+  await second.focus()
+  const top = (await second.boundingBox())!.y
+  await release.evaluate((resume) => resume())
+  await release.dispose()
   await images.nth(1).waitFor({ timeout: 2500 })
   expect(
     await images.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('alt')))
   ).toEqual(['/work/my shots/image.png', './shots/image.png'])
+  expect(await second.evaluate((button) => button.matches(':focus'))).toBe(true)
+  expect((await second.boundingBox())!.y).toBe(top)
   const label = page.locator('.xterm-rows > div').filter({ hasText: 'branch-workspace.png' })
   const bounds = (await label.boundingBox())!
   await page.mouse.move(bounds.x + 145, bounds.y + bounds.height / 2)

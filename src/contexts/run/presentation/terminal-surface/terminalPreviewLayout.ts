@@ -93,7 +93,6 @@ export class TerminalPreviewLayout {
       )
       button.style.height = h + 'px'
       button.style.width = width + 'px'
-      if (!button.isConnected) this.screen.append(button)
       return top + (slot - h) / 2
     })
     let shift = 0
@@ -123,9 +122,16 @@ export class TerminalPreviewLayout {
     for (const [i, row] of Array.from(rows.children).entries()) {
       this.shift(row as HTMLElement, i)
     }
-    this.pictures.forEach(({ button, row }, i) => {
-      if (button) button.style.top = positions[i]! + this.offsets[row]! + 'px'
-    })
+    // Decoding can finish out of order. Insert before the next loaded picture
+    // without detaching a focused button or changing its reserved position.
+    let next: HTMLButtonElement | null = null
+    for (let i = this.pictures.length - 1; i >= 0; i--) {
+      const { button, row } = this.pictures[i]!
+      if (!button) continue
+      button.style.top = positions[i]! + this.offsets[row]! + 'px'
+      if (button.parentNode !== this.screen) this.screen.insertBefore(button, next)
+      next = button
+    }
     this.alignOverlays()
   }
 
