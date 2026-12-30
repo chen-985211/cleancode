@@ -458,8 +458,44 @@ async function expectBranchFormToFit(page: Page, projectList: Locator): Promise<
   await page.locator('.branch-workspace-surface').waitFor({ state: 'detached' })
 }
 
+it.each(['light', 'dark'] as const)(
+  'keeps session rows compact and reveals the workspace on hover and keyboard focus in %s',
+  async (theme) => {
+    const { page } = await mountSidebar(3, '标签', theme, 2)
+    await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+    await page.getByRole('radio', { name: '会话' }).click()
+    const list = page.getByRole('region', { name: '会话' })
+    const row = list.getByRole('button', { name: /Agent 1\.1.*Project 0 \/ main/ })
+    expect(await row.textContent()).toBe('Agent 1.1')
+    expect(await row.locator('.agent-provider-icon').isVisible()).toBe(true)
+    const box = await row.boundingBox()
+    expect(box!.height).toBe(30)
+    await row.hover()
+    const tip = page.getByRole('tooltip')
+    await tip.filter({ hasText: 'Project 0 / main' }).waitFor()
+    await page.locator('.cc-tooltip-content').evaluate(async (el) => {
+      await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+    })
+    expect(await row.boundingBox()).toEqual(box)
+    await page.screenshot({
+      path: output + '/session-info-' + theme + '.png',
+      clip: { x: 0, y: 0, width: 590, height: 410 },
+      scale: 'css'
+    })
+    await page.mouse.move(620, 420)
+    await tip.waitFor({ state: 'hidden' })
+    await row.focus()
+    await page.keyboard.press('Tab')
+    await tip.filter({ hasText: 'Agent 1.2' }).waitFor()
+    expect(await tip.textContent()).toContain('Project 0 / main')
+    await page.keyboard.press('Escape')
+    await tip.waitFor({ state: 'hidden' })
+    expect(await list.locator(':focus').textContent()).toBe('Agent 1.2')
+  }
+)
+
 it('holds the Projects and Sessions control still through a reversible view change', async () => {
-  const { page } = await mountSidebar(5, '树状', 'light', 2)
+  const { page } = await mountSidebar(5, '树状', 'light', 4)
   const bar = page.locator('#project-sidebar .elastic-segment')
   const projects = page.locator('#sidebar-projects .project-list')
   const sessions = page.getByRole('region', { name: '会话' })
@@ -506,7 +542,7 @@ it('holds the Projects and Sessions control still through a reversible view chan
 })
 
 it('uses short draggable thumbs without moving either list when overflow changes', async () => {
-  const { page, application } = await mountSidebar(5, '树状', 'light', 2)
+  const { page, application } = await mountSidebar(5, '树状', 'light', 4)
   const sidebar = page.locator('#project-sidebar')
   await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
   for (const id of ['projects', 'sessions']) {

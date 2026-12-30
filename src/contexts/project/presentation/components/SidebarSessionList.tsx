@@ -19,10 +19,23 @@ function SessionLink({
   tasksOpen?: boolean
 }) {
   return (
-    <TooltipLabel content={item.name}>
+    <TooltipLabel
+      side={detail ? 'right' : 'top'}
+      content={
+        detail ? (
+          <>
+            {item.name}
+            <span className="sidebar-session-tip__scope">{detail}</span>
+          </>
+        ) : (
+          item.name
+        )
+      }
+    >
       <button
         type="button"
         className="sidebar-session"
+        aria-label={detail ? [item.name, detail].join(' · ') : undefined}
         aria-description={item.providerName}
         aria-current={(item.current && !tasksOpen) || undefined}
         onClick={() => {
@@ -31,10 +44,7 @@ function SessionLink({
         }}
       >
         {item.icon}
-        <span className="sidebar-session__body">
-          <span className="truncate">{item.name}</span>
-          {detail && <span className="sidebar-session__detail truncate">{detail}</span>}
-        </span>
+        <span className="truncate">{item.name}</span>
       </button>
     </TooltipLabel>
   )

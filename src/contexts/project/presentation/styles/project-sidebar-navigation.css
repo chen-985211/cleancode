@@ -263,13 +263,6 @@
   color: var(--cc-foreground);
 }
 
-.sidebar-session__body {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
 .sidebar-session .agent-provider-icon {
   width: 16px;
   height: 16px;
@@ -285,14 +278,12 @@
   margin-top: 8px;
 }
 
-.sidebar-history .sidebar-session {
-  min-height: 50px;
-}
-
-.sidebar-session__detail {
+.sidebar-session-tip__scope {
+  display: block;
+  margin-top: 2px;
   font-size: 11.5px;
   font-weight: 400;
-  color: var(--cc-muted);
+  color: color-mix(in srgb, var(--cc-tooltip-foreground) 78%, transparent);
 }
 
 .sidebar-history .sidebar-session:hover,
