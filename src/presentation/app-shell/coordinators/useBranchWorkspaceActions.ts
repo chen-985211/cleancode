@@ -7,6 +7,7 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
+import { flushSync } from 'react-dom'
 
 import { resolveUserFacingErrorMessage } from '../../shared/errors/appErrorMessages'
 import type {
@@ -321,9 +322,13 @@ export function useBranchWorkspaceActions({
             await Promise.all([prepared, restoring])
             if (!isCurrentSelectionAttempt(key, occurrenceId)) return 'superseded'
           }
-          window.dispatchEvent(new CustomEvent(manualWorkspaceSelectionBrowserEventName))
-          clearCurrentBlockSelection()
-          replaceWorkbench(switchedWorkbench)
+          // Agent navigation can use the new canvas as soon as selection resolves.
+          // Commit only the confirmed handoff, after IPC and terminal preparation.
+          flushSync(() => {
+            window.dispatchEvent(new CustomEvent(manualWorkspaceSelectionBrowserEventName))
+            clearCurrentBlockSelection()
+            replaceWorkbench(switchedWorkbench)
+          })
         } else lifetime.abort()
         if (settleSelectionAttempt(key, occurrenceId)) dismissPublishedActionError(key)
         return switchedWorkbench ? 'selected' : 'failed'

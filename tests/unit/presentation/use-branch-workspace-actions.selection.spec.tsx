@@ -1,4 +1,5 @@
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 
 import { useBranchWorkspaceActions } from '../../../src/presentation/app-shell/coordinators/useBranchWorkspaceActions'
 import { I18nProvider } from '../../../src/presentation/i18n/I18nProvider'
@@ -55,6 +56,20 @@ function renderSelection() {
 describe('workspace selection after rapid navigation', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('exposes the committed workspace to Agent navigation as soon as selection resolves', async () => {
+    const { select, switchBranchWorkspace, replaceWorkbench } = renderSelection()
+    const { result: canvas } = renderHook(() => useState(origin))
+    replaceWorkbench.mockImplementation(canvas.current[1])
+    switchBranchWorkspace.mockResolvedValueOnce(skipped)
+
+    await act(async () => {
+      const selection = select(skipped, 'main')
+      expect(canvas.current[0]).toBe(origin)
+      expect(await selection).toBe('selected')
+      expect(canvas.current[0]).toBe(skipped)
+    })
   })
 
   it('does not commit a selection released while a frame was being prepared', async () => {
