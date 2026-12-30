@@ -110,6 +110,40 @@ describe('filesystem Agent session repository', () => {
     expect(await repository.find(scope)).toBeNull()
   })
 
+  it('shares one validated file across simultaneous sidebar and Agent reads, never mutable Agents', async () => {
+    const agent = createAgent('same', '原名')
+    const scope = createScope(agent.id)
+    const target = { projectId: 'project-1', workspaceId: 'workspace-main' }
+    agent.bindProviderSession(scope, codexThread('0190d8a1-8b7d-7d75-9f62-7a663ef87e33'))
+    await repository.save(agent)
+    const registry = createProviderRegistry()
+    const parse = vi.spyOn(registry, 'parseSessionRef')
+    const reader = new FileSystemAgentSessionRepository(filePath, registry)
+    const [list, attached] = await Promise.all([
+      reader.readNavigation([target]),
+      reader.find(scope),
+      reader.findAgent(target.projectId, target.workspaceId, agent.id),
+      reader.findWorkspace(target.projectId, target.workspaceId)
+    ])
+    expect(list[0]!.name).toBe('原名')
+    attached!.rename('未保存')
+    expect((await reader.find(scope))!.name).toBe('原名')
+    expect(parse).toHaveBeenCalledOnce()
+
+    agent.rename('改名')
+    await repository.save(agent)
+    expect((await reader.readNavigation([target]))[0]!.name).toBe('改名')
+    expect(parse).toHaveBeenCalledTimes(2)
+    await writeFile(filePath, '{"version":7,"workspaces":false}')
+    await expect(reader.readNavigation([target])).rejects.toThrow()
+    await rm(filePath)
+    expect(await reader.readNavigation([target])).toEqual([])
+    await repository.save(agent)
+    expect((await reader.find(scope))!.name).toBe('改名')
+    await reader.deleteAgent(target.projectId, target.workspaceId, agent.id)
+    expect(await reader.find(scope)).toBeNull()
+  })
+
   it('reads scoped navigation entries without creating workspaces or exposing runtime state', async () => {
     const main = { projectId: 'project-1', workspaceId: 'workspace-main' }
     const feature = { projectId: 'project-1', workspaceId: 'feature' }

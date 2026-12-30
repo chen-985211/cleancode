@@ -1,4 +1,5 @@
 import {
+  Activity,
   memo,
   useLayoutEffect,
   useMemo,
@@ -191,35 +192,43 @@ export function SidebarSessionList({
 }) {
   const { t } = useI18n()
   const presence = useSurfaceMotionPresence(open)
-  if (!presence.isPresent) return null
+  const [visited, setVisited] = useState(open)
+  if (!visited) {
+    if (!open) return null
+    setVisited(true)
+  }
+  // Keep just the latest list after its first visit. Hidden activity suspends
+  // effects and removes its controls from layout, focus and accessibility.
   return (
-    <div
-      ref={ref}
-      {...presence.surfaceProps}
-      id="sidebar-sessions"
-      className="project-list sidebar-history"
-      role="region"
-      aria-label={t('sidebar.sessions')}
-      aria-busy={sessions?.loading}
-    >
-      <SidebarScrollContent>
-        {history.length > 0 && (
-          <HistoryLinks
-            history={history}
-            workbenches={workbenches}
-            tasksOpen={tasksOpen}
-            onReselect={onReselect}
-          />
-        )}
-        {!history.length && !sessions?.loading && !sessions?.failed && (
-          <div className="sidebar-empty">
-            <span>{t('sidebar.noSessions')}</span>
-            <button type="button" onClick={onProjects}>
-              {t('sidebar.viewProjects')}
-            </button>
-          </div>
-        )}
-      </SidebarScrollContent>
-    </div>
+    <Activity mode={presence.isPresent ? 'visible' : 'hidden'}>
+      <div
+        ref={ref}
+        {...presence.surfaceProps}
+        id="sidebar-sessions"
+        className="project-list sidebar-history"
+        role="region"
+        aria-label={t('sidebar.sessions')}
+        aria-busy={sessions?.loading}
+      >
+        <SidebarScrollContent>
+          {history.length > 0 && (
+            <HistoryLinks
+              history={history}
+              workbenches={workbenches}
+              tasksOpen={tasksOpen}
+              onReselect={onReselect}
+            />
+          )}
+          {!history.length && !sessions?.loading && !sessions?.failed && (
+            <div className="sidebar-empty">
+              <span>{t('sidebar.noSessions')}</span>
+              <button type="button" onClick={onProjects}>
+                {t('sidebar.viewProjects')}
+              </button>
+            </div>
+          )}
+        </SidebarScrollContent>
+      </div>
+    </Activity>
   )
 }

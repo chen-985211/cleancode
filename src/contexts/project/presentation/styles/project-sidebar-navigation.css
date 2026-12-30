@@ -249,8 +249,9 @@
 }
 
 .sidebar-session {
+  --session-row-height: 30px;
   width: 100%;
-  min-height: 30px;
+  min-height: var(--session-row-height);
   gap: 9px;
   padding: 0 8px;
   font-size: calc(12.5px + var(--ui-step, 0px));
@@ -276,6 +277,13 @@
 
 .sidebar-history {
   margin-top: 8px;
+}
+
+/* Offscreen rows keep native scrolling and keyboard navigation without
+   laying out every icon and title when a long history becomes visible. */
+.sidebar-history .sidebar-session {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--session-row-height);
 }
 
 .sidebar-session-tip__scope {

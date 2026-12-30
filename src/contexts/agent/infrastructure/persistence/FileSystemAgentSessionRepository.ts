@@ -1,6 +1,6 @@
 import { createAgentError } from '../../application/errors/AgentErrors'
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
@@ -53,6 +53,7 @@ export class FileSystemAgentSessionRepository
     AgentNavigationReader
 {
   private saveQueue = Promise.resolve()
+  private currentRead?: { stamp: string; result: Promise<AgentSessionStore> }
   private readonly registeredProviderIds: ReadonlySet<string>
 
   constructor(
@@ -63,11 +64,8 @@ export class FileSystemAgentSessionRepository
   }
 
   async find(scope: AgentConversationScope): Promise<AgentSession | null> {
-    const target = scope.toSnapshot()
-    const agents = await this.findWorkspace(target.projectId, target.workspaceId)
-    const agent = agents?.find((candidate) => candidate.id === target.agentId)
-
-    return agent ? AgentSession.fromSnapshot(agent.toSnapshot(), scope) : null
+    const { projectId, workspaceId, agentId } = scope.toSnapshot()
+    return this.readAgent(projectId, workspaceId, agentId, scope)
   }
 
   async findAgent(
@@ -75,8 +73,20 @@ export class FileSystemAgentSessionRepository
     workspaceId: string,
     agentId: string
   ): Promise<AgentSession | null> {
-    const agents = await this.findWorkspace(projectId, workspaceId)
-    return agents?.find((candidate) => candidate.id === agentId) ?? null
+    return this.readAgent(projectId, workspaceId, agentId)
+  }
+
+  private async readAgent(
+    projectId: string,
+    workspaceId: string,
+    agentId: string,
+    scope?: AgentConversationScope
+  ): Promise<AgentSession | null> {
+    const workspace = findWorkspace((await this.readStore()).workspaces, projectId, workspaceId)
+    const agent = workspace?.agents.find((candidate) => candidate.agentId === agentId)
+    return agent && this.registeredProviderIds.has(agent.providerId)
+      ? AgentSession.fromSnapshot(agent, scope)
+      : null
   }
 
   async findWorkspace(
@@ -275,16 +285,42 @@ export class FileSystemAgentSessionRepository
     const update = this.saveQueue
       .catch(() => undefined)
       .then(async () => {
-        const store = await this.readStore()
+        // Mutations always start from disk and never edit a shared read snapshot.
+        const store = await this.loadStore()
         const workspaces = updateWorkspaces(store.workspaces)
-        if (workspaces !== store.workspaces) await this.writeStore({ version: 7, workspaces })
+        if (workspaces === store.workspaces) return
+        await this.writeStore({ version: 7, workspaces })
+        this.currentRead = undefined
       })
 
     this.saveQueue = update
     await update
   }
 
+  // The sidebar, workspace restore and individual attaches can all need the
+  // same file. Share only the latest validated snapshot and hydrate fresh Agents.
   private async readStore(): Promise<AgentSessionStore> {
+    let file
+    try {
+      file = await stat(this.filePath, { bigint: true })
+    } catch (error) {
+      this.currentRead = undefined
+      if (isMissingFileError(error)) return { version: 7, workspaces: [] }
+      throw error
+    }
+    const stamp = [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
+    if (this.currentRead?.stamp === stamp) return this.currentRead.result
+    const result = this.loadStore()
+    this.currentRead = { stamp, result }
+    try {
+      return await result
+    } catch (error) {
+      if (this.currentRead?.result === result) this.currentRead = undefined
+      throw error
+    }
+  }
+
+  private async loadStore(): Promise<AgentSessionStore> {
     try {
       const parsed = JSON.parse(await readFile(this.filePath, 'utf8')) as Partial<
         Omit<AgentSessionStore, 'version'> & { readonly version: 5 | 6 | 7 }

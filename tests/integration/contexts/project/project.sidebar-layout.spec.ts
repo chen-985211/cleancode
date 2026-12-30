@@ -461,11 +461,11 @@ async function expectBranchFormToFit(page: Page, projectList: Locator): Promise<
 it.each(['light', 'dark'] as const)(
   'keeps session rows compact and reveals the workspace on hover and keyboard focus in %s',
   async (theme) => {
-    const { page } = await mountSidebar(3, '标签', theme, 2)
+    const { page } = await mountSidebar(3, '标签', theme, 40)
     await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
     await page.getByRole('radio', { name: '会话' }).click()
     const list = page.getByRole('region', { name: '会话' })
-    const row = list.getByRole('button', { name: /Agent 1\.1.*Project 0 \/ main/ })
+    const row = list.getByRole('button', { name: 'Agent 1.1 · Project 0 / main', exact: true })
     expect(await row.textContent()).toBe('Agent 1.1')
     expect(await row.locator('.agent-provider-icon').isVisible()).toBe(true)
     const box = await row.boundingBox()
@@ -491,6 +491,8 @@ it.each(['light', 'dark'] as const)(
     await page.keyboard.press('Escape')
     await tip.waitFor({ state: 'hidden' })
     expect(await list.locator(':focus').textContent()).toBe('Agent 1.2')
+    await list.locator('.sidebar-session').last().focus()
+    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   }
 )
 
@@ -534,7 +536,8 @@ it('holds the Projects and Sessions control still through a reversible view chan
     list.scrollTop = 60
   })
   await bar.getByRole('radio', { name: '项目' }).click()
-  await page.locator('#sidebar-sessions').waitFor({ state: 'detached' })
+  await page.locator('#sidebar-sessions').waitFor({ state: 'hidden' })
+  expect(await page.locator('#sidebar-sessions').getAttribute('inert')).toBe('')
   expect(await projects.evaluate((list) => list.scrollTop)).toBe(140)
   expect(await bar.boundingBox()).toEqual(bounds)
   await bar.getByRole('radio', { name: '会话' }).click()
