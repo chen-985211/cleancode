@@ -22,7 +22,11 @@ type ReturningView = (
   readonly viewport: { width: number; height: number }
 }
 
-type IncomingConsole = ReturningView & { readonly complete: () => void }
+type IncomingConsole = ReturningView & {
+  readonly measured: () => void
+  readonly complete: () => void
+}
+const preparationIdleMs = 450
 type ReadSession = (
   projectId: string,
   workspaceId: string,
@@ -84,7 +88,9 @@ export function WorkspaceTerminalHandoff({
       return new Promise<void>((done) => {
         const pending = new Set(missing)
         const finish = () => {
-          clearTimeout(timer)
+          clearTimeout(idle)
+          clearTimeout(deadline)
+          pending.clear()
           done()
         }
         const release = () => {
@@ -96,17 +102,33 @@ export function WorkspaceTerminalHandoff({
           setIncoming([])
           release()
         }
-        // A slow or disconnected session falls back to the normal foreground recovery.
-        const timer = setTimeout(finish, 450)
+        // Renderers initialize in separate idle turns. Give a newly fitted or painted
+        // console time to finish its siblings, but never wait indefinitely for a slow CLI.
+        const deadline = setTimeout(finish, 3 * preparationIdleMs)
+        let idle = setTimeout(finish, preparationIdleMs)
+        const progress = () => {
+          clearTimeout(idle)
+          idle = setTimeout(finish, preparationIdleMs)
+        }
         cancel.current = release
         signal.addEventListener('abort', interrupt, { once: true })
         setIncoming(
-          missing.map((item) => ({
-            ...item,
-            complete: () => {
-              if (pending.delete(item) && !pending.size) finish()
+          missing.map((item) => {
+            let measured = false
+            return {
+              ...item,
+              measured: () => {
+                if (measured || !pending.has(item)) return
+                measured = true
+                progress()
+              },
+              complete: () => {
+                if (!pending.delete(item)) return
+                if (pending.size) progress()
+                else finish()
+              }
             }
-          }))
+          })
         )
       })
     },
@@ -136,7 +158,7 @@ export function WorkspaceTerminalHandoff({
       }}
     >
       {'binding' in item ? (
-        <IncomingAgent binding={item.binding} complete={item.complete} />
+        <IncomingAgent binding={item.binding} measured={item.measured} complete={item.complete} />
       ) : (
         <TerminalRuntimeViewport
           session={item.session}
@@ -146,7 +168,7 @@ export function WorkspaceTerminalHandoff({
           onPrepared={item.complete}
           onRestart={noop}
           onInput={noop}
-          onDimensionsChange={noop}
+          onDimensionsChange={item.measured}
         />
       )}
     </div>
@@ -155,9 +177,11 @@ export function WorkspaceTerminalHandoff({
 
 function IncomingAgent({
   binding,
+  measured,
   complete
 }: {
   binding: AgentSessionBinding
+  measured: () => void
   complete: () => void
 }) {
   const terminalElementRef = useRef<HTMLDivElement>(null)
@@ -171,7 +195,7 @@ function IncomingAgent({
     session: binding.session,
     workspaceKey: binding.workspaceKey,
     onPrepared: complete,
-    onDimensionsChange: noop
+    onDimensionsChange: measured
   })
   return <div className="agent-terminal-viewport" ref={terminalElementRef} />
 }

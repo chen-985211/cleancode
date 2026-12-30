@@ -120,6 +120,7 @@ function setup(columns = grid.columns, readSession?: () => TerminalViewState) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -172,6 +173,84 @@ it.each([88, 90])(
     registry.disposeAll()
   }
 )
+
+async function stageMixedConsoles() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.stubGlobal('navigator', { userAgent: 'Electron' })
+  const runIdentity = {
+    ...identity,
+    owner: undefined,
+    blockId: 'combination-a',
+    sessionId: 'shell'
+  }
+  const { view, ref, lifetime, surface, registry } = setup(88, () => ({
+    status: 'running',
+    runIdentity,
+    sessionId: 'shell',
+    output: ''
+  }))
+  registry.scrollBookmark(runIdentity).viewport = { width: 422, height: 286 }
+  surface.attach.mockImplementation(() => undefined)
+  const done = vi.fn()
+  await act(async () => {
+    void ref.current!({ ...target, graph: createGraph() }, lifetime.signal)!.then(done)
+  })
+  expect(surface.attach).toHaveBeenCalledTimes(2)
+  const [first] = surface.attach.mock.calls[0]!
+  const [last] = surface.attach.mock.calls[1]!
+  return { first, last, done, view, registry }
+}
+
+it('keeps the old canvas while staggered renderers are still making progress', async () => {
+  const { first, last, done, view, registry } = await stageMixedConsoles()
+  await vi.advanceTimersByTimeAsync(320)
+  first.onDimensionsChange(grid)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(done).not.toHaveBeenCalled()
+  first.onPresented!()
+  await vi.advanceTimersByTimeAsync(310)
+  expect(done).not.toHaveBeenCalled()
+  last.onDimensionsChange(grid)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(done).not.toHaveBeenCalled()
+  await act(async () => last.onPresented!())
+  expect(done).toHaveBeenCalledOnce()
+  view.unmount()
+  registry.disposeAll()
+})
+
+it('limits total waiting even when several consoles keep making progress', async () => {
+  const { first, last, done, view, registry } = await stageMixedConsoles()
+  await vi.advanceTimersByTimeAsync(400)
+  first.onDimensionsChange(grid)
+  await vi.advanceTimersByTimeAsync(400)
+  first.onPresented!()
+  await vi.advanceTimersByTimeAsync(400)
+  last.onDimensionsChange(grid)
+  expect(done).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(160)
+  expect(done).toHaveBeenCalledOnce()
+  view.unmount()
+  registry.disposeAll()
+})
+
+it('falls back if a stalled renderer only repeats grid measurements', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { view, ref, lifetime, surface, registry } = setup()
+  const done = vi.fn()
+  await act(async () => {
+    void ref.current!(target, lifetime.signal)!.then(done)
+  })
+  const [staged] = surface.attach.mock.calls[0]!
+  await vi.advanceTimersByTimeAsync(350)
+  staged.onDimensionsChange({ ...grid, columns: 90 })
+  await vi.advanceTimersByTimeAsync(110)
+  expect(done).toHaveBeenCalledOnce()
+  await act(async () => staged.onPresented!())
+  expect(done).toHaveBeenCalledOnce()
+  view.unmount()
+  registry.disposeAll()
+})
 
 it('rejects stale bindings and releases an interrupted preparation without waiting for a frame', async () => {
   const { view, ref, lifetime, surface, registry } = setup()
