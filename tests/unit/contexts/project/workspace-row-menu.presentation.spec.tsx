@@ -6,25 +6,51 @@ import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShell
 describe('workspace row menu interaction', () => {
   afterEach(() => {
     cleanup()
+    localStorage.removeItem('cleancode.project-sidebar')
     vi.restoreAllMocks()
   })
 
-  it('opens the named worktree from the compact menu without triggering archive', () => {
-    const { trigger, onSelectWorkspace, onArchiveBranchWorkspace } = renderSidebar(false)
-    clickWithFocus(trigger)
-    const canvas = screen.getByRole('menuitem', { name: '打开画布' })
-    expect(canvas).toHaveFocus()
-    expect(canvas).toHaveTextContent('feat')
-    expect(canvas).toHaveTextContent('alpha-project')
-    fireEvent.click(canvas)
-    expectMenuClosed(trigger)
-    expect(onSelectWorkspace).toHaveBeenCalledWith(
-      expect.objectContaining({
-        project: expect.objectContaining({ name: 'alpha-project' })
-      }),
-      'feature'
-    )
-    expect(onArchiveBranchWorkspace).not.toHaveBeenCalled()
+  it.each(['tabs', 'dropdown', 'tree'])(
+    'only offers archive from More and opens the row directly in %s',
+    (style) => {
+      localStorage.setItem('cleancode.project-sidebar', JSON.stringify({ version: 1, style }))
+      const { trigger, onSelectWorkspace, onArchiveBranchWorkspace } = renderSidebar(false)
+      const row = screen.getByRole('button', { name: 'feat 独立工作区' })
+      for (const target of [row, trigger, screen.getByRole('button', { name: /main/ })]) {
+        fireEvent.contextMenu(target)
+        fireEvent.keyDown(target, { key: 'F10', shiftKey: true })
+        expect(screen.queryByRole('menu')).toBeNull()
+        expect(onSelectWorkspace).not.toHaveBeenCalled()
+      }
+      clickWithFocus(trigger)
+      const archive = screen.getByRole('menuitem', { name: '归档工作区' })
+      expect(screen.getAllByRole('menuitem')).toEqual([archive])
+      expect(archive).toHaveFocus()
+      fireEvent.keyDown(archive, { key: 'Escape' })
+      expectMenuClosed(trigger)
+      fireEvent.click(row)
+      expect(onSelectWorkspace).toHaveBeenCalledWith(
+        expect.objectContaining({ project: expect.objectContaining({ name: 'alpha-project' }) }),
+        'feature'
+      )
+      expect(onArchiveBranchWorkspace).not.toHaveBeenCalled()
+    }
+  )
+
+  it('flips from a pointer near the viewport edge and does not reuse it for a keyboard request', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(44)
+    const { trigger } = renderSidebar(false)
+    const clientX = window.innerWidth - 15
+    const clientY = window.innerHeight - 10
+    fireEvent.click(trigger, { clientX, clientY, detail: 1 })
+    const menu = screen.getByRole('menu')
+    expect(menu).toHaveAttribute('data-side', 'top')
+    expect(menu.style.left).toBe(`${clientX - 180}px`)
+    expect(menu.style.top).toBe(`${clientY - 44}px`)
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(screen.getByRole('menu')).toHaveAttribute('data-side', 'bottom')
   })
 
   describe.each([true, false])('when the worktree is current: %s', (isCurrent) => {
@@ -41,7 +67,7 @@ describe('workspace row menu interaction', () => {
         }
 
         expect(trigger).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
+        expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
 
         clickWithFocus(trigger)
 
@@ -51,7 +77,7 @@ describe('workspace row menu interaction', () => {
         clickWithFocus(trigger)
 
         expect(trigger).toHaveAttribute('aria-expanded', 'true')
-        expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
+        expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
         expect(onSelectWorkspace).not.toHaveBeenCalled()
         expect(onArchiveBranchWorkspace).not.toHaveBeenCalled()
       }
@@ -64,7 +90,7 @@ describe('workspace row menu interaction', () => {
       const { trigger } = renderSidebar(true)
       clickWithFocus(trigger)
       const archive = screen.getByRole('menuitem', { name: '归档工作区' })
-      fireEvent.keyDown(screen.getByRole('menuitem', { name: '打开画布' }), { key: 'ArrowDown' })
+      fireEvent.keyDown(archive, { key: 'ArrowDown' })
       expect(archive).toHaveFocus()
 
       switch (dismissal) {
@@ -140,7 +166,7 @@ describe('workspace row menu interaction', () => {
       expect(screen.getByRole('menu')).toBe(menu)
       expect(readOpacity(menu)).toBe(1)
       expect(menu).toHaveAttribute('data-surface-motion-state', 'open')
-      expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
+      expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
 
       clickWithFocus(trigger)
       expect(menu).toHaveStyle({ ...position, visibility: 'visible' })
@@ -166,7 +192,7 @@ describe('workspace row menu interaction', () => {
     } else {
       expect(trigger).toHaveAttribute('aria-expanded', 'true')
       expect(readOpacity(screen.getByRole('menu'))).toBe(1)
-      expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
+      expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
     }
   })
 
@@ -188,7 +214,7 @@ describe('workspace row menu interaction', () => {
     expect(readOpacity(screen.getByRole('menu'))).toBeLessThan(1)
     frames.finish()
     expect(readOpacity(screen.getByRole('menu'))).toBe(1)
-    expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
 
     clickWithFocus(trigger)
     expectMenuClosed(trigger)
@@ -200,7 +226,7 @@ describe('workspace row menu interaction', () => {
     expect(readOpacity(screen.getByRole('menu'))).toBeLessThan(1)
     frames.finish()
     expect(readOpacity(screen.getByRole('menu'))).toBe(1)
-    expect(screen.getByRole('menuitem', { name: '打开画布' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: '归档工作区' })).toHaveFocus()
   })
 })
 

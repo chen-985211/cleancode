@@ -1,8 +1,9 @@
-import { memo, useId, useRef, useState, type ReactNode } from 'react'
+import { memo, useId, useRef, type ReactNode } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { ElasticSegmentedControl } from '../../../../presentation/shared/components/ElasticSegmentedControl'
 import type { ChoiceMenuInitialFocus } from '../../../../presentation/shared/menus/choiceMenuNavigation'
+import { useSidebarPopup } from '../view-models/useSidebarPopoverPosition'
 import type { ProjectStyle } from '../view-models/useProjectSidebarPreferences'
 import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { SidebarPopover } from './SidebarPopover'
@@ -24,7 +25,11 @@ export function ProjectSidebarHeader({
 }) {
   const { t } = useI18n()
   const trigger = useRef<HTMLButtonElement>(null)
-  const [initialFocus, setInitialFocus] = useState<ChoiceMenuInitialFocus | null>(null)
+  const {
+    popup: initialFocus,
+    point,
+    setPopup: setInitialFocus
+  } = useSidebarPopup<ChoiceMenuInitialFocus>()
   const open = initialFocus !== null
   const styles = {
     tabs: t('sidebar.tabs'),
@@ -43,7 +48,7 @@ export function ProjectSidebarHeader({
             aria-label={t('sidebar.style')}
             aria-haspopup="menu"
             aria-expanded={open}
-            onClick={() => setInitialFocus(open ? null : 'container')}
+            onClick={(event) => setInitialFocus(open ? null : 'container', event)}
             onKeyDown={(event) => {
               if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
               event.preventDefault()
@@ -56,6 +61,7 @@ export function ProjectSidebarHeader({
         </TooltipLabel>
         <SidebarPopover
           anchor={trigger}
+          point={point}
           align="end"
           label={t('sidebar.style')}
           open={open}

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
-import { useOutsidePointerDismiss } from '../../../../presentation/shared/hooks/useOutsidePointerDismiss'
+import { useSidebarPopup } from '../view-models/useSidebarPopoverPosition'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { BranchSelectorPopover } from './ProjectSidebarBranchSelector'
-import { WorkspaceRowMenu } from './WorkspaceRowMenu'
+import { SidebarPopover } from './SidebarPopover'
 
 interface WorkspaceProps {
   readonly workbench: ProjectWorkbenchViewModel
@@ -15,7 +15,6 @@ interface WorkspaceProps {
   readonly highlighted: boolean
   readonly archiving: boolean
   readonly interactive: boolean
-  readonly tree: boolean
   readonly sessionsOpen?: boolean
   readonly onToggleSessions: (visible: boolean) => void
   readonly onSelect: () => void
@@ -31,7 +30,6 @@ export function ProjectSidebarWorkspace({
   highlighted,
   archiving,
   interactive,
-  tree,
   sessionsOpen,
   onToggleSessions,
   onSelect,
@@ -39,18 +37,15 @@ export function ProjectSidebarWorkspace({
   onCheckout
 }: WorkspaceProps) {
   const { t } = useI18n()
-  const [popup, setPopup] = useState<'branches' | 'actions' | null>(null)
+  const { popup, point, setPopup } = useSidebarPopup<'branches' | 'actions'>()
   const [query, setQuery] = useState('')
   const [owner, setOwner] = useState(currentProjectId)
-  const branchRoot = useRef<HTMLDivElement>(null)
-  const branchPopover = useRef<HTMLDivElement>(null)
   const branchTrigger = useRef<HTMLButtonElement>(null)
-  const link = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
-  const close = useCallback(() => {
+  const close = () => {
     setPopup(null)
     setQuery('')
-  }, [])
+  }
   if (owner !== currentProjectId || (!interactive && popup)) {
     setOwner(currentProjectId)
     close()
@@ -77,29 +72,6 @@ export function ProjectSidebarWorkspace({
     <ProjectSidebarIcon name="branch" className="workspace-row__branch" size={14} />
   )
   const actionLabel = t('sidebar.openWorkspaceMenu', { workspaceName: workspace.displayName })
-  const dismissBranches = useCallback(() => {
-    close()
-    branchTrigger.current?.focus({ preventScroll: true })
-  }, [close])
-
-  useOutsidePointerDismiss({
-    active: branchesOpen,
-    isInside: (target) =>
-      Boolean(branchRoot.current?.contains(target) || branchPopover.current?.contains(target)),
-    onDismiss: dismissBranches,
-    pointerPolicy: 'consume'
-  })
-  useEffect(() => {
-    if (!branchesOpen) return
-    const cancel = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return
-      event.preventDefault()
-      dismissBranches()
-    }
-    document.addEventListener('keydown', cancel)
-    return () => document.removeEventListener('keydown', cancel)
-  }, [branchesOpen, dismissBranches])
-
   const select = () => {
     close()
     onSelect()
@@ -107,7 +79,6 @@ export function ProjectSidebarWorkspace({
   return (
     <>
       <div
-        ref={branchRoot}
         className={[
           'workspace-row',
           highlighted && 'workspace-row--active',
@@ -117,9 +88,8 @@ export function ProjectSidebarWorkspace({
           .filter(Boolean)
           .join(' ')}
         onContextMenu={(event) => {
-          if (!tree || archiving) return
           event.preventDefault()
-          setPopup('actions')
+          close()
         }}
       >
         {canFold && (
@@ -140,28 +110,15 @@ export function ProjectSidebarWorkspace({
         )}
         <TooltipLabel content={hasBranches ? name : label}>
           <button
-            ref={link}
             type="button"
             aria-label={label}
             disabled={archiving}
             className={hasBranches ? 'default-branch-selector__select' : 'workspace-row__select'}
             aria-current={current ? 'page' : undefined}
-            aria-keyshortcuts={
-              [tree && 'Shift+F10', canFold && 'ArrowLeft ArrowRight'].filter(Boolean).join(' ') ||
-              undefined
-            }
+            aria-keyshortcuts={canFold ? 'ArrowLeft ArrowRight' : undefined}
             onClick={select}
             onKeyDown={(event) => {
-              if (
-                tree &&
-                ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu')
-              ) {
-                event.preventDefault()
-                setPopup('actions')
-              } else if (
-                sessionsOpen !== undefined &&
-                ['ArrowLeft', 'ArrowRight'].includes(event.key)
-              ) {
+              if (canFold && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
                 event.preventDefault()
                 onToggleSessions(event.key === 'ArrowRight')
               }
@@ -189,7 +146,7 @@ export function ProjectSidebarWorkspace({
               aria-label={t('sidebar.chooseDefaultBranch', { branchName: name })}
               aria-expanded={branchesOpen}
               aria-haspopup="dialog"
-              onClick={() => (branchesOpen ? close() : setPopup('branches'))}
+              onClick={(event) => (branchesOpen ? close() : setPopup('branches', event))}
             >
               <ProjectSidebarIcon name="down" size={13} />
             </button>
@@ -210,7 +167,7 @@ export function ProjectSidebarWorkspace({
                   setPopup('actions')
                 }
               }}
-              onClick={() => (menuOpen ? close() : setPopup('actions'))}
+              onClick={(event) => (menuOpen ? close() : setPopup('actions', event))}
             >
               <ProjectSidebarIcon name="more" size={15} />
             </button>
@@ -220,9 +177,10 @@ export function ProjectSidebarWorkspace({
       {hasBranches && (
         <BranchSelectorPopover
           open={branchesOpen}
-          anchorRef={branchRoot}
+          anchorRef={branchTrigger}
+          point={point}
+          onClose={close}
           branches={workbench.gitBranches}
-          popoverRef={branchPopover}
           searchQuery={query}
           onSearchQueryChange={setQuery}
           onChooseBranch={(branch) => {
@@ -232,26 +190,27 @@ export function ProjectSidebarWorkspace({
           }}
         />
       )}
-      {(tree || !isDefault) && (
-        <WorkspaceRowMenu
-          open={menuOpen}
-          anchor={isDefault ? link : more}
+      {!isDefault && (
+        <SidebarPopover
+          className="workspace-row-menu"
+          open={menuOpen && !archiving}
+          anchor={more}
+          point={point}
           label={actionLabel}
-          compact={!tree}
-          current={current}
-          projectName={workbench.project.name}
-          workspaceName={name}
           onClose={close}
-          onSelect={select}
-          sessionsOpen={sessionsOpen}
-          onToggleSessions={() => {
-            close()
-            onToggleSessions(!sessionsOpen)
-            link.current?.focus()
-          }}
-          onBranches={hasBranches ? () => setPopup('branches') : undefined}
-          onArchive={isDefault ? undefined : onArchive}
-        />
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              close()
+              onArchive()
+            }}
+          >
+            <ProjectSidebarIcon name="archive" />
+            {t('sidebar.archiveWorkspace')}
+          </button>
+        </SidebarPopover>
       )}
       {!isDefault && workspace.gitBranch && (
         <span className="workspace-git-branch sr-only">{workspace.gitBranch}</span>

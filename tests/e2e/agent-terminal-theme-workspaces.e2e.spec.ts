@@ -119,11 +119,16 @@ describe('Agent terminal theme across workspaces e2e', () => {
       const menuTrigger = page.getByRole('button', {
         name: '打开 ' + featureBranchName + ' 工作区菜单'
       })
+      const featureRow = page.locator('.workspace-row__select', { hasText: featureBranchName })
+      await featureRow.click({ button: 'right' })
+      expect(await page.getByRole('menu').count()).toBe(0)
       await menuTrigger.click()
-      const openCanvas = page.getByRole('menuitem', { name: '打开画布', exact: true })
-      await openCanvas.and(page.locator(':focus')).waitFor()
-      expect(await openCanvas.innerText()).toContain(featureBranchName)
-      await openCanvas.click()
+      const archive = page.getByRole('menuitem', { name: '归档工作区', exact: true })
+      await archive.and(page.locator(':focus')).waitFor()
+      expect(await page.getByRole('menuitem').count()).toBe(1)
+      await page.keyboard.press('Escape')
+      await menuTrigger.and(page.locator(':focus')).waitFor()
+      await featureRow.click()
       expect((await waitForAgentTerminal(page, featureBranchName, 'light')).sessionId).toBe(
         feature.sessionId
       )

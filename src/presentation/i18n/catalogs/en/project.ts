@@ -238,7 +238,6 @@ export const enProjectMessages = {
   'sidebar.pin': 'Pin',
   'sidebar.unpin': 'Unpin',
   'sidebar.removeProjectFromList': 'Remove from list…',
-  'sidebar.openCanvas': 'Open canvas',
   'sidebar.expandSessions': 'Expand sessions',
   'sidebar.collapseSessions': 'Collapse sessions',
   'sidebar.noProjects': 'No projects yet',

@@ -390,7 +390,8 @@ describe('sidebar project and session views', () => {
     fireEvent.keyDown(workspace, { key: 'ArrowLeft' })
     expect(screen.queryByRole('button', { name: 'Four0' })).toBeNull()
     fireEvent.contextMenu(workspace)
-    fireEvent.click(menuItem('展开会话'))
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.keyDown(workspace, { key: 'ArrowRight' })
     expect(button('Four0')).toBeInTheDocument()
   })
 

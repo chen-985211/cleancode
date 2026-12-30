@@ -13,7 +13,10 @@ import {
   navigateChoiceMenu,
   type ChoiceMenuInitialFocus
 } from '../../../../presentation/shared/menus/choiceMenuNavigation'
-import { useSidebarPopoverPosition } from '../view-models/useSidebarPopoverPosition'
+import {
+  useSidebarPopoverPosition,
+  type SidebarPoint
+} from '../view-models/useSidebarPopoverPosition'
 
 interface SidebarPopoverProps {
   readonly className?: string
@@ -22,6 +25,7 @@ interface SidebarPopoverProps {
   readonly label: string
   readonly onClose: () => void
   readonly children: ReactNode
+  readonly point?: SidebarPoint
   readonly align?: 'start' | 'end'
   readonly searchable?: boolean
   readonly initialFocus?: ChoiceMenuInitialFocus
@@ -35,11 +39,12 @@ export function SidebarPopover({
   children,
   onClose,
   align,
+  point,
   initialFocus = 'first',
   searchable = false
 }: SidebarPopoverProps) {
   const menu = useRef<HTMLDivElement>(null)
-  const position = useSidebarPopoverPosition(open, anchor, menu, align)
+  const position = useSidebarPopoverPosition(open, anchor, menu, align, point)
   const dismiss = () => {
     onClose()
     anchor.current?.focus({ preventScroll: true })
@@ -105,7 +110,11 @@ export function SidebarPopover({
       ref={menu}
       data-shortcut-capture=""
       data-side={position?.side}
-      style={{ left: position?.left, top: position?.top }}
+      style={{
+        left: position?.left,
+        top: position?.top,
+        transformOrigin: position?.transformOrigin
+      }}
       onKeyDown={handleKey}
       onBlur={(event) => {
         const next = event.relatedTarget as Node | null

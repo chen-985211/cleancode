@@ -543,3 +543,44 @@ it('uses short draggable thumbs without moving either list when overflow changes
   await list.locator('.sidebar-scrollbar__thumb').waitFor({ state: 'hidden' })
   expect((await row.boundingBox())!.width).toBe(width)
 })
+
+it.each(['light', 'dark'] as const)(
+  'opens sidebar menus at the pointer with a common action size in %s',
+  async (theme) => {
+    const { page } = await mountSidebar(3, '树状', theme, 1)
+    const sidebar = page.locator('#project-sidebar')
+    const row = sidebar.locator('.project-card__select').first()
+    const branch = sidebar.locator('.default-branch-selector__toggle').first()
+    const sizes = new Set<number>()
+    for (const [trigger, name, button] of [
+      [sidebar.getByRole('button', { name: '项目样式' }), 'style', 'left'],
+      [row, 'project', 'right'],
+      [sidebar.locator('.project-card__actions').first(), 'more', 'left'],
+      [branch, 'branches', 'left']
+    ] as const) {
+      await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+      const origin = (await trigger.boundingBox())!
+      const position = { x: Math.floor(origin.x) + 9, y: Math.floor(origin.y) + 10 }
+      await page.mouse.click(position.x, position.y, { button })
+      const surface = page.locator('.sidebar-popover')
+      await surface.waitFor()
+      const box = await surface.evaluate((el: HTMLElement) => ({
+        x: el.offsetLeft,
+        y: el.offsetTop
+      }))
+      expect(box).toEqual(position)
+      await page.locator('.sidebar-popover[data-surface-motion-state="open"]').waitFor()
+      const option = surface.locator('button:enabled').first()
+      sizes.add(await option.evaluate((el) => el.clientHeight))
+      await page.screenshot({
+        path: output + '/menu-' + name + '-' + theme + '.png',
+        clip: { x: 0, y: 0, width: 600, height: 600 },
+        scale: 'css'
+      })
+      await page.keyboard.press('Escape')
+      await trigger.and(page.locator(':focus')).waitFor()
+    }
+    expect(sizes.size).toBe(1)
+  },
+  30_000
+)

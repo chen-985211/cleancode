@@ -197,7 +197,7 @@
 }
 
 .sidebar-empty button:hover,
-.sidebar-popover button:hover,
+.sidebar-popover button:hover:enabled,
 .sidebar-popover button:focus-visible {
   background: var(--cc-sidebar-hover);
   color: var(--cc-foreground);
@@ -332,46 +332,81 @@
   position: fixed;
   flex-direction: column;
   z-index: 201;
-  width: min(240px, calc(100vw - 16px));
+  width: min(196px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   padding: 5px;
   border: 1px solid var(--cc-divider);
-  border-radius: calc(12px * var(--cc-corner-radius-scale));
+  border-radius: calc(11px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   background: var(--cc-surface-raised);
-  box-shadow: var(--cc-shadow-floating);
+  box-shadow:
+    inset 0 1px var(--cc-highlight-inset),
+    var(--cc-shadow-xs),
+    var(--cc-shadow);
   color: var(--cc-foreground);
   overflow: auto;
   overscroll-behavior: contain;
 }
 
-.sidebar-popover:has([role='menuitemradio']) {
-  width: 176px;
+.sidebar-popover[role='dialog'] {
+  width: min(248px, calc(100vw - 16px));
+}
+
+.sidebar-popover:has([role='menuitemradio']),
+.sidebar-popover.workspace-row-menu {
+  width: min(172px, calc(100vw - 16px));
 }
 
 .sidebar-popover__label,
 .sidebar-popover [role='status'] {
   display: block;
-  min-height: 25px;
-  padding: 6px 9px 3px;
-  font-size: 11.5px;
+  flex: none;
+  min-height: 24px;
+  padding: 5px 9px 4px;
+  font-size: calc(12px + var(--ui-step, 0px));
+  font-weight: 500;
   color: var(--cc-muted);
 }
 
 .sidebar-popover button {
   flex: none;
   width: 100%;
-  gap: 10px;
-  min-height: 34px;
-  padding: 0 9px;
-  font-size: 13px;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 9px;
+  font-size: calc(13.5px + var(--ui-step, 0px));
+  font-weight: 450;
+  line-height: 1.35;
   color: var(--cc-foreground);
+  transition: background-color var(--cc-motion-duration-press) var(--cc-easing-standard);
+}
+
+.sidebar-popover button:disabled {
+  color: var(--cc-muted);
+  cursor: default;
+}
+
+.sidebar-popover button[aria-current='true'] {
+  background: var(--cc-sidebar-selection);
+  font-weight: 560;
+}
+
+.sidebar-popover button[aria-current='true']:hover:enabled {
+  background: var(--cc-sidebar-selection-hover);
 }
 
 .sidebar-popover button svg,
 .sidebar-popover__search svg {
   color: var(--cc-muted-strong);
   flex: none;
+}
+
+.sidebar-popover [role='menuitemradio'] {
+  justify-content: space-between;
+}
+
+.sidebar-popover [role='menuitemradio'] svg {
+  order: 1;
 }
 
 .sidebar-popover__results {
@@ -388,7 +423,12 @@
   align-items: center;
   padding: 0 8px;
   gap: 7px;
-  border-bottom: 1px solid var(--cc-divider);
+  border: 1px solid transparent;
+  border-radius: calc(7px * var(--cc-corner-radius-scale));
+  corner-shape: var(--cc-corner-shape);
+  background: var(--cc-chrome);
+  color: var(--cc-muted);
+  margin-bottom: 4px;
 }
 
 .sidebar-popover__search input {
@@ -404,7 +444,7 @@
 }
 
 .sidebar-popover__search:focus-within {
-  border-color: var(--cc-ring);
+  border-color: var(--cc-border);
 }
 
 :is(

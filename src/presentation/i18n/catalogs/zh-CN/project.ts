@@ -228,7 +228,6 @@ export const zhCNProjectMessages = {
   'sidebar.pin': '置顶',
   'sidebar.unpin': '取消置顶',
   'sidebar.removeProjectFromList': '从列表移除…',
-  'sidebar.openCanvas': '打开画布',
   'sidebar.expandSessions': '展开会话',
   'sidebar.collapseSessions': '收起会话',
   'sidebar.noProjects': '暂无项目',

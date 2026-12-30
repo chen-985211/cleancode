@@ -14,6 +14,7 @@ import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
+import { useSidebarPopup } from '../view-models/useSidebarPopoverPosition'
 import { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
 import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { BranchWorkspaceForm } from './BranchWorkspaceForm'
@@ -142,7 +143,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   const { t } = useI18n()
   const { id, name, directory } = workbench.project
   const isPinned = pinned.includes(id)
-  const [popup, setPopup] = useState<'actions' | 'remove' | 'picker' | null>(null)
+  const { popup, point, setPopup } = useSidebarPopup<'actions' | 'context' | 'remove' | 'picker'>()
   const anchor = useRef<HTMLButtonElement>(null)
   const actions = useRef<HTMLButtonElement>(null)
   const form = useBranchWorkspaceForm(directory, onCreate)
@@ -161,7 +162,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   ) : null
   const trigger = tree ? anchor : triggerRef
   const close = () => setPopup(null)
-  const openActions = () => setPopup('actions')
+  const actionsOpen = popup === 'actions' || popup === 'context'
   const expand = (value: boolean) => {
     if (!value) form.close()
     tree?.setExpanded(value)
@@ -189,7 +190,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
       onContextMenu={(event) => {
         if (!event.currentTarget.contains(event.target as Node) || form.isOpen) return
         event.preventDefault()
-        openActions()
+        setPopup('context', event)
       }}
     >
       {tree && (
@@ -226,20 +227,20 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
           aria-expanded={tree ? tree.expanded : opensPicker ? popup === 'picker' : undefined}
           aria-keyshortcuts={tree ? 'Shift+F10 ArrowLeft ArrowRight' : 'Shift+F10'}
           onPointerDown={tree?.onPointerDown}
-          onClick={() => {
+          onClick={(event) => {
             if (popup) {
               close()
               return
             }
             if (tree) expand(!tree.expanded)
             else if (form.isOpen) form.dismiss()
-            else if (opensPicker) setPopup('picker')
+            else if (opensPicker) setPopup('picker', event)
             else picker?.onSelect(workbench)
           }}
           onKeyDown={(event) => {
             if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
               event.preventDefault()
-              openActions()
+              setPopup('context')
             } else if (tree && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
               event.preventDefault()
               expand(event.key === 'ArrowRight')
@@ -280,9 +281,15 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
               ref={actions}
               className="project-card__actions icon-button"
               aria-label={label}
-              aria-expanded={popup === 'actions'}
+              aria-expanded={actionsOpen}
               aria-haspopup="menu"
-              onClick={() => (popup === 'actions' ? close() : openActions())}
+              onClick={(event) => (actionsOpen ? close() : setPopup('actions', event))}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  setPopup('actions')
+                }
+              }}
             >
               <ProjectSidebarIcon name="more" />
             </button>
@@ -292,6 +299,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
       {picker && current && (
         <SidebarPopover
           anchor={trigger}
+          point={point}
           open={popup === 'picker'}
           label={t('sidebar.switchProject')}
           searchable
@@ -310,9 +318,10 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
         </SidebarPopover>
       )}
       <SidebarPopover
-        anchor={tree ? actions : trigger}
-        align={tree ? 'end' : 'start'}
-        open={popup === 'actions'}
+        anchor={popup === 'actions' ? actions : trigger}
+        align={popup === 'actions' ? 'end' : 'start'}
+        point={point}
+        open={actionsOpen}
         label={label}
         onClose={close}
       >

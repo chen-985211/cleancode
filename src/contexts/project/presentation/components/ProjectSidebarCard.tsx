@@ -151,7 +151,6 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
                       highlighted={present && workspaceId === currentWorkspaceId}
                       archiving={archiving || !present}
                       interactive={open && present}
-                      tree={tree}
                       sessionsOpen={items?.length ? show : undefined}
                       onToggleSessions={(visible) => setSessionsVisible(workspaceId, visible)}
                       onSelect={() => onSelectWorkspace(workbench, workspaceId)}

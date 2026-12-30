@@ -113,26 +113,6 @@
   color: var(--cc-sidebar-selection-foreground);
 }
 
-.workspace-row-menu [role='separator'] {
-  height: 1px;
-  flex: none;
-  margin: 4px;
-  background: var(--cc-divider);
-}
-
-.workspace-row-menu__scope {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-  padding-block: 5px;
-}
-
-.workspace-row-menu__scope > :last-child {
-  font-size: 11.5px;
-  color: var(--cc-muted);
-}
-
 .project-sidebar-confirmation-dialog__backdrop {
   position: fixed;
   inset: 0;
