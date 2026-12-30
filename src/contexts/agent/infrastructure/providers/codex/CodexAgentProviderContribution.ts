@@ -319,27 +319,35 @@ class CodexLaunchPlanner implements AgentLaunchPlanner {
     const resumeArgs = command.providerSessionRef
       ? this.options.resume.createResumeArgs(command.providerSessionRef)
       : []
-    const discardProviderSessionRef =
-      command.providerSessionRef !== undefined &&
-      (await this.options.inspectThread({
-        appServerArgs: [...this.options.baseArgs, ...(command.launchProfile?.arguments ?? [])],
-        environment: command.launchProfile?.environment ?? {},
-        executable,
-        threadId: resumeArgs[1]!,
-        onTitle: (title) => command.onConversationTitle?.(command.providerSessionRef!, title),
-        workspaceDirectory: command.workspaceDirectory
-      })) === 'missing'
+    const ref = command.providerSessionRef
     let identify: ((threadId: string) => void) | undefined
-    const telemetry = await this.options.telemetry.prepareForExecutable(
-      {
-        ...command,
-        onProviderSessionIdentified: (ref) => {
-          command.onProviderSessionIdentified(ref)
-          identify?.(ref.value)
-        }
-      },
-      executable
-    )
+    // Both probes are launch-local. Let both settle before returning or disposing
+    // the reporter, even if the other probe fails during preparation.
+    const [inspection, preparation] = await Promise.allSettled([
+      ref &&
+        this.options.inspectThread({
+          appServerArgs: [...this.options.baseArgs, ...(command.launchProfile?.arguments ?? [])],
+          environment: command.launchProfile?.environment ?? {},
+          executable,
+          threadId: resumeArgs[1]!,
+          onTitle: (title) => command.onConversationTitle?.(ref, title),
+          workspaceDirectory: command.workspaceDirectory
+        }),
+      this.options.telemetry.prepareForExecutable(
+        {
+          ...command,
+          onProviderSessionIdentified: (ref) => {
+            command.onProviderSessionIdentified(ref)
+            identify?.(ref.value)
+          }
+        },
+        executable
+      )
+    ])
+    if (inspection.status === 'rejected') throw inspection.reason
+    if (preparation.status === 'rejected') throw preparation.reason
+    const discardProviderSessionRef = inspection.value === 'missing'
+    const telemetry = preparation.value
     const capability = command.cleancodeMcp
       ? await this.options.cleancodeCapability.inject({
           ...command.cleancodeMcp,
