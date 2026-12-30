@@ -45,7 +45,7 @@ export class AgentProviderLaunchCoordinator {
   async launch(session: ManagedAgentSession, refresh = true): Promise<void> {
     await validateManagedAgentRuntimeScope(session, this.scopeValidation)
     await disposeAgentLaunchArtifacts(session)
-    await this.persistence.waitForIdle()
+    await this.persistence.settleSession(session)
     const providerLaunchGeneration = ++session.providerLaunchGeneration
     const processSessionId = session.sessionId
     if (!canLaunchAgentProvider(session, processSessionId)) return

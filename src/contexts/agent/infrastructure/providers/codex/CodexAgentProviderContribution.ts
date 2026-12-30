@@ -330,7 +330,9 @@ class CodexLaunchPlanner implements AgentLaunchPlanner {
           environment: command.launchProfile?.environment ?? {},
           executable,
           threadId: resumeArgs[1]!,
-          onTitle: (title) => command.onConversationTitle?.(ref, title),
+          ...(command.onConversationTitle && {
+            onTitle: (title) => command.onConversationTitle?.(ref, title)
+          }),
           workspaceDirectory: command.workspaceDirectory
         }),
       this.options.telemetry.prepareForExecutable(

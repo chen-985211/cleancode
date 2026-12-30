@@ -16,15 +16,37 @@ import {
 } from '../../../fixtures/agentTerminalRuntime'
 
 describe('Agent Provider session following', () => {
+  const ref = {
+    formatVersion: 1,
+    kind: 'codex-thread',
+    value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
+  }
+
+  it('does not block a different Agent launch on a slow title update', async () => {
+    const repository = new RecordingAgentSessionRepository()
+    const pending = createDeferred()
+    const save = vi.spyOn(repository, 'saveConversationTitle').mockReturnValueOnce(pending.promise)
+    const providers = new RecordingAgentProviderRegistry()
+    const service = createSessionService(providers, repository)
+    try {
+      await attachAgent(service, 'agent-1')
+      const launch = providers.launchCommands[0]!
+      launch.onProviderSessionIdentified(ref)
+      launch.onConversationTitle?.(ref, '新标题')
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      const opened = attachAgent(service, 'agent-2')
+      await vi.waitFor(() => expect(providers.launchCommands).toHaveLength(2))
+      expect((await opened).agentId).toBe('agent-2')
+    } finally {
+      pending.resolve()
+      await service.disposeAll()
+    }
+  })
+
   it('follows the latest bound title across relaunch, ignores stale reports and clears on conversation change', async () => {
     const repository = new RecordingAgentSessionRepository()
     const providers = new RecordingAgentProviderRegistry()
     const service = createSessionService(providers, repository)
-    const ref = {
-      formatVersion: 1,
-      kind: 'codex-thread',
-      value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-    }
     const other = { ...ref, value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e55' }
     const saved = () => repository.findAgent('project-1', 'main', 'agent-1')
     await attachAgent(service, 'agent-1')
@@ -63,11 +85,6 @@ describe('Agent Provider session following', () => {
     const runtime = new RecordingAgentTerminalRuntime()
     const service = createSessionService(providers, repository, runtime)
     await attachAgent(service, 'agent-1')
-    const ref = {
-      formatVersion: 1,
-      kind: 'codex-thread',
-      value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-    }
     providers.launchCommands[0]!.onProviderSessionIdentified(ref)
     const report = runtime.launches[0]!.plan.onTerminalTitleChanged
     report?.('✳ 优化列表')
@@ -151,11 +168,6 @@ describe('Agent Provider session following', () => {
     const service = createSessionService(providers, repository)
     await attachAgent(service, 'agent-1')
     vi.spyOn(repository, 'save').mockRejectedValueOnce(new Error('disk unavailable'))
-    const ref = {
-      formatVersion: 1,
-      kind: 'codex-thread',
-      value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-    }
     providers.launchCommands[0]!.onProviderSessionIdentified(ref)
     await vi.waitFor(async () =>
       expect((await attachAgent(service, 'agent-1')).runtime.binding.status).toBe(
@@ -451,11 +463,6 @@ describe('Agent Provider session following', () => {
     const repository = new RecordingAgentSessionRepository()
     const firstProviders = new RecordingAgentProviderRegistry()
     await attachAgent(createSessionService(firstProviders, repository), 'agent-1')
-    const ref = {
-      formatVersion: 1,
-      kind: 'codex-thread',
-      value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-    }
     firstProviders.launchCommands[0]!.onProviderSessionIdentified(ref)
     await vi.waitFor(async () => {
       expect(

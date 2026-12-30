@@ -125,13 +125,19 @@ export class AgentProviderSessionPersistenceCoordinator {
     this.persist(session, lane.latestSessionRef, generation, directory)
   }
 
+  // A replacement launch only depends on its own previous reports. Shutdown
+  // still waits for all sessions, including best-effort title updates.
+  async settleSession(session: ManagedAgentSession): Promise<void> {
+    await this.lanes.get(session)?.tail
+  }
+
   async waitForIdle(): Promise<void> {
     while (this.pending.size > 0) await Promise.all([...this.pending])
   }
 
   async discardProviderSessionRef(session: ManagedAgentSession): Promise<void> {
     this.persist(session, null, session.providerLaunchGeneration)
-    await this.lanes.get(session)?.tail
+    await this.settleSession(session)
     if (session.runtime.binding.status === 'persistence_failed') {
       throw createAgentError(
         'AGENT_SESSION_INVALID',
@@ -143,7 +149,7 @@ export class AgentProviderSessionPersistenceCoordinator {
   }
 
   async clear(session: ManagedAgentSession): Promise<void> {
-    await this.lanes.get(session)?.tail
+    await this.settleSession(session)
     if (session.shouldPersist) await this.repository.delete(session.scope)
     this.lanes.delete(session)
     session.providerSessionRef = null
