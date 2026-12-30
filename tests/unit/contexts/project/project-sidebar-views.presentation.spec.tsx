@@ -10,6 +10,11 @@ const workbenches = ['alpha', longName, 'tools', 'cli', 'another', 'last'].map((
 )
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const menuItem = (name: string | RegExp) => screen.getByRole('menuitem', { name })
+function openSessions() {
+  fireEvent.click(screen.getByRole('radio', { name: '会话' }))
+  return screen.getByRole('region', { name: '会话' })
+}
+
 function changeStyle(name: string) {
   fireEvent.click(button('项目样式'))
   fireEvent.click(screen.getByRole('menuitemradio', { name }))
@@ -132,8 +137,7 @@ describe('sidebar project and session views', () => {
     rerender(<ProjectSidebar {...props} currentWorkbench={workbenches[2]} />)
     expect(button(/tools.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
     expect(measure).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
-    expect(screen.getByRole('region', { name: '会话' })).toBeVisible()
+    expect(openSessions()).toBeVisible()
   })
 
   it('does not rebuild workspaces or visible Agent rows for pending project feedback', async () => {
@@ -355,10 +359,9 @@ describe('sidebar project and session views', () => {
     expect(button('Four0')).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByRole('button', { name: /展开另外|^收起$/ })).toBeNull()
     expect(screen.getAllByTestId('provider')).toHaveLength(4)
-    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
+    const list = openSessions()
     expect(screen.queryByRole('heading', { name: '工作区' })).toBeNull()
     expect(screen.queryByRole('button', { name: '添加项目' })).toBeNull()
-    const list = screen.getByRole('region', { name: '会话' })
     expect(within(list).getAllByTestId('provider')).toHaveLength(8)
     const row = within(list).getByRole('button', { name: /Two1.*main/ })
     expect(row.textContent).toBe('Two1')
@@ -385,8 +388,7 @@ describe('sidebar project and session views', () => {
     }))
     const sessions = { ...props.sessions, items }
     rerender(<ProjectSidebar {...props} sessions={{ ...sessions, loading: true }} />)
-    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
-    const list = screen.getByRole('region', { name: '会话' })
+    const list = openSessions()
     const last = list.querySelectorAll('button')[119]!
     expect(last).toHaveTextContent('Transcript 119')
     readProvider.mockClear()
@@ -401,8 +403,7 @@ describe('sidebar project and session views', () => {
     fireEvent.click(screen.getByRole('radio', { name: '项目' }))
     fireEvent.transitionEnd(list)
     expect(screen.queryByRole('region', { name: '会话' })).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
-    const reopened = screen.getByRole('region', { name: '会话' })
+    const reopened = openSessions()
     expect(reopened.querySelectorAll('button')[119]).toBe(last)
     expect(readProvider).not.toHaveBeenCalled()
     fireEvent.click(last)
@@ -577,21 +578,29 @@ describe('sidebar project and session views', () => {
     expect(screen.getByRole('textbox', { name: '分支名称' })).toHaveFocus()
   })
 
-  it('preserves source order in the full workspace list while history puts visits first', () => {
-    const { props, rerender } = setup()
-    const names = () =>
-      [...document.querySelectorAll('.workspace-sessions .sidebar-session')].map(
-        (node) => node.textContent
-      )
-    expect(names()).toEqual(['One0', 'Two0', 'Three0', 'Four0'])
+  it('keeps browsing in place and promotes only completed Agents in Sessions', () => {
+    const { props, rerender, unmount } = setup()
+    const workspace = () => document.querySelector('.workspace-sessions')
+    expect(workspace()).toHaveTextContent('One0Two0Three0Four0')
     expect(button('Four0')).toHaveAccessibleDescription('Codex')
+    const list = openSessions()
+    const rows = () => Array.from(list.querySelectorAll('button'), (row) => row.textContent)
+    const before = props.sessions.items.map((item) => item.name)
+    expect(rows()).toEqual(before)
+    const third = within(list).getByRole('button', { name: /Three0/ })
+    fireEvent.click(third)
     const items = props.sessions.items.map((item, index) => ({ ...item, current: index === 2 }))
     rerender(<ProjectSidebar {...props} sessions={{ ...props.sessions, items }} />)
-    expect(names()).toEqual(['One0', 'Two0', 'Three0', 'Four0'])
-    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
-    const list = screen.getByRole('region', { name: '会话' })
-    expect(within(list).getAllByRole('button')[0]).toHaveTextContent('Three0')
-    expect(within(list).getAllByRole('button')[1]).toHaveTextContent('Four0')
+    expect(rows()).toEqual(before)
+    const sessions = { ...props.sessions, items, completedKeys: [items[5]!.key] }
+    rerender(<ProjectSidebar {...props} sessions={sessions} />)
+    expect(rows()).toEqual(['Two1', ...before.filter((name) => name !== 'Two1')])
+    expect(third).toHaveAttribute('aria-current', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: '项目' }))
+    expect(workspace()).toHaveTextContent('One0Two0Three0Four0')
+    unmount()
+    setup()
+    expect(openSessions().textContent).toMatch(/^Two1One0/)
   })
 
   it('uses every registered project across layouts even with old tab slots and a reordered list', () => {

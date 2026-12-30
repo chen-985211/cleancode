@@ -1,4 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
+import { AgentActivityStore } from '../../../src/contexts/agent/presentation/view-models/agentActivityStore'
+import { AgentActivityStoreContext } from '../../../src/contexts/agent/presentation/view-models/useAgentActivitySnapshots'
 import { createDeferred } from '../../fixtures/deferred'
 import { AgentSessionBindingStore } from '../../../src/presentation/app-shell/coordinators/agentSessionBindingStore'
 import { AgentSessionBindingContext } from '../../../src/presentation/app-shell/coordinators/agentSessionBindingContext'
@@ -42,6 +44,56 @@ describe('sidebar session projection', () => {
   const original = window.cleancode
   afterEach(() => {
     window.cleancode = original
+  })
+
+  it('matches completed turns to the exact workspace without navigating or querying again', async () => {
+    const store = new AgentActivityStore()
+    const read = vi.fn().mockResolvedValue([entry])
+    const navigate = vi.fn()
+    Object.assign(window, { cleancode: { listAgentNavigation: read } })
+    const { result, rerender } = renderHook(
+      (selected: string | null) => useSidebarSessions([active], active, selected, navigate),
+      {
+        initialProps: null as string | null,
+        wrapper: ({ children }) => (
+          <AgentActivityStoreContext.Provider value={store}>
+            {children}
+          </AgentActivityStoreContext.Provider>
+        )
+      }
+    )
+    await waitFor(() => expect(result.current.items).toHaveLength(2))
+    rerender('shared')
+    expect(result.current.completedKeys).toEqual([])
+    const rows = result.current.items
+    act(() => {
+      store.recordCompletion({
+        completedAt: 100,
+        completionId: 'finished',
+        identity: {
+          invocationId: 'invoke',
+          providerId: entry.providerId,
+          terminal: {
+            projectId,
+            projectDirectory: '/tmp/app',
+            workspaceId: 'side',
+            workspaceDirectory: '/tmp/side',
+            gitBranch: 'side',
+            blockId: 'terminal',
+            owner: { kind: 'agent', id: 'shared' },
+            generation: 1,
+            sessionId: 'session',
+            runId: 'run'
+          }
+        },
+        reason: 'reported',
+        terminalRevision: 2
+      })
+    })
+    expect(result.current.completedKeys).toEqual([rows[1]!.key])
+    expect(result.current.items).toBe(rows)
+    expect(read).toHaveBeenCalledOnce()
+    expect(navigate).not.toHaveBeenCalled()
   })
 
   it('prefers the conversation title over a manual label for live and inactive Agents, without changing the canvas', async () => {

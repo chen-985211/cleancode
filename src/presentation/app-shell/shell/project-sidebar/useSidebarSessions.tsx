@@ -11,6 +11,7 @@ import type {
   AgentNavigationScope
 } from '../../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
 import { AgentProviderIcon } from '../../../../contexts/agent/presentation/components/AgentProviderIcon'
+import { AgentActivityStoreContext } from '../../../../contexts/agent/presentation/view-models/useAgentActivitySnapshots'
 import {
   useAgentProviderCatalog,
   formatProviderDisplayName
@@ -22,8 +23,8 @@ import type { AgentActivityNavigationTarget } from '../../types/agentActivityNav
 
 import { AgentSessionBindingContext } from '../../coordinators/agentSessionBindingContext'
 
-const emptyTitles = () => undefined
-const noSubscription = () => emptyTitles
+const emptySnapshot = () => undefined
+const noSubscription = () => emptySnapshot
 
 interface NavigationResult {
   readonly query: string
@@ -88,10 +89,15 @@ export function useSidebarSessions(
   navigate?: (target: AgentActivityNavigationTarget) => void
 ): SidebarSessions {
   const catalog = useAgentProviderCatalog()
+  const activity = useContext(AgentActivityStoreContext)
+  const completions = useSyncExternalStore(
+    activity?.subscribe ?? noSubscription,
+    activity?.getAgentCompletions ?? emptySnapshot
+  )
   const bindings = useContext(AgentSessionBindingContext)
   const titles = useSyncExternalStore(
     bindings?.subscribeTitles ?? noSubscription,
-    bindings?.getTitles ?? emptyTitles
+    bindings?.getTitles ?? emptySnapshot
   )
   const [result, setResult] = useState<NavigationResult | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -176,6 +182,11 @@ export function useSidebarSessions(
       new Map(targets.map(({ key, row }) => [key, row.conversationTitle]))
     )
   }, [bindings, targets])
+  const completedKeys = useMemo(() => {
+    if (!completions?.length) return []
+    const listed = new Set(targets.map(({ key }) => key))
+    return completions.map(({ key }) => key).filter((key) => listed.has(key))
+  }, [completions, targets])
   const items = useMemo(() => {
     const providers = new Map(
       catalog.status === 'ready' ? catalog.providers.map((p) => [p.id, p]) : []
@@ -203,6 +214,7 @@ export function useSidebarSessions(
   }, [catalog, currentProjectId, currentWorkspaceId, navigate, targets, selectedAgentId, titles])
   return {
     items,
+    completedKeys,
     loading: !!query && result?.query !== query,
     failed: !!query && result?.query === query && result.failed,
     retry: () => {

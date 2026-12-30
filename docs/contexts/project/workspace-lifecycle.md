@@ -180,7 +180,7 @@ Issue 仓库配置与工作区引用是 Project 快照的可选字段；缺少�
 
 初始化用例由 [`PrepareWorkspaceInitializationUseCase`](../../../src/contexts/project/application/use-cases/PrepareWorkspaceInitializationUseCase.ts) 和 [`InitializeWorkspaceContentUseCase`](../../../src/contexts/project/application/use-cases/InitializeWorkspaceContentUseCase.ts) 实现，跨上下文适配在 [`workspaceInitializationRuntime`](../../../src/platform/electron-main/workspaceInitializationRuntime.ts) 中装配。
 
-侧栏的样式、项目置顶顺序、最近访问的项目和会话访问记录属于本机展示偏好。三种样式的项目集合都来自同一份已加载的登记列表，本机偏好不筛减项目。展示时按已加载的项目、工作区和 Agent 身份匹配。置顶和置顶组内拖动不改变 `ProjectRegistry` 的登记顺序或当前工作区。未置顶项目排序仍通过登记簿提交。
+侧栏的样式、项目置顶顺序、最近访问的项目和会话排列顺序属于本机展示偏好。会话沿用已有顺序，之后仅按 Agent 的新一轮完成情况前移。排序偏好只保存最近 100 个会话身份，不保存完成事件、时间或对话内容。三种样式的项目集合都来自同一份已加载的登记列表，本机偏好不筛减项目。展示时按已加载的项目、工作区和 Agent 身份匹配。置顶和置顶组内拖动不改变 `ProjectRegistry` 的登记顺序或当前工作区。未置顶项目排序仍通过登记簿提交。
 
 项目启动恢复由 `RestoreRememberedProjectsUseCase` 编排，`ProjectRegistry.recoverCurrentProject` 决定保留当前可加载项目、回退首个可加载登记项或清空选择。Project 拥有 `RememberedProjectLoadPort`，Platform 适配器只加载其他上下文内容并组装工作台投影。外部加载不持有登记簿事务；最终使用与显式选择共用的协调器重新读取登记簿，保留期间发生的新选择，并过滤已经移除的项目。只读项目查询通过 `FindProjectByDirectoryUseCase` 返回 DTO，不创建项目或修改登记簿。
 

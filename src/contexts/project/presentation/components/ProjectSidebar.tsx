@@ -104,7 +104,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   }, [])
   const intentTarget = useRef<((createWorkspace: boolean) => void) | null>(null)
   const current = currentWorkbench?.project.id
-  const prefs = useProjectSidebarPreferences(workbenches, current, sessions?.items ?? [])
+  const prefs = useProjectSidebarPreferences(workbenches, current, sessions)
   const { style, pinned, ordered, recent, history } = prefs
   const tree = style === 'tree'
   const active = workbenches.find((item) => item.project.id === current) ?? workbenches[0]

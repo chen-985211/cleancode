@@ -14,6 +14,7 @@ export interface SidebarSession {
 
 export interface SidebarSessions {
   readonly items: readonly SidebarSession[]
+  readonly completedKeys?: readonly string[]
   readonly loading: boolean
   readonly failed: boolean
   readonly retry: () => void

@@ -248,6 +248,40 @@ describe('AgentActivityStore', () => {
     ).toBeNull()
   })
 
+  it('ranks only accepted Agent turns by completion time, even when output settles out of order', () => {
+    const store = new AgentActivityStore()
+    const terminal = (workspaceId: string) =>
+      createTerminal({ workspaceId, owner: { kind: 'agent', id: 'shared' } })
+    const finish = (workspaceId: string, completedAt: number, completionId: string) => {
+      const event = createCompletion({ completionId, terminalRevision: 2 })
+      store.recordCompletion({
+        ...event,
+        completedAt,
+        identity: { ...event.identity, terminal: terminal(workspaceId) }
+      })
+    }
+    const keys = () => store.getAgentCompletions().map(({ key }) => JSON.parse(key)[1])
+    store.establishBaseline([
+      { ...createSnapshot({ revision: 1, status: 'idle' }), terminal: terminal('first') }
+    ])
+    store.recordCompletion(createCompletion({ completionId: 'block', terminalRevision: 2 }))
+    expect(keys()).toEqual([])
+    finish('second', 200, 'newer')
+    finish('first', 100, 'delayed')
+    expect(keys()).toEqual(['second', 'first'])
+    finish('first', 300, 'next')
+    const snapshot = store.getAgentCompletions()
+    finish('second', 400, 'newer')
+    finish('first', 150, 'older')
+    store.recordActivity({
+      ...createSnapshot({ revision: 1, status: 'working' }),
+      terminal: { ...terminal('second'), generation: 2, sessionId: 'replaced' }
+    })
+    finish('second', 500, 'stale')
+    expect(store.getAgentCompletions()).toBe(snapshot)
+    expect(keys()).toEqual(['first', 'second'])
+  })
+
   it('keeps attention and independent invocation completions in separate message slots', () => {
     const store = new AgentActivityStore()
     store.establishBaseline([createSnapshot({ revision: 1, status: 'idle' })])
