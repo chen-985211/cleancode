@@ -86,15 +86,20 @@ describe('status and pane motion styles', () => {
       '.project-card:has(.branch-workspace-surface)'
     )
     const surfaceRule = readRule(branchFormStyles, '.branch-workspace-surface')
+    const above = readRule(branchFormStyles, ".branch-workspace-surface[data-side='top']")
+    const raisedSurface = readRule(
+      branchFormStyles,
+      '.branch-workspace-surface,\n.choice-select-menu.branch-workspace-base-menu'
+    )
 
     expect(owningProjectCardRule).toContain('z-index: 7;')
     expect(surfaceRule).toContain('position: absolute;')
-    expect(surfaceRule).toContain('top: 100%;')
-    expect(readRule(branchFormStyles, ".branch-workspace-surface[data-side='top']")).toContain(
-      'bottom: 100%;'
-    )
-    expect(surfaceRule).toContain('right: 28px;')
-    expect(surfaceRule).toContain('box-shadow: var(--cc-shadow-floating);')
+    expect(surfaceRule).toContain('left: 0;')
+    expect(surfaceRule).toContain('width: 100%;')
+    expect(readDeclaration(surfaceRule, 'top')).toBe('calc(100% + 4px)')
+    expect(readDeclaration(above, 'top')).toBe('auto')
+    expect(readDeclaration(above, 'bottom')).toBe(readDeclaration(surfaceRule, 'top'))
+    expect(raisedSurface).toContain('var(--cc-shadow)')
     expect(surfaceRule).toContain('var(--branch-workspace-motion-opacity, 1)')
     expect(surfaceRule).toContain('var(--branch-workspace-motion-y, 0px)')
     expect(surfaceRule).toContain('var(--branch-workspace-motion-scale, 1)')
