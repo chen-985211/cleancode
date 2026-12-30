@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 import { ProjectSidebar } from '../../../../src/contexts/project/presentation/components/ProjectSidebar'
+import { motionPreferenceStore } from '../../../../src/presentation/shared/motion/motionPreference'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 
 describe('project sidebar hover and disclosure motion', () => {
@@ -35,6 +36,36 @@ describe('project sidebar hover and disclosure motion', () => {
       const { rerender } = render(<ProjectSidebar {...props} />)
       rerender(<ProjectSidebar {...props} currentWorkbench={props.workbenches[1]} />)
       expect(measure).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([false, true])(
+    'only introduces a changed, visible project style (reduced motion: %s)',
+    (reduced) => {
+      vi.spyOn(motionPreferenceStore, 'getSnapshot').mockReturnValue(reduced)
+      const props = createProps()
+      const { rerender } = render(<ProjectSidebar {...props} />)
+      const panel = document.getElementById('sidebar-projects')!
+      const choose = (name: string) => {
+        fireEvent.click(screen.getByRole('button', { name: '项目样式' }))
+        fireEvent.click(screen.getByRole('menuitemradio', { name }))
+      }
+      expect(panel).not.toHaveAttribute('data-style-enter')
+      choose('树状')
+      expect(panel).not.toHaveAttribute('data-style-enter')
+      choose('下拉框')
+      expect(panel).toHaveAttribute('data-style', 'dropdown')
+      expect(panel.hasAttribute('data-style-enter')).toBe(!reduced)
+      fireEvent.animationEnd(panel.querySelector('button')!)
+      expect(panel.hasAttribute('data-style-enter')).toBe(!reduced)
+      fireEvent.animationEnd(panel)
+      rerender(<ProjectSidebar {...props} currentWorkbench={props.workbenches[1]} />)
+      expect(panel).not.toHaveAttribute('data-style-enter')
+      fireEvent.click(screen.getByRole('radio', { name: '会话' }))
+      choose('标签')
+      expect(panel).toHaveAttribute('data-style', 'tabs')
+      expect(panel).not.toHaveAttribute('data-style-enter')
+      expect(props.onSelectWorkspace).not.toHaveBeenCalled()
     }
   )
 

@@ -126,6 +126,97 @@ it.each([
   30_000
 )
 
+it('eases between wrapped tabs, dropdown and tree without moving the header or deferring input', async () => {
+  const { page, baseUrl } = host
+  const query = new URLSearchParams({ projects: '6', sessions: '2' })
+  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
+  await selectProjectStyle(page, '标签')
+  const trigger = page.getByRole('button', { name: '项目样式' })
+  const panel = page.locator('#sidebar-projects')
+  const header = page.locator('.project-sidebar__section-header')
+  const bounds = await header.boundingBox()
+  for (const [option, style] of [
+    ['下拉框', 'dropdown'],
+    ['树状', 'tree'],
+    ['标签', 'tabs']
+  ] as const) {
+    await trigger.click()
+    const item = page.getByRole('menuitemradio', { name: option })
+    const change = await item.evaluate(async (button: HTMLElement) => {
+      const panel = document.getElementById('sidebar-projects')!
+      button.click()
+      await Promise.resolve()
+      const animation = panel
+        .getAnimations({ subtree: true })
+        .find((a) => a instanceof CSSAnimation && a.animationName === 'project-style-enter')
+      if (!animation) return null
+      animation.pause()
+      animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2
+      const opacity = Number(getComputedStyle(panel, '::after').opacity)
+      const target = panel.querySelector('button')!
+      const rect = target.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      const state = {
+        opacity,
+        interactive: target.contains(hit),
+        style: panel.dataset.style,
+        listOpacity: getComputedStyle(panel).opacity
+      }
+      animation.play()
+      await animation.finished
+      const final = target.getBoundingClientRect()
+      return { ...state, steady: final.x === rect.x && final.y === rect.y }
+    })
+    expect(change).toMatchObject({ interactive: true, steady: true, style, listOpacity: '1' })
+    expect(change!.opacity).toBeGreaterThan(0)
+    expect(change!.opacity).toBeLessThan(1)
+    await page.locator('#sidebar-projects[data-style-enter]').waitFor({ state: 'detached' })
+    expect(await panel.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none')
+    expect(await header.boundingBox()).toEqual(bounds)
+    expect(await trigger.evaluate((element) => document.activeElement === element)).toBe(true)
+  }
+}, 30_000)
+
+it('continues from the visible project list on a second style choice instead of flashing again', async () => {
+  const { page, baseUrl } = host
+  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=3')
+  await selectProjectStyle(page, '标签')
+  const trigger = page.getByRole('button', { name: '项目样式' })
+  await trigger.click()
+  const result = await page
+    .getByRole('menuitemradio', { name: '树状' })
+    .evaluate(async (button: HTMLElement) => {
+      const panel = document.getElementById('sidebar-projects')!
+      const menu = document.querySelector<HTMLButtonElement>('.project-sidebar__device button')!
+      button.click()
+      await Promise.resolve()
+      const transitions = () =>
+        panel
+          .getAnimations({ subtree: true })
+          .filter((a) => a instanceof CSSAnimation && a.animationName === 'project-style-enter')
+      const animation = transitions()[0]
+      animation.pause()
+      animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2
+      const before = Number(getComputedStyle(panel, '::after').opacity)
+      menu.click()
+      await Promise.resolve()
+      const dropdown = Array.from(
+        document.querySelectorAll<HTMLElement>('[role=menuitemradio]')
+      ).find((option) => option.textContent?.includes('下拉框'))!
+      dropdown.click()
+      await Promise.resolve()
+      const after = Number(getComputedStyle(panel, '::after').opacity)
+      const active = transitions()
+      active.forEach((effect) => effect.finish())
+      return { before, after, style: panel.dataset.style, count: active.length }
+    })
+  expect(result.style).toBe('dropdown')
+  expect(result.count).toBe(1)
+  expect(result.before).toBeGreaterThan(0)
+  expect(result.before).toBeLessThan(1)
+  expect(result.after).toBeCloseTo(result.before)
+}, 30_000)
+
 it('enlarges only the project tab pin and keeps it visible beside long names', async () => {
   const { page, baseUrl } = host
   const query = new URLSearchParams({ projects: '1', projectName: 'long-project-name-'.repeat(3) })

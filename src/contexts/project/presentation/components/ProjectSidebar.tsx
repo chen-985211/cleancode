@@ -11,6 +11,7 @@ import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { useProjectSidebarHoverMotion } from '../motion/useProjectSidebarHoverMotion'
+import { useProjectStyleMotion } from '../motion/useProjectStyleMotion'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
 import { useProjectSidebarPreferences } from '../view-models/useProjectSidebarPreferences'
@@ -108,6 +109,9 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   const { style, pinned, ordered, recent, history } = prefs
   const tree = style === 'tree'
   const active = workbenches.find((item) => item.project.id === current) ?? workbenches[0]
+  const projectPanel = useProjectStyleMotion(
+    projectsOpen && active && !isCollapsed && !reducedMotion ? style : null
+  )
   const cards = tree ? ordered : active ? [active] : []
   const projectSwitchRef = useRef<HTMLDivElement>(null)
   const pendingProjectFocus = useRef<string | null>(null)
@@ -291,6 +295,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
         <div className="project-sidebar__views" data-reduced-motion={reducedMotion || undefined}>
           <div
             id="sidebar-projects"
+            ref={projectPanel}
             className="project-sidebar__projects"
             data-style={style}
             aria-hidden={!projectsOpen || undefined}
