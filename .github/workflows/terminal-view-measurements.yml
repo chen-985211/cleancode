@@ -9,6 +9,14 @@ on:
       - 'src/contexts/run/presentation/terminal-surface/**'
       - 'src/platform/electron-main/resource-pressure/**'
       - 'tests/unit/platform/memory-pressure.spec.ts'
+      - 'tests/unit/platform/window-memory-pressure.spec.ts'
+      - 'tests/unit/contexts/run/run.terminal-runtime-viewport.*.presentation.spec.tsx'
+      - 'tests/unit/contexts/run/run.terminal-xterm-workload-target.presentation.spec.ts'
+      - 'tests/unit/contexts/run/run.terminal-renderer-controller.spec.ts'
+      - 'tests/unit/contexts/run/run.terminal-surface-registry.presentation.spec.ts'
+      - 'tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts'
+      - 'tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts'
+      - 'tests/contract/platform/memory-pressure-preload.spec.ts'
       - 'tests/e2e/project-sidebar.e2e.spec.ts'
   workflow_dispatch:
 
@@ -73,10 +81,19 @@ jobs:
           node -e "const p = require('node:path'); require('node:fs').symlinkSync(p.resolve('node_modules'), p.join(process.env.RUNNER_TEMP, 'baseline', 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')"
           (cd "$baseline" && pnpm exec electron-vite build)
           pnpm build
-      - name: Native pressure readings and retention policy
+      - name: Native pressure readings, retention and viewport diagnostics
         shell: bash
         run: |
-          pnpm exec vitest run --config vitest.unit.config.ts tests/unit/platform/memory-pressure.spec.ts tests/unit/platform/window-memory-pressure.spec.ts tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts
+          pnpm exec vitest run --config vitest.unit.config.ts \
+            tests/unit/platform/memory-pressure.spec.ts \
+            tests/unit/platform/window-memory-pressure.spec.ts \
+            tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts \
+            tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts \
+            tests/unit/contexts/run/run.terminal-renderer-controller.spec.ts \
+            tests/unit/contexts/run/run.terminal-surface-registry.presentation.spec.ts \
+            tests/unit/contexts/run/run.terminal-runtime-viewport.interaction.presentation.spec.tsx \
+            tests/unit/contexts/run/run.terminal-runtime-viewport.daily-interactions.presentation.spec.tsx \
+            tests/unit/contexts/run/run.terminal-xterm-workload-target.presentation.spec.ts
           pnpm exec vitest run --environment node tests/contract/platform/memory-pressure-preload.spec.ts
       - name: Verify eviction, session identity and input in Electron
         shell: bash

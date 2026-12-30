@@ -6,6 +6,7 @@ const xtermState = vi.hoisted(() => ({
   fitDimensions: [] as Array<{ readonly columns: number; readonly rows: number }>,
   render: null as ((event: { start: number; end: number }) => void) | null,
   terminals: [] as Array<{
+    readonly buffer: { normal: { length: number } }
     readonly loadAddon: ReturnType<typeof vi.fn>
     readonly processOsc: (code: number, data: string) => boolean
     readonly write: ReturnType<typeof vi.fn>
@@ -17,7 +18,6 @@ vi.mock('@xterm/xterm', () => ({
     private readonly oscHandlers = new Map<number, (data: string) => boolean>()
     private dataListener: ((data: string) => void) | null = null
     readonly attachCustomKeyEventHandler = vi.fn()
-    readonly buffer = { active: { getLine: vi.fn() } }
     readonly dispose = vi.fn()
     readonly focus = vi.fn()
     readonly getSelection = vi.fn(() => '')
@@ -72,6 +72,10 @@ vi.mock('@xterm/xterm', () => ({
     cols = 80
     element: HTMLElement | undefined
     rows = 24
+    readonly buffer = {
+      active: { getLine: vi.fn(), length: this.rows },
+      normal: { length: this.rows }
+    }
 
     constructor(options: Record<string, unknown>) {
       this.options = options
@@ -375,6 +379,15 @@ describe('terminal xterm workload target', () => {
     expect(terminal.write).not.toHaveBeenCalled()
     await surface.restore({ ...createTerminalSnapshot(), sequence: 1, content: 'new output' })
     expect(terminal.write).toHaveBeenCalledWith('new output', expect.any(Function))
+    surface.dispose()
+  })
+
+  it('charges the full normal buffer when the active screen only contains visible rows', () => {
+    const surface = createTerminalXtermSurface('dark')
+    const terminal = xtermState.terminals[0]!
+    expect(surface.getDiagnostics().scrollbackCells).toBe(80 * 24)
+    terminal.buffer.normal.length += 1000
+    expect(surface.getDiagnostics().scrollbackCells).toBe(80 * 1024)
     surface.dispose()
   })
 
