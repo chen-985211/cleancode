@@ -1,6 +1,10 @@
 import type { TerminalSurface } from './terminalSurfaceTypes'
 import type { TerminalScrollbackRows } from '../../application/dto/TerminalRuntimeSettings'
-import { TerminalRetentionBudget, type TerminalMemoryPressure } from './terminalRetentionBudget'
+import {
+  TerminalRetentionBudget,
+  type TerminalForegroundCost,
+  type TerminalMemoryPressure
+} from './terminalRetentionBudget'
 import type { TerminalZoomRasterPriority } from './terminalZoomRasterCoordinator'
 
 export interface RetainedSurfaceLease {
@@ -41,7 +45,9 @@ export class TerminalSurfaceRetention {
   private expiry?: ReturnType<typeof setTimeout>
   private trimQueued = false
 
-  constructor(private readonly foreground: () => { bytes: number; count: number }) {}
+  constructor(
+    private readonly foreground: (promoting?: TerminalSurface) => TerminalForegroundCost
+  ) {}
 
   updateMemoryPressure(pressure: TerminalMemoryPressure, pendingAgeMs: number): void {
     this.budget.update(pressure, pendingAgeMs)
@@ -83,7 +89,7 @@ export class TerminalSurfaceRetention {
     })
   }
 
-  private trim(): void {
+  private trim(promoting?: TerminalSurface): void {
     this.clearExpiry()
     const now = Date.now()
     for (const [key, entry] of this.entries) {
@@ -110,10 +116,10 @@ export class TerminalSurfaceRetention {
         return { ...candidate, index }
       })
       .sort((a, b) => b.rank - a.rank || a.index - b.index)
-    const { releaseGraphics, victims } = this.budget.allocate(this.foreground(), ranked)
+    const { releaseGraphics, victims } = this.budget.allocate(this.foreground(promoting), ranked)
     for (const key of victims.reverse()) this.evict(key)
     for (const { key, surface } of releaseGraphics) {
-      if (!surface.releaseBackgroundGraphics?.()) this.evict(key)
+      if (!surface.releaseBackgroundGraphics?.(() => this.trim(surface))) this.evict(key)
     }
     // One deadline for the oldest expiring lease, based on when it left the
     // foreground. An incoming heartbeat never resets that age.

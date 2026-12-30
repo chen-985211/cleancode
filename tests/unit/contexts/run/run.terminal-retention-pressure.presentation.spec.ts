@@ -180,6 +180,38 @@ describe('adaptive background terminal retention', () => {
     registry.disposeAll()
   })
 
+  it('keeps existing GPU contexts on rapid returns until a returning grid actually promotes', async () => {
+    const { registry, add } = setup()
+    registry.updateMemoryPressure(normal)
+    const gpuCount = () => registry.getDiagnostics().webglSurfaceCount
+    const views = Array.from({ length: 15 }, (_, index) => {
+      const view = add(index)
+      const release = vi.fn<(reserve: () => void) => boolean>(() => {
+        view.diagnostics.rendererState = 'dom'
+        return true
+      })
+      view.surface.releaseBackgroundGraphics = release
+      view.hide()
+      return { ...view, release }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(gpuCount()).toBe(14)
+    const returning = views.find((view) => view.diagnostics.rendererState === 'dom')!
+    for (let i = 0; i < 3; i++) {
+      expect(registry.create(returning.identity, () => returning.surface).retained).toBe(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(gpuCount()).toBe(14)
+      if (i < 2) returning.hide()
+    }
+    const [reserve] = returning.release.mock.calls[0]!
+    reserve()
+    expect(gpuCount()).toBe(13)
+    returning.diagnostics.rendererState = 'webgl'
+    expect(gpuCount()).toBe(14)
+    for (const view of views) expect(view.detach).not.toHaveBeenCalled()
+    registry.disposeAll()
+  })
+
   it('trades only background graphics for live leases and bounds even lightweight views', async () => {
     const { registry, add } = setup()
     registry.updateMemoryPressure(normal)

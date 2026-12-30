@@ -122,6 +122,25 @@ it('releases background GPU contexts before terminal streams and repaints withou
   expect(before.diagnostics.surfaceCount).toBe(16)
   expect(before.diagnostics.webglSurfaceCount).toBeLessThan(16)
   expect(before.counts.detaches).toBe(0)
+  // A quick hop back should reuse the DOM grid without tearing down the other
+  // workspace's GPU contexts. A stable visit below still promotes every grid.
+  const rapid = await page.evaluate(async () => {
+    const fixture = window.agentWorkspacePresentation
+    const states = []
+    for (const workspace of ['first', 'second'] as const) {
+      fixture.select(workspace)
+      await new Promise(requestAnimationFrame)
+      const state = fixture.state()
+      states.push({ key: state.frames[0]?.key, gpu: state.diagnostics.webglSurfaceCount })
+    }
+    return states
+  })
+  expect(rapid).toEqual(
+    ['first', 'second'].map((name) => ({
+      key: expect.stringMatching(new RegExp('^' + name)),
+      gpu: before.diagnostics.webglSurfaceCount
+    }))
+  )
   for (const workspace of ['first', 'second', 'first'] as const) {
     const result = await page.evaluate(
       (target) =>

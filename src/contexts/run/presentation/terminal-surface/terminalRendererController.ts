@@ -43,7 +43,7 @@ export class TerminalRendererController {
   private terminal: TerminalRendererHost | null = null
   private isDisposed = false
   private inlineImages = false
-  private releasedForRetention = false
+  private reserveBeforePromotion?: () => void
   private resumeTimer?: ReturnType<typeof setTimeout>
   private resumeAfterPaint?: IDisposable
   private requestPromotion?: () => void
@@ -70,12 +70,12 @@ export class TerminalRendererController {
   }
 
   get hasProvisionalGrid(): boolean {
-    return this.releasedForRetention && !this.inlineImages
+    return !!this.reserveBeforePromotion && !this.inlineImages
   }
 
-  releaseBackgroundGraphics(): boolean {
+  releaseBackgroundGraphics(reserveBeforePromotion: () => void): boolean {
     if (this.isDisposed || this.currentState !== 'webgl') return false
-    this.releasedForRetention = true
+    this.reserveBeforePromotion = reserveBeforePromotion
     this.fallBackToDom()
     return true
   }
@@ -83,7 +83,7 @@ export class TerminalRendererController {
   // The DOM renderer is already usable. Only request acceleration if the
   // user stays here. The window scheduler still decides when to run it.
   resumeGraphics(notify: () => void): void {
-    if (!this.releasedForRetention || this.inlineImages || this.isDisposed) return
+    if (!this.hasProvisionalGrid || this.isDisposed) return
     this.cancelPromotion()
     this.requestPromotion = () => {
       this.promotionPending = true
@@ -98,7 +98,7 @@ export class TerminalRendererController {
     this.resumeAfterPaint = undefined
     this.requestPromotion = undefined
     this.promotionPending = false
-    if (this.releasedForRetention) this.activationId++
+    if (this.reserveBeforePromotion) this.activationId++
   }
 
   refreshRasterAlignment(): void {
@@ -162,6 +162,9 @@ export class TerminalRendererController {
       }
       const contextLossSubscription = addon.onContextLoss(() => this.fallBackToDom())
       try {
+        // Do not evict a working renderer while this promotion can still be
+        // cancelled. Reserve and install in the same scheduler turn.
+        this.reserveBeforePromotion?.()
         terminal.loadAddon(addon)
       } catch {
         contextLossSubscription.dispose()
@@ -173,11 +176,11 @@ export class TerminalRendererController {
       this.addon = addon
       this.contextLossSubscription = contextLossSubscription
       this.setState('webgl')
-      if (this.releasedForRetention) terminal.repaintNow?.()
+      if (this.reserveBeforePromotion) terminal.repaintNow?.()
     } catch {
       // The built-in DOM renderer remains authoritative when WebGL is unavailable.
     } finally {
-      if (activationId === this.activationId) this.releasedForRetention = false
+      if (activationId === this.activationId) this.reserveBeforePromotion = undefined
     }
   }
 
@@ -185,6 +188,7 @@ export class TerminalRendererController {
     if (this.isDisposed) return
     this.isDisposed = true
     this.cancelPromotion()
+    this.reserveBeforePromotion = undefined
     this.activationId += 1
     // xterm owns installed addons. Disposing the addon first rebuilds a DOM
     // renderer even when the entire terminal is about to disappear.
@@ -216,6 +220,7 @@ export class TerminalRendererController {
     if (this.inlineImages) return
     this.inlineImages = true
     this.cancelPromotion()
+    this.reserveBeforePromotion = undefined
     this.activationId++
     this.fallBackToDom()
   }

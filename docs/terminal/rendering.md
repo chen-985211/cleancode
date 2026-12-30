@@ -175,7 +175,7 @@ Provider launch replacement 不会重置 surface 或终端模型。只有 Agent 
 
 窗口级 registry 统一管理普通终端和 Agent 的[后台保留预算](../contexts/run/terminal-session.md)。排查重载时先区分会话重连、视图重新 attach 和仅释放 WebGL 三种情况。容量裁剪在同一轮 commit 的挂载交接结束后执行，避免切出的一组终端把即将切入的一组提前淘汰。超出容量时优先保留有焦点和可见的视图，同优先级在工作区间轮流分配。热保留把 xterm 移入透明、inert、等尺寸的已连接宿主，关闭光标闪烁和交互入口，保持隐藏优先级输出调度及唯一 query 响应租约。切回在 layout effect 中重新绑定宿主，延续 viewId、buffer 和已绘制画面，不请求 snapshot；尺寸变化或尚未消费的输出通过绘制屏障收敛。淘汰才 detach，并在确认后释放 renderer、宿主和注册。隐藏流缺口/超限触发淘汰；未完成 attach/restore 的视图使用原来的有序 detach 与冷缓存路径。
 
-后台图形预算不足时，仅卸载对应的 WebGL addon，xterm 继续在原网格接收输出。切回后直接显示 DOM 画面，持续停留 300 ms 后交给窗口调度器恢复加速。快速切出取消提升。恢复时用固定版本 xterm 的同步重绘在替换 DOM 的同一帧填满画布。遇到 DEC 2026 同步输出时保留上一帧，等 xterm 提交画面后再请求加速。临时 DOM 字宽不能触发 PTY resize，恢复加速或确定使用 DOM 后才重新 fit。图片模式和真实的上下文丢失仍使用 DOM 降级。
+后台图形预算不足时，仅卸载对应的 WebGL addon，xterm 继续在原网格接收输出。切回后直接显示 DOM 画面，持续停留 300 ms 后交给窗口调度器恢复加速。切回首帧按实际使用的图形资源计算预算。调度器在插件就绪且提升仍有效时才同步腾出名额并安装插件，避免在快速轮换时反复销毁和创建上下文。恢复时用固定版本 xterm 的同步重绘在替换 DOM 的同一帧填满画布。遇到 DEC 2026 同步输出时保留上一帧，等 xterm 提交画面后再请求加速。临时 DOM 字宽不能触发 PTY resize，恢复加速或确定使用 DOM 后才重新 fit。图片模式和真实的上下文丢失仍使用 DOM 降级。
 
 真实 Electron 验证位于 `tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts`：使用生产 surface 和 registry，给历史与目标画面不同颜色，读取第一张可见 WebGL 帧逐行像素，覆盖冷创建、缓存复用、尺寸改变与 generation 替换，并验证历史阅读位置与 DOM renderer 降级。热路径重复切换并逐帧检查无空白、无恢复、原租约和首帧像素，记录首帧延迟分布；隐藏新输出与 CSI 查询使用同一实例验证。完整 worktree E2E 另外记录真实点击到终端可见的耗时与切入后的空白帧，验证真实 PTY 下的唯一响应者。计时与截图写入 `test-results/terminal-surface-presentation/`；局部挂载耗时不能冒充完整工作区耗时。单元测试补充恢复水位、持续输出、迟到回调、缓存上限、过期及 detach 交接顺序。
 

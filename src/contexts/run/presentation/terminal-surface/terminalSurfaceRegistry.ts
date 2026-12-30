@@ -45,15 +45,18 @@ type TerminalViewIdFactory = () => string
  * window-wide scheduler so Terminal and Agent views share one frame budget.
  */
 export class TerminalSurfaceRegistry {
-  private readonly retention = new TerminalSurfaceRetention(() => {
+  private readonly retention = new TerminalSurfaceRetention((promoting) => {
     let count = 0
     let bytes = 0
+    let graphicsCount = 0
     for (const view of this.views.values()) {
       if (view.retained) continue
       count++
-      bytes += terminalViewCost(view.surface).full
+      const cost = terminalViewCost(view.surface, view.surface === promoting)
+      bytes += cost.full
+      if (cost.graphics) graphicsCount++
     }
-    return { count, bytes }
+    return { count, bytes, graphicsCount }
   })
   private isDisposed = false
   private readonly views = new Map<

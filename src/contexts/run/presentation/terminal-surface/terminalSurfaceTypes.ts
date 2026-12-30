@@ -66,7 +66,7 @@ export interface TerminalSurface {
   detach(element: HTMLDivElement): void
   dispose(): void
   park(): void
-  releaseBackgroundGraphics?(): boolean
+  releaseBackgroundGraphics?(reserveBeforePromotion: () => void): boolean
   retain?(handlers: TerminalSurfaceRetentionHandlers): boolean
   clearSearch(): void
   find(query: string, direction: TerminalSearchDirection): void

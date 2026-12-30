@@ -287,8 +287,7 @@ class XtermTerminalSurface implements TerminalSurface {
     return {
       pendingOutputBytes: this.pendingOutputBytes,
       scrollbackCells: this.terminal.buffer.normal.length * this.terminal.cols,
-      awaitingAcceleration:
-        !this.isRendererActivationSettled || this.rendererController.hasProvisionalGrid,
+      awaitingAcceleration: !this.isRendererActivationSettled,
       rendererState: this.rendererController.state
     }
   }
@@ -435,8 +434,11 @@ class XtermTerminalSurface implements TerminalSurface {
     this.clearSearch()
   }
 
-  releaseBackgroundGraphics(): boolean {
-    return !!this.retainedHost && this.rendererController.releaseBackgroundGraphics()
+  releaseBackgroundGraphics(reserveBeforePromotion: () => void): boolean {
+    return (
+      !!this.retainedHost &&
+      this.rendererController.releaseBackgroundGraphics(reserveBeforePromotion)
+    )
   }
 
   retain(handlers: TerminalSurfaceRetentionHandlers): boolean {

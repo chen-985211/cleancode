@@ -5,9 +5,10 @@ export interface TerminalMemoryPressure {
   readonly memoryGiB: number
 }
 
-interface Occupancy {
+export interface TerminalForegroundCost {
   readonly bytes: number
   readonly count: number
+  readonly graphicsCount: number
 }
 
 const MiB = 1024 ** 2
@@ -18,7 +19,7 @@ const slowOutputMs = 750
 
 /** A relative cost, not a heap measurement. Use cached geometry only; reading
  * layout here forces a synchronous reflow for each project handoff. */
-export function terminalViewCost(surface: TerminalSurface) {
+export function terminalViewCost(surface: TerminalSurface, promoting = false) {
   const {
     scrollbackCells = 0,
     pendingOutputBytes,
@@ -30,7 +31,7 @@ export function terminalViewCost(surface: TerminalSurface) {
   // Allow for the mounted host, glyphs, two RGBA buffers and xterm cell storage.
   const resident = 6 * MiB + scrollbackCells * 16 + pendingOutputBytes * 2
   const webgl = rendererState === 'webgl'
-  const graphics = webgl || awaitingAcceleration ? 6 * MiB + pixels * 8 : 0
+  const graphics = webgl || awaitingAcceleration || promoting ? 6 * MiB + pixels * 8 : 0
   return { resident, graphics, full: resident + graphics, webgl }
 }
 
@@ -102,15 +103,15 @@ export class TerminalRetentionBudget {
     return this.pressure?.level === 'warning'
   }
 
-  allocate(active: Occupancy, ranked: Candidate[]) {
+  allocate(active: TerminalForegroundCost, ranked: Candidate[]) {
     const level = this.pressure?.level
     const victims: string[] = []
     const releaseGraphics: Candidate[] = []
     const graphics: { entry: Candidate; bytes: number }[] = []
     if (level === 'critical') return { victims: ranked.map((entry) => entry.key), releaseGraphics }
-    // Reserve a context for every foreground host, including those still initializing.
-    // Stay below Chromium's context ceiling during overlapping renderer handoffs.
-    let slots = Math.max(0, 14 - active.count)
+    // Cold starts need a slot up front. A returning DOM grid can paint without
+    // one and reserves its slot only when it is about to install the addon.
+    let slots = Math.max(0, 14 - active.graphicsCount)
     const constrained = this.missing || this.outputCooldown > 0
     let count = Math.min(constrained ? 6 : 32, 32 - active.count)
     let bytes = this.pressure ? windowBudget(this.pressure) - active.bytes : 160 * MiB

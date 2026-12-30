@@ -22,8 +22,9 @@ describe('terminal renderer controller', () => {
       })
       const terminal = { loadAddon: vi.fn(), refresh: vi.fn(), rows: 24 }
       const notify = vi.fn()
+      const reserve = vi.fn()
       await controller.activate(terminal)
-      expect(controller.releaseBackgroundGraphics()).toBe(true)
+      expect(controller.releaseBackgroundGraphics(reserve)).toBe(true)
       expect(first.dispose).toHaveBeenCalledOnce()
       expect(controller.hasProvisionalGrid).toBe(true)
       controller.resumeGraphics(notify)
@@ -40,6 +41,7 @@ describe('terminal renderer controller', () => {
       controller.cancelPromotion()
       await started
       expect(late.dispose).toHaveBeenCalledOnce()
+      expect(reserve).not.toHaveBeenCalled()
       expect(controller.hasProvisionalGrid).toBe(true)
       expect(terminal.loadAddon).toHaveBeenCalledOnce()
 
@@ -57,6 +59,7 @@ describe('terminal renderer controller', () => {
       expect(controller.needsPromotion).toBe(false)
       expect(controller.hasProvisionalGrid).toBe(true)
       expect(onRender).toHaveBeenCalledOnce()
+      expect(reserve).not.toHaveBeenCalled()
       controller.cancelPromotion()
       expect(stopWaiting).toHaveBeenCalledOnce()
       onRender.mock.calls[0]![0]()
@@ -69,6 +72,10 @@ describe('terminal renderer controller', () => {
       expect(controller.needsPromotion).toBe(false)
       expect(controller.state).toBe('webgl')
       expect(terminal.loadAddon).toHaveBeenLastCalledWith(final)
+      expect(reserve).toHaveBeenCalledOnce()
+      expect(reserve.mock.invocationCallOrder[0]!).toBeLessThan(
+        terminal.loadAddon.mock.invocationCallOrder[1]!
+      )
       controller.dispose()
       expect(vi.getTimerCount()).toBe(0)
     } finally {
@@ -96,7 +103,7 @@ describe('terminal renderer controller', () => {
         })
         const terminal = { loadAddon: vi.fn(), refresh: vi.fn(), rows: 30 }
         await controller.activate(terminal)
-        controller.releaseBackgroundGraphics()
+        controller.releaseBackgroundGraphics(vi.fn())
         const notify = vi.fn()
         controller.resumeGraphics(notify)
         if (kind === 'images') controller.useDomForImages()
