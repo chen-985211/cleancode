@@ -1,5 +1,7 @@
 import { join } from 'node:path'
+import Pin02Icon from '@hugeicons/core-free-icons/Pin02Icon'
 import type { Locator } from 'playwright'
+import { selectProjectStyle } from '../../../support/e2eProjectSidebar'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { setElectronContentSize } from '../../../support/e2eWindow'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
@@ -123,6 +125,35 @@ it.each([
   },
   30_000
 )
+
+it('keeps the compact tab pin and the full row pin beside long project names', async () => {
+  const { page, baseUrl } = host
+  const query = new URLSearchParams({ projects: '1', projectName: 'long-project-name-'.repeat(3) })
+  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
+  await selectProjectStyle(page, '标签')
+  const entry = page.locator('#sidebar-projects [data-project-entry]')
+  await entry.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '置顶', exact: true }).click()
+  const expectPin = async (parent: Locator, size: number) => {
+    const pin = parent.locator('.sidebar-pin')
+    await pin.waitFor()
+    expect(await pin.boundingBox()).toMatchObject({ width: size, height: size })
+    const paths = await pin
+      .locator('path')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('d')))
+    expect(paths).toEqual(Pin02Icon.map(([, attributes]) => attributes.d))
+    expect(
+      await pin.evaluate((svg) => getComputedStyle(svg).fill === getComputedStyle(svg).color)
+    ).toBe(true)
+  }
+  await expectPin(entry, 10)
+  for (const style of ['下拉框', '树状'] as const) {
+    await selectProjectStyle(page, style)
+    await expectPin(entry, 12)
+  }
+  await page.getByRole('radio', { name: '会话' }).click()
+  await expectPin(page.getByRole('group', { name: '切换项目' }), 12)
+}, 30_000)
 
 it('switches projects above a scrolled global session list without filtering or moving it', async () => {
   const { page, baseUrl } = host
