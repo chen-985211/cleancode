@@ -219,8 +219,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     onRemove: () => onRemoveProject(item)
   })
 
-  // Keep each picker in its own panel so that an outgoing list fades in
-  // place, even when the project tabs wrap or the tree has no picker.
+  // Each list keeps its own height and scroll position throughout a view change.
   const renderPicker = (view: 'projects' | 'sessions') => {
     const forSessions = view === 'sessions'
     if (!active || (tree && !forSessions)) return null

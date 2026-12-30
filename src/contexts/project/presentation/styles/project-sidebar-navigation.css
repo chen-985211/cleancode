@@ -50,38 +50,64 @@
 }
 
 .project-sidebar__views {
+  --panel-motion: var(--cc-motion-duration-surface) var(--cc-easing-standard);
+  --panel-offset: var(--cc-sidebar-expanded-width);
+  --panel-edge-opacity: 0.45;
   display: grid;
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
   flex: 1 1 0;
+  overflow: clip;
+  overflow-clip-margin: 12px;
 }
 
 .project-sidebar__views > * {
   grid-area: 1 / 1;
   min-height: 0;
   min-width: 0;
-  transition: opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+  transition:
+    translate var(--panel-motion),
+    opacity var(--panel-motion);
 }
 
 .project-sidebar__views > [inert] {
   /* Only delay hiding on exit. The incoming list must accept the next click immediately. */
-  transition-property: opacity, visibility;
+  transition-property: translate, opacity, visibility;
   visibility: hidden;
-  opacity: 0;
+  translate: var(--panel-offset);
+  opacity: var(--panel-edge-opacity);
   pointer-events: none;
-}
-
-.project-sidebar__views[data-reduced-motion] > * {
-  transition: none;
 }
 
 @starting-style {
   .project-sidebar__views > [data-surface-motion-state='opening'] {
-    opacity: 0;
+    translate: var(--panel-offset);
+    opacity: var(--panel-edge-opacity);
   }
 }
 
+/* The same project selector stays anchored above both lists in dropdown mode. */
+.project-sidebar__projects[data-style='dropdown'],
+.project-sidebar__projects[data-style='dropdown'] ~ .project-sidebar__session-picker {
+  translate: none;
+  opacity: 1;
+}
+
+.project-sidebar__projects[data-style='dropdown'] .project-sidebar__workspace-area {
+  transition: translate var(--panel-motion);
+}
+
+.project-sidebar__projects[data-style='dropdown'][inert] .project-sidebar__workspace-area {
+  translate: var(--panel-offset);
+}
+
+.project-sidebar__views[data-reduced-motion] > *,
+.project-sidebar__views[data-reduced-motion] .project-sidebar__workspace-area {
+  transition: none;
+}
+
 .project-sidebar__projects {
+  --panel-offset: calc(-1 * var(--cc-sidebar-expanded-width));
   position: relative;
   grid-row: 1 / -1;
   display: flex;

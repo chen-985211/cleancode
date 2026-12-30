@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import Pin02Icon from '@hugeicons/core-free-icons/Pin02Icon'
 import type { Locator } from 'playwright'
-import { selectProjectStyle } from '../../../support/e2eProjectSidebar'
+import { selectProjectStyle, showSettledSessions } from '../../../support/e2eProjectSidebar'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { setElectronContentSize } from '../../../support/e2eWindow'
 import { useElectronComponentWindow } from '../../../support/electronComponentWindow'
@@ -349,7 +349,7 @@ it('switches projects above a scrolled global session list without filtering or 
   const { page, baseUrl } = host
   const query = new URLSearchParams({ projects: '3', sessions: '20', sessionTitle: 'Same title' })
   await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
-  await page.getByRole('radio', { name: '会话' }).click()
+  await showSettledSessions(page)
   const list = page.locator('#sidebar-sessions')
   const rows = list.locator('.sidebar-session')
   const picker = page.getByRole('group', { name: '切换项目' }).getByRole('button')

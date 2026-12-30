@@ -1,5 +1,5 @@
 import type { Locator, Page } from 'playwright'
-import { selectProjectStyle } from '../../../support/e2eProjectSidebar'
+import { selectProjectStyle, showSettledSessions } from '../../../support/e2eProjectSidebar'
 import { assertElectronRunsInBackground } from '../../../support/e2eWorkbench'
 import { pollUntilState } from '../../../support/e2ePolling'
 import { setElectronContentSize } from '../../../support/e2eWindow'
@@ -463,7 +463,7 @@ it.each(['light', 'dark'] as const)(
   'keeps session rows compact and reveals the workspace on hover and keyboard focus in %s',
   async (theme) => {
     const { page } = await mountSidebar(3, '标签', theme, 40)
-    await page.getByRole('radio', { name: '会话' }).click()
+    await showSettledSessions(page)
     const list = page.getByRole('region', { name: '会话' })
     const row = list.getByRole('button', { name: 'Agent 1.1 · Project 0 / main', exact: true })
     expect(await row.textContent()).toBe('Agent 1.1')
@@ -550,7 +550,7 @@ it('uses short draggable thumbs without moving either list when overflow changes
   const { page, application } = await mountSidebar(5, '树状', 'light', 4)
   const sidebar = page.locator('#project-sidebar')
   for (const id of ['projects', 'sessions']) {
-    if (id === 'sessions') await page.getByRole('radio', { name: '会话' }).click()
+    if (id === 'sessions') await showSettledSessions(page)
     const list =
       id === 'projects'
         ? sidebar.locator('#sidebar-projects .project-list')
