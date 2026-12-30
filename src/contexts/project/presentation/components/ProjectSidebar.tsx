@@ -93,6 +93,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     [intent?.id]
   )
   const [reselection, setReselection] = useState(0)
+  const reselectSession = useCallback(() => setReselection((value) => value + 1), [])
   const historyScroll = useRef(0)
   const historyRef = useCallback((list: HTMLDivElement | null) => {
     if (!list) return
@@ -357,7 +358,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
           <SidebarSessionList
             open={!projectsOpen}
             ref={historyRef}
-            onReselect={() => setReselection((value) => value + 1)}
+            onReselect={reselectSession}
             sessions={sessions}
             history={history}
             workbenches={workbenches}

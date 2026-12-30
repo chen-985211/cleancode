@@ -361,6 +361,36 @@ describe('sidebar project and session views', () => {
     expect(button('Four0')).toHaveAttribute('aria-current', 'true')
   })
 
+  it('reuses a long session list on hover, keyboard focus and navigation status changes', () => {
+    const { props, rerender } = setup()
+    const readProvider = vi.fn(() => 'Codex')
+    const items = Array.from({ length: 120 }, (_, index) => ({
+      ...props.sessions.items[5]!,
+      key: 'remote-' + index,
+      name: 'Transcript ' + index,
+      get providerName() {
+        return index === 119 ? readProvider() : 'Codex'
+      }
+    }))
+    const sessions = { ...props.sessions, items }
+    rerender(<ProjectSidebar {...props} sessions={{ ...sessions, loading: true }} />)
+    fireEvent.click(screen.getByRole('radio', { name: '会话' }))
+    const list = screen.getByRole('region', { name: '会话' })
+    const last = list.querySelectorAll('button')[119]!
+    expect(last).toHaveTextContent('Transcript 119')
+    readProvider.mockClear()
+    fireEvent.pointerMove(list.querySelector('button')!, { pointerType: 'mouse', buttons: 0 })
+    expect(readProvider).not.toHaveBeenCalled()
+    act(() => last.focus())
+    readProvider.mockClear()
+    rerender(<ProjectSidebar {...props} sessions={sessions} />)
+    expect(list).toHaveAttribute('aria-busy', 'false')
+    expect(last).toHaveFocus()
+    expect(readProvider).not.toHaveBeenCalled()
+    fireEvent.click(last)
+    expect(items[119]!.open).toHaveBeenCalledOnce()
+  })
+
   it('right-clicks the dropdown to remove only after confirmation, and routes workspace creation to the clicked tab', async () => {
     const { props } = setup()
     fireEvent.contextMenu(button(longName))
