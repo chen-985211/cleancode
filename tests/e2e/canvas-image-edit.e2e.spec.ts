@@ -5,6 +5,7 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { findVisibleBlankCanvasPoint } from '../support/e2eCanvasActions'
 import { electronScenarioTimeoutMs, selectBlankCanvasAction } from '../support/e2eWorkbench'
 import { startProjectTodoScenario } from '../support/projectTodoE2e'
+import { waitForCanvasViewportToSettle } from '../support/terminalSelectionE2e'
 
 async function bitmapDigest(canvas: Locator) {
   return createHash('sha256')
@@ -275,7 +276,14 @@ it(
     const scenario = await startProjectTodoScenario()
     const { page } = scenario
     await selectBlankCanvasAction(page, '新建终端')
-    await page.locator('.react-flow__node-terminal .terminal-node__title').waitFor()
+    // Creation moves the canvas and takes keyboard focus after the title is mounted.
+    // Pick the paste target only once the terminal has received that initial focus.
+    await page
+      .locator(
+        '.react-flow__node-terminal [data-terminal-attached-session-id] .xterm-helper-textarea:focus'
+      )
+      .waitFor({ state: 'attached' })
+    await waitForCanvasViewportToSettle(page)
     await pastePicture(page)
     const picture = page.getByRole('button', { name: '编辑画布图片' })
     await picture.waitFor({ timeout: 5000 })
