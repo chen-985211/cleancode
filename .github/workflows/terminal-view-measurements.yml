@@ -8,8 +8,12 @@ on:
       - 'validation/terminal-views/**'
       - 'src/contexts/run/presentation/terminal-surface/**'
       - 'src/platform/electron-main/resource-pressure/**'
+      - 'src/presentation/app-shell/coordinators/useBranchWorkspaceActions.ts'
+      - 'src/presentation/app-shell/shell/WorkspaceTerminalHandoff.tsx'
       - 'tests/unit/platform/memory-pressure.spec.ts'
       - 'tests/unit/platform/window-memory-pressure.spec.ts'
+      - 'tests/unit/presentation/use-branch-workspace-actions.selection.spec.tsx'
+      - 'tests/unit/presentation/workspace-terminal-handoff.spec.tsx'
       - 'tests/unit/contexts/run/run.terminal-runtime-viewport.*.presentation.spec.tsx'
       - 'tests/unit/contexts/run/run.terminal-xterm-workload-target.presentation.spec.ts'
       - 'tests/unit/contexts/run/run.terminal-renderer-controller.spec.ts'
@@ -88,12 +92,14 @@ jobs:
             pnpm exec electron-vite build
           )
           pnpm build
-      - name: Native pressure readings, retention and viewport diagnostics
+      - name: Native pressure readings, retention and workspace handoff
         shell: bash
         run: |
           pnpm exec vitest run --config vitest.unit.config.ts \
             tests/unit/platform/memory-pressure.spec.ts \
             tests/unit/platform/window-memory-pressure.spec.ts \
+            tests/unit/presentation/use-branch-workspace-actions.selection.spec.tsx \
+            tests/unit/presentation/workspace-terminal-handoff.spec.tsx \
             tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts \
             tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts \
             tests/unit/contexts/run/run.terminal-renderer-controller.spec.ts \
