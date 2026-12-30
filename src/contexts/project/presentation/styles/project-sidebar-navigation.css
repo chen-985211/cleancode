@@ -172,8 +172,10 @@
 }
 
 .project-switch__tab .sidebar-pin {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
+  /* Keep the label and wrapping in place as the pin grows. */
+  margin-inline: -2px;
 }
 
 .project-switch__name {

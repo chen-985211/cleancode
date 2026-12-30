@@ -126,7 +126,7 @@ it.each([
   30_000
 )
 
-it('keeps the compact tab pin and the full row pin beside long project names', async () => {
+it('enlarges only the project tab pin and keeps it visible beside long names', async () => {
   const { page, baseUrl } = host
   const query = new URLSearchParams({ projects: '1', projectName: 'long-project-name-'.repeat(3) })
   await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
@@ -146,7 +146,7 @@ it('keeps the compact tab pin and the full row pin beside long project names', a
       await pin.evaluate((svg) => getComputedStyle(svg).fill === getComputedStyle(svg).color)
     ).toBe(true)
   }
-  await expectPin(entry, 10)
+  await expectPin(entry, 14)
   for (const style of ['下拉框', '树状'] as const) {
     await selectProjectStyle(page, style)
     await expectPin(entry, 12)
