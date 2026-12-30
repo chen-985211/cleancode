@@ -280,6 +280,16 @@ describe('sidebar project navigation', () => {
   it(
     'keeps ten live views across four projects and recovers unsent input under memory pressure',
     async () => {
+      const started = performance.now()
+      const mark = (stage: string, count: number) => {
+        if (process.env.CI) {
+          console.info('Terminal rotation', {
+            stage,
+            count,
+            elapsedMs: Math.round(performance.now() - started)
+          })
+        }
+      }
       const { page, fakeCodex } = await launchWorkspaceAgentsE2e(
         resources,
         'cleancode-sidebar-cycle',
@@ -287,6 +297,7 @@ describe('sidebar project navigation', () => {
           capturePrompt: true
         }
       )
+      page.setDefaultTimeout(agentCliReadyTimeoutMs)
       await setElectronContentSize(resources.electronApp!, { width: 1580, height: 930 })
       // Only override the pressure signal in this isolated window. All PTYs, views and
       // lease handoffs are real. The host running the suite may itself be low on memory.
@@ -353,6 +364,7 @@ describe('sidebar project navigation', () => {
         for (const terminal of terminals) {
           identities.set(terminal.session!, { name, pid: terminal.pid! })
         }
+        mark('ready', identities.size)
         if (name === 'alpha') {
           await pollUntilState({
             description: 'the first project accepts unsent drafts',
@@ -387,11 +399,13 @@ describe('sidebar project navigation', () => {
         reused += terminals.filter((t) => t.reused).length
       }
       expect(reused).toBe(10)
+      mark('reused', reused)
       await pressure.evaluate((set) => set('critical'))
       await page.waitForFunction(
         () => !document.querySelector('body > [inert] .xterm-helper-textarea')
       )
       const foreground = await ready(2)
+      mark('foreground after eviction', foreground.length)
       expect(
         foreground.every((t) => t.reused && identities.get(t.session!)?.name === 'delta')
       ).toBe(true)
@@ -401,6 +415,7 @@ describe('sidebar project navigation', () => {
         .and(page.locator('.status-path'))
         .waitFor()
       const restored = await ready(3)
+      mark('restored', restored.length)
       for (const terminal of restored) {
         expect(terminal.reused).toBe(false)
         expect(identities.get(terminal.session!)).toEqual({ name: 'alpha', pid: terminal.pid })
@@ -411,13 +426,20 @@ describe('sidebar project navigation', () => {
       await pollUntilState({
         description: 'the rebuilt terminal completes its draft from before eviction',
         timeoutMs: agentCliReadyTimeoutMs,
-        observe: async () => (await reports()).filter((r) => r.kind === 'color-query-response'),
+        observe: async () => {
+          const current = await reports()
+          if (current.some((r) => r.kind === 'color-query-timeout')) {
+            throw new Error('The original CLI accepted the draft but its color response timed out.')
+          }
+          return current.filter((r) => r.kind === 'color-query-response')
+        },
         accept: (responses) => responses.some((r) => basename(r.cwd) === 'alpha')
       })
       await pressure.dispose()
       const final = await reports()
       expect(final.filter((report) => report.kind === 'session')).toHaveLength(10)
       expect(final.filter((r) => r.kind === 'color-query-response')).toHaveLength(1)
+      mark('draft completed', 1)
       const otherInputs = final.filter(
         (r) => r.kind === 'prompt-input' && basename(r.cwd) !== 'alpha'
       )
@@ -426,7 +448,9 @@ describe('sidebar project navigation', () => {
       ).not.toContain('query')
       await originals.dispose()
     },
-    electronScenarioTimeoutMs
+    // Four Git repositories and ten serial native CLI launches precede the
+    // measured handoff. Bound individual waits independently of the scenario.
+    process.platform === 'win32' ? electronScenarioTimeoutMs * 3 : electronScenarioTimeoutMs * 2
   )
 
   it(
