@@ -44,42 +44,58 @@ it('uses the selected Amp CLI to allocate only a fresh private thread, and never
     { mode: 0o700 }
   )
   const provider = registry.require('amp')
-  const profile = {
-    executable,
-    arguments: ['--settings-file', 'local settings.json'],
-    environment: { TEST_AMP_RESPONSE: 'https://ampcode.com/threads/T-' + uuid }
+  const common = { artifacts, workspaceDirectory, onProviderSessionIdentified: vi.fn() }
+  const examples = [
+    {
+      base: 'https://ampcode.com',
+      id: uuid,
+      options: ['--settings-file', 'local settings.json', '-m', 'high', '--effort=high', '--fast']
+    },
+    {
+      base: 'http://127.0.0.1:24011',
+      id: second,
+      options: ['--mode=medium', '--executor', 'local']
+    }
+  ]
+  for (const { base, id, options } of examples) {
+    const ref = { kind: 'amp-session', formatVersion: 1, value: 'T-' + id }
+    const profile = {
+      executable,
+      arguments: [...options, '--label', 't'],
+      environment: { AMP_URL: base, TEST_AMP_RESPONSE: base + '/threads/' + ref.value }
+    }
+    const command = { ...common, launchProfile: profile }
+    const fresh = await provider.launcher.createLaunchPlan(command)
+    expect(fresh.providerSessionRefOnStarted).toEqual(ref)
+    expect(common.onProviderSessionIdentified).not.toHaveBeenCalled()
+    expect(fresh.args).toEqual([...profile.arguments, 'threads', 'continue', ref.value])
+    const resumed = await provider.launcher.createLaunchPlan({
+      ...command,
+      providerSessionRef: ref
+    })
+    expect(resumed.args).toEqual(fresh.args)
+    expect(resumed.providerSessionRefOnStarted).toBeUndefined()
   }
-  const command = {
-    artifacts,
-    workspaceDirectory,
-    launchProfile: profile,
-    onProviderSessionIdentified: vi.fn()
-  }
-  const fresh = await provider.launcher.createLaunchPlan(command)
-  const ref = { kind: 'amp-session', formatVersion: 1, value: 'T-' + uuid }
-  expect(fresh.providerSessionRefOnStarted).toEqual(ref)
-  expect(command.onProviderSessionIdentified).not.toHaveBeenCalled()
-  expect(fresh.args).toEqual([...profile.arguments, 'threads', 'continue', ref.value])
-  const resumed = await provider.launcher.createLaunchPlan({ ...command, providerSessionRef: ref })
-  expect(resumed.args).toEqual(fresh.args)
-  expect(resumed.providerSessionRefOnStarted).toBeUndefined()
-  const invocations = await readFile(join(workspaceDirectory, 'invocations'), 'utf8')
-  expect(JSON.parse(invocations.trim())).toEqual([
-    ...profile.arguments,
-    'threads',
-    'new',
-    '--visibility',
-    'private'
-  ])
+  const calls = await readFile(join(workspaceDirectory, 'invocations'), 'utf8')
+  expect(
+    calls
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+  ).toEqual(
+    examples.map(({ options }) => [...options, 'threads', 'new', '--visibility', 'private'])
+  )
   for (const response of [
     'not a thread',
+    'http://ampcode.com/threads/T-' + uuid,
+    'http://localhost.example/threads/T-' + uuid,
     'https://ampcode.com/threads/T-' + uuid + '?secret=discard-me',
     ''
   ]) {
     await expect(
       provider.launcher.createLaunchPlan({
-        ...command,
-        launchProfile: { ...profile, environment: { TEST_AMP_RESPONSE: response } }
+        ...common,
+        launchProfile: { executable, arguments: [], environment: { TEST_AMP_RESPONSE: response } }
       })
     ).rejects.toMatchObject({ code: 'AGENT_PROVIDER_UNAVAILABLE' })
   }
