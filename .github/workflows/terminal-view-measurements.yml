@@ -1,0 +1,96 @@
+name: Terminal view comparison
+
+on:
+  push:
+    branches: [feat/sidebar-project-sessions]
+    paths:
+      - '.github/workflows/terminal-view-measurements.yml'
+      - 'validation/terminal-views/**'
+      - 'src/contexts/run/presentation/terminal-surface/**'
+      - 'src/platform/electron-main/resource-pressure/**'
+      - 'tests/unit/platform/memory-pressure.spec.ts'
+      - 'tests/e2e/project-sidebar.e2e.spec.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      BASE: 9ec0a777eec58d0327f2d769cd1277f904edf1f2
+      CLEANCODE_E2E_PREBUILT: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+          version: 10.33.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Electron
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            if node node_modules/electron/install.js; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          exit 1
+      - name: Restore prepared Windows terminal
+        id: native
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/windows-node-pty-electron
+          key: windows-node-pty-electron-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'electron-builder.yml', 'scripts/prepare-native-dependencies.mjs', 'scripts/prepare-packaging.mjs', 'scripts/verify-node-pty-native.mjs', 'scripts/windows-node-pty-native-artifact.mjs') }}
+      - if: runner.os == 'Windows' && steps.native.outputs.cache-hit == 'true'
+        run: pnpm native:artifact:restore
+      - if: runner.os == 'Windows' && steps.native.outputs.cache-hit != 'true'
+        run: pnpm prepare:native
+      - if: runner.os == 'Windows'
+        run: pnpm verify:native
+      - name: Build both revisions with the same runtime
+        shell: bash
+        run: |
+          git diff --exit-code "$BASE" HEAD -- package.json pnpm-lock.yaml patches
+          mkdir "$RUNNER_TEMP/baseline"
+          git archive "$BASE" | tar -x -C "$RUNNER_TEMP/baseline"
+          node -e "const p = require('node:path'); require('node:fs').symlinkSync(p.resolve('node_modules'), p.join(process.env.RUNNER_TEMP, 'baseline', 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')"
+          (cd "$RUNNER_TEMP/baseline" && pnpm exec electron-vite build)
+          pnpm build
+      - name: Native pressure readings and retention policy
+        shell: bash
+        run: |
+          pnpm exec vitest run --config vitest.unit.config.ts tests/unit/platform/memory-pressure.spec.ts tests/unit/platform/window-memory-pressure.spec.ts tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts
+          pnpm exec vitest run --environment node tests/contract/platform/memory-pressure-preload.spec.ts
+      - name: Verify eviction, session identity and input in Electron
+        shell: bash
+        run: |
+          display=()
+          if [ "$RUNNER_OS" = "Linux" ]; then display=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          "${display[@]}" pnpm test:e2e tests/e2e/project-sidebar.e2e.spec.ts -t "keeps ten live views"
+      - name: Measure paired project rotations with real PTYs
+        shell: bash
+        run: |
+          display=()
+          if [ "$RUNNER_OS" = "Linux" ]; then display=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          "${display[@]}" pnpm exec vitest run --config validation/terminal-views/measure.config.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal-views-${{ runner.os }}
+          path: test-results/terminal-view-metrics/
+          if-no-files-found: warn
+          retention-days: 14
