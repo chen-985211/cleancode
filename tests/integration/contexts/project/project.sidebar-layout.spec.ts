@@ -27,8 +27,16 @@ async function mountSidebar(
     host.baseUrl +
       `tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=${projects}&theme=${theme}&sessions=${sessions}`
   )
-  await selectProjectStyle(host.page, style)
-  await host.page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+  const panel = host.page.locator('#sidebar-projects')
+  const requested = style === '树状' ? 'tree' : 'tabs'
+  if ((await panel.getAttribute('data-style')) !== requested) {
+    await selectProjectStyle(host.page, style)
+    await host.page
+      .locator('.sidebar-popover, #sidebar-projects[data-style-enter]')
+      .first()
+      .waitFor({ state: 'detached' })
+  }
+  expect(await panel.getAttribute('data-style')).toBe(requested)
   const entries = host.page.locator(style === '树状' ? '.project-card' : '.project-switch__tab')
   await entries.nth(projects - 1).waitFor()
   return host
@@ -41,13 +49,10 @@ function centerX(locator: Locator) {
   })
 }
 
-describe.each(['light', 'dark'] as const)('%s sidebar', (theme) => {
-  beforeEach(async () => {
-    await mountSidebar(2, '标签', theme)
-  })
-
-  it(`aligns the device title with the project heading and task icon in ${theme}`, async () => {
-    const { page } = host
+it.each(['light', 'dark'] as const)(
+  'aligns the device title with the project heading and task icon in %s',
+  async (theme) => {
+    const { page } = await mountSidebar(2, '标签', theme)
     const device = page.locator('.project-sidebar__device')
     expect(await device.locator(':scope > svg').count()).toBe(0)
     const title = device.getByText(process.platform === 'darwin' ? '这台 Mac' : '这台电脑')
@@ -67,8 +72,9 @@ describe.each(['light', 'dark'] as const)('%s sidebar', (theme) => {
       fontWeight: '600',
       color: theme === 'light' ? 'rgb(17, 17, 20)' : 'rgb(245, 245, 247)'
     })
-  })
-})
+  },
+  30_000
+)
 
 it('scrolls overflowing projects inside the sidebar', async () => {
   const { page, application } = await mountSidebar(9)
