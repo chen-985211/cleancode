@@ -12,6 +12,7 @@ import {
   electronScenarioTimeoutMs,
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
+import { setElectronContentSize } from '../support/e2eWindow'
 import {
   asE2eTerminalInput,
   createE2eTerminalEnvironment,
@@ -51,9 +52,7 @@ describe('terminal disclosure presentation', () => {
     resources.electronApp = app
     page = await app.firstWindow()
     resources.page = page
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]!.setContentSize(2200, 1400)
-    )
+    await setElectronContentSize(app, { width: 2200, height: 1400 })
     await page.waitForFunction(() => innerWidth >= 2200 && innerHeight >= 1400)
     await mkdir('test-results/terminal-disclosure-motion', { recursive: true })
   }, electronLaunchTimeoutMs)

@@ -15,6 +15,7 @@ import {
   teardownE2eScenario,
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
+import { setElectronContentSize } from '../support/e2eWindow'
 import { pollUntilState } from '../support/e2ePolling'
 import { readWebgl2Availability, readXtermInkRatio } from '../support/terminalRasterE2e'
 import {
@@ -55,9 +56,7 @@ describe('terminal group rendering', () => {
     page = await app.firstWindow()
     resources.page = page
     await page.waitForLoadState('domcontentloaded')
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()[0]!.setContentSize(3000, 1800)
-    )
+    await setElectronContentSize(app, { width: 3000, height: 1800 })
     await page.waitForFunction(() => innerWidth >= 3000 && innerHeight >= 1800)
     await page.evaluate(async (executable) => {
       await window.cleancode!.updateAgentProviderPreferences({
