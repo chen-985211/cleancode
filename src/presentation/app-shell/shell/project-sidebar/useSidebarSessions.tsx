@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type {
   AgentNavigationEntry,
   AgentNavigationScope
@@ -12,6 +12,11 @@ import type { SidebarSessions } from '../../../../contexts/project/presentation/
 import { createCanvasObjectIdentityKey } from '../../../../shared-kernel/domain/value-objects/CanvasObjectIdentity'
 import type { WorkbenchSnapshot } from '../../types/workbenchSnapshot'
 import type { AgentActivityNavigationTarget } from '../../types/agentActivityNavigation'
+
+import { AgentSessionBindingContext } from '../../coordinators/agentSessionBindingContext'
+
+const emptyTitles = () => undefined
+const noSubscription = () => emptyTitles
 
 interface NavigationResult {
   readonly query: string
@@ -36,8 +41,9 @@ function createLiveRows() {
     const cached = cache.get(agents)
     if (cached && cached[0]?.projectId === projectId && cached[0].workspaceId === workspaceId)
       return cached
-    const rows = agents.map(({ agentId, name, providerId }, order) => ({
+    const rows = agents.map(({ agentId, name, providerId, conversationTitle }, order) => ({
       agentId,
+      conversationTitle,
       name,
       order,
       projectId,
@@ -61,6 +67,7 @@ function sameRows(previous: readonly NavigationRow[], next: readonly NavigationR
         row.agentId === other.agentId &&
         row.providerId === other.providerId &&
         row.name === other.name &&
+        row.conversationTitle === other.conversationTitle &&
         row.order === other.order
       )
     })
@@ -74,6 +81,11 @@ export function useSidebarSessions(
   navigate?: (target: AgentActivityNavigationTarget) => void
 ): SidebarSessions {
   const catalog = useAgentProviderCatalog()
+  const bindings = useContext(AgentSessionBindingContext)
+  const titles = useSyncExternalStore(
+    bindings?.subscribeTitles ?? noSubscription,
+    bindings?.getTitles ?? emptyTitles
+  )
   const [result, setResult] = useState<NavigationResult | null>(null)
   const [attempt, setAttempt] = useState(0)
   const projects = useMemo(
@@ -147,25 +159,30 @@ export function useSidebarSessions(
     const providers = new Map(
       catalog.status === 'ready' ? catalog.providers.map((p) => [p.id, p]) : []
     )
-    return rows.map(({ projectId, workspaceId, agentId, name, providerId, order }) => {
-      const provider = providers.get(providerId)
-      const target = { projectId, workspaceId, objectId: agentId, objectKind: 'agent' as const }
-      return {
-        key: createCanvasObjectIdentityKey(target),
-        projectId,
-        workspaceId,
-        name,
-        order,
-        providerName: provider?.displayName ?? formatProviderDisplayName(providerId),
-        icon: <AgentProviderIcon icon={provider?.icon ?? null} />,
-        current:
-          currentProjectId === projectId &&
-          currentWorkspaceId === workspaceId &&
-          selectedAgentId === agentId,
-        open: () => navigate?.({ target })
+    return rows.map(
+      ({ projectId, workspaceId, agentId, name, conversationTitle, providerId, order }) => {
+        const provider = providers.get(providerId)
+        const target = { projectId, workspaceId, objectId: agentId, objectKind: 'agent' as const }
+        const key = createCanvasObjectIdentityKey(target)
+        const live = titles?.get(key)
+        const title = live?.providerId === providerId ? live.title : conversationTitle
+        return {
+          key,
+          projectId,
+          workspaceId,
+          name: title || name,
+          order,
+          providerName: provider?.displayName ?? formatProviderDisplayName(providerId),
+          icon: <AgentProviderIcon icon={provider?.icon ?? null} />,
+          current:
+            currentProjectId === projectId &&
+            currentWorkspaceId === workspaceId &&
+            selectedAgentId === agentId,
+          open: () => navigate?.({ target })
+        }
       }
-    })
-  }, [catalog, currentProjectId, currentWorkspaceId, navigate, rows, selectedAgentId])
+    )
+  }, [catalog, currentProjectId, currentWorkspaceId, navigate, rows, selectedAgentId, titles])
   return {
     items,
     loading: !!query && result?.query !== query,

@@ -113,12 +113,14 @@ describe('OpenCode Agent Provider contribution', () => {
 
   it('reports only top-level launch-workspace session identity and activity', async () => {
     const onActivityChanged = vi.fn()
+    const onConversationTitle = vi.fn()
     const onProviderSessionIdentified = vi.fn()
     const contribution = createContribution()
     const artifacts = new AgentLaunchArtifactScope()
     const plan = await contribution.launcher.createLaunchPlan({
       artifacts,
       onActivityChanged,
+      onConversationTitle,
       onProviderSessionIdentified,
       workspaceDirectory: process.cwd()
     })
@@ -183,6 +185,25 @@ describe('OpenCode Agent Provider contribution', () => {
           type: 'session.created'
         }
       })
+      for (const info of [
+        { id: resumedOpenCodeSessionId, title: 'Other session' },
+        { id: childOpenCodeSessionId, parentID: openCodeSessionId, title: 'Subtask' },
+        { id: openCodeSessionId, title: 'New session - 2026-12-29T10:00:00.000Z' },
+        { id: openCodeSessionId, title: '分析工作区切换' }
+      ]) {
+        await hooks.event({
+          event: {
+            id: 'event-title',
+            properties: { info: { directory: process.cwd(), ...info } },
+            type: 'session.updated'
+          }
+        })
+      }
+      expect(onConversationTitle).toHaveBeenCalledExactlyOnceWith(
+        { formatVersion: 1, kind: 'opencode-session', value: openCodeSessionId },
+        '分析工作区切换'
+      )
+      expect(onProviderSessionIdentified).toHaveBeenCalledOnce()
       await hooks.event({
         event: {
           id: 'event-permission-asked',

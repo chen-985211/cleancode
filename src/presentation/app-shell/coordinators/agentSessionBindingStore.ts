@@ -41,6 +41,29 @@ function matches(current: LiveBinding, identity: AgentTerminalViewIdentity): boo
 export class AgentSessionBindingStore {
   private readonly bindings = new Map<string, LiveBinding>()
 
+  private readonly titleListeners = new Set<() => void>()
+  private titles = new Map<string, { providerId: string; title?: string }>()
+  readonly getTitles = (): ReadonlyMap<string, { providerId: string; title?: string }> =>
+    this.titles
+  readonly subscribeTitles = (notify: () => void) => {
+    this.titleListeners.add(notify)
+    return () => this.titleListeners.delete(notify)
+  }
+
+  private publishTitle(key: string, current?: AgentSessionSnapshot): void {
+    const previous = this.titles.get(key)
+    if (
+      previous?.providerId === current?.providerId &&
+      previous?.title === current?.runtime.binding.title
+    )
+      return
+    this.titles = new Map(this.titles)
+    if (current)
+      this.titles.set(key, { providerId: current.providerId, title: current.runtime.binding.title })
+    else this.titles.delete(key)
+    for (const notify of this.titleListeners) notify()
+  }
+
   constructor(private readonly surfaces: Pick<TerminalSurfaceRegistry, 'forget'>) {}
 
   read(workspaceKey: string, agent: WorkspaceAgentSnapshot): AgentSessionBinding | null {
@@ -71,6 +94,7 @@ export class AgentSessionBindingStore {
       identity &&
       previous.session.sessionId === binding.session.sessionId &&
       matches(previous, identity)
+    if (unchanged && previous.session.runtime.revision > binding.session.runtime.revision) return
     if (previous && !unchanged) this.invalidate(previous)
     if (identity) {
       this.bindings.set(binding.workspaceKey, {
@@ -78,6 +102,7 @@ export class AgentSessionBindingStore {
         identity,
         scroll: unchanged ? previous.scroll : {}
       })
+      this.publishTitle(binding.workspaceKey, binding.session)
     }
   }
 
@@ -92,6 +117,7 @@ export class AgentSessionBindingStore {
     )
       return
     this.bindings.delete(binding.workspaceKey)
+    this.publishTitle(binding.workspaceKey)
     this.surfaces.forget(current.identity)
   }
 
@@ -103,7 +129,10 @@ export class AgentSessionBindingStore {
       // Only an attached console can establish a binding for a new terminal generation.
       const identity = liveIdentity(session)
       if (!identity || !matches(binding, identity)) this.invalidate(binding)
-      else this.bindings.set(binding.workspaceKey, { ...binding, session })
+      else {
+        this.bindings.set(binding.workspaceKey, { ...binding, session })
+        this.publishTitle(binding.workspaceKey, session)
+      }
     }
   }
 }

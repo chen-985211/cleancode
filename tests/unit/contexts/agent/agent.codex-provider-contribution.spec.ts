@@ -518,6 +518,30 @@ describe('Codex Agent Provider contribution', () => {
     }
   })
 
+  it('only displays the latest resolved thread title and keeps separators inside the label', async () => {
+    const first = '0590d8a1-8b7d-7d75-9f62-7a663ef87e77'
+    const second = '0690d8a1-8b7d-7d75-9f62-7a663ef87e88'
+    const onThreadTitle = vi.fn()
+    const onThreadIdentified = vi.fn()
+    const reporter = await CodexThreadIdentityReporter.start({
+      onThreadIdentified,
+      onThreadTitle,
+      resolveThreadIdPrefix: async (prefix) => (first.startsWith(prefix) ? first : second)
+    })
+    try {
+      reporter.acceptTerminalTitle(first)
+      reporter.acceptTerminalTitle('旧对话 | ' + first.slice(0, 29) + '...')
+      reporter.acceptTerminalTitle('修复切换 | Agent | ' + second.slice(0, 29) + '...')
+      await vi.waitFor(() => expect(onThreadTitle).toHaveBeenCalledWith(second, '修复切换 | Agent'))
+      expect(onThreadTitle).toHaveBeenCalledOnce()
+      reporter.acceptTerminalTitle('新标题 | ' + second.slice(0, 29) + '...')
+      await vi.waitFor(() => expect(onThreadTitle).toHaveBeenLastCalledWith(second, '新标题'))
+      expect(onThreadIdentified.mock.calls).toEqual([[first], [second]])
+    } finally {
+      await reporter.close()
+    }
+  })
+
   it('resolves a truncated title identity only from one exact thread/list prefix match', () => {
     const prefix = '0790d8a1-8b7d-7d75-9f62-7a663'
     const matchingThread = `${prefix}ef87e99`

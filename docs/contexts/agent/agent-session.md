@@ -38,7 +38,9 @@
 
 Renderer 只能投影应用层返回的 Agent 列表；列表缺失或仍在加载时按空列表处理，不得合成 `default-agent`、默认 Codex 身份或启动任何 Provider。
 
-侧栏通过 `ListAgentNavigationUseCase` 和只读端口 `AgentNavigationReader` 批量读取尚未加载到工作台的工作区。查询只返回请求范围内已注册 Provider 的 `projectId`、`workspaceId`、`agentId`、`name` 和 `providerId`。读取不初始化工作区、不启动 CLI，也不向侧栏传递 Provider 会话引用。已加载工作区以实时 Agent 快照为准，切换范围后丢弃过期的查询结果。选择会话时复用工作区切换与画布对象定位流程。
+侧栏通过 `ListAgentNavigationUseCase` 和只读端口 `AgentNavigationReader` 批量读取尚未加载到工作台的工作区。查询只返回请求范围内已注册 Provider 的 `projectId`、`workspaceId`、`agentId`、`name`、`providerId` 和可选的 `conversationTitle`。读取不初始化工作区、不启动 CLI，也不向侧栏传递 Provider 会话引用。已加载工作区以实时 Agent 快照为准，切换范围后丢弃过期的查询结果。选择会话时复用工作区切换与画布对象定位流程。
+
+会话标题只取当前 launch 与已确认对话的元数据。优先使用 Provider 上报的标题或既有恢复查询中匹配的名称，终端主题只作补充。过滤空白、状态、路径和会话标识，不解析对话正文，不为列表逐条启动 CLI。标题通过运行时快照更新，写入时复核所属 Agent、Provider 和对话引用。切换或清除引用即清除旧标题，迟到的上报不能恢复旧绑定，标题保存失败不影响会话使用。
 
 手动创建由 Presentation 生成稳定 `agentId`，同一次选择流程的失败重试必须复用该 ID。Presentation 还必须通过主画布统一创建协调器，依据终端、终端组合与 Agent 的当前投影以及在途创建预留一个有限 `initialPosition`；该坐标是跨节点类型的用户可见布局意图，不是 Agent domain 私有落位策略。应用层按 `projectId + workspaceId` 串行检查和保存；相同 ID 与 Provider 的重复请求返回已提交 Agent，相同 ID 请求其他 Provider 以 `AGENT_CREATION_CONFLICT` 拒绝。Agent domain 根据事务内重新读取的工作区 Agent 原子分配唯一名称，校验 `initialPosition`，组合领域默认尺寸并持久化完整布局。Presentation 的预留阻止跨终端与 Agent 的并发重叠，Agent 事务阻止重名和重复身份；任一创建失败都必须由 Presentation 释放对应预留。保存前还必须在 Project 写事务内验证项目仍被记住且项目 ID、`workspaceId`、目录和 Agent 定义完整匹配；分支只作为 launch 元数据。失效作用域以 `AGENT_WORKSPACE_SCOPE_STALE` 拒绝且不保存。
 
@@ -52,7 +54,7 @@ Renderer 只能投影应用层返回的 Agent 列表；列表缺失或仍在加�
 6. CleanCode MCP 开关和 Agent 布局随稳定 Agent 持久化；应用级工具分类与新 Agent 默认开关由 `AgentProviderPreferences` 独立持久化，当前 launch 在启动、分类设置变更、切换 MCP 或显式重连时按最新偏好更新分类目录与调用准入；URL、Token、Hook、活动状态、完成事件、终端和 launch 都不持久化。
 7. 当前 Agent 布局是其画布工具自动落位的权威锚点，其他 Agent 是保留区域；模型不能提供或伪造这些身份事实。
 
-文件系统仓储当前写入 schema v7，兼容读取 v5/v6；读取旧版本不回写，下次真实写入时保存为 v7。每个 Agent 只有一个 `providerSessionRef`，以及可选的已确认 `executionDirectory`；旧记录缺少目录时沿用归属工作区。更早 schema、未知 session ref 版本或畸形数据必须拒绝读取，不迁移或回写；产品尚未公开期间由新的应用状态代际生成全新数据。cleancode 不复制或解析 Provider 对话正文。
+文件系统仓储当前写入 schema v7，兼容读取 v5/v6；读取旧版本不回写，下次真实写入时保存为 v7。每个 Agent 只有一个 `providerSessionRef`，可选的 `conversationTitle` 随该引用保存，已确认的 `executionDirectory` 仍独立保存；旧记录缺少目录时沿用归属工作区。更早 schema、未知 session ref 版本或畸形数据必须拒绝读取，不迁移或回写；产品尚未公开期间由新的应用状态代际生成全新数据。cleancode 不复制或解析 Provider 对话正文。
 
 Codex 的 title、完成回合 notify 和 `SessionEnd` Hook 上报的是已分配身份，UUID 存在不代表聊天记录已经保存。Agent 仍跟随并保存 CLI 最后报告的编号，包括 CLI 内切换到空 thread 的情况；是否可恢复由启动时的正式查询确认，不能因空 thread 尚无记录而继续恢复前一个 thread。
 

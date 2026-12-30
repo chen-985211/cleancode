@@ -18,6 +18,7 @@ interface AgentRuntimeTransitionTarget {
 export function createInitialAgentRuntime(
   input: {
     readonly executionDirectory?: string | null
+    readonly conversationTitle?: string
     readonly binding?: AgentBindingRuntimeStatus
     readonly mcp?: AgentMcpRuntimeStatus
   } = {}
@@ -25,7 +26,10 @@ export function createInitialAgentRuntime(
   return {
     ...(input.executionDirectory ? { executionDirectory: input.executionDirectory } : {}),
     activity: { status: 'unavailable' },
-    binding: { status: input.binding ?? 'unbound' },
+    binding: {
+      status: input.binding ?? 'unbound',
+      ...(input.conversationTitle ? { title: input.conversationTitle } : {})
+    },
     launch: {
       exitCode: null,
       failureKind: null,
@@ -48,6 +52,7 @@ export function createInitialAgentRuntime(
 export function transitionAgentRuntime(
   session: AgentRuntimeTransitionTarget,
   transition: {
+    readonly conversationTitle?: string | null
     readonly activity?: AgentActivityStatus
     readonly executionDirectory?: string | null
     readonly binding?: AgentBindingRuntimeStatus
@@ -62,6 +67,10 @@ export function transitionAgentRuntime(
       ? runtime.executionDirectory
       : (transition.executionDirectory ?? undefined)
   const nextActivity = transition.activity ?? runtime.activity.status
+  const title =
+    transition.conversationTitle === undefined
+      ? runtime.binding.title
+      : (transition.conversationTitle ?? undefined)
   const nextBinding = transition.binding ?? runtime.binding.status
   const nextLaunch = { ...runtime.launch, ...transition.launch }
   const nextMcp = transition.mcp ?? runtime.mcp.status
@@ -69,6 +78,7 @@ export function transitionAgentRuntime(
   if (
     nextDirectory === runtime.executionDirectory &&
     nextActivity === runtime.activity.status &&
+    title === runtime.binding.title &&
     nextBinding === runtime.binding.status &&
     haveSameLaunchRuntime(nextLaunch, runtime.launch) &&
     nextMcp === runtime.mcp.status &&
@@ -80,7 +90,7 @@ export function transitionAgentRuntime(
   session.runtime = {
     ...(nextDirectory ? { executionDirectory: nextDirectory } : {}),
     activity: { status: nextActivity },
-    binding: { status: nextBinding },
+    binding: { status: nextBinding, ...(title ? { title } : {}) },
     launch: nextLaunch,
     mcp: { status: nextMcp },
     revision: runtime.revision + 1,

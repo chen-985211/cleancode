@@ -162,6 +162,7 @@ export interface CreateAgentLaunchPlanCommand {
     isCurrent?: () => boolean
   ) => Promise<boolean>
   readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+  readonly onConversationTitle?: (ref: ProviderSessionRefSnapshot, title: string) => void
   /** The current CLI switched to a conversation that has no durable reference yet. */
   readonly onProviderSessionCleared?: () => void
   readonly onTurnCompleted?: () => void
@@ -201,6 +202,7 @@ export interface AgentTelemetryContribution {
       isCurrent?: () => boolean
     ) => Promise<boolean>
     readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+    readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
     readonly onProviderSessionCleared?: () => void
     readonly onTurnCompleted?: () => void
     readonly workspaceDirectory: string

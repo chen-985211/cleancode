@@ -27,6 +27,33 @@ const session = createAgentSessionSnapshot({
 })
 const binding = { session, agentName: agent.name, workspaceKey: 'scope' }
 
+it('publishes only title changes for a live identity, including a conversation reset', () => {
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
+  store.remember(binding)
+  const changed = vi.fn()
+  const stop = store.subscribeTitles(changed)
+  const update = (revision: number, title?: string) =>
+    store.accept({
+      agentId: agent.agentId,
+      sessionId: session.sessionId,
+      runtime: {
+        ...session.runtime,
+        revision,
+        binding: { status: title ? 'persisted' : 'unbound', title }
+      }
+    })
+  update(2, '处理图片')
+  update(3, '处理图片')
+  update(1, '旧标题')
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(store.read('scope', agent)?.session.runtime.binding.title).toBe('处理图片')
+  update(4)
+  expect(changed).toHaveBeenCalledTimes(2)
+  stop()
+  update(5, '新的对话')
+  expect(changed).toHaveBeenCalledTimes(2)
+})
+
 it('keeps hidden runtime events current without accepting stale revisions', () => {
   const store = new AgentSessionBindingStore({ forget: vi.fn() })
   store.remember(binding)

@@ -1,7 +1,7 @@
-/** A launch-local official OpenCode plugin. Only routing metadata leaves the CLI. */
+/** A launch-local official OpenCode plugin. Only routing and session metadata leave the CLI. */
 export const openCodeReporterPluginScript = String.raw`
 import { createServer } from 'node:http';
-const reportedEvents = new Set(['session.created','session.status','session.idle','session.error','session.deleted','permission.asked','permission.updated','permission.replied','question.asked','question.replied','question.rejected']);
+const reportedEvents = new Set(['session.created','session.updated','session.status','session.idle','session.error','session.deleted','permission.asked','permission.updated','permission.replied','question.asked','question.replied','question.rejected']);
 export const CleanCodeOpenCodeReporterPlugin = async ({client,directory}) => {
   // Capture launch credentials: an obsolete instance must never follow replacement env values.
   const url = process.env.CLEANCODE_OPENCODE_REPORTER_URL;
@@ -16,6 +16,10 @@ export const CleanCodeOpenCodeReporterPlugin = async ({client,directory}) => {
   let activation = 0;
   const report = async event => {
     if (!url || !token || closed) return;
+    if (event.properties?.info) {
+      const {id, directory, parentID, title} = event.properties.info;
+      event = {type:event.type,properties:{info:{id,directory,parentID,title}}};
+    }
     await fetch(url,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({directory,event}),signal:AbortSignal.timeout(3000)}).catch(()=>{});
   };
   const activate = async sessionID => {
@@ -92,6 +96,7 @@ export const CleanCodeOpenCodeReporterPlugin = async ({client,directory}) => {
     event: async ({event}) => {
       if (event?.type === 'server.instance.disposed') { close(); return; }
       if (!reportedEvents.has(event?.type)) return;
+      if (event.type === 'session.updated' && !event.properties?.info?.title) return;
       if (event.type === 'session.created' || event.type === 'session.deleted') activation++;
       if (event.type === 'session.created' && event.properties?.info?.parentID === undefined) activeSession = event.properties.info.id;
       if (event.type === 'session.deleted' && event.properties?.info?.id === activeSession) activeSession = undefined;

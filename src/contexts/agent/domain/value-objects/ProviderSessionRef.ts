@@ -7,6 +7,16 @@ export interface ProviderSessionRefSnapshot {
   readonly value: string
 }
 
+export function sameProviderSession(
+  a: ProviderSessionRefSnapshot | null,
+  b: ProviderSessionRefSnapshot | null
+): boolean {
+  return (
+    a === b ||
+    (!!a && !!b && a.kind === b.kind && a.formatVersion === b.formatVersion && a.value === b.value)
+  )
+}
+
 export class ProviderSessionRef {
   private constructor(
     private readonly snapshot: ProviderSessionRefSnapshot,

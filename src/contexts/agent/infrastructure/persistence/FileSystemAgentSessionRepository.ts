@@ -24,6 +24,12 @@ import {
 } from '../../domain/aggregates/AgentSession'
 import type { AgentConversationScope } from '../../domain/value-objects/AgentConversationScope'
 
+import { conversationTitle } from '../../domain/value-objects/ConversationTitle'
+import {
+  sameProviderSession,
+  type ProviderSessionRef
+} from '../../domain/value-objects/ProviderSessionRef'
+
 interface AgentWorkspaceSnapshot {
   readonly creations?: readonly {
     readonly operationId: string
@@ -95,9 +101,16 @@ export class FileSystemAgentSessionRepository
     const entries: AgentNavigationEntry[] = []
     for (const { projectId, workspaceId, agents } of (await this.readStore()).workspaces) {
       if (!requested.get(projectId)?.has(workspaceId)) continue
-      for (const { agentId, name, providerId } of agents) {
+      for (const { agentId, name, providerId, conversationTitle } of agents) {
         if (this.registeredProviderIds.has(providerId)) {
-          entries.push({ projectId, workspaceId, agentId, name, providerId })
+          entries.push({
+            projectId,
+            workspaceId,
+            agentId,
+            name,
+            providerId,
+            ...(conversationTitle ? { conversationTitle } : {})
+          })
         }
       }
     }
@@ -132,12 +145,26 @@ export class FileSystemAgentSessionRepository
         }
         creations.push({
           operationId: creationOperationId,
-          agent: { ...snapshot, providerSessionRef: null, executionDirectory: undefined }
+          agent: {
+            ...snapshot,
+            providerSessionRef: null,
+            conversationTitle: undefined,
+            executionDirectory: undefined
+          }
         })
       }
+      // A rename or move can have read the Agent before its title arrived.
+      // Only the dedicated update owns subsequent titles for the same binding.
+      const prior = existing?.agents.find((agent) => agent.agentId === snapshot.agentId)
+      const next =
+        prior?.conversationTitle &&
+        prior.providerId === snapshot.providerId &&
+        sameProviderSession(prior.providerSessionRef, snapshot.providerSessionRef)
+          ? { ...snapshot, conversationTitle: prior.conversationTitle }
+          : snapshot
       return replaceWorkspace(workspaces, {
         creations,
-        agents: replaceAgentSnapshot(existing?.agents ?? [], snapshot),
+        agents: replaceAgentSnapshot(existing?.agents ?? [], next),
         projectId: snapshot.projectId,
         workspaceId: snapshot.workspaceId
       })
@@ -176,6 +203,32 @@ export class FileSystemAgentSessionRepository
     return this.hydrateRegistered(resolvedSnapshots)
   }
 
+  async saveConversationTitle(
+    scope: AgentConversationScope,
+    expected: ProviderSessionRef,
+    title: string
+  ): Promise<void> {
+    const { projectId, workspaceId, agentId } = scope.toSnapshot()
+    await this.update((workspaces) => {
+      const workspace = findWorkspace(workspaces, projectId, workspaceId)
+      const current = workspace?.agents.find((agent) => agent.agentId === agentId)
+      if (
+        !workspace ||
+        !current ||
+        current.providerId !== expected.providerId ||
+        !sameProviderSession(current.providerSessionRef, expected) ||
+        current.conversationTitle === title
+      )
+        return workspaces
+      const agent = AgentSession.fromSnapshot(current)
+      agent.setConversationTitle(title)
+      return replaceWorkspace(workspaces, {
+        ...workspace,
+        agents: replaceAgentSnapshot(workspace.agents, agent.toSnapshot())
+      })
+    })
+  }
+
   async delete(scope: AgentConversationScope): Promise<void> {
     const target = scope.toSnapshot()
     await this.update((workspaces) => {
@@ -189,6 +242,7 @@ export class FileSystemAgentSessionRepository
         agents: replaceAgentSnapshot(workspace.agents, {
           ...agent,
           providerSessionRef: null,
+          conversationTitle: undefined,
           executionDirectory: undefined
         })
       })
@@ -222,7 +276,8 @@ export class FileSystemAgentSessionRepository
       .catch(() => undefined)
       .then(async () => {
         const store = await this.readStore()
-        await this.writeStore({ version: 7, workspaces: updateWorkspaces(store.workspaces) })
+        const workspaces = updateWorkspaces(store.workspaces)
+        if (workspaces !== store.workspaces) await this.writeStore({ version: 7, workspaces })
       })
 
     this.saveQueue = update
@@ -285,6 +340,9 @@ export class FileSystemAgentSessionRepository
     this.providers.require(snapshot.providerId)
     return {
       ...snapshot,
+      conversationTitle: snapshot.providerSessionRef
+        ? conversationTitle(snapshot.conversationTitle)
+        : undefined,
       providerSessionRef: snapshot.providerSessionRef
         ? this.providers
             .parseSessionRef(snapshot.providerId, snapshot.providerSessionRef)

@@ -63,6 +63,53 @@ describe('filesystem Agent session repository', () => {
     }
   )
 
+  it('reopens the title for only its own binding without renaming the canvas Agent or leaking references', async () => {
+    const agent = createAgent('same', '我的助手')
+    const scope = createScope(agent.id)
+    const first = codexThread('0190d8a1-8b7d-7d75-9f62-7a663ef87e33')
+    agent.bindProviderSession(scope, first)
+    agent.setConversationTitle('编写迁移工具')
+    await repository.save(agent)
+    const reopened = new FileSystemAgentSessionRepository(filePath, createProviderRegistry())
+    const restored = (await reopened.find(scope))!
+    const target = { projectId: 'project-1', workspaceId: 'workspace-main' }
+    const entry = { ...target, agentId: 'same', name: '我的助手', providerId: 'codex' }
+    expect(await reopened.readNavigation([target])).toEqual([
+      { ...entry, conversationTitle: '编写迁移工具' }
+    ])
+    expect(restored.name).toBe('我的助手')
+    restored.bindProviderSession(scope, first)
+    expect(restored.conversationTitle).toBe('编写迁移工具')
+    restored.bindProviderSession(scope, codexThread('0190d8a1-8b7d-7d75-9f62-7a663ef87e55'))
+    expect(restored.conversationTitle).toBeUndefined()
+    await reopened.delete(scope)
+    expect(await reopened.readNavigation([target])).toEqual([entry])
+    expect(await readFile(filePath, 'utf8')).not.toContain('编写迁移工具')
+  })
+
+  it('keeps a late title across an in-flight canvas rename and rejects superseded or deleted targets', async () => {
+    const agent = createAgent('same', '原名')
+    const scope = createScope(agent.id)
+    const first = codexThread('0190d8a1-8b7d-7d75-9f62-7a663ef87e33').forProvider('codex')
+    const second = codexThread('0190d8a1-8b7d-7d75-9f62-7a663ef87e55').forProvider('codex')
+    agent.bindProviderSession(scope, first)
+    await repository.save(agent)
+    const editing = (await repository.find(scope))!
+    editing.rename('新名称')
+    await repository.saveConversationTitle(scope, first, '新话题')
+    await repository.save(editing)
+    const renamed = (await repository.find(scope))!
+    expect(renamed.conversationTitle).toBe('新话题')
+    expect(renamed.name).toBe('新名称')
+    renamed.bindProviderSession(scope, second)
+    await repository.save(renamed)
+    await repository.saveConversationTitle(scope, first, '迟到的旧话题')
+    expect((await repository.find(scope))!.conversationTitle).toBeUndefined()
+    await repository.deleteAgent('project-1', 'workspace-main', agent.id)
+    await repository.saveConversationTitle(scope, second, '迟到的第二个话题')
+    expect(await repository.find(scope)).toBeNull()
+  })
+
   it('reads scoped navigation entries without creating workspaces or exposing runtime state', async () => {
     const main = { projectId: 'project-1', workspaceId: 'workspace-main' }
     const feature = { projectId: 'project-1', workspaceId: 'feature' }

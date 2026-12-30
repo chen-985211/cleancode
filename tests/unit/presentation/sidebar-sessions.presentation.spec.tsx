@@ -39,6 +39,27 @@ describe('sidebar session projection', () => {
     window.cleancode = original
   })
 
+  it('prefers the conversation title over a manual label for live and inactive Agents, without changing the canvas', async () => {
+    const live = {
+      ...active,
+      agents: [{ ...active.agents[0]!, name: '手动名称', conversationTitle: '分析耗时' }]
+    }
+    const read = vi.fn().mockResolvedValue([{ ...entry, conversationTitle: '排查滚动' }])
+    Object.assign(window, { cleancode: { listAgentNavigation: read } })
+    const { result, rerender } = renderHook(
+      (workbench: typeof active) => useSidebarSessions([workbench], workbench, null),
+      { initialProps: live as typeof active }
+    )
+    expect(result.current.items[0]!.name).toBe('分析耗时')
+    expect(live.agents[0]!.name).toBe('手动名称')
+    await waitFor(() =>
+      expect(result.current.items.map((item) => item.name)).toEqual(['分析耗时', '排查滚动'])
+    )
+    rerender({ ...active, agents: [{ ...active.agents[0]!, name: '手动名称' }] })
+    expect(result.current.items[0]!.name).toBe('手动名称')
+    expect(read).toHaveBeenCalledOnce()
+  })
+
   it('reuses unchanged lists across canvas updates and unselected project switches', () => {
     const readName = vi.fn(() => 'First')
     const first = {

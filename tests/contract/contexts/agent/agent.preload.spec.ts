@@ -50,7 +50,15 @@ describe('Agent activity preload contract', () => {
 
   it('requests navigation metadata for a batch of workspaces', async () => {
     const scopes = [{ projectId: 'app', workspaceId: 'main' }]
-    const entries = [{ ...scopes[0], agentId: 'a', providerId: 'codex', name: 'Review' }]
+    const entries = [
+      {
+        ...scopes[0],
+        agentId: 'a',
+        providerId: 'codex',
+        name: 'Review',
+        conversationTitle: '真实会话标题'
+      }
+    ]
     electronMocks.invoke.mockResolvedValue({ ok: true, value: entries })
     await expect(api.listAgentNavigation(scopes)).resolves.toEqual(entries)
     expect(electronMocks.invoke).toHaveBeenCalledExactlyOnceWith(

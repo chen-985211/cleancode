@@ -15,7 +15,15 @@ describe('agent IPC contract', () => {
   it('limits navigation to well-formed workspace identities without attaching an Agent', async () => {
     const ipcMain = new FakeIpcMain()
     const scope = { projectId: 'app', workspaceId: 'feature' }
-    const entries = [{ ...scope, agentId: 'a', providerId: 'codex', name: 'Review' }]
+    const entries = [
+      {
+        ...scope,
+        agentId: 'a',
+        providerId: 'codex',
+        name: 'Review',
+        conversationTitle: '真实会话标题'
+      }
+    ]
     const listAgentNavigation = vi.fn(async () => entries)
     const attachAgentSession = vi.fn<AgentIpcHandlersInput['attachAgentSession']>()
     registerAgentIpcHandlers(

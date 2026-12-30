@@ -1,6 +1,8 @@
 import { createAgentDomainError } from '../errors/AgentDomainError'
 import type { AgentConversationScope } from '../value-objects/AgentConversationScope'
+import { conversationTitle } from '../value-objects/ConversationTitle'
 import {
+  sameProviderSession,
   ProviderSessionRef,
   type ProviderSessionRefSnapshot
 } from '../value-objects/ProviderSessionRef'
@@ -15,6 +17,7 @@ export const defaultAgentLayoutSize = { width: 720, height: 460 } as const
 
 export interface PersistedAgentSessionSnapshot {
   readonly agentId: string
+  readonly conversationTitle?: string
   readonly executionDirectory?: string
   readonly cleancodeMcpEnabled: boolean
   readonly layout: AgentLayoutSnapshot
@@ -46,7 +49,8 @@ export class AgentSession {
     private isCleancodeMcpEnabled: boolean,
     private providerSession: ProviderSessionRef | null,
     private activeScope: AgentConversationScope | null = null,
-    private directory: string | null = null
+    private directory: string | null = null,
+    private title?: string
   ) {}
 
   static create(input: CreateAgentSessionInput): AgentSession {
@@ -95,7 +99,8 @@ export class AgentSession {
         ? ProviderSessionRef.create(snapshot.providerSessionRef, snapshot.providerId)
         : null,
       activeScope,
-      normalizeExecutionDirectory(snapshot.executionDirectory)
+      normalizeExecutionDirectory(snapshot.executionDirectory),
+      snapshot.providerSessionRef ? conversationTitle(snapshot.conversationTitle) : undefined
     )
   }
 
@@ -118,7 +123,17 @@ export class AgentSession {
     }
 
     this.assertOwnsScope(scope)
-    this.providerSession = sessionRef.forProvider(this.providerId)
+    const next = sessionRef.forProvider(this.providerId)
+    if (!sameProviderSession(this.providerSession, next)) this.title = undefined
+    this.providerSession = next
+  }
+
+  get conversationTitle(): string | undefined {
+    return this.title
+  }
+
+  setConversationTitle(value: string): void {
+    if (this.providerSession) this.title = conversationTitle(value) ?? this.title
   }
 
   get boundProviderSessionRef(): ProviderSessionRef | null {
@@ -163,12 +178,14 @@ export class AgentSession {
 
   clearProviderSession(): void {
     this.providerSession = null
+    this.title = undefined
     this.directory = null
   }
 
   toSnapshot(): PersistedAgentSessionSnapshot {
     return {
       agentId: this.id,
+      ...(this.title ? { conversationTitle: this.title } : {}),
       ...(this.directory ? { executionDirectory: this.directory } : {}),
       cleancodeMcpEnabled: this.isCleancodeMcpEnabled,
       layout: copyLayout(this.agentLayout),

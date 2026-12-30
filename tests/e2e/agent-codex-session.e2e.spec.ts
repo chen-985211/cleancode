@@ -462,6 +462,21 @@ describe('Codex Agent session e2e', () => {
         )
       ).toBe(true)
 
+      async function expectResumedTitle() {
+        const title = 'renamed thread | containing separator'
+        await page.getByRole('radio', { name: '会话', exact: true }).click()
+        const row = page
+          .getByRole('region', { name: '会话', exact: true })
+          .locator('.sidebar-session', { hasText: title })
+        await row.waitFor({ timeout: agentLaunchReadyTimeoutMs })
+        expect(await row.textContent()).toBe(title)
+        expect(await page.locator('.agent-console-actions__title').first().textContent()).toBe(
+          'Agent 1'
+        )
+        await page.getByRole('radio', { name: '项目', exact: true }).click()
+      }
+
+      await expectResumedTitle()
       await closeElectronApp(electronApp)
       resources.electronApp = undefined
       resources.page = undefined
@@ -479,6 +494,7 @@ describe('Codex Agent session e2e', () => {
       expect(firstExit?.exitReason).toBe('quit')
 
       const restoredLaunchRuntime = await launchRestoredElectronApp()
+      await expectResumedTitle()
       const restoredLaunch = await waitForCodexLaunch(
         fakeCodex.reportPath,
         2,

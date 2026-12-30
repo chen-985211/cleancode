@@ -15,6 +15,7 @@ export async function createManagedAgentLaunchPlan(command: {
   readonly onActivityChanged: NonNullable<CreateAgentLaunchPlanCommand['onActivityChanged']>
   readonly onExecutionDirectoryChanged?: CreateAgentLaunchPlanCommand['onExecutionDirectoryChanged']
   readonly onProviderSessionIdentified: CreateAgentLaunchPlanCommand['onProviderSessionIdentified']
+  readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
   readonly onProviderSessionCleared?: CreateAgentLaunchPlanCommand['onProviderSessionCleared']
   readonly onTurnCompleted: NonNullable<CreateAgentLaunchPlanCommand['onTurnCompleted']>
   readonly provider: AgentProviderContribution
@@ -63,6 +64,7 @@ export async function createManagedAgentLaunchPlan(command: {
       onActivityChanged,
       onExecutionDirectoryChanged: command.onExecutionDirectoryChanged,
       onProviderSessionIdentified,
+      onConversationTitle: command.onConversationTitle,
       onProviderSessionCleared: command.onProviderSessionCleared,
       onTurnCompleted,
       providerSessionRef: session.providerSessionRef ?? undefined,

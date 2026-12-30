@@ -62,6 +62,7 @@ type CodexTelemetryFactory = (command: {
   readonly executable: string
   readonly onExecutionDirectoryChanged?: CreateAgentLaunchPlanCommand['onExecutionDirectoryChanged']
   readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+  readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
   readonly onTurnCompleted?: () => void
   readonly workspaceDirectory: string
 }) => Promise<CodexTelemetryRuntime>
@@ -227,6 +228,7 @@ class CodexTelemetryContribution implements AgentTelemetryContribution {
       executable,
       onExecutionDirectoryChanged: command.onExecutionDirectoryChanged,
       onProviderSessionIdentified: command.onProviderSessionIdentified,
+      onConversationTitle: command.onConversationTitle,
       onTurnCompleted: command.onTurnCompleted,
       workspaceDirectory: command.workspaceDirectory
     })
@@ -324,6 +326,7 @@ class CodexLaunchPlanner implements AgentLaunchPlanner {
         environment: command.launchProfile?.environment ?? {},
         executable,
         threadId: resumeArgs[1]!,
+        onTitle: (title) => command.onConversationTitle?.(command.providerSessionRef!, title),
         workspaceDirectory: command.workspaceDirectory
       })) === 'missing'
     let identify: ((threadId: string) => void) | undefined
@@ -396,6 +399,7 @@ async function createCodexTelemetryRuntime(
     readonly executable: string
     readonly onExecutionDirectoryChanged?: CreateAgentLaunchPlanCommand['onExecutionDirectoryChanged']
     readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+    readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
     readonly onTurnCompleted?: () => void
     readonly workspaceDirectory: string
   },
@@ -405,6 +409,11 @@ async function createCodexTelemetryRuntime(
 ): Promise<CodexTelemetryRuntime> {
   const reporter = await CodexThreadIdentityReporter.start({
     onExecutionDirectoryChanged: command.onExecutionDirectoryChanged,
+    onThreadTitle: (threadId, title) =>
+      command.onConversationTitle?.(
+        { formatVersion: 1, kind: 'codex-thread', value: threadId },
+        title
+      ),
     onThreadIdentified: (threadId) =>
       command.onProviderSessionIdentified({
         formatVersion: 1,

@@ -33,6 +33,7 @@ export async function createProviderSessionFileReporter(
         version?: unknown
         sequence?: unknown
         value?: unknown
+        title?: unknown
       }
       if (
         report.version !== 1 ||
@@ -46,8 +47,10 @@ export async function createProviderSessionFileReporter(
           ? null
           : codec.parse({ formatVersion: 1, kind, value: report.value as string })
       sequence = report.sequence
-      if (ref) command.onProviderSessionIdentified(ref)
-      else command.onProviderSessionCleared?.()
+      if (ref) {
+        command.onProviderSessionIdentified(ref)
+        if (typeof report.title === 'string') command.onConversationTitle?.(ref, report.title)
+      } else command.onProviderSessionCleared?.()
     } catch {
       // Partial, invalid or unsupported reports cannot replace the current binding.
     } finally {
@@ -83,13 +86,14 @@ export function createSessionReportWriterSource(reportPath: string): string {
   return `
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 const reportPath = ${JSON.stringify(reportPath)};
-function reportSession(value) {
+function reportSession(value, name) {
   try {
     let previous = null;
     try { previous = JSON.parse(readFileSync(reportPath, 'utf8')); } catch {}
-    if (previous?.version === 1 && previous.value === value) return;
+    const title = value && typeof name === 'string' && name.length <= 1024 ? name : undefined;
+    if (previous?.version === 1 && previous.value === value && previous.title === title) return;
     const sequence = Number.isSafeInteger(previous?.sequence) ? previous.sequence + 1 : 1;
-    writeFileSync(reportPath + '.next', JSON.stringify({ version: 1, sequence, value }), { mode: 0o600 });
+    writeFileSync(reportPath + '.next', JSON.stringify({ version: 1, sequence, value, title }), { mode: 0o600 });
     renameSync(reportPath + '.next', reportPath);
   } catch { /* Reporting must never interrupt the CLI. */ }
 }

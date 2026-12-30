@@ -9,7 +9,9 @@ export default function (pi) {
     const file = ctx.sessionManager.getSessionFile();
     let durable = false;
     try { durable = Boolean(file && statSync(file).isFile() && statSync(file).size > 0); } catch {}
-    reportSession(durable ? file : null);
+    let name;
+    try { if (durable) name = ctx.sessionManager.getSessionName?.(); } catch {}
+    reportSession(durable ? file : null, name);
   }
   function changed(_event, ctx) {
     if (pending) clearImmediate(pending);
@@ -21,6 +23,7 @@ export default function (pi) {
     return reportActivity('unavailable');
   }
   pi.on('session_start', changed);
+  pi.on('session_info_changed', (_event, ctx) => capture(ctx));
   pi.on('session_switch', changed);
   pi.on('session_fork', changed);
   pi.on('agent_start', (_event, ctx) => {
