@@ -29,17 +29,28 @@ describe('filesystem Agent session repository', () => {
     await rm(storageDirectory, { recursive: true, force: true })
   })
 
-  it.each(['pi', 'hermes'] as const)(
+  const uuid = '0190d8a2-4f13-7e17-a0c1-64c303571909'
+  it.each([
+    ['codex', 'codex-thread', uuid],
+    ['claude-code', 'claude-session', '550e8400-e29b-41d4-a716-446655440000'],
+    ['opencode', 'opencode-session', 'ses_0123456789abCDEFGHIJKLMNOP'],
+    ['pi', 'pi-session', 'conversation.jsonl'],
+    ['hermes', 'hermes-session', '20260908_123456_a1b2c3'],
+    ['openclaw', 'openclaw-session', 'cleancode-' + uuid],
+    ['copilot', 'copilot-session', uuid],
+    ['antigravity', 'antigravity-session', uuid],
+    ['grok', 'grok-session', uuid],
+    ['amp', 'amp-session', 'T-' + uuid],
+    ['omp', 'omp-session', uuid]
+  ] as const)(
     'reopens an exact %s binding and clears it without changing the Agent',
-    async (providerId) => {
-      const registry = createProviderRegistry()
+    async (providerId, kind, value) => {
+      const registry = new AgentProviderRegistry(createBuiltinAgentProviderContributions())
+      const store = new FileSystemAgentSessionRepository(filePath, registry)
       const ref = {
         formatVersion: 1,
-        kind: `${providerId}-session`,
-        value:
-          providerId === 'pi'
-            ? join(storageDirectory, 'conversation.jsonl')
-            : '20260908_123456_a1b2c3'
+        kind,
+        value: providerId === 'pi' ? join(storageDirectory, value) : value
       }
       const agent = AgentSession.create({
         agentId: 'resumable',
@@ -50,11 +61,13 @@ describe('filesystem Agent session repository', () => {
         workspaceId: 'workspace-main'
       })
       agent.bindProviderSession(createScope(agent.id), registry.parseSessionRef(providerId, ref))
-      await repository.save(agent)
-      const reopened = new FileSystemAgentSessionRepository(filePath, registry)
-      expect(
-        (await reopened.findAgent('project-1', 'workspace-main', agent.id))?.toSnapshot()
-      ).toEqual(agent.toSnapshot())
+      await store.save(agent)
+      const restored = new AgentProviderRegistry(createBuiltinAgentProviderContributions())
+      const reopened = new FileSystemAgentSessionRepository(filePath, restored)
+      const saved = await reopened.find(createScope(agent.id))
+      expect(saved?.toSnapshot()).toEqual(agent.toSnapshot())
+      const binding = saved!.providerSessionRef!.toSnapshot()
+      expect(restored.require(providerId).resume!.createResumeArgs(binding)).toContain(ref.value)
       await reopened.delete(createScope(agent.id))
       agent.clearProviderSession()
       expect(

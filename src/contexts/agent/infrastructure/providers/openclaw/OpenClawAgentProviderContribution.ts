@@ -1,9 +1,10 @@
 import { openClawProviderIcon } from '../shared/AgentProviderBrandIcons'
 import {
-  baselineTerminalCliCapabilities,
+  resumableTerminalCliCapabilities,
   TerminalCliAgentProviderContribution,
   type TerminalCliAgentProviderOptions
 } from '../terminal-cli/TerminalCliContribution'
+import { assignedSession } from '../terminal-cli/UuidTerminalCliSession'
 
 const openClawLaunch = {
   defaultArguments: ['tui'],
@@ -13,7 +14,7 @@ const openClawLaunch = {
 
 export class OpenClawAgentProviderContribution extends TerminalCliAgentProviderContribution {
   readonly descriptor = {
-    capabilities: baselineTerminalCliCapabilities,
+    capabilities: resumableTerminalCliCapabilities,
     displayName: 'OpenClaw',
     documentationUrl: 'https://github.com/openclaw/openclaw',
     icon: openClawProviderIcon,
@@ -25,7 +26,8 @@ export class OpenClawAgentProviderContribution extends TerminalCliAgentProviderC
     super(
       {
         launch: openClawLaunch,
-        providerId: 'openclaw'
+        providerId: 'openclaw',
+        session: assignedSession('openclaw', { create: '--session', prefix: 'cleancode-' })
       },
       options
     )

@@ -86,7 +86,7 @@ Provider contribution 只拥有对应 CLI 的检测、结构化启动参数、�
 
 [内建注册表](../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog.ts)决定支持名单和顺序。所有注册项都支持交互终端、输入输出、调整尺寸、`Ctrl+C`、CLI 退出回到 shell 和重新启动。命令、别名和参数由各自适配器提供，例如 Hermes 以 `hermes --tui`、OpenClaw 以 `openclaw tui` 运行，Grok Build 保留 `grok` 身份。
 
-下表只列具备增强能力的 Provider。支持 CleanCode MCP 的三项也声明启动指令与原生消息能力，实际通知资格取决于本次启动的握手。
+内建 Provider 都能按本 Agent 的绑定恢复历史。支持 CleanCode MCP 的三项也声明启动指令与原生消息能力，实际通知资格取决于本次启动的握手。
 
 | Provider    | 恢复 | 身份捕获 | 状态/完成  | CleanCode MCP | 注入与回报方式                                                                                                   |
 | ----------- | ---- | -------- | ---------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -95,6 +95,18 @@ Provider contribution 只拥有对应 CLI 的检测、结构化启动参数、�
 | OpenCode    | 是   | 是       | 五态与完成 | 是            | `--session`、顶层 session/plugin chat Hook、合并 `OPENCODE_CONFIG_CONTENT`、远程 MCP 环境变量和临时 instructions |
 | Pi          | 是   | 是       | 状态与完成 | 否            | 临时 extension、已保存 session 文件的精确路径、`--session`                                                       |
 | Hermes      | 是   | 是       | 状态与完成 | 否            | 本地 TUI gateway 结构化身份与前台选择、首次输入确认、`--resume`                                                  |
+| OpenClaw    | 是   | 是       | 否         | 否            | `tui --session cleancode-<uuid>` 复用同一网关会话键                                                              |
+| Copilot     | 是   | 是       | 否         | 否            | 新建和恢复均用 `--session-id <uuid>`                                                                             |
+| Antigravity | 是   | 是       | 否         | 否            | 临时 `--settings` 的 title 命令接收当前 `conversation_id`，用 `--conversation <uuid>` 恢复                       |
+| Grok Build  | 是   | 是       | 否         | 否            | 新建用 `--session-id <uuid>`，恢复用 `--resume <uuid>`                                                           |
+| Amp         | 是   | 是       | 否         | 否            | `threads new --visibility private` 分配私有线程，`threads continue T-<uuid>` 进入或恢复                          |
+| OMP         | 是   | 是       | 否         | 否            | 新建和恢复均用 `--session-id <uuid>`                                                                             |
+
+OpenClaw、Copilot、Grok Build 和 OMP 为新对话指定独立编号。Amp 在新建时通过选定的 CLI 与账户申请私有空线程，需要可用的登录和网络；分配失败不猜测最近线程，分配成功但交互启动失败时，服务端可能保留空线程。这五项只在前台启动被接受后保存新编号，恢复时直接使用已绑定编号。对没有身份变更回报的 CLI，仅能跟随由 CleanCode 启动的对话。启动覆盖中与受管会话选择冲突的参数会被拒绝。
+
+Antigravity 的标题命令只在这次启动生效。它通过私有临时文件报告有效编号及可选标题，过滤启动阶段的空编号和畸形报告。当前进程已报告有效编号后，再报告显式空编号才清除绑定。临时配置和回报文件在启动结束后清理。
+
+历史内容由各 CLI 保存。恢复依赖兼容的 CLI、原账号或网关以及仍可读取的记录。旧版没有绑定的 Agent 从新对话开始，不按工作目录、名称或最近使用时间猜测历史归属。
 
 Pi 的 `session_start`（兼容旧版 `session_switch/session_fork`）、消息落盘后的采样与退出事件共同跟随当前 session 文件；文件路径由 extension 的 SessionManager 提供，只检查该精确文件是否已保存，不扫描目录或读取对话正文。新 Pi 会话在首条 assistant 消息落盘前保持 unbound。Hermes 的临时 Node preload 只观察当前 TUI 启动的 `tui_gateway.entry` 私有 JSON-RPC 与 `HERMES_TUI_ACTIVE_SESSION_FILE` 前台选择文件：`session.create` 的临时 ID 通过 `stored_session_id` 映射，在成功的 `prompt.submit` 返回 `streaming` 后确认；`session.resume` 的 `resumed` 与 `session.activate` 的已保存会话直接跟随。`/branch`（`/fork`）通过成功的 `session.branch` 响应和 `session.info` 事件中的 `stored_session_id` 确认分支身份，但成功响应不等于 TUI 接受切换：只有最新分支请求的成功响应，在同一次响应的 Promise 回调阶段紧接着发出关闭对应原会话的 `session.close` 时，才确认前台切换。候选在其他请求、下一次事件循环或 gateway 清理时失效；被后续命令取消的回调、无关关闭及乱序旧响应不得改变恢复引用。关闭结果不作为切换条件，因为 TUI 发出关闭请求后立即切换。该路径不更新前台选择文件，因此桥接暂存已确认的前台分支选择，直到该文件下一次明确写入，同 ID 的重新选择也必须生效。分支失败或原选择已变化的迟到响应不得切换绑定；分支身份缺失时保持 unbound，普通 `session.info` 不单独证明草稿已保存。后台响应不得改变前台选择，不扫描 Hermes 历史数据库，也不持久化协议中的对话内容。恢复传入 `--no-restore-cwd`，保留当前 cleancode 工作区目录。
 
@@ -239,6 +251,8 @@ App Shell 在窗口内为每个已连接且仍在运行的 Agent 保留一份易
 ## 验证矩阵
 
 新增或变更 Provider 需在 macOS、Linux 和 Windows 原生环境验证检测、参数传递、`Ctrl+C`、退出码、前台退出后 shell 可写、重复启动和应用退出后 PTY 清理。支持恢复时核对会话身份。Windows 覆盖 npm 包装、PowerShell 与 ConPTY。模拟平台不能代替这些验证。
+
+[恢复参数与隔离](../../../tests/unit/contexts/agent/agent.cli-session-identity.spec.ts)、[分配与元数据回报](../../../tests/integration/contexts/agent/agent.cli-session-identity.spec.ts)和[应用重启](../../../tests/e2e/agent-provider-history.e2e.spec.ts)分别验证引用校验、私有线程与空编号，以及六种 CLI 替身在真实终端中的独立写入和恢复。重启场景包括同一工作区内两个同类 Agent。
 
 PATH 的跨进程回归由 [`agent.terminal-provider-path.spec.ts`](../../../tests/integration/contexts/agent/agent.terminal-provider-path.spec.ts) 使用隔离登录配置、真实 Provider RPC 和 bash/zsh PTY 验证：后台先启动后检测、仅登录配置含 CLI 路径、项目工具与后续激活目录优先、刷新后补充新 CLI、显式覆盖与空值、带空格与单引号的目录，以及 CLI 退出后手动调用。跨平台继承、缺失路径和显式空值等边界由 [`agent.terminal-environment.spec.ts`](../../../tests/contract/contexts/agent/agent.terminal-environment.spec.ts) 覆盖。
 

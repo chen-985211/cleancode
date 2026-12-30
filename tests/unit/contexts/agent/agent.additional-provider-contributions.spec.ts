@@ -161,7 +161,7 @@ describe('additional Agent Provider contributions', () => {
   it.each([
     [OpenClawAgentProviderContribution, 'openclaw', 'OpenClaw', 'openclaw', ['tui']]
   ] as const)(
-    'adds %s as a baseline terminal Provider',
+    'adds %s as a resumable terminal Provider',
     async (Contribution, providerId, displayName, executable, args) => {
       const contribution = new Contribution({
         detector: createInstalledDetector(providerId)
@@ -179,9 +179,9 @@ describe('additional Agent Provider contributions', () => {
           activityTracking: false,
           cleancodeMcp: false,
           launchInstructions: false,
-          resume: false,
-          sessionIdentityCapture: false,
-          sessionRefCodec: false
+          resume: true,
+          sessionIdentityCapture: true,
+          sessionRefCodec: true
         },
         displayName,
         id: providerId
@@ -190,7 +190,7 @@ describe('additional Agent Provider contributions', () => {
         true
       )
       expect(plan).toMatchObject({
-        args,
+        args: [...args, '--session', plan.providerSessionRefOnStarted?.value],
         executable
       })
       expect(plan.env.ELECTRON_RUN_AS_NODE).toBe('1')

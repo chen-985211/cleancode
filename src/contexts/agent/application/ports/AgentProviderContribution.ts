@@ -178,11 +178,17 @@ export interface AgentResumeStrategy {
   createResumeArgs(sessionRef: ProviderSessionRefSnapshot): readonly string[]
 }
 
+interface AgentFreshSession {
+  readonly args: readonly string[]
+  readonly sessionRef: ProviderSessionRefSnapshot
+}
+
 export interface AgentFreshSessionStrategy {
-  createFreshSession(): {
-    readonly args: readonly string[]
-    readonly sessionRef: ProviderSessionRefSnapshot
-  }
+  /** Some CLIs allocate their own identifier before the interactive launch. */
+  createFreshSession(
+    profile: AgentProviderLaunchProfile,
+    workspaceDirectory: string
+  ): AgentFreshSession | Promise<AgentFreshSession>
 }
 
 export interface AgentProviderSessionRefCodec {
