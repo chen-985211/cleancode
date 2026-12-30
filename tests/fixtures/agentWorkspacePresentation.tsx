@@ -42,7 +42,7 @@ const workbench = createWorkbenchSnapshot('/fixture', 'fixture', {
 const agents = { first: createAgents('first'), second: createAgents('second') }
 
 function createAgents(workspaceId: Workspace): readonly WorkspaceAgentSnapshot[] {
-  return Array.from({ length: 6 }, (_, index) => ({
+  return Array.from({ length: location.search.includes('oversubscribed') ? 8 : 6 }, (_, index) => ({
     agentId: `${workspaceId}-${index}`,
     projectId: workbench.project.id,
     workspaceId,
@@ -56,6 +56,10 @@ function createAgents(workspaceId: Workspace): readonly WorkspaceAgentSnapshot[]
 Object.defineProperty(window, 'cleancode', {
   configurable: true,
   value: {
+    onMemoryPressure: (notify: (state: { level: 'normal'; memoryGiB: number }) => void) => {
+      if (location.search.includes('oversubscribed')) notify({ level: 'normal', memoryGiB: 16 })
+      return () => undefined
+    },
     inspectAgentProvider: async () => ({
       providerId: 'fixture',
       status: 'installed',
@@ -223,6 +227,22 @@ function readFrame() {
   })
 }
 
+function sendSyncFrame(key: string, start: boolean) {
+  const { session, viewId } = sessions.get('session-' + key)!
+  const identity = session.runtime.terminal.viewIdentity!
+  registry.write({
+    viewId,
+    scope: {
+      ...identity,
+      projectDirectory: '/fixture',
+      workspaceDirectory: '/fixture',
+      gitBranch: null
+    },
+    sessionId: identity.sessionId,
+    output: { sequence: start ? 2 : 3, data: start ? '\x1b[?2026h\x1b[1;1H' : '\x1b[?2026l' }
+  })
+}
+
 const fixture = {
   state: () => ({
     counts: { ...counts },
@@ -241,12 +261,13 @@ const fixture = {
       originalElements.set(host.dataset.agentTerminalAgentId!, host.querySelector('.xterm')!)
     }
   },
-  switchTo: async (workspace: Workspace) => {
+  switchTo: async (workspace: Workspace, observePromotion: boolean | 'sync' = false) => {
     const startedAt = performance.now()
     const frames: ReturnType<typeof readFrame>[] = []
     let firstFrameMs = -1
+    let syncing: string | undefined
     fixture.select(workspace)
-    for (let index = 0; index < 20; index += 1) {
+    for (let index = 0; ; index += 1) {
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => {
           if (index === 0) firstFrameMs = performance.now() - startedAt
@@ -254,6 +275,20 @@ const fixture = {
           resolve()
         })
       )
+      if (observePromotion === 'sync' && index === 0) {
+        syncing = frames[0]!.find((frame) => !frame.colors.length)?.key
+        if (!syncing) throw new Error('Missing a lightweight terminal for the synchronized update')
+        sendSyncFrame(syncing, true)
+      }
+      // Simulate an in-progress TUI redraw that spans the promotion request.
+      if (syncing && performance.now() - startedAt >= 550) {
+        sendSyncFrame(syncing, false)
+        syncing = undefined
+      }
+      if (syncing) continue
+      if (frames.length < 20) continue
+      if (!observePromotion || frames.at(-1)!.every((frame) => frame.colors.length)) break
+      if (performance.now() - startedAt > 7000) throw new Error('WebGL promotion timed out')
     }
     return {
       frames,

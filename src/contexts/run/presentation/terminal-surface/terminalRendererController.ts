@@ -1,5 +1,5 @@
 import type { WebglAddon } from '@xterm/addon-webgl'
-import type { IDisposable } from '@xterm/xterm'
+import type { IDisposable, Terminal } from '@xterm/xterm'
 
 import type { TerminalRasterScale } from './terminalZoomRasterPolicy'
 
@@ -17,6 +17,18 @@ interface TerminalRendererHost {
   readonly rows: number
   loadAddon(addon: TerminalRendererAddon): void
   refresh(start: number, end: number): void
+  repaintNow?(): void
+}
+
+// The pinned xterm build supports synchronous redraws for backing-store
+// changes. Its public refresh() waits a frame, leaving a newly installed
+// WebGL canvas transparent after it has replaced live DOM rows.
+type RedrawTerminal = Terminal & {
+  _core?: {
+    _renderService?: {
+      refreshRows(start: number, end: number, redrawOnly: boolean, sync: boolean): void
+    }
+  }
 }
 
 interface TerminalRendererControllerOptions {
@@ -31,6 +43,11 @@ export class TerminalRendererController {
   private terminal: TerminalRendererHost | null = null
   private isDisposed = false
   private inlineImages = false
+  private releasedForRetention = false
+  private resumeTimer?: ReturnType<typeof setTimeout>
+  private resumeAfterPaint?: IDisposable
+  private requestPromotion?: () => void
+  private promotionPending = false
   private activationId = 0
   private currentState: TerminalRendererState = 'dom'
   private rasterScale: TerminalRasterScale = 1
@@ -48,6 +65,42 @@ export class TerminalRendererController {
     return this.currentState
   }
 
+  get needsPromotion(): boolean {
+    return this.promotionPending
+  }
+
+  get hasProvisionalGrid(): boolean {
+    return this.releasedForRetention && !this.inlineImages
+  }
+
+  releaseBackgroundGraphics(): boolean {
+    if (this.isDisposed || this.currentState !== 'webgl') return false
+    this.releasedForRetention = true
+    this.fallBackToDom()
+    return true
+  }
+
+  // The DOM renderer is already usable. Only request acceleration if the
+  // user stays here. The window scheduler still decides when to run it.
+  resumeGraphics(notify: () => void): void {
+    if (!this.releasedForRetention || this.inlineImages || this.isDisposed) return
+    this.cancelPromotion()
+    this.requestPromotion = () => {
+      this.promotionPending = true
+      notify()
+    }
+    this.resumeTimer = setTimeout(this.requestPromotion, 300)
+  }
+
+  cancelPromotion(): void {
+    clearTimeout(this.resumeTimer)
+    this.resumeAfterPaint?.dispose()
+    this.resumeAfterPaint = undefined
+    this.requestPromotion = undefined
+    this.promotionPending = false
+    if (this.releasedForRetention) this.activationId++
+  }
+
   refreshRasterAlignment(): void {
     if (!this.isDisposed) this.addon?.refreshRasterAlignment?.()
   }
@@ -58,7 +111,39 @@ export class TerminalRendererController {
     this.rasterScale = scale
   }
 
+  activateXterm(terminal: Terminal): Promise<void> {
+    // DEC 2026 deliberately suppresses redraws. Keep the last complete DOM
+    // frame until xterm commits the update, then rejoin the scheduler.
+    if (this.requestPromotion && terminal.modes.synchronizedOutputMode) {
+      this.promotionPending = false
+      this.resumeAfterPaint ??= terminal.onRender(() => {
+        this.resumeAfterPaint?.dispose()
+        this.resumeAfterPaint = undefined
+        this.requestPromotion?.()
+      })
+      return Promise.resolve()
+    }
+    return this.activate({
+      element: terminal.element,
+      get rows() {
+        return terminal.rows
+      },
+      loadAddon: (addon) =>
+        terminal.loadAddon(addon as unknown as Parameters<Terminal['loadAddon']>[0]),
+      refresh: (start, end) => terminal.refresh(start, end),
+      repaintNow: () =>
+        (terminal as RedrawTerminal)._core?._renderService?.refreshRows(
+          0,
+          terminal.rows - 1,
+          true,
+          true
+        )
+    })
+  }
+
   async activate(terminal: TerminalRendererHost): Promise<void> {
+    this.promotionPending = false
+    this.requestPromotion = undefined
     if (this.isDisposed || this.addon || this.inlineImages) return
     const activationId = ++this.activationId
 
@@ -88,14 +173,18 @@ export class TerminalRendererController {
       this.addon = addon
       this.contextLossSubscription = contextLossSubscription
       this.setState('webgl')
+      if (this.releasedForRetention) terminal.repaintNow?.()
     } catch {
       // The built-in DOM renderer remains authoritative when WebGL is unavailable.
+    } finally {
+      if (activationId === this.activationId) this.releasedForRetention = false
     }
   }
 
   dispose(terminal?: IDisposable): void {
     if (this.isDisposed) return
     this.isDisposed = true
+    this.cancelPromotion()
     this.activationId += 1
     // xterm owns installed addons. Disposing the addon first rebuilds a DOM
     // renderer even when the entire terminal is about to disappear.
@@ -126,6 +215,7 @@ export class TerminalRendererController {
   useDomForImages(): void {
     if (this.inlineImages) return
     this.inlineImages = true
+    this.cancelPromotion()
     this.activationId++
     this.fallBackToDom()
   }

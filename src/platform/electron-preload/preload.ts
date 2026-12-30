@@ -20,6 +20,11 @@ import {
   type ApplicationQuitRequest
 } from '../ipc/applicationQuitChannels'
 import { windowFullScreenStateChannels } from '../ipc/windowFullScreenStateChannels'
+import {
+  decodeMemoryPressure,
+  memoryPressureChannel,
+  type MemoryPressure
+} from '../ipc/memoryPressure'
 import { applicationDiagnosticsChannels } from '../ipc/applicationDiagnosticsChannels'
 import { applicationRepositoryStarsChannel } from '../ipc/applicationRepositoryChannels'
 import {
@@ -241,6 +246,11 @@ const cleancodeApi = {
   getWindowFullScreenState: () => invokeCleancode<boolean>(windowFullScreenStateChannels.get),
   onWindowFullScreenStateChange: (listener: (event: unknown) => void) =>
     subscribeRendererEvent(windowFullScreenStateChannels.changed, listener),
+  onMemoryPressure: (listener: (event: MemoryPressure) => void) =>
+    subscribeRendererEvent(memoryPressureChannel, (payload) => {
+      const pressure = decodeMemoryPressure(payload)
+      if (pressure) listener(pressure)
+    }),
   onApplicationQuitRequested: (listener: (request: ApplicationQuitRequest) => void) =>
     subscribeRendererEvent(applicationQuitChannels.requested, listener),
   listWorkbenches: () => invokeCleancode('cleancode:list-workbenches'),

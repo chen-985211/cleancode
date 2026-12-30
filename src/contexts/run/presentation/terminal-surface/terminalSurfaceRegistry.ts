@@ -1,59 +1,25 @@
-import type { TerminalFilePreviewSource } from './terminalFilePreviewSource'
-import type { TerminalScrollBookmark } from './terminalSurfacePresentation'
 import { TerminalSurfaceRetention } from './terminalSurfaceRetention'
-import type { TerminalSnapshot } from '../../application/dto/TerminalModelSnapshot'
+import { terminalViewCost, type TerminalMemoryPressure } from './terminalRetentionBudget'
 import type { TerminalRunIdentity } from '../../application/dto/TerminalRunEvent'
-import type {
-  SequencedTerminalOutput,
-  TerminalViewOutputEvent
-} from '../../application/ports/TerminalModelPort'
+import type { TerminalViewOutputEvent } from '../../application/ports/TerminalModelPort'
 import type { TerminalScrollbackRows } from '../../application/dto/TerminalRuntimeSettings'
-import type { TerminalDimensions } from '../view-models/TerminalPresentationTypes'
-import type { TerminalColorPair } from './terminalTheme'
-import type { TerminalRendererState } from './terminalRendererController'
-import type {
-  TerminalZoomRasterCoordinator,
-  TerminalZoomRasterPriority
-} from './terminalZoomRasterCoordinator'
-import type { TerminalRasterScale } from './terminalZoomRasterPolicy'
+import type { TerminalZoomRasterCoordinator } from './terminalZoomRasterCoordinator'
 import {
   TerminalWorkloadScheduler,
-  type TerminalWorkloadDiagnostics,
-  type TerminalWorkloadTarget
+  type TerminalWorkloadDiagnostics
 } from './terminalWorkloadScheduler'
-/*
- * The registry owns a local scheduler only for isolated surfaces and tests. AppShell injects the
- * window-wide scheduler so Terminal and Agent views share one frame budget.
- */
+import type { TerminalSurface, TerminalSurfaceDiagnostics } from './terminalSurfaceTypes'
 
-export interface TerminalSurfaceAttachment {
-  readonly restoreAfterRendererReady?: boolean
-  readonly scrollBookmark?: TerminalScrollBookmark
-  readonly preview?: TerminalFilePreviewSource
-  readonly resume?: boolean
-  readonly element: HTMLDivElement
-  readonly isResizeSuspended: boolean
-  readonly onDimensionsChange: (dimensions: TerminalDimensions) => void
-  readonly onInput: (input: string) => void
-  readonly onOpenLink: (target: string) => void
-  readonly onOpenSearch: () => void
-  readonly onRestoreRequired: () => void
-  readonly onSearchResultsChange: (results: TerminalSearchResults) => void
-}
-
-export interface TerminalSearchResults {
-  readonly resultIndex: number
-  readonly resultCount: number
-}
-
-export type TerminalSearchDirection = 'incremental' | 'next' | 'previous'
-
-export type TerminalRestoreResult = 'ready' | 'retry'
-
-interface TerminalSurfaceDiagnostics {
-  readonly pendingOutputBytes: number
-  readonly rendererState: TerminalRendererState
-}
+export type {
+  TerminalSurface,
+  TerminalSurfaceAttachment,
+  TerminalSearchResults,
+  TerminalSearchDirection,
+  TerminalRestoreResult,
+  TerminalSurfaceRasterTarget,
+  TerminalSurfaceWorkloadTarget,
+  TerminalSurfaceRetentionHandlers
+} from './terminalSurfaceTypes'
 
 export interface TerminalSurfaceRegistryDiagnostics
   extends TerminalSurfaceDiagnostics, TerminalWorkloadDiagnostics {
@@ -65,67 +31,30 @@ export interface TerminalSurfaceRegistryDiagnostics
   readonly webglSurfaceCount: number
 }
 
-export interface TerminalSurfaceRasterTarget {
-  getRasterPriority(): TerminalZoomRasterPriority
-  getRasterScale(): TerminalRasterScale
-  getRasterCost(scale: TerminalRasterScale): number
-  onRasterCostChange?(listener: () => void): () => void
-  onRasterPriorityChange?(listener: () => void): () => void
-  refreshRasterAlignment?(): void
-  setRasterScale(scale: TerminalRasterScale): void
-}
-
-export type TerminalSurfaceWorkloadTarget = Omit<TerminalWorkloadTarget, 'id'>
-
-export interface TerminalSurfaceRetentionHandlers {
-  readonly onInput: (input: string) => void
-  readonly onRestoreRequired: () => void
-}
-
-export interface TerminalSurface {
-  readonly dimensions?: TerminalDimensions
-  readonly rasterTarget?: TerminalSurfaceRasterTarget
-  readonly workloadTarget?: TerminalSurfaceWorkloadTarget
-  attach(attachment: TerminalSurfaceAttachment): void
-  detach(element: HTMLDivElement): void
-  dispose(): void
-  park(): void
-  retain?(handlers: TerminalSurfaceRetentionHandlers): boolean
-  clearSearch(): void
-  find(query: string, direction: TerminalSearchDirection): void
-  focus(): void
-  getDiagnostics(): TerminalSurfaceDiagnostics
-  getTextBeforeCursor?(maximumLength?: number): string
-  isBracketedPasteMode(): boolean
-  isOutputSettled(): boolean
-  onOutputSettled(listener: () => void): () => void
-  restore(snapshot: TerminalSnapshot): Promise<TerminalRestoreResult>
-  setColorPairs?(pairs?: readonly TerminalColorPair[]): void
-  setScrollbackRows(rows: TerminalScrollbackRows): void
-  setResizeSuspended(isResizeSuspended: boolean): void
-  write(output: SequencedTerminalOutput): void
-}
-
 export interface TerminalSurfaceLease {
   readonly viewId: string
   readonly surface: TerminalSurface
   readonly retained?: boolean
 }
 
-interface RetainedSurfaceLease {
-  readonly workspaceKey: string
-  readonly priority: TerminalZoomRasterPriority | 'detached'
-  readonly surface: TerminalSurface
-  readonly viewId?: string
-  dispose(): void
-  setScrollbackRows(rows: TerminalScrollbackRows): void
-}
-
 type TerminalSurfaceFactory = () => TerminalSurface
 type TerminalViewIdFactory = () => string
 
+/*
+ * The registry owns a local scheduler only for isolated surfaces and tests. AppShell injects the
+ * window-wide scheduler so Terminal and Agent views share one frame budget.
+ */
 export class TerminalSurfaceRegistry {
-  private readonly retention = new TerminalSurfaceRetention<RetainedSurfaceLease>()
+  private readonly retention = new TerminalSurfaceRetention(() => {
+    let count = 0
+    let bytes = 0
+    for (const view of this.views.values()) {
+      if (view.retained) continue
+      count++
+      bytes += terminalViewCost(view.surface).full
+    }
+    return { count, bytes }
+  })
   private isDisposed = false
   private readonly views = new Map<
     string,
@@ -134,6 +63,7 @@ export class TerminalSurfaceRegistry {
       readonly ownerKey: string
       readonly workspaceKey: string
       retentionAllowed: boolean
+      retained: boolean
       readonly surface: TerminalSurface
       readonly unregisterOutputStateObservers: () => void
       readonly unregisterWorkloadTarget: () => void
@@ -164,8 +94,12 @@ export class TerminalSurfaceRegistry {
     const workspaceKey = [identity.projectId, identity.workspaceId].join('\0')
     const ownerKey = [workspaceKey, identity.blockId].join('\0')
     const retained = this.retention.take(identityKey, ownerKey)
-    if (retained?.viewId && this.views.has(retained.viewId)) {
-      return { viewId: retained.viewId, surface: retained.surface, retained: true }
+    if (retained?.viewId) {
+      const view = this.views.get(retained.viewId)
+      if (view) {
+        view.retained = false
+        return { viewId: retained.viewId, surface: retained.surface, retained: true }
+      }
     }
     const viewId = this.createUniqueViewId()
     for (const view of this.views.values()) {
@@ -189,13 +123,21 @@ export class TerminalSurfaceRegistry {
       ownerKey,
       workspaceKey,
       retentionAllowed: true,
+      retained: false,
       surface,
       unregisterOutputStateObservers,
       unregisterWorkloadTarget,
       unregisterRasterTarget
     })
+    this.retention.scheduleTrim()
     this.notifyOutputStateChange()
     return { viewId, surface }
+  }
+
+  updateMemoryPressure(pressure: TerminalMemoryPressure): void {
+    if (this.isDisposed) return
+    const { oldestPendingOutputAgeMs } = this.workloadScheduler.getDiagnostics()
+    this.retention.updateMemoryPressure(pressure, oldestPendingOutputAgeMs)
   }
 
   write(event: TerminalViewOutputEvent): void {
@@ -214,15 +156,16 @@ export class TerminalSurfaceRegistry {
     }
   ): boolean {
     const view = this.views.get(viewId)
-    if (!view || !view.retentionAllowed || this.isDisposed) return false
+    if (!view || !view.retentionAllowed || view.retained || this.isDisposed) return false
     const priority = view.surface.rasterTarget?.getRasterPriority() ?? 'visible'
     if (
       !view.surface.retain?.({
         onInput: handlers.onInput,
-        onRestoreRequired: () => this.retention.evict(view.identityKey)
+        onRestoreRequired: () => this.retention.evict(view.identityKey, viewId)
       })
     )
       return false
+    view.retained = true
     this.retention.put(view.identityKey, view.ownerKey, {
       workspaceKey: view.workspaceKey,
       priority,

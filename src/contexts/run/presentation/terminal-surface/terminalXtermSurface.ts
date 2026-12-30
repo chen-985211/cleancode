@@ -70,6 +70,7 @@ class XtermTerminalSurface implements TerminalSurface {
   )
   readonly rasterTarget = this.xtermRasterTarget.target
   readonly workloadTarget: TerminalSurfaceWorkloadTarget = {
+    blocksFirstPaint: () => this.expectedSequence < this.presentationSequence,
     drainOutput: (maximumBatchBytes) => this.drainOutput(maximumBatchBytes),
     getOutputPriority: () => this.xtermRasterTarget.target.getRasterPriority(),
     hasPendingInitialization: () => this.hasPendingRendererInitialization(),
@@ -212,6 +213,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.projectionFrames.attach(attachment.element)
     this.retainedHost?.remove()
     this.retainedHost = null
+    this.rendererController.resumeGraphics(() => this.notifyNonCriticalWorkChange())
     if (!resume || !this.isOutputSettled()) this.presentation.conceal()
     if (!resume) this.fitAndReportDimensions()
     this.stopDisplay?.()
@@ -232,6 +234,7 @@ class XtermTerminalSurface implements TerminalSurface {
   }
   detach(element: HTMLDivElement, preserve = false): void {
     if (this.element !== element) return
+    this.rendererController.cancelPromotion()
     this.restoreRevision += 1
     this.previews?.dispose()
     this.previews = undefined
@@ -283,6 +286,9 @@ class XtermTerminalSurface implements TerminalSurface {
   getDiagnostics() {
     return {
       pendingOutputBytes: this.pendingOutputBytes,
+      scrollbackCells: this.terminal.buffer.normal.length * this.terminal.cols,
+      awaitingAcceleration:
+        !this.isRendererActivationSettled || this.rendererController.hasProvisionalGrid,
       rendererState: this.rendererController.state
     }
   }
@@ -429,6 +435,10 @@ class XtermTerminalSurface implements TerminalSurface {
     this.clearSearch()
   }
 
+  releaseBackgroundGraphics(): boolean {
+    return !!this.retainedHost && this.rendererController.releaseBackgroundGraphics()
+  }
+
   retain(handlers: TerminalSurfaceRetentionHandlers): boolean {
     const element = this.element
     if (!element || !this.hasSnapshot || this.isRestoring || !this.isRendererActivationSettled)
@@ -539,8 +549,8 @@ class XtermTerminalSurface implements TerminalSurface {
     return (
       !this.isDisposed &&
       this.isOpened &&
-      !this.isRendererActivationStarted &&
-      !this.isRendererActivationSettled
+      ((!this.isRendererActivationStarted && !this.isRendererActivationSettled) ||
+        this.rendererController.needsPromotion)
     )
   }
 
@@ -552,17 +562,8 @@ class XtermTerminalSurface implements TerminalSurface {
     if (!this.hasPendingRendererInitialization()) return false
     this.isRendererActivationStarted = true
     this.notifyNonCriticalWorkChange()
-    const terminal = this.terminal
     try {
-      await this.rendererController.activate({
-        element: terminal.element,
-        get rows() {
-          return terminal.rows
-        },
-        loadAddon: (addon) =>
-          terminal.loadAddon(addon as unknown as Parameters<XTerm['loadAddon']>[0]),
-        refresh: (start, end) => terminal.refresh(start, end)
-      })
+      await this.rendererController.activateXterm(this.terminal)
       return true
     } finally {
       this.isRendererActivationSettled = true
@@ -678,7 +679,7 @@ class XtermTerminalSurface implements TerminalSurface {
     if (this.restoreAfterRendererReady && (!this.isRendererActivationSettled || this.isRestoring))
       return
     const { cols, rows } = this.terminal
-    this.fitAddon.fit()
+    if (!this.rendererController.hasProvisionalGrid) this.fitAddon.fit()
     if (cols !== this.terminal.cols || rows !== this.terminal.rows) this.presentation.conceal()
     this.presentRestoredContent()
     const dimensions = this.dimensions

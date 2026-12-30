@@ -278,7 +278,7 @@ describe('sidebar project navigation', () => {
   )
 
   it(
-    'resumes ten Agents across four projects beyond the mounted terminal budget',
+    'keeps ten live views across four projects and recovers unsent input under memory pressure',
     async () => {
       const { page, fakeCodex } = await launchWorkspaceAgentsE2e(
         resources,
@@ -288,6 +288,21 @@ describe('sidebar project navigation', () => {
         }
       )
       await setElectronContentSize(resources.electronApp!, { width: 1580, height: 930 })
+      // Only override the pressure signal in this isolated window. All PTYs, views and
+      // lease handoffs are real. The host running the suite may itself be low on memory.
+      const pressure = await resources.electronApp!.evaluateHandle(({ BrowserWindow }) => {
+        const contents = BrowserWindow.getAllWindows()[0]!.webContents
+        const send = contents.send.bind(contents)
+        const channel = 'cleancode:memory-pressure'
+        let level = 'normal'
+        const publish = () => send(channel, { level, memoryGiB: 16 })
+        contents.send = (name, ...args) => (name === channel ? publish() : send(name, ...args))
+        return (value: string) => {
+          level = value
+          publish()
+        }
+      })
+      await pressure.evaluate((set) => set('normal'))
       const originals = await page.evaluateHandle(() => new WeakSet<Element>())
       const consoles = page.locator('.agent-terminal-viewport')
       const ready = async (count: number) => {
@@ -329,6 +344,7 @@ describe('sidebar project navigation', () => {
         for (let n = 1; n <= count; n++) {
           await createCodexAgent(page)
           await waitForAgentTerminals(page, n)
+          await pressure.evaluate((set) => set('normal'))
           await page.locator('.agent-create-menu').waitFor({ state: 'detached' })
         }
         await page.getByRole('button', { name: '适应画布', exact: true }).click()
@@ -369,21 +385,36 @@ describe('sidebar project navigation', () => {
         for (const { session, pid } of terminals)
           expect(identities.get(session!)).toEqual({ name, pid })
         reused += terminals.filter((t) => t.reused).length
-        if (name === 'alpha') {
-          const restored = terminals.findIndex((terminal) => !terminal.reused)
-          expect(restored).toBeGreaterThanOrEqual(0)
-          await consoles.nth(restored).locator('.xterm-helper-textarea').focus()
-          await page.keyboard.type(pending.get(terminals[restored]!.session!)!)
-          await page.keyboard.press('Enter')
-          await pollUntilState({
-            description: 'the rebuilt terminal completes its draft from before eviction',
-            timeoutMs: agentCliReadyTimeoutMs,
-            observe: async () => (await reports()).filter((r) => r.kind === 'color-query-response'),
-            accept: (responses) => responses.some((r) => basename(r.cwd) === name)
-          })
-        }
       }
-      expect(reused).toBeGreaterThanOrEqual(8)
+      expect(reused).toBe(10)
+      await pressure.evaluate((set) => set('critical'))
+      await page.waitForFunction(
+        () => !document.querySelector('body > [inert] .xterm-helper-textarea')
+      )
+      const foreground = await ready(2)
+      expect(
+        foreground.every((t) => t.reused && identities.get(t.session!)?.name === 'delta')
+      ).toBe(true)
+      await page.locator('.project-switch__button', { hasText: 'alpha' }).click()
+      await page
+        .getByText(join(resources.workbench!.projectDirectory, 'alpha'), { exact: true })
+        .and(page.locator('.status-path'))
+        .waitFor()
+      const restored = await ready(3)
+      for (const terminal of restored) {
+        expect(terminal.reused).toBe(false)
+        expect(identities.get(terminal.session!)).toEqual({ name: 'alpha', pid: terminal.pid })
+      }
+      await consoles.first().locator('.xterm-helper-textarea').focus()
+      await page.keyboard.type(pending.get(restored[0]!.session!)!)
+      await page.keyboard.press('Enter')
+      await pollUntilState({
+        description: 'the rebuilt terminal completes its draft from before eviction',
+        timeoutMs: agentCliReadyTimeoutMs,
+        observe: async () => (await reports()).filter((r) => r.kind === 'color-query-response'),
+        accept: (responses) => responses.some((r) => basename(r.cwd) === 'alpha')
+      })
+      await pressure.dispose()
       const final = await reports()
       expect(final.filter((report) => report.kind === 'session')).toHaveLength(10)
       expect(final.filter((r) => r.kind === 'color-query-response')).toHaveLength(1)

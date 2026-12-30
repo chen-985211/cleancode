@@ -96,6 +96,60 @@ it.each(['webgl', 'dom'] as const)(
   30_000
 )
 
+it('releases background GPU contexts before terminal streams and repaints without blank rows or a resize', async () => {
+  await page.goto(
+    `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?oversubscribed`
+  )
+  const ready = () =>
+    page.waitForFunction(
+      () => {
+        const frames = window.agentWorkspacePresentation?.state().frames
+        return frames?.length === 8 && frames.every((frame) => frame.ready && frame.colors.length)
+      },
+      undefined,
+      { timeout: 7000 }
+    )
+  await ready()
+  await page.evaluate(() => {
+    window.agentWorkspacePresentation.remember()
+    window.agentWorkspacePresentation.select('second')
+  })
+  await ready()
+  const before = await page.evaluate(() => {
+    window.agentWorkspacePresentation.remember()
+    return window.agentWorkspacePresentation.state()
+  })
+  expect(before.diagnostics.surfaceCount).toBe(16)
+  expect(before.diagnostics.webglSurfaceCount).toBeLessThan(16)
+  expect(before.counts.detaches).toBe(0)
+  for (const workspace of ['first', 'second', 'first'] as const) {
+    const result = await page.evaluate(
+      (target) =>
+        window.agentWorkspacePresentation.switchTo(target, target === 'second' ? 'sync' : true),
+      workspace
+    )
+    expect(result.counts).toEqual(before.counts)
+    for (const [index, frame] of result.frames.entries()) {
+      expect(frame).toHaveLength(8)
+      for (const terminal of frame) {
+        expect(terminal).toMatchObject({ ready: true, reused: true })
+        expect(terminal.key.startsWith(workspace)).toBe(true)
+        if (!terminal.colors.length) expect(terminal.text).toContain(terminal.key + ' latest 1')
+        for (const color of terminal.colors)
+          expect(
+            color,
+            `${terminal.key} frame ${index} after ${result.frames[index - 1]?.find((v) => v.key === terminal.key)?.colors.length ?? 'initial'} raster rows`
+          ).toEqual(workspace === 'first' ? [0, 128, 0, 255] : [0, 0, 192, 255])
+      }
+    }
+    await ready()
+  }
+  const after = await page.evaluate(() => window.agentWorkspacePresentation.state())
+  expect(after.counts).toEqual(before.counts)
+  expect(after.diagnostics.surfaceCount).toBe(16)
+  expect(after.diagnostics.webglSurfaceCount).toBeLessThan(16)
+}, 30_000)
+
 it.each(['webgl', 'dom'] as const)(
   'keeps a stable grid when rebuilding an evicted Agent view with %s',
   async (renderer) => {

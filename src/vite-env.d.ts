@@ -11,6 +11,7 @@ import type {
 import type { DiagramApi } from './contexts/canvas-diagram/application/CanvasDiagrams'
 import type { CanvasImageApi } from './contexts/canvas-image/application/CanvasImages'
 import type { DesktopWindowControlsApi } from './platform/ipc/desktopWindowControls'
+import type { MemoryPressure } from './platform/ipc/memoryPressure'
 import type { WorkspaceFileExitApi } from './platform/ipc/workspaceFileChannels'
 
 import type {
@@ -173,6 +174,7 @@ declare global {
       getPathForFile(file: File): string
       readonly desktopWindowControls?: DesktopWindowControlsApi
       getWindowFullScreenState(): Promise<boolean>
+      onMemoryPressure(listener: (pressure: MemoryPressure) => void): () => void
       onWindowFullScreenStateChange(listener: (isFullScreen: boolean) => void): () => void
       onApplicationQuitRequested(listener: (request: ApplicationQuitRequest) => void): () => void
       listWorkbenches(): Promise<WorkbenchSnapshot[]>

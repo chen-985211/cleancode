@@ -13,6 +13,8 @@ export interface TerminalWorkloadTarget {
   getOutputPriority(): TerminalWorkloadPriority
   /** With a budget, the first whole queued event must fit. */
   hasPendingOutput(maximumBatchBytes?: number): boolean
+  /** Output accepted before the viewport was attached still blocks its first complete frame. */
+  blocksFirstPaint?(): boolean
   onOutputPendingChange(listener: () => void): () => void
   onOutputPriorityChange(listener: () => void): () => void
   onTerminalInput(listener: () => void): () => void
@@ -56,6 +58,7 @@ interface PendingIdleWork {
 const frameOutputBudgetRatio = 0.25
 const maxSidebarOutputBudgetMs = 2
 const initialSidebarBytesPerMillisecond = 1024
+const firstPaintBytes = maxSidebarOutputBudgetMs * initialSidebarBytesPerMillisecond
 const idleWorkStarvationTimeoutMs = 250
 const visibleRendererTurnMs = 8
 const throughputSmoothingRatio = 0.25
@@ -279,8 +282,18 @@ export class TerminalWorkloadScheduler {
       this.scheduleWork()
       return
     }
-    const isInteractionActive = this.isInteractionActive()
-    if (isInteractionActive && !deadline.didTimeout) {
+    // Reuse the existing idle queue and service just one small, whole batch.
+    // A continuous stream cannot extend the fixed sequence captured on entry.
+    if (deadline.didTimeout || deadline.timeRemaining() > 0) {
+      const returning = this.selectTarget(({ target }) => this.needsFirstPaintTurn(target))
+      if (returning) {
+        await this.drainOutput(returning, firstPaintBytes)
+        return
+      }
+    }
+    // An early paint deadline might fire after the user has begun a gesture.
+    // Only the actual starvation check above can override direct interaction.
+    if (this.isInteractionActive()) {
       // A sidebar transition leaves terminal geometry stable. Use spare idle time
       // for visible text, yielding to typing, canvas gestures and pending focus.
       if (!this.isInputActive && this.interactions.size === 1 && this.interactions.has('sidebar')) {
@@ -307,7 +320,7 @@ export class TerminalWorkloadScheduler {
       return
     }
 
-    if (!isInteractionActive && deadline.didTimeout) {
+    if (deadline.didTimeout) {
       const waiting = this.selectInitializationTarget()
       if (waiting && waiting.target.getOutputPriority() !== 'hidden') {
         await this.runInitialization(waiting)
@@ -322,12 +335,6 @@ export class TerminalWorkloadScheduler {
         output,
         deriveMaximumBatchBytes(output.bytesPerMillisecond, durationBudget)
       )
-      return
-    }
-
-    if (isInteractionActive) {
-      this.lastDeferReason = 'interaction'
-      this.scheduleWork()
       return
     }
 
@@ -453,15 +460,27 @@ export class TerminalWorkloadScheduler {
     return work
   }
 
+  private needsFirstPaintTurn(target: TerminalWorkloadTarget): boolean {
+    return (
+      !!target.blocksFirstPaint?.() &&
+      target.getOutputPriority() === 'visible' &&
+      target.hasPendingOutput(firstPaintBytes) &&
+      !this.isInputActive &&
+      (this.interactions.size === 0 ||
+        (this.interactions.size === 1 && this.interactions.has('sidebar')))
+    )
+  }
+
   private idleWorkDeadline(allowVisibleRenderer: boolean): number {
     const now = this.host.now()
     const deadline = this.pendingIdleWork().reduce(
       (earliest, { kind, registered, waitingSince }) => {
-        const visibleRenderer =
+        const firstPaint =
           allowVisibleRenderer &&
-          kind === 'initialization' &&
-          registered.target.getOutputPriority() !== 'hidden'
-        const budget = visibleRenderer ? visibleRendererTurnMs : idleWorkStarvationTimeoutMs
+          (kind === 'initialization'
+            ? registered.target.getOutputPriority() !== 'hidden'
+            : this.needsFirstPaintTurn(registered.target))
+        const budget = firstPaint ? visibleRendererTurnMs : idleWorkStarvationTimeoutMs
         return Math.min(earliest, waitingSince + budget)
       },
       now + idleWorkStarvationTimeoutMs

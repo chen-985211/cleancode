@@ -1,6 +1,125 @@
 import { TerminalRendererController } from '../../../../src/contexts/run/presentation/terminal-surface/terminalRendererController'
 
 describe('terminal renderer controller', () => {
+  it('promotes a lightweight view only after it stays visible and cancels an in-flight promotion', async () => {
+    vi.useFakeTimers()
+    try {
+      const createAddon = () => ({
+        dispose: vi.fn(),
+        onContextLoss: vi.fn(() => ({ dispose: vi.fn() })),
+        setRasterScale: vi.fn()
+      })
+      const first = createAddon()
+      const late = createAddon()
+      const final = createAddon()
+      const load = vi
+        .fn(async () => final)
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce(late)
+      const controller = new TerminalRendererController({
+        loadAddon: load,
+        scheduleRefresh: (f) => f()
+      })
+      const terminal = { loadAddon: vi.fn(), refresh: vi.fn(), rows: 24 }
+      const notify = vi.fn()
+      await controller.activate(terminal)
+      expect(controller.releaseBackgroundGraphics()).toBe(true)
+      expect(first.dispose).toHaveBeenCalledOnce()
+      expect(controller.hasProvisionalGrid).toBe(true)
+      controller.resumeGraphics(notify)
+      vi.advanceTimersByTime(200)
+      controller.cancelPromotion()
+      vi.advanceTimersByTime(500)
+      expect(notify).not.toHaveBeenCalled()
+      expect(controller.state).toBe('dom')
+      controller.resumeGraphics(notify)
+      vi.advanceTimersByTime(300)
+      expect(notify).toHaveBeenCalledOnce()
+      expect(controller.needsPromotion).toBe(true)
+      const started = controller.activate(terminal)
+      controller.cancelPromotion()
+      await started
+      expect(late.dispose).toHaveBeenCalledOnce()
+      expect(controller.hasProvisionalGrid).toBe(true)
+      expect(terminal.loadAddon).toHaveBeenCalledOnce()
+
+      const stopWaiting = vi.fn()
+      const onRender = vi.fn<(listener: () => void) => { dispose(): void }>(() => ({
+        dispose: stopWaiting
+      }))
+      controller.resumeGraphics(notify)
+      vi.advanceTimersByTime(300)
+      await controller.activateXterm({
+        ...terminal,
+        modes: { synchronizedOutputMode: true },
+        onRender
+      } as unknown as Parameters<typeof controller.activateXterm>[0])
+      expect(controller.needsPromotion).toBe(false)
+      expect(controller.hasProvisionalGrid).toBe(true)
+      expect(onRender).toHaveBeenCalledOnce()
+      controller.cancelPromotion()
+      expect(stopWaiting).toHaveBeenCalledOnce()
+      onRender.mock.calls[0]![0]()
+      expect(controller.needsPromotion).toBe(false)
+
+      controller.resumeGraphics(notify)
+      vi.advanceTimersByTime(300)
+      await controller.activate(terminal)
+      expect(controller.hasProvisionalGrid).toBe(false)
+      expect(controller.needsPromotion).toBe(false)
+      expect(controller.state).toBe('webgl')
+      expect(terminal.loadAddon).toHaveBeenLastCalledWith(final)
+      controller.dispose()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['images', 'failure', 'dispose'])(
+    'keeps DOM authoritative after %s during deferred promotion',
+    async (kind) => {
+      vi.useFakeTimers()
+      try {
+        const addon = {
+          dispose: vi.fn(),
+          onContextLoss: vi.fn(() => ({ dispose: vi.fn() })),
+          setRasterScale: vi.fn()
+        }
+        const loadAddon = vi
+          .fn(async () => addon)
+          .mockResolvedValueOnce(addon)
+          .mockRejectedValueOnce(new Error('busy'))
+        const controller = new TerminalRendererController({
+          loadAddon,
+          scheduleRefresh: (f) => f()
+        })
+        const terminal = { loadAddon: vi.fn(), refresh: vi.fn(), rows: 30 }
+        await controller.activate(terminal)
+        controller.releaseBackgroundGraphics()
+        const notify = vi.fn()
+        controller.resumeGraphics(notify)
+        if (kind === 'images') controller.useDomForImages()
+        if (kind === 'dispose') controller.dispose()
+        vi.advanceTimersByTime(500)
+        if (kind === 'failure') {
+          await controller.activate(terminal)
+          notify.mockClear()
+        }
+        controller.resumeGraphics(notify)
+        vi.advanceTimersByTime(500)
+        expect(notify).not.toHaveBeenCalled()
+        expect(controller.state).toBe('dom')
+        expect(controller.needsPromotion).toBe(false)
+        if (kind !== 'dispose') expect(controller.hasProvisionalGrid).toBe(false)
+        controller.dispose()
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
+
   it('activates high-performance rendering and falls back after context loss', async () => {
     let loseContext: () => void = () => undefined
     const addon = {

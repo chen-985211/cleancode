@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, useEffect, type ReactNode } from 'react'
 import { AgentSessionBindingProvider } from './AgentSessionBindingProvider'
 
 import type { AgentTurnCompletedEvent } from '../../../contexts/agent/application/dto/AgentActivityProtocol'
@@ -20,6 +20,13 @@ export function AppShellProviders({
   readonly onAgentActivityNavigate?: (target: AgentActivityNavigationTarget) => void
   readonly terminalSurfaceRegistry: TerminalSurfaceRegistry
 }) {
+  useEffect(
+    () =>
+      window.cleancode?.onMemoryPressure?.((pressure) =>
+        terminalSurfaceRegistry.updateMemoryPressure(pressure)
+      ),
+    [terminalSurfaceRegistry]
+  )
   const waitForCompletionPresentation = useCallback(
     (completion: AgentTurnCompletedEvent) =>
       terminalSurfaceRegistry.waitForOutputSettled(completion.identity.terminal),
