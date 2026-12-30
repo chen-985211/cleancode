@@ -316,7 +316,8 @@ describe('Codex owned native session', () => {
           }
           child.kill('SIGKILL')
           await exited
-          await rm(directory, { recursive: true, force: true })
+          // Windows can briefly hold the working directory after the verified process exits.
+          await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
         }
       }
     },
