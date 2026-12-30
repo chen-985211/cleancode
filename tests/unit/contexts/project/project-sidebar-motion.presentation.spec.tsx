@@ -46,6 +46,7 @@ describe('project sidebar hover and disclosure motion', () => {
       const props = createProps()
       const { rerender } = render(<ProjectSidebar {...props} />)
       const panel = document.getElementById('sidebar-projects')!
+      Object.defineProperty(panel, 'animate', { value: vi.fn() })
       const choose = (name: string) => {
         fireEvent.click(screen.getByRole('button', { name: '项目样式' }))
         fireEvent.click(screen.getByRole('menuitemradio', { name }))
@@ -56,9 +57,7 @@ describe('project sidebar hover and disclosure motion', () => {
       choose('下拉框')
       expect(panel).toHaveAttribute('data-style', 'dropdown')
       expect(panel.hasAttribute('data-style-enter')).toBe(!reduced)
-      fireEvent.animationEnd(panel.querySelector('button')!)
-      expect(panel.hasAttribute('data-style-enter')).toBe(!reduced)
-      fireEvent.animationEnd(panel)
+      // A new project before the first frame cancels the old style change.
       rerender(<ProjectSidebar {...props} currentWorkbench={props.workbenches[1]} />)
       expect(panel).not.toHaveAttribute('data-style-enter')
       fireEvent.click(screen.getByRole('radio', { name: '会话' }))

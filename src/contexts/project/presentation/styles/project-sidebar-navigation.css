@@ -88,21 +88,27 @@
   flex-direction: column;
 }
 
-/* Fade the sidebar color over the live list so a long tree need not repaint at the end. */
-.project-sidebar__projects[data-style-enter]::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: var(--cc-chrome);
-  opacity: 0;
-  animation: project-style-enter var(--cc-motion-duration-surface) var(--cc-easing-enter);
+/* Let the list reveal the picker above it without sliding across the header. */
+.project-sidebar__projects[data-style-enter] {
+  clip-path: inset(0 -12px 0 0);
 }
 
-@keyframes project-style-enter {
-  from {
-    opacity: 0.55;
-  }
+.project-sidebar__workspace-area {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--cc-chrome);
+}
+
+.project-switch[inert] {
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  anchor-scope: all;
 }
 
 .project-sidebar__workspace-label {
@@ -126,6 +132,7 @@
 }
 
 .project-switch {
+  transform-origin: top left;
   flex: none;
   padding: 2px 16px 2px 1px;
   margin: 0 -12px 0 3px;

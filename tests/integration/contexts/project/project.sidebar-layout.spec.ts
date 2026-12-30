@@ -222,7 +222,7 @@ it('keeps the workspace branch icon before the name as the switcher appears in e
   for (const style of ['树状', '标签', '下拉框'] as const) {
     if (style !== '树状') await selectProjectStyle(page, style)
     await page.locator('.project-sidebar__section-header').hover()
-    await workspace.waitFor()
+    await page.locator('#sidebar-projects[data-style-enter]').waitFor({ state: 'detached' })
     expect(await icon.isVisible()).toBe(true)
     const box = await icon.boundingBox()
     const label = await name.boundingBox()

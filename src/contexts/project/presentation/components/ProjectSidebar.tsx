@@ -11,7 +11,7 @@ import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { useProjectSidebarHoverMotion } from '../motion/useProjectSidebarHoverMotion'
-import { useProjectStyleMotion } from '../motion/useProjectStyleMotion'
+import { projectSelection, useProjectStyleMotion } from '../motion/useProjectStyleMotion'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
 import { useProjectSidebarPreferences } from '../view-models/useProjectSidebarPreferences'
@@ -109,8 +109,13 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   const { style, pinned, ordered, recent, history } = prefs
   const tree = style === 'tree'
   const active = workbenches.find((item) => item.project.id === current) ?? workbenches[0]
-  const projectPanel = useProjectStyleMotion(
-    projectsOpen && active && !isCollapsed && !reducedMotion ? style : null
+  const {
+    panel: projectPanel,
+    capture: captureStyle,
+    origin: styleOrigin
+  } = useProjectStyleMotion(
+    projectsOpen && active && !isCollapsed && !reducedMotion ? style : null,
+    active?.project.id
   )
   const cards = tree ? ordered : active ? [active] : []
   const projectSwitchRef = useRef<HTMLDivElement>(null)
@@ -186,16 +191,16 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     // Switching views alone must not pull a manually scrolled list back to the selection.
     const key = JSON.stringify([current, selection, style, reselection])
     if (!list || lastReveal.current === key) return
+    if (styleOrigin.current) {
+      lastReveal.current = key
+      return
+    }
     const frame = requestAnimationFrame(() => {
       lastReveal.current = key
-      const target =
-        list.querySelector(
-          '.workspace-sessions-disclosure:not([inert]) .sidebar-session[aria-current="true"]'
-        ) ?? list.querySelector('[aria-current="page"]')
-      target?.scrollIntoView?.({ block: 'nearest' })
+      projectSelection(list)?.scrollIntoView?.({ block: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [current, selection, isCollapsed, projectsOpen, style, reselection])
+  }, [current, selection, isCollapsed, projectsOpen, style, reselection, styleOrigin])
 
   const selectProject = (item: T) => {
     const workspace =
@@ -262,6 +267,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
           view={projectsOpen ? 'projects' : 'sessions'}
           onView={setView}
           onStyle={(next) => {
+            captureStyle(next)
             prefs.changeStyle(next)
             setView('projects')
           }}
@@ -302,70 +308,73 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
             inert={!projectsOpen}
           >
             {renderPicker('projects')}
-            {!tree && active && (
-              <h2 className="project-sidebar__label project-sidebar__workspace-label">
-                {t('sidebar.workspaces')}
-              </h2>
-            )}
-            <div
-              className={
-                reorder.draggingProjectId ? 'project-list project-list--dragging' : 'project-list'
-              }
-              ref={projectListRef}
-              onPointerMove={onPointerMove}
-              onPointerLeave={onPointerLeave}
-            >
-              <span
-                ref={indicatorRef}
-                className="selection-motion-indicator project-list__hover"
-                aria-hidden="true"
-              />
-              {reorder.dropIndicatorY !== null && (
-                <div
-                  className="project-list__drop-indicator"
-                  role="presentation"
-                  style={{ top: reorder.dropIndicatorY }}
-                >
-                  <span />
-                  <span />
-                  <span />
-                </div>
+            <div className="project-sidebar__workspace-area">
+              {!tree && active && (
+                <h2 className="project-sidebar__label project-sidebar__workspace-label">
+                  {t('sidebar.workspaces')}
+                </h2>
               )}
-              <SidebarScrollContent>
-                {!cards.length && <div className="sidebar-empty">{t('sidebar.noProjects')}</div>}
-                {cards.map((item) => (
-                  <ProjectSidebarCard
-                    key={item.project.id}
-                    workbench={item}
-                    currentProjectId={current}
-                    reselection={item.project.id === current ? reselection : 0}
-                    dragging={reorder.draggingProjectId === item.project.id}
-                    sessions={sessionGroups.get(item.project.id)}
-                    tasksOpen={tasksOpen}
-                    onArchiveBranchWorkspace={onArchiveBranchWorkspace}
-                    onCheckoutMainBranch={onCheckoutMainBranch}
-                    onSelectWorkspace={onSelectWorkspace}
-                    header={
-                      tree
-                        ? (expanded, setExpanded) => (
-                            <ProjectSidebarEntry
-                              {...entryProps(item)}
-                              tree={{
-                                expanded,
-                                setExpanded,
-                                canReorder,
-                                onPointerDown: (event) => reorder.onProjectPointerDown(event, item),
-                                tooltip:
-                                  shortcutTooltips?.createBranchWorkspace ??
-                                  t('sidebar.newBranchWorkspace')
-                              }}
-                            />
-                          )
-                        : undefined
-                    }
-                  />
-                ))}
-              </SidebarScrollContent>
+              <div
+                className={
+                  reorder.draggingProjectId ? 'project-list project-list--dragging' : 'project-list'
+                }
+                ref={projectListRef}
+                onPointerMove={onPointerMove}
+                onPointerLeave={onPointerLeave}
+              >
+                <span
+                  ref={indicatorRef}
+                  className="selection-motion-indicator project-list__hover"
+                  aria-hidden="true"
+                />
+                {reorder.dropIndicatorY !== null && (
+                  <div
+                    className="project-list__drop-indicator"
+                    role="presentation"
+                    style={{ top: reorder.dropIndicatorY }}
+                  >
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                )}
+                <SidebarScrollContent>
+                  {!cards.length && <div className="sidebar-empty">{t('sidebar.noProjects')}</div>}
+                  {cards.map((item) => (
+                    <ProjectSidebarCard
+                      key={item.project.id}
+                      workbench={item}
+                      currentProjectId={current}
+                      reselection={item.project.id === current ? reselection : 0}
+                      dragging={reorder.draggingProjectId === item.project.id}
+                      sessions={sessionGroups.get(item.project.id)}
+                      tasksOpen={tasksOpen}
+                      onArchiveBranchWorkspace={onArchiveBranchWorkspace}
+                      onCheckoutMainBranch={onCheckoutMainBranch}
+                      onSelectWorkspace={onSelectWorkspace}
+                      header={
+                        tree
+                          ? (expanded, setExpanded) => (
+                              <ProjectSidebarEntry
+                                {...entryProps(item)}
+                                tree={{
+                                  expanded,
+                                  setExpanded,
+                                  canReorder,
+                                  onPointerDown: (event) =>
+                                    reorder.onProjectPointerDown(event, item),
+                                  tooltip:
+                                    shortcutTooltips?.createBranchWorkspace ??
+                                    t('sidebar.newBranchWorkspace')
+                                }}
+                              />
+                            )
+                          : undefined
+                      }
+                    />
+                  ))}
+                </SidebarScrollContent>
+              </div>
             </div>
           </div>
           <SidebarSessionList

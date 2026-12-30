@@ -126,60 +126,94 @@ it.each([
   30_000
 )
 
-it('eases between wrapped tabs, dropdown and tree without moving the header or deferring input', async () => {
+it('moves the existing workspace and its sessions between layouts while leaving the header and input live', async () => {
   const { page, baseUrl } = host
-  const query = new URLSearchParams({ projects: '6', sessions: '2' })
-  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
+  await page.goto(
+    baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=9&sessions=2'
+  )
   await selectProjectStyle(page, '标签')
   const trigger = page.getByRole('button', { name: '项目样式' })
-  const panel = page.locator('#sidebar-projects')
   const header = page.locator('.project-sidebar__section-header')
   const bounds = await header.boundingBox()
   for (const [option, style] of [
     ['下拉框', 'dropdown'],
     ['树状', 'tree'],
+    ['标签', 'tabs'],
+    ['树状', 'tree'],
+    ['下拉框', 'dropdown'],
     ['标签', 'tabs']
   ] as const) {
     await trigger.click()
     const item = page.getByRole('menuitemradio', { name: option })
     const change = await item.evaluate(async (button: HTMLElement) => {
       const panel = document.getElementById('sidebar-projects')!
+      const workspace = panel.querySelector<HTMLElement>('[aria-current="page"]')!
+      const session = workspace.closest('.workspace-list')!.querySelector('.sidebar-session')!
+      const read = () => {
+        const { x, y, width, height } = workspace.getBoundingClientRect()
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+        return { x, y, gap: session.getBoundingClientRect().y - y, live: workspace.contains(hit) }
+      }
+      const before = read()
       button.click()
       await Promise.resolve()
-      const animation = panel
+      await new Promise<void>((resolve) => {
+        const layout = new ResizeObserver(() => {
+          layout.disconnect()
+          resolve()
+        })
+        layout.observe(panel)
+      })
+      const animations = panel
         .getAnimations({ subtree: true })
-        .find((a) => a instanceof CSSAnimation && a.animationName === 'project-style-enter')
-      if (!animation) return null
-      animation.pause()
-      animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2
-      const opacity = Number(getComputedStyle(panel, '::after').opacity)
-      const target = panel.querySelector('button')!
-      const rect = target.getBoundingClientRect()
-      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-      const state = {
-        opacity,
-        interactive: target.contains(hit),
-        style: panel.dataset.style,
-        listOpacity: getComputedStyle(panel).opacity
+        .filter((a) => !(a instanceof CSSTransition))
+      const duration = Math.max(
+        ...animations.map((a) => Number(a.effect!.getComputedTiming().endTime))
+      )
+      const at = (fraction: number) => {
+        for (const animation of animations) {
+          animation.pause()
+          animation.currentTime = duration * fraction
+        }
+        return read()
       }
-      animation.play()
-      await animation.finished
-      const final = target.getBoundingClientRect()
-      return { ...state, steady: final.x === rect.x && final.y === rect.y }
+      const start = at(0)
+      const mid = at(0.25)
+      for (const animation of animations) animation.finish()
+      await Promise.allSettled(animations.map((a) => a.finished))
+      return {
+        before,
+        start,
+        mid,
+        end: read(),
+        style: panel.dataset.style,
+        opacity: getComputedStyle(panel).opacity
+      }
     })
-    expect(change).toMatchObject({ interactive: true, steady: true, style, listOpacity: '1' })
-    expect(change!.opacity).toBeGreaterThan(0)
-    expect(change!.opacity).toBeLessThan(1)
+    const { start, mid, end, before } = change
+    expect(change).toMatchObject({ style, opacity: '1' })
+    expect(start.x).toBeCloseTo(before.x, 0)
+    expect(start.y).toBeCloseTo(before.y, 0)
+    expect(Math.abs(mid.y - start.y)).toBeGreaterThan(1)
+    expect(Math.abs(mid.y - end.y)).toBeGreaterThan(1)
+    expect(mid.y).toBeGreaterThan(Math.min(start.y, end.y))
+    expect(mid.y).toBeLessThan(Math.max(start.y, end.y))
+    expect(mid.live && end.live).toBe(true)
+    expect(mid.gap).toBeCloseTo(end.gap, 0)
     await page.locator('#sidebar-projects[data-style-enter]').waitFor({ state: 'detached' })
-    expect(await panel.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none')
+    const list = page.locator('#sidebar-projects .project-list')
+    expect(await list.locator('.sidebar-scrollbar__track').isVisible()).toBe(
+      await list.evaluate((el) => el.scrollHeight > el.clientHeight)
+    )
+    expect(await page.locator('#sidebar-projects .project-switch[inert]').count()).toBe(0)
     expect(await header.boundingBox()).toEqual(bounds)
     expect(await trigger.evaluate((element) => document.activeElement === element)).toBe(true)
   }
 }, 30_000)
 
-it('continues from the visible project list on a second style choice instead of flashing again', async () => {
+it('retargets from the current workspace position when a second style interrupts the first', async () => {
   const { page, baseUrl } = host
-  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=3')
+  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=9')
   await selectProjectStyle(page, '标签')
   const trigger = page.getByRole('button', { name: '项目样式' })
   await trigger.click()
@@ -187,17 +221,33 @@ it('continues from the visible project list on a second style choice instead of 
     .getByRole('menuitemradio', { name: '树状' })
     .evaluate(async (button: HTMLElement) => {
       const panel = document.getElementById('sidebar-projects')!
+      const row = panel.querySelector('[aria-current="page"]')!
       const menu = document.querySelector<HTMLButtonElement>('.project-sidebar__device button')!
+      const point = () => {
+        const { x, y } = row.getBoundingClientRect()
+        return { x, y }
+      }
+      const nextLayout = async () => {
+        await new Promise<void>((resolve) => {
+          const layout = new ResizeObserver(() => {
+            layout.disconnect()
+            resolve()
+          })
+          layout.observe(panel)
+        })
+      }
+      const initial = point()
       button.click()
       await Promise.resolve()
-      const transitions = () =>
-        panel
-          .getAnimations({ subtree: true })
-          .filter((a) => a instanceof CSSAnimation && a.animationName === 'project-style-enter')
-      const animation = transitions()[0]
-      animation.pause()
-      animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 2
-      const before = Number(getComputedStyle(panel, '::after').opacity)
+      const moving = () =>
+        panel.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition))
+      await nextLayout()
+      const first = moving()
+      for (const animation of first) {
+        animation.pause()
+        animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) / 4
+      }
+      const before = point()
       menu.click()
       await Promise.resolve()
       const dropdown = Array.from(
@@ -205,16 +255,64 @@ it('continues from the visible project list on a second style choice instead of 
       ).find((option) => option.textContent?.includes('下拉框'))!
       dropdown.click()
       await Promise.resolve()
-      const after = Number(getComputedStyle(panel, '::after').opacity)
-      const active = transitions()
-      active.forEach((effect) => effect.finish())
-      return { before, after, style: panel.dataset.style, count: active.length }
+      await nextLayout()
+      const after = point()
+      const current = moving()
+      const retained = current.some((effect) => first.includes(effect))
+      current.forEach((effect) => effect.finish())
+      return { initial, before, after, end: point(), style: panel.dataset.style, retained }
     })
   expect(result.style).toBe('dropdown')
-  expect(result.count).toBe(1)
-  expect(result.before).toBeGreaterThan(0)
-  expect(result.before).toBeLessThan(1)
-  expect(result.after).toBeCloseTo(result.before)
+  expect(result.retained).toBe(false)
+  expect(result.before.y).toBeLessThan(result.initial.y)
+  expect(result.after.x).toBeCloseTo(result.before.x, 0)
+  expect(result.after.y).toBeCloseTo(result.before.y, 0)
+  expect(result.end.x).toBeCloseTo(result.initial.x, 0)
+  expect(result.end.y).not.toBeCloseTo(result.after.y, 0)
+}, 30_000)
+
+it('keeps the selected workspace visible through a layout change near the end of a long tree', async () => {
+  const { page, baseUrl } = host
+  await page.goto(
+    baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?projects=18&sessions=5'
+  )
+  await selectProjectStyle(page, '标签')
+  const panel = page.locator('#sidebar-projects')
+  await panel.locator('.project-switch__tab button').last().click()
+  await panel.locator('.sidebar-session').getByText('Agent 18.1').waitFor()
+  for (const name of ['树状', '下拉框']) {
+    await page.getByRole('button', { name: '项目样式' }).click()
+    const check = await page
+      .getByRole('menuitemradio', { name })
+      .evaluate(async (button: HTMLElement) => {
+        const panel = document.getElementById('sidebar-projects')!
+        const selected = panel.querySelector('[aria-current="page"]')!
+        const rect = () => selected.getBoundingClientRect()
+        const y = rect().y
+        button.click()
+        await Promise.resolve()
+        await new Promise<void>((resolve) => {
+          const layout = new ResizeObserver(() => {
+            layout.disconnect()
+            resolve()
+          })
+          layout.observe(panel)
+        })
+        const positions = []
+        do {
+          const box = rect()
+          positions.push({ top: box.top, bottom: box.bottom, right: box.right })
+          await new Promise(requestAnimationFrame)
+        } while (panel.getAnimations({ subtree: true }).some((a) => a.playState === 'running'))
+        const area = panel.getBoundingClientRect()
+        const visible = positions.every(
+          (box) => box.top >= area.top && box.bottom <= area.bottom && box.right <= area.right
+        )
+        return { visible, y, first: positions[0].top, selected: selected.isConnected }
+      })
+    expect(check.visible && check.selected).toBe(true)
+    expect(check.first).toBeCloseTo(check.y, 0)
+  }
 }, 30_000)
 
 it('enlarges only the project tab pin and keeps it visible beside long names', async () => {
@@ -226,6 +324,7 @@ it('enlarges only the project tab pin and keeps it visible beside long names', a
   await entry.click({ button: 'right' })
   await page.getByRole('menuitem', { name: '置顶', exact: true }).click()
   const expectPin = async (parent: Locator, size: number) => {
+    await page.locator('#sidebar-projects[data-style-enter]').waitFor({ state: 'detached' })
     const pin = parent.locator('.sidebar-pin')
     await pin.waitFor()
     expect(await pin.boundingBox()).toMatchObject({ width: size, height: size })

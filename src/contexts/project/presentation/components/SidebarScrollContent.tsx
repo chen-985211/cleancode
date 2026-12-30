@@ -19,13 +19,14 @@ export function SidebarScrollContent({ children }: { children: ReactNode }) {
     }
     const layout = () => {
       const height = viewport.clientHeight
+      const length = Math.max(0, height - 6)
+      // An old, taller track can itself contribute to scrollHeight after a style change.
+      rail.style.height = `${length}px`
       const range = viewport.scrollHeight - height
-      const length = height - 6
       rail.hidden = range <= 0 || length < 32
       if (rail.hidden) return
       const size = Math.max(24, Math.min(length * 0.3, (length * height) / viewport.scrollHeight))
       travelPerPixel = (length - size) / range
-      rail.style.height = `${length}px`
       handle.style.height = `${size}px`
       scroll()
     }
