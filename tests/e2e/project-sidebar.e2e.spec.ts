@@ -6,8 +6,13 @@ import type { Page } from 'playwright'
 import { readFakeCodexCliReports } from '../fixtures/contexts/agent/fakeCodexCli'
 import { agentCliReadyTimeoutMs } from '../support/e2eAgentRuntime'
 import { pollUntilState } from '../support/e2ePolling'
+import { distribution } from '../support/motionFrameBudget'
 import { setElectronContentSize } from '../support/e2eWindow'
 import { waitForCanvasViewportToSettle } from '../support/terminalSelectionE2e'
+import {
+  armTerminalWorkspaceMeasurement,
+  readTerminalWorkspaceMeasurement
+} from '../support/terminalWorkspacePresentationE2e'
 import { execGit } from '../support/e2eGitProject'
 import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import { selectEnglish, selectTheme } from '../support/e2eSettings'
@@ -314,7 +319,7 @@ describe('sidebar project navigation', () => {
         }
       })
       await pressure.evaluate((set) => set('normal'))
-      const originals = await page.evaluateHandle(() => new WeakSet<Element>())
+      const originals = await page.evaluateHandle(() => new WeakMap<Element, string>())
       const consoles = page.locator('.agent-terminal-viewport')
       const ready = async (count: number) => {
         await waitForAgentTerminals(page, count)
@@ -329,10 +334,13 @@ describe('sidebar project navigation', () => {
             nodes.map((element) => {
               const terminal = element as HTMLElement
               const textarea = terminal.querySelector('textarea')!
+              const session = terminal.dataset.agentTerminalSessionId!
               const reused = seen.has(textarea)
-              seen.add(textarea)
+              if (reused && seen.get(textarea) !== session)
+                throw new Error('Terminal view changed sessions')
+              seen.set(textarea, session)
               return {
-                session: terminal.dataset.agentTerminalSessionId,
+                session,
                 pid: terminal.dataset.agentTerminalProcessId,
                 reused
               }
@@ -362,7 +370,7 @@ describe('sidebar project navigation', () => {
         await waitForCanvasViewportToSettle(page)
         const terminals = await ready(count)
         for (const terminal of terminals) {
-          identities.set(terminal.session!, { name, pid: terminal.pid! })
+          identities.set(terminal.session, { name, pid: terminal.pid! })
         }
         mark('ready', identities.size)
         if (name === 'alpha') {
@@ -377,7 +385,7 @@ describe('sidebar project navigation', () => {
             const split = 4 + index
             await consoles.nth(index).locator('.xterm-helper-textarea').focus()
             await page.keyboard.type(probe.slice(0, split))
-            pending.set(terminal.session!, probe.slice(split))
+            pending.set(terminal.session, probe.slice(split))
           }
         }
       }
@@ -388,58 +396,131 @@ describe('sidebar project navigation', () => {
         observe: async () => (await reports()).filter((r) => r.kind === 'session').length,
         accept: (count) => count === 10
       })
-      let reused = 0
-      for (const [name, count] of projects) {
-        await page.locator('.project-switch__button', { hasText: name }).click()
+      const parkedSelector = 'body > [inert] .xterm-helper-textarea'
+      const parked = page.locator(parkedSelector)
+      const usage = () =>
+        resources.electronApp!.evaluate(({ app, BrowserWindow }) => {
+          const pid = BrowserWindow.getAllWindows()[0]!.webContents.getOSProcessId()
+          const metrics = app.getAppMetrics()
+          const renderer = metrics.find((entry) => entry.pid === pid)!
+          return {
+            rendererCpuPercent: renderer.cpu.percentCPUUsage,
+            rendererWorkingSetKiB: renderer.memory.workingSetSize,
+            gpuProcessWorkingSetKiB: metrics.find((entry) => entry.type === 'GPU')?.memory
+              .workingSetSize
+          }
+        })
+      const visit = async ([name, count]: (typeof projects)[number], expectReuse: boolean) => {
+        const tab = page.locator('.project-switch__button', { hasText: name })
         const directory = join(resources.workbench!.projectDirectory, name)
+        const targets = [...identities]
+          .filter(([, owner]) => owner.name === name)
+          .map(([sessionId]) => ({ kind: 'agent' as const, sessionId }))
+        expect(targets).toHaveLength(count)
+        await armTerminalWorkspaceMeasurement(tab, targets, directory)
+        await tab.click()
         await page.getByText(directory, { exact: true }).and(page.locator('.status-path')).waitFor()
         const terminals = await ready(count)
-        for (const { session, pid } of terminals)
-          expect(identities.get(session!)).toEqual({ name, pid })
-        reused += terminals.filter((t) => t.reused).length
+        for (const { session, pid, reused } of terminals) {
+          expect(identities.get(session)).toEqual({ name, pid })
+          expect(reused).toBe(expectReuse)
+        }
+        const sample = await readTerminalWorkspaceMeasurement(page)
+        expect(sample.blankFrames, JSON.stringify(sample.blankReasons)).toBe(0)
+        expect(sample.feedbackMs).toBeGreaterThanOrEqual(0)
+        expect(sample.latencyMs).toBeGreaterThanOrEqual(sample.feedbackMs)
+        expect(sample.sampledFrames).toBe(20)
+        const { feedbackMs, latencyMs: readyMs, handoffFrames, sampledFrames, blankFrames } = sample
+        return {
+          terminals,
+          timing: { name, feedbackMs, readyMs, handoffFrames, sampledFrames, blankFrames }
+        }
       }
-      expect(reused).toBe(10)
-      mark('reused', reused)
-      await pressure.evaluate((set) => set('critical'))
-      await page.waitForFunction(
-        () => !document.querySelector('body > [inert] .xterm-helper-textarea')
-      )
-      const foreground = await ready(2)
-      mark('foreground after eviction', foreground.length)
-      expect(
-        foreground.every((t) => t.reused && identities.get(t.session!)?.name === 'delta')
-      ).toBe(true)
-      await page.locator('.project-switch__button', { hasText: 'alpha' }).click()
-      await page
-        .getByText(join(resources.workbench!.projectDirectory, 'alpha'), { exact: true })
-        .and(page.locator('.status-path'))
-        .waitFor()
-      const restored = await ready(3)
-      mark('restored', restored.length)
-      for (const terminal of restored) {
-        expect(terminal.reused).toBe(false)
-        expect(identities.get(terminal.session!)).toEqual({ name: 'alpha', pid: terminal.pid })
+      // Opening projects to populate them is not a warm return. Exercise each return once first.
+      for (const project of projects) await visit(project, true)
+      const rounds = [await usage()]
+      const samples = []
+      for (let round = 0; round < 5; round++) {
+        for (const project of projects) samples.push((await visit(project, true)).timing)
+        rounds.push(await usage())
       }
-      await consoles.first().locator('.xterm-helper-textarea').focus()
-      await page.keyboard.type(pending.get(restored[0]!.session!)!)
-      await page.keyboard.press('Enter')
-      await pollUntilState({
-        description: 'the rebuilt terminal completes its draft from before eviction',
-        timeoutMs: agentCliReadyTimeoutMs,
-        observe: async () => {
-          const current = await reports()
-          if (current.some((r) => r.kind === 'color-query-timeout')) {
-            throw new Error('The original CLI accepted the draft but its color response timed out.')
-          }
-          return current.filter((r) => r.kind === 'color-query-response')
-        },
-        accept: (responses) => responses.some((r) => basename(r.cwd) === 'alpha')
-      })
+      mark('reused', identities.size)
+
+      const recoveries = []
+      for (let trial = 0; trial < 3; trial++) {
+        if (trial > 0) {
+          // Restore the healthy signal and refill the same working set before the next trial.
+          await pressure.evaluate((set) => {
+            for (let i = 0; i < 3; i++) set('normal')
+          })
+          for (const project of projects.slice(1)) await visit(project, false)
+        }
+        const parkedBeforePressure = await parked.count()
+        expect(parkedBeforePressure).toBe(8)
+        // Both timestamps are on the renderer clock. Exclude Playwright's IPC and polling.
+        const timer = await page.evaluateHandle((selector) => {
+          const sample = { elapsedMs: -1 }
+          const unsubscribe = window.cleancode!.onMemoryPressure(({ level }) => {
+            if (level !== 'critical') return
+            const start = performance.now()
+            unsubscribe()
+            const observer = new MutationObserver(check)
+            function check() {
+              if (document.querySelector(selector)) return
+              sample.elapsedMs = performance.now() - start
+              observer.disconnect()
+            }
+            observer.observe(document.body, { childList: true, subtree: true })
+            check()
+          })
+          return sample
+        }, parkedSelector)
+        await pressure.evaluate((set) => set('critical'))
+        await page.waitForFunction((sample) => sample.elapsedMs >= 0, timer)
+        const { elapsedMs: evictionMs } = await timer.jsonValue()
+        await timer.dispose()
+        const parkedAfterPressure = await parked.count()
+        expect(parkedAfterPressure).toBe(0)
+        const foreground = await ready(2)
+        mark('foreground after eviction', foreground.length)
+        for (const { session, pid, reused } of foreground) {
+          expect(reused).toBe(true)
+          expect(identities.get(session)).toEqual({ name: 'delta', pid })
+        }
+        const { terminals: restored, timing } = await visit(projects[0], false)
+        mark('restored', restored.length)
+        const index = restored.findIndex(({ session }) => pending.has(session))
+        expect(index).toBeGreaterThanOrEqual(0)
+        const session = restored[index]!.session
+        await consoles.nth(index).locator('.xterm-helper-textarea').focus()
+        await page.keyboard.type(pending.get(session)!)
+        await page.keyboard.press('Enter')
+        await pollUntilState({
+          description: 'the rebuilt terminal completes its draft from before eviction',
+          timeoutMs: agentCliReadyTimeoutMs,
+          observe: async () => {
+            const current = await reports()
+            if (current.some((r) => r.kind === 'color-query-timeout')) {
+              throw new Error(
+                'The original CLI accepted the draft but its color response timed out.'
+              )
+            }
+            return current.filter(
+              (r) => r.kind === 'color-query-response' && basename(r.cwd) === 'alpha'
+            )
+          },
+          accept: (responses) => responses.length === trial + 1
+        })
+        pending.delete(session)
+        recoveries.push({ evictionMs, parkedBeforePressure, parkedAfterPressure, ...timing })
+      }
       await pressure.dispose()
       const final = await reports()
       expect(final.filter((report) => report.kind === 'session')).toHaveLength(10)
-      expect(final.filter((r) => r.kind === 'color-query-response')).toHaveLength(1)
-      mark('draft completed', 1)
+      const responses = final.filter((r) => r.kind === 'color-query-response')
+      expect(responses).toHaveLength(3)
+      expect(new Set(responses.map((r) => r.pid)).size).toBe(3)
+      mark('drafts completed', recoveries.length)
       const otherInputs = final.filter(
         (r) => r.kind === 'prompt-input' && basename(r.cwd) !== 'alpha'
       )
@@ -447,6 +528,34 @@ describe('sidebar project navigation', () => {
         Buffer.concat(otherInputs.map((r) => Buffer.from(r.inputBase64!, 'base64'))).toString()
       ).not.toContain('query')
       await originals.dispose()
+      expect(samples).toHaveLength(20)
+      const feedback = distribution(samples.map((s) => s.feedbackMs))!
+      const readyTime = distribution(samples.map((s) => s.readyMs))!
+      const eviction = distribution(recoveries.map((s) => s.evictionMs))!
+      const recovery = distribution(recoveries.map((s) => s.readyMs))!
+      const warmWithinTarget = feedback.p95 <= 50 && readyTime.p95 <= 100
+      const recoveryWithinTarget = eviction.maximum <= 500 && recovery.maximum <= 1000
+      const summary = {
+        feedbackMedianMs: feedback.p50,
+        feedbackP95Ms: feedback.p95,
+        feedbackMaxMs: feedback.maximum,
+        readyMedianMs: readyTime.p50,
+        readyP95Ms: readyTime.p95,
+        readyMaxMs: readyTime.maximum,
+        evictionMedianMs: eviction.p50,
+        evictionMaxMs: eviction.maximum,
+        recoveryMedianMs: recovery.p50,
+        recoveryMaxMs: recovery.maximum,
+        warmWithinTarget,
+        recoveryWithinTarget,
+        withinTarget: warmWithinTarget && recoveryWithinTarget
+      }
+      await mkdir('test-results/project-sidebar', { recursive: true })
+      await writeFile(
+        'test-results/project-sidebar/rotation.json',
+        JSON.stringify({ ...summary, samples, rounds, recoveries }, null, 2)
+      )
+      console.info('Project rotation', summary)
     },
     // Four Git repositories and ten serial native CLI launches precede the
     // measured handoff. Bound individual waits independently of the scenario.

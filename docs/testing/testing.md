@@ -109,6 +109,21 @@ E2E 测试只允许作为测试金字塔顶端的少量关键路径验证。新�
 - 两种模式均可加 `CLEANCODE_MOTION_STRESS=1`，加测 6 个终端各以约 20 行/秒输出时的开合。
 - `CLEANCODE_MOTION_BASELINE` 指向同条件的上版 JSON。逐动作查看 `comparisons` 复测信号、`withinTarget` 和 `meetsMinimum`。空数组表示未触发，`null` 表示不可比较或无法判定。
 
+正式复测时两种模式各跑至少 3 轮，逐轮另存结果。仅筛选 `visible ports` 会跳过正式测量。以下为 POSIX shell 示例，PowerShell 用 `$env:CLEANCODE_MOTION_MODE` 设置同名变量再运行对应的 pnpm 命令。
+
+```sh
+CLEANCODE_MOTION_MODE=timing pnpm test:e2e tests/e2e/terminal-disclosure-motion.e2e.spec.ts -t "measures active" --retry=0
+CLEANCODE_MOTION_MODE=trace pnpm test:e2e tests/e2e/terminal-disclosure-motion.e2e.spec.ts -t "measures active" --retry=0
+```
+
+### 项目切换与压力恢复
+
+用 `pnpm test:e2e tests/e2e/project-sidebar.e2e.spec.ts -t "ten live views" --retry=0` 复测[项目侧栏](../../tests/e2e/project-sidebar.e2e.spec.ts)。在 `test-results/project-sidebar/rotation.json` 中分开查看热切换与压力恢复。
+
+- 4 个项目、10 个 Agent 先轮换一圈，再记录 5 圈共 20 次点击。按[响应速度](ux-acceptance.md#响应速度)分别计到选中反馈和全部目标终端可用。交接期间检查旧画布或目标画布仍可见，选中项目和目标路径都匹配后再连续检查 20 帧。核对会话身份、内容就绪、祖先可见性、终端尺寸和输入控件。帧回调后的 DOM 观测只能用于诊断，无法证明物理屏幕的呈现情况。
+- 按[资源管理](ux-acceptance.md#资源管理)测 3 次模拟严重压力。每次从渲染进程收到信号计到 8 个后台视图全部移除，核对 2 个前台视图仍在，另计从点击回访到可用的耗时。每次用一个不同的原进程续写未提交的命令。轮换间的 CPU 及进程工作集快照仅供诊断，长期趋势和正式优化对照另测。
+- 查看 `warmWithinTarget`、`recoveryWithinTarget` 和汇总的 `withinTarget`。超出目标按[退化规则](ux-acceptance.md#对照判定和交付)复测。空白、会话错配、输入丢失和回收异常直接判失败。
+
 ### 组件样式与真实渲染验证
 
 cleancode 是 Electron 应用。检查或验收组件的样式、信息层级、布局、主题、裁剪、字体和交互视觉状态时，默认使用 Playwright 驱动项目依赖中的真实 Electron，并优先在隔离的 `BrowserWindow` 中挂载目标组件。项目组件的样式验收不使用 browser-use 或独立浏览器代替 Electron；jsdom 单元测试继续验证状态、文案和操作逻辑，不能作为实际渲染正确的证据。
