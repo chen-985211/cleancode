@@ -250,13 +250,13 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
           }}
         >
           {!tree && pin}
-          <span
-            className={
-              tree || picker?.dropdown ? 'project-card__name truncate' : 'project-switch__name'
-            }
-          >
-            {name}
-          </span>
+          {tree || picker?.dropdown ? (
+            <span className="project-card__name sidebar-row-title">
+              <span>{name}</span>
+            </span>
+          ) : (
+            <span className="project-switch__name">{name}</span>
+          )}
           {tree && pin}
           {picker?.dropdown && <ProjectSidebarIcon name="down" size={13} />}
         </button>

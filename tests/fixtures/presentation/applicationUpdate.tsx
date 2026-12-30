@@ -64,12 +64,21 @@ window.cleancode = {
     }
   }
 } as unknown as NonNullable<Window['cleancode']>
+const projectNames = query.getAll('projectName')
+const sessionTitles = query.getAll('sessionTitle')
+const linkedWorkspace = query.get('linkedWorkspace')
 const initialWorkbenches = Array.from(
   { length: Number(query.get('projects') ?? 30) },
   (_, index) => {
-    const workbench = createWorkbenchSnapshot(`/fixture/project-${index}`, `Project ${index}`, {
-      gitBranch: 'main'
-    })
+    const workbench = createWorkbenchSnapshot(
+      `/fixture/project-${index}`,
+      projectNames[index] ?? `Project ${index}`,
+      {
+        workspaceId: linkedWorkspace ?? undefined,
+        workspaceDirectory: linkedWorkspace ? `/fixture/worktree-${index}` : undefined,
+        gitBranch: query.get('branch') ?? 'main'
+      }
+    )
     if (!query.has('sessions')) return workbench
     return {
       ...workbench,
@@ -78,6 +87,7 @@ const initialWorkbenches = Array.from(
         workspaceId: workbench.graph.workspaceId,
         agentId: `agent-${index}-${order}`,
         name: `Agent ${index + 1}.${order + 1}`,
+        conversationTitle: sessionTitles[order],
         providerId: 'codex',
         cleancodeMcpEnabled: false,
         layout: { position: { x: 0, y: 0 }, size: { width: 720, height: 460 } }

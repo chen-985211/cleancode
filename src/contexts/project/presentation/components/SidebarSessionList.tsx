@@ -74,7 +74,9 @@ function SessionButtons({
           }}
         >
           {item.icon}
-          <span className="truncate">{item.name}</span>
+          <span className="sidebar-row-title">
+            <span>{item.name}</span>
+          </span>
         </button>
       )),
     [activate, rows, onReselect, tasksOpen]
@@ -101,7 +103,7 @@ function SessionLinks(props: SessionLinksProps) {
   return (
     <TooltipLabel
       disabled={!!activeKey && !row}
-      side={row?.detail ? 'right' : 'top'}
+      side="right"
       content={
         <>
           {row?.item.name}

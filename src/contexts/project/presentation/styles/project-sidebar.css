@@ -320,6 +320,24 @@
   flex: 1 1 auto;
 }
 
+.sidebar-row-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  container: sidebar-title / scroll-state;
+}
+
+.sidebar-row-title > span {
+  display: block;
+}
+
+/* Keep even the last glyph fully opaque when the title fits. */
+@container sidebar-title scroll-state(scrollable: right) {
+  .sidebar-row-title > span {
+    mask-image: linear-gradient(to right, black calc(100% - 1.14em), transparent);
+  }
+}
+
 .project-card__header:hover {
   background: var(--cc-sidebar-hover);
 }
@@ -442,6 +460,7 @@
 .project-card__disclosure,
 .workspace-sessions-disclosure {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--project-disclosure-rows, 1fr);
   opacity: var(--project-disclosure-progress, 1);
 }
@@ -604,7 +623,6 @@
 .badge {
   max-width: 76px;
   flex: 0 1 auto;
-  overflow: hidden;
   border: 1px solid var(--cc-primary-border);
   border-radius: calc(5px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
@@ -614,8 +632,6 @@
   font-size: 9px;
   font-weight: 700;
   line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .badge--git {

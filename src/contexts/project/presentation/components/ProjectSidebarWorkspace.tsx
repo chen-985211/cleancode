@@ -126,10 +126,14 @@ export function ProjectSidebarWorkspace({
             ) : canFold ? null : (
               branchIcon
             )}
-            <span className="workspace-row__name truncate">{name}</span>
+            <span className="workspace-row__name sidebar-row-title">
+              <span>{name}</span>
+            </span>
             {badge && (
               <span className="workspace-row__metadata">
-                <span className="badge badge--git">{badge}</span>
+                <span className="badge badge--git sidebar-row-title">
+                  <span>{badge}</span>
+                </span>
               </span>
             )}
           </button>

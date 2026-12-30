@@ -29,10 +29,8 @@ async function mountSidebar(
   )
   await selectProjectStyle(host.page, style)
   await host.page.locator('.sidebar-popover').waitFor({ state: 'detached' })
-  await host.page
-    .locator(style === '树状' ? '.project-card' : '.project-switch__tab')
-    .nth(projects - 1)
-    .waitFor()
+  const entries = host.page.locator(style === '树状' ? '.project-card' : '.project-switch__tab')
+  await entries.nth(projects - 1).waitFor()
   return host
 }
 
@@ -43,10 +41,13 @@ function centerX(locator: Locator) {
   })
 }
 
-it.each(['light', 'dark'] as const)(
-  'aligns the device title with the project heading and task icon in %s',
-  async (theme) => {
-    const { page } = await mountSidebar(2, '标签', theme)
+describe.each(['light', 'dark'] as const)('%s sidebar', (theme) => {
+  beforeEach(async () => {
+    await mountSidebar(2, '标签', theme)
+  })
+
+  it(`aligns the device title with the project heading and task icon in ${theme}`, async () => {
+    const { page } = host
     const device = page.locator('.project-sidebar__device')
     expect(await device.locator(':scope > svg').count()).toBe(0)
     const title = device.getByText(process.platform === 'darwin' ? '这台 Mac' : '这台电脑')
@@ -66,8 +67,8 @@ it.each(['light', 'dark'] as const)(
       fontWeight: '600',
       color: theme === 'light' ? 'rgb(17, 17, 20)' : 'rgb(245, 245, 247)'
     })
-  }
-)
+  })
+})
 
 it('matches fold hover surfaces and smoothly collapses sessions without shifting the branch', async () => {
   const { page } = await mountSidebar(2, '树状', 'light', 3)

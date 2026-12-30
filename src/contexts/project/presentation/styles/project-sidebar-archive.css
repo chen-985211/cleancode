@@ -64,6 +64,7 @@
 }
 
 .workspace-row__metadata {
+  grid-column: 3;
   display: inline-flex;
   min-width: 0;
   align-items: center;
