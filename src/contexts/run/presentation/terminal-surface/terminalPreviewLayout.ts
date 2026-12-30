@@ -1,17 +1,15 @@
 import type { IBuffer, Terminal } from '@xterm/xterm'
 
-type ImageSize = Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>
-
 export interface TerminalPreviewBookmark {
   readonly bufferType: IBuffer['type']
-  readonly sizes: ReadonlyMap<number, ImageSize>
+  readonly occurrences: ReadonlySet<number>
   readonly manualOffset?: number
 }
 
 export interface InlinePicture {
   readonly row: number
   readonly button?: HTMLButtonElement
-  readonly image: ImageSize
+  readonly image?: HTMLImageElement
 }
 
 type GridScreen = HTMLElement & { terminalGridY?: (localY: number) => number }
@@ -81,21 +79,22 @@ export class TerminalPreviewLayout {
     if (!rows || !height) return
     this.rowHeight = height / this.terminal.rows
     const width = Math.min(320, Math.max(1, this.screen.clientWidth - 24))
+    // A slot depends only on viewport geometry. Queued, decoding and displayed
+    // pictures must reserve the same rows even when aspect ratios differ.
+    const slot = Math.max(1, Math.min(Math.floor(height * 0.4), Math.round(width / 2)))
     const extra = Array<number>(this.terminal.rows).fill(0)
     const positions = this.pictures.map(({ row, image, button }) => {
-      const h = Math.min(
-        168,
-        Math.floor(height * 0.4),
-        Math.round((width * image.naturalHeight) / image.naturalWidth)
-      )
       const top = (row + 1) * this.rowHeight + extra[row]! + 5
-      extra[row]! += h + 10
-      if (button) {
-        button.style.height = h + 'px'
-        button.style.width = width + 'px'
-        if (!button.isConnected) this.screen.append(button)
-      }
-      return top
+      extra[row]! += slot + 10
+      if (!image || !button) return top
+      const h = Math.max(
+        1,
+        Math.min(slot, Math.round((width * image.naturalHeight) / image.naturalWidth))
+      )
+      button.style.height = h + 'px'
+      button.style.width = width + 'px'
+      if (!button.isConnected) this.screen.append(button)
+      return top + (slot - h) / 2
     })
     let shift = 0
     this.offsets = extra.map((space) => {

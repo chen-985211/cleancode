@@ -105,6 +105,7 @@ function unmount(mode: 'live' | 'park' | 'evict' = 'park'): void {
 function mount(
   options: {
     previews?: boolean
+    restoreAfterRendererReady?: boolean
     generation?: number
     width?: number
     height?: number
@@ -137,6 +138,7 @@ function mount(
   lease.surface.attach({
     element: host,
     resume: lease.retained,
+    restoreAfterRendererReady: options.restoreAfterRendererReady,
     scrollBookmark: registry.scrollBookmark(scope),
     isResizeSuspended: false,
     onDimensionsChange: (value) => {
@@ -165,6 +167,9 @@ function mount(
               host.dataset.attempted = 'true'
               return null
             }
+            if (rawTarget === './broken-image.png') {
+              return { kind: 'image', mime: 'image/png', bytes: new Uint8Array([137, 80, 78, 71]) }
+            }
             if (
               !rawTarget.endsWith('image.png') &&
               rawTarget !== 'test-results/todo-drawer/branch-workspace.png'
@@ -172,7 +177,7 @@ function mount(
               return null
             const canvas = document.createElement('canvas')
             canvas.width = 400
-            canvas.height = 200
+            canvas.height = rawTarget === './wide-image.png' ? 60 : 200
             const ctx = canvas.getContext('2d')!
             ctx.fillStyle = 'teal'
             ctx.fillRect(0, 0, 400, 200)

@@ -65,6 +65,18 @@ export function renderTerminalRasterFixture(
     })
     fixtureWindow.rasterFixtureTerminal = terminal
     terminal.open(container)
+    // FitAddon reads the CSS cell, which can differ even for identical rounded canvases.
+    const measureCell = () => {
+      const core = (
+        terminal as Terminal & {
+          _core: {
+            _renderService: { dimensions: { css: { cell: { width: number; height: number } } } }
+          }
+        }
+      )._core
+      return { ...core._renderService.dimensions.css.cell }
+    }
+    const domCell = measureCell()
     const addon = new addonModule.WebglAddon(true)
     terminal.loadAddon(addon)
     const orange = '\x1b[38;2;215;119;87m'
@@ -185,6 +197,8 @@ export function renderTerminalRasterFixture(
       return { scale, inkPixels }
     })
     return {
+      domCell,
+      webglCell: measureCell(),
       blockGlyphs,
       rasterTransitions,
       timings: {

@@ -65,11 +65,11 @@ it('relocates a repeated heading when background output has trimmed the top of s
   expect(second.terminal.scrollToLine).toHaveBeenCalledWith(877)
 })
 
-it('keeps measured image geometry on a refit without replacing a completed reading position', () => {
+it('keeps visible image occurrences on a refit without replacing a completed reading position', () => {
   const bookmark = {}
   const preview = {
     bufferType: 'normal' as const,
-    sizes: new Map([[8, { naturalWidth: 400, naturalHeight: 200 }]]),
+    occurrences: new Set([8]),
     manualOffset: 12
   }
   const first = mount(0, 0, bookmark)

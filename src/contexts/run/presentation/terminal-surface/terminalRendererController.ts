@@ -232,6 +232,9 @@ export class TerminalRendererController {
     this.terminal = null
     this.setState('dom')
     if (!terminal) return
+    // Preview layout runs on render. Fill the replacement DOM rows in that
+    // same frame, before a live terminal can expose a blank screen.
+    if (this.inlineImages) terminal.repaintNow?.()
     terminal.refresh(0, Math.max(0, terminal.rows - 1))
     this.scheduleRefresh(() => {
       if (!this.isDisposed && this.currentState === 'dom') {

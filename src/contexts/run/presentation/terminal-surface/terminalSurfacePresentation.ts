@@ -187,8 +187,8 @@ export class TerminalSurfacePresentation {
       this.bookmark.viewport = { width: size.width, height: size.height }
     this.finishPreparation?.()
     this.preparing = undefined
-    // Switching from WebGL to DOM can temporarily hide an already measured image
-    // while the grid refits. An unfinished frame must not replace a complete one.
+    // A quick switch can interrupt restoration before the first complete frame.
+    // Keep the last confirmed reading position in that case.
     if (this.bookmark && previews && !this.ready) this.bookmark.previews ??= previews
     if (this.bookmark && this.ready) {
       if (previews) this.bookmark.previews = previews

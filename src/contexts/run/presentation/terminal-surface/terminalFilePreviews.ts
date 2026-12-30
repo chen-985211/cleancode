@@ -12,9 +12,8 @@ import { terminalTextFingerprint } from './terminalSurfacePresentation'
 import { renderCodePreview } from './terminalCodePreview'
 
 interface PictureResource {
-  requested?: boolean
+  state: 'queued' | 'loading' | 'loaded' | 'failed'
   url?: string
-  reserved?: InlinePicture['image']
   picture?: { image: HTMLImageElement; button: HTMLButtonElement }
 }
 
@@ -38,6 +37,7 @@ export class TerminalFilePreviews {
   private dialog: HTMLDialogElement | null = null
   private timer: number | undefined
   private hoverId = 0
+  private restoring = true
   private disposed = false
 
   constructor(
@@ -151,38 +151,39 @@ export class TerminalFilePreviews {
     }
   }
 
-  // Keep only the geometry of visible occurrences, never a path, URL or decoded image.
+  // Keep only occurrence fingerprints and the reading offset, never paths or pixels.
   bookmark(): TerminalPreviewBookmark | undefined {
     if (this.previous) return this.previous
     if (!this.pictures.size) return
-    const sizes = new Map<number, InlinePicture['image']>()
+    const occurrences = new Set<number>()
     for (const [key, resource] of this.pictures) {
-      const image = resource.picture?.image ?? resource.reserved
-      if (!image) continue
-      const { naturalWidth, naturalHeight } = image
-      sizes.set(terminalTextFingerprint(key), { naturalWidth, naturalHeight })
+      if (resource.state !== 'failed') occurrences.add(terminalTextFingerprint(key))
     }
-    if (sizes.size)
-      return { bufferType: this.bufferType, sizes, manualOffset: this.layout.manualOffset }
+    if (occurrences.size)
+      return { bufferType: this.bufferType, occurrences, manualOffset: this.layout.manualOffset }
   }
 
   restore() {
+    this.restoring = false
     const bookmark = this.previous
     this.previous = undefined
+    // Request against the restored rows before the first paint. A prompt rejection
+    // can stay on WebGL. A known reading position needs its slots immediately.
     if (bookmark?.bufferType === this.terminal.buffer.active.type) this.render(bookmark)
+    else this.render(undefined, true)
   }
 
   private readonly refresh = () => {
     // A replay can render intermediate rows before the reading line is restored.
-    if (!this.previous) this.render()
+    if (!this.restoring) this.render()
   }
 
-  private render(bookmark?: TerminalPreviewBookmark) {
+  private render(bookmark?: TerminalPreviewBookmark, preloadOnly = false) {
     if (this.disposed) return
     const { terminal } = this
     const buffer = terminal.buffer.active
     if (this.bufferType !== buffer.type) {
-      this.reset()
+      this.clear()
       this.bufferType = buffer.type
     }
     const { images, lastRow } = readTerminalImages(terminal)
@@ -201,22 +202,25 @@ export class TerminalFilePreviews {
       }
     }
     const rendered: InlinePicture[] = []
+    let manualOffset: number | undefined
     for (const [key, { row, target }] of visible) {
       let resource = this.pictures.get(key)
       if (!resource) {
-        // Reserve queued images too. Only a fresh read can supply their pixels.
-        resource = { reserved: bookmark?.sizes.get(terminalTextFingerprint(key)) }
+        resource = { state: 'queued' }
         this.pictures.set(key, resource)
       }
-      if (!resource.requested && this.pending < maxPendingImages) {
-        resource.requested = true
+      if (resource.state === 'queued' && this.pending < maxPendingImages) {
+        resource.state = 'loading'
         void this.loadImage(key, target, resource)
       }
-      if (resource.picture) rendered.push({ ...resource.picture, row })
-      else if (resource.reserved) rendered.push({ image: resource.reserved, row })
+      if (preloadOnly || resource.state === 'failed') continue
+      if (bookmark?.occurrences.has(terminalTextFingerprint(key)))
+        manualOffset = bookmark.manualOffset
+      rendered.push({ row, ...resource.picture })
     }
+    if (preloadOnly) return
     if (rendered.length) this.enableRows()
-    this.layout.show(rendered, lastRow, bookmark?.manualOffset)
+    this.layout.show(rendered, lastRow, manualOffset)
     this.showImage()
   }
 
@@ -236,7 +240,7 @@ export class TerminalFilePreviews {
     } catch {
       if (resource.url) URL.revokeObjectURL(resource.url)
     } finally {
-      resource.reserved = undefined
+      resource.state = resource.picture ? 'loaded' : 'failed'
       this.pending--
       this.refresh()
     }
@@ -282,6 +286,11 @@ export class TerminalFilePreviews {
   }
 
   reset() {
+    this.restoring = true
+    this.clear()
+  }
+
+  private clear() {
     this.dialog?.close()
     this.dialog = null
     this.leave()

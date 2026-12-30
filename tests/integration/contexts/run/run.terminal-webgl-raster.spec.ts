@@ -135,6 +135,7 @@ describe.each([1, 1.25, 1.5, 2])(
           }
 
           expect(projection.devicePixelRatio).toBeCloseTo(deviceScaleFactor, 5)
+          expect(projection.domCell).toEqual(projection.webglCell)
           expect(projection.columns).toBe(columns)
           expect(projection.rows).toBe(10)
           expect(projection.preservesScreenGeometry).toBe(true)
