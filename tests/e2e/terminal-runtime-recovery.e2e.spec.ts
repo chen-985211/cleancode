@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 
+import { uxEnvironment, writeTimingReport } from '../support/uxMeasurements'
 import {
   closeElectronApp,
   createE2eWorkbench,
@@ -120,7 +121,7 @@ describe('terminal runtime recovery e2e', () => {
   describe('multi-terminal shutdown', () => {
     const terminalNames = Array.from({ length: 16 }, (_, index) => `Terminal ${index + 1}`)
 
-    // Serial PowerShell startup has its own budget, separate from shutdown validation.
+    // Allow extra setup time for serial PowerShell startup.
     beforeEach(
       async () => {
         for (const terminalName of terminalNames.slice(1)) {
@@ -132,7 +133,7 @@ describe('terminal runtime recovery e2e', () => {
     )
 
     it(
-      'naturally exits Electron, PTYs, and the Provider within a bounded multi-terminal shutdown',
+      'naturally exits Electron, PTYs, and the Provider during multi-terminal shutdown',
       async () => {
         const sessionIds = await Promise.all(
           terminalNames.map((name) => readTerminalSessionId(page, name))
@@ -145,6 +146,7 @@ describe('terminal runtime recovery e2e', () => {
         )
         expect(provider).not.toBeNull()
         const electronProcess = electronApp.process()
+        const environment = await uxEnvironment(electronApp)
         const shutdownStartedAt = performance.now()
 
         await closeElectronApp(electronApp)
@@ -154,11 +156,16 @@ describe('terminal runtime recovery e2e', () => {
 
         expect(electronProcess.exitCode).toBe(0)
         expect(electronProcess.signalCode).toBeNull()
-        expect(shutdownDurationMs).toBeLessThan(8_000)
         await Promise.all(processIds.map((processId) => expectProcessToExit(processId)))
         await waitForProcessIdExit(provider!.processId, 5_000)
         expect(readE2eProcessOutput(electronApp).join('\n')).not.toContain(
           'detachDestroyedTerminalView'
+        )
+        await writeTimingReport(
+          'terminal-runtime-recovery/shutdown.json',
+          { ...environment, terminalCount: terminalNames.length },
+          { shutdownMs: [shutdownDurationMs] },
+          { shutdownDurationMs }
         )
       },
       electronScenarioTimeoutMs

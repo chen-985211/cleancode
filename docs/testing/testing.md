@@ -89,7 +89,7 @@ E2E 测试只允许作为测试金字塔顶端的少量关键路径验证。新�
 
 ### 界面体验验收
 
-[用户体验验收规范](ux-acceptance.md)统一规定选测范围、体验目标和退化判定。这里说明如何取证。具体用例中的请求次数、视图复用和回收数量用于诊断相应实现，替换实现时仍应验证相同的用户结果。
+[用户体验验收规范](ux-acceptance.md)统一规定选测范围、体验底线和退化判定。这里说明如何取证。具体用例中的请求次数、视图复用和回收数量用于诊断相应实现，替换实现时仍应验证相同的用户结果。
 
 异步界面优先用可控请求和时钟在[最低有效层](#测试金字塔与层级选择)验证时序。布局、闪动和真实焦点按[组件样式与真实渲染验证](#组件样式与真实渲染验证)核验。
 
@@ -101,13 +101,19 @@ E2E 测试只允许作为测试金字塔顶端的少量关键路径验证。新�
 | 异常恢复 | 模拟离线、超时和部分失败，检查其他功能和重试入口。重试成功后返回旧请求，确认新结果未被覆盖、旧提示已清除。                                   |
 | 操作反馈 | 对比自动与手动刷新，连续点击或按键，核对等待反馈、实际生效次数和结束状态。                                                                   |
 
+### 性能对照
+
+每轮将 `test-results/` 中的报告按原目录结构另存。复测时用 `CLEANCODE_UX_BASELINE_DIR` 指向上一版的报告根目录，`CLEANCODE_UX_STABLE_DIR` 指向历史稳定版，均可单独使用。先核实[对照条件](ux-acceptance.md#对照判定和交付)，工具再核对报告中的环境和样本。每轮分别查看 `comparisons` 与 `stableComparisons`。`null` 表示缺少可比证据，不能判通过。
+
+项目轮换、工作区切换、终端与 Agent 首帧、多终端退出的报告保留原始样本和 `timings`。各项单列样本数、中位数、最大值和满 20 次时的 P95。对照记录所用统计量、前后值和变化百分比。`retest: true` 提示复测，按同一基线的独立配对结果确认退化。单次观测只作线索。
+
 ### 动效采样与复测
 
 [终端与组合开合](../../tests/e2e/terminal-disclosure-motion.e2e.spec.ts)按[单帧预算](ux-acceptance.md#动画流畅度)判定。运行 `pnpm test:e2e tests/e2e/terminal-disclosure-motion.e2e.spec.ts --retry=0`，按轮保存 `test-results/terminal-disclosure-motion/` 下的 JSON。默认用例逐帧核对端口几何，`metrics-*.json` 含布局读取开销，仅作诊断。正式计时用以下环境变量在独立窗口复测。
 
 - `CLEANCODE_MOTION_MODE=timing` 记录回调节奏和长任务，结果见 `timing-*.json`。另跑 `CLEANCODE_MOTION_MODE=trace`，查看 `trace-*.json` 中的主线程 CPU、样式、布局、绘制和去重后的 Chromium 呈现反馈。追踪会增加开销，和普通采样分开判读。
 - 两种模式均可加 `CLEANCODE_MOTION_STRESS=1`，加测 6 个终端各以约 20 行/秒输出时的开合。
-- `CLEANCODE_MOTION_BASELINE` 指向同条件的上版 JSON。逐动作查看 `comparisons` 复测信号、`withinTarget` 和 `meetsMinimum`。空数组表示未触发，`null` 表示不可比较或无法判定。
+- 逐动作查看 `meetsMinimum` 和两组对照的复测信号。空数组表示未触发，`null` 表示无法判断。仍可用 `CLEANCODE_MOTION_BASELINE` 指定单个上版 JSON，优先于上一版目录，历史稳定版对照不受影响。
 
 正式复测时两种模式各跑至少 3 轮，逐轮另存结果。仅筛选 `visible ports` 会跳过正式测量。以下为 POSIX shell 示例，PowerShell 用 `$env:CLEANCODE_MOTION_MODE` 设置同名变量再运行对应的 pnpm 命令。
 
@@ -122,7 +128,7 @@ CLEANCODE_MOTION_MODE=trace pnpm test:e2e tests/e2e/terminal-disclosure-motion.e
 
 - 4 个项目、10 个 Agent 先轮换一圈，再记录 5 圈共 20 次点击。按[响应速度](ux-acceptance.md#响应速度)分别计到选中反馈和全部目标终端可用。交接期间检查旧画布或目标画布仍可见，选中项目和目标路径都匹配后再连续检查 20 帧。核对会话身份、内容就绪、祖先可见性、终端尺寸和输入控件。帧回调后的 DOM 观测只能用于诊断，无法证明物理屏幕的呈现情况。
 - 按[资源管理](ux-acceptance.md#资源管理)测 3 次模拟严重压力。每次从渲染进程收到信号计到 8 个后台视图全部移除，核对 2 个前台视图仍在，另计从点击回访到可用的耗时。每次用一个不同的原进程续写未提交的命令。轮换间的 CPU 及进程工作集快照仅供诊断，长期趋势和正式优化对照另测。
-- 查看 `warmWithinTarget`、`recoveryWithinTarget` 和汇总的 `withinTarget`。超出目标按[退化规则](ux-acceptance.md#对照判定和交付)复测。空白、会话错配、输入丢失和回收异常直接判失败。
+- 按[性能对照](#性能对照)分别复核热回访、回收和恢复。空白、会话错配、输入丢失和回收异常直接判失败。
 
 ### 组件样式与真实渲染验证
 

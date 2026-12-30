@@ -6,7 +6,7 @@ import type { Page } from 'playwright'
 import { readFakeCodexCliReports } from '../fixtures/contexts/agent/fakeCodexCli'
 import { agentCliReadyTimeoutMs } from '../support/e2eAgentRuntime'
 import { pollUntilState } from '../support/e2ePolling'
-import { distribution } from '../support/motionFrameBudget'
+import { uxEnvironment, writeTimingReport } from '../support/uxMeasurements'
 import { setElectronContentSize } from '../support/e2eWindow'
 import { waitForCanvasViewportToSettle } from '../support/terminalSelectionE2e'
 import {
@@ -438,6 +438,11 @@ describe('sidebar project navigation', () => {
       }
       // Opening projects to populate them is not a warm return. Exercise each return once first.
       for (const project of projects) await visit(project, true)
+      const environment = {
+        ...(await uxEnvironment(resources.electronApp!)),
+        projects,
+        warmupRounds: 1
+      }
       const rounds = [await usage()]
       const samples = []
       for (let round = 0; round < 5; round++) {
@@ -529,31 +534,17 @@ describe('sidebar project navigation', () => {
       ).not.toContain('query')
       await originals.dispose()
       expect(samples).toHaveLength(20)
-      const feedback = distribution(samples.map((s) => s.feedbackMs))!
-      const readyTime = distribution(samples.map((s) => s.readyMs))!
-      const eviction = distribution(recoveries.map((s) => s.evictionMs))!
-      const recovery = distribution(recoveries.map((s) => s.readyMs))!
-      const warmWithinTarget = feedback.p95 <= 50 && readyTime.p95 <= 100
-      const recoveryWithinTarget = eviction.maximum <= 500 && recovery.maximum <= 1000
-      const summary = {
-        feedbackMedianMs: feedback.p50,
-        feedbackP95Ms: feedback.p95,
-        feedbackMaxMs: feedback.maximum,
-        readyMedianMs: readyTime.p50,
-        readyP95Ms: readyTime.p95,
-        readyMaxMs: readyTime.maximum,
-        evictionMedianMs: eviction.p50,
-        evictionMaxMs: eviction.maximum,
-        recoveryMedianMs: recovery.p50,
-        recoveryMaxMs: recovery.maximum,
-        warmWithinTarget,
-        recoveryWithinTarget,
-        withinTarget: warmWithinTarget && recoveryWithinTarget
-      }
-      await mkdir('test-results/project-sidebar', { recursive: true })
-      await writeFile(
-        'test-results/project-sidebar/rotation.json',
-        JSON.stringify({ ...summary, samples, rounds, recoveries }, null, 2)
+      const summary = await writeTimingReport(
+        'project-sidebar/rotation.json',
+        environment,
+        {
+          feedbackMs: samples.map((s) => s.feedbackMs),
+          readyMs: samples.map((s) => s.readyMs),
+          evictionMs: recoveries.map((s) => s.evictionMs),
+          recoveryFeedbackMs: recoveries.map((s) => s.feedbackMs),
+          recoveryMs: recoveries.map((s) => s.readyMs)
+        },
+        { samples, rounds, recoveries }
       )
       console.info('Project rotation', summary)
     },

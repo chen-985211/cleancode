@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { cpus, release } from 'node:os'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { Page } from 'playwright'
 import {
@@ -20,6 +20,7 @@ import {
   waitForTerminalShellReady,
   writeTerminalCommand
 } from '../support/e2eTerminal'
+import { uxEnvironment, writeUxReport } from '../support/uxMeasurements'
 import { pollUntilState } from '../support/e2ePolling'
 import { settle } from '../support/e2eTerminalGeometry'
 import {
@@ -149,30 +150,9 @@ describe('terminal disclosure presentation', () => {
       const group = page.locator(`[data-terminal-group-id="${graph.terminalGroups[0]!.id}"]`)
       await terminalToggle(ids[0]!).waitFor()
       await settle(page)
-      const display = () =>
-        resources.electronApp!.evaluate(({ screen, BrowserWindow }) => {
-          const win = BrowserWindow.getAllWindows()[0]!
-          const { displayFrequency, id, scaleFactor, bounds } = screen.getDisplayMatching(
-            win.getBounds()
-          )
-          const [x, y] = win.getPosition()
-          return {
-            platform: process.platform,
-            arch: process.arch,
-            electron: process.versions.electron,
-            hz: displayFrequency,
-            displayId: id,
-            scaleFactor,
-            size: win.getContentSize(),
-            onScreen:
-              x >= bounds.x &&
-              x < bounds.x + bounds.width &&
-              y >= bounds.y &&
-              y < bounds.y + bounds.height
-          }
-        })
+      const display = () => uxEnvironment(resources.electronApp!)
       const stress = !geometry && process.env.CLEANCODE_MOTION_STRESS === '1'
-      const machine = { os: release(), cpu: cpus()[0]?.model, zoom, stress, mode }
+      const machine = { zoom, stress, mode }
       const environment = { ...machine, ...(await display()) }
       const trace = mode === 'trace' ? await startFrameTrace(page) : undefined
       const results: Action[] = []
@@ -331,43 +311,43 @@ describe('terminal disclosure presentation', () => {
           stable,
           complete,
           traceEnabled: !!trace,
-          ...frameVerdict(complete ? assessed : [])
+          ...frameVerdict(!geometry && complete ? assessed : [])
         }
-        const baseline = !geometry && process.env.CLEANCODE_MOTION_BASELINE
-        const previous = baseline
-          ? (JSON.parse(await readFile(baseline, 'utf8')) as typeof summary & {
-              actions: typeof actions
-            })
-          : null
-        const comparisons =
-          previous &&
-          previous.complete &&
-          complete &&
-          previous.stable &&
-          stable &&
-          previous.traceEnabled === !!trace &&
-          isDeepStrictEqual(previous.environment, environment) &&
-          previous.actions.length === actions.length &&
-          previous.actions.every(
-            (b, i) => b.name === actions[i]!.name && b.phase === actions[i]!.phase
-          )
-            ? actions.map((a, i) => {
-                if (a.phase === 'reduced') return null
-                const b = previous.actions[i]!
-                return {
-                  name: a.name,
-                  raf: frameRegressions(b.raf, a.raf),
-                  cpu: frameRegressions(b.trace?.cpu ?? null, a.trace?.cpu ?? null),
-                  chromiumPresentation: frameRegressions(
-                    b.trace?.chromiumPresentation ?? null,
-                    a.trace?.chromiumPresentation ?? null
-                  )
-                }
-              })
-            : null
-        const file = `test-results/terminal-disclosure-motion/${geometry ? 'metrics' : mode}-${zoom}.json`
-        await writeFile(file, JSON.stringify({ ...summary, actions, comparisons }, null, 2))
-        console.info('Terminal disclosure', { ...summary, file })
+        const file = join(
+          'terminal-disclosure-motion',
+          `${geometry ? 'metrics' : mode}-${zoom}.json`
+        )
+        await writeUxReport(
+          file,
+          { ...summary, actions },
+          (previous) =>
+            !geometry &&
+            previous.complete &&
+            complete &&
+            previous.stable &&
+            stable &&
+            previous.traceEnabled === !!trace &&
+            previous.actions?.length === actions.length &&
+            previous.actions.every(
+              (b, i) => b.name === actions[i]!.name && b.phase === actions[i]!.phase
+            )
+              ? actions.map((a, i) => {
+                  if (a.phase === 'reduced') return null
+                  const b = previous.actions[i]!
+                  return {
+                    name: a.name,
+                    raf: frameRegressions(b.raf, a.raf),
+                    cpu: frameRegressions(b.trace?.cpu ?? null, a.trace?.cpu ?? null),
+                    chromiumPresentation: frameRegressions(
+                      b.trace?.chromiumPresentation ?? null,
+                      a.trace?.chromiumPresentation ?? null
+                    )
+                  }
+                })
+              : null,
+          { previousFile: geometry ? undefined : process.env.CLEANCODE_MOTION_BASELINE }
+        )
+        console.info('Terminal disclosure', { ...summary, file: join('test-results', file) })
       }
     },
     electronScenarioTimeoutMs

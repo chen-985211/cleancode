@@ -7,6 +7,7 @@ import { promisify } from 'node:util'
 
 import type { ElectronApplication, Locator, Page } from 'playwright'
 
+import { uxEnvironment, writeTimingReport } from '../support/uxMeasurements'
 import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import {
   terminalWorkspaceRetentionEarlyMarker,
@@ -480,16 +481,9 @@ describe('git branch workspaces e2e', () => {
       expect(await readTerminalSessionId(page, 'Terminal 1')).toBe(sessionId)
       await waitForVisibleXtermText(page, sessionId, hiddenOutputMarker)
       const measurement = await readTerminalWorkspaceMeasurement(page)
-      const timingsDirectory = join(process.cwd(), 'test-results/terminal-surface-presentation')
-      await mkdir(timingsDirectory, { recursive: true })
-      await writeFile(
-        join(timingsDirectory, 'workspace-switch-timing.json'),
-        JSON.stringify(measurement, null, 2)
-      )
       expect(measurement.blankFrames).toBe(0)
       expect(measurement.sampledFrames).toBe(20)
       expect(measurement.latencyMs).toBeGreaterThanOrEqual(0)
-      expect(measurement.latencyMs).toBeLessThan(1000)
       await scrollTerminalToTop(page, sessionId)
       await waitForVisibleXtermText(page, sessionId, terminalWorkspaceRetentionEarlyMarker)
 
@@ -513,6 +507,17 @@ describe('git branch workspaces e2e', () => {
       expect(recovered.sampledFrames).toBe(20)
       expect(await readTerminalSessionId(page, 'Terminal 1')).toBe(sessionId)
       await waitForVisibleXtermText(page, sessionId, terminalWorkspaceRetentionEarlyMarker)
+      await writeTimingReport(
+        'terminal-surface-presentation/workspace-switch-timing.json',
+        await uxEnvironment(electronApp),
+        {
+          feedbackMs: [measurement.feedbackMs],
+          readyMs: [measurement.latencyMs],
+          recoveryFeedbackMs: [recovered.feedbackMs],
+          recoveryMs: [recovered.latencyMs]
+        },
+        { ...measurement, recovered }
+      )
     },
     electronScenarioTimeoutMs
   )

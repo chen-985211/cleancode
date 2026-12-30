@@ -48,7 +48,6 @@ export function assessFrameCpu(hz: number, costs: readonly number[]) {
   if (!b) return null
   return {
     ...b,
-    withinTarget: b.count < 20 ? null : b.p95 <= 0.8 * b.period && b.p99 <= b.period,
     meetsMinimum: b.count < 20 ? null : b.p95 <= b.period && b.p99 <= 1.25 * b.period
   }
 }
@@ -93,16 +92,11 @@ export function assessCadence(
   const lateRatio = (singleMisses + multiMisses) / b.count
   const missedRatio = missedCycles / (b.count + missedCycles)
   const blocked = multiMisses > 0 || bursts > 0 || pauses > 0 || longTasks.length > 0
-  const meets = (rate: number, p95: number, p99: number, ratio: number) => {
-    if (blocked) return false
-    if (b.count < 20) return null
-    return (
-      effectiveHz >= rate * hz &&
-      b.p95 <= p95 * b.period &&
-      b.p99 <= p99 * b.period &&
-      Math.max(lateRatio, missedRatio) <= ratio
-    )
-  }
+  const meetsMinimum =
+    effectiveHz >= 0.95 * hz &&
+    b.p95 <= 1.25 * b.period &&
+    b.p99 <= 2.2 * b.period &&
+    Math.max(lateRatio, missedRatio) <= 0.03
   return {
     ...b,
     effectiveHz,
@@ -116,31 +110,22 @@ export function assessCadence(
     longestRunMs,
     pauses,
     longTasks: longTasks.length,
-    withinTarget: meets(0.98, 1.15, 1.25, 0.01),
-    meetsMinimum: meets(0.95, 1.25, 2.2, 0.03)
+    meetsMinimum: blocked ? false : b.count < 20 ? null : meetsMinimum
   }
 }
 
 type FrameResult = ReturnType<typeof assessCadence | typeof assessFrameCpu>
 
 export function frameVerdict(results: readonly (FrameResult | undefined)[]) {
-  const verdict = (key: 'withinTarget' | 'meetsMinimum') => {
-    if (results.some((result) => result?.[key] === false)) return false
-    if (!results.length || results.some((result) => result?.[key] !== true)) return null
-    return true
-  }
-  return { withinTarget: verdict('withinTarget'), meetsMinimum: verdict('meetsMinimum') }
+  if (results.some((r) => r?.meetsMinimum === false)) return { meetsMinimum: false }
+  if (!results.length || results.some((r) => r?.meetsMinimum !== true))
+    return { meetsMinimum: null }
+  return { meetsMinimum: true }
 }
 
 // One pair produces review signals. Confirmation needs independent paired rounds.
 export function frameRegressions(before: FrameResult, after: FrameResult) {
-  if (
-    !before ||
-    !after ||
-    before.withinTarget === null ||
-    after.withinTarget === null ||
-    before.hz !== after.hz
-  )
+  if (!before || !after || before.count < 20 || after.count < 20 || before.hz !== after.hz)
     return null
   const beforeIsCadence = 'lateRatio' in before
   const afterIsCadence = 'lateRatio' in after
@@ -150,7 +135,6 @@ export function frameRegressions(before: FrameResult, after: FrameResult) {
     const delta = after[p] - before[p]
     if (delta >= 0.1 * before.period || (before[p] > 0 && delta >= 0.1 * before[p])) signals.push(p)
   }
-  if (before.withinTarget && !after.withinTarget) signals.push('target')
   if (before.meetsMinimum && !after.meetsMinimum) signals.push('minimum')
   if (beforeIsCadence && afterIsCadence) {
     if (before.effectiveHz - after.effectiveHz >= 0.03 * before.hz) signals.push('effectiveHz')

@@ -1,10 +1,11 @@
 // @vitest-environment node
 
-import { access, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 import type { ElectronApplication, Locator, Page } from 'playwright'
 
+import { uxEnvironment, writeTimingReport } from '../support/uxMeasurements'
 import { execGit } from '../support/e2eGitProject'
 import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import {
@@ -236,17 +237,10 @@ describe('Agent terminal theme across workspaces e2e', () => {
       const restoredFeatureSession = await waitForAgentTerminal(page, featureBranchName, 'dark')
       const featureMeasurement = await readTerminalWorkspaceMeasurement(page)
 
-      const output = join(process.cwd(), 'test-results/agent-workspace-presentation')
-      await mkdir(output, { recursive: true })
-      await writeFile(
-        join(output, 'workspace-switch-timing.json'),
-        JSON.stringify({ main: mainMeasurement, feature: featureMeasurement }, null, 2)
-      )
       for (const measurement of [mainMeasurement, featureMeasurement]) {
         expect(measurement.blankFrames, JSON.stringify(measurement.blankReasons)).toBe(0)
         expect(measurement.sampledFrames).toBe(20)
         expect(measurement.latencyMs).toBeGreaterThanOrEqual(0)
-        expect(measurement.latencyMs).toBeLessThan(1000)
       }
 
       expect(restoredFeatureSession.sessionId).toBe(featureSession.sessionId)
@@ -264,6 +258,17 @@ describe('Agent terminal theme across workspaces e2e', () => {
       )
       expect(new Set(sessionReports.map((report) => report.cwd))).toEqual(
         new Set([workbench.projectDirectory, canonicalFeatureDirectory])
+      )
+      await writeTimingReport(
+        'agent-workspace-presentation/workspace-switch-timing.json',
+        await uxEnvironment(electronApp),
+        {
+          mainFeedbackMs: [mainMeasurement.feedbackMs],
+          mainReadyMs: [mainMeasurement.latencyMs],
+          featureFeedbackMs: [featureMeasurement.feedbackMs],
+          featureReadyMs: [featureMeasurement.latencyMs]
+        },
+        { main: mainMeasurement, feature: featureMeasurement }
       )
     },
     electronScenarioTimeoutMs

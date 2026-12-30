@@ -8,13 +8,19 @@ import {
 import { frameTrace } from '../../support/motionFrameTraceE2e'
 
 describe('animation acceptance', () => {
+  it('compares measurable frame changes without imposing an additional ideal grade', () => {
+    const smooth = assessCadence(100, [Array(100).fill(10)])
+    const slightlySlower = assessCadence(100, [Array(100).fill(10.3)])
+    expect(frameRegressions(smooth, slightlySlower)).toEqual([])
+    expect(frameVerdict([slightlySlower])).toEqual({ meetsMinimum: true })
+  })
+
   it.each([60, 120, 144, 240])('rejects a stable half-rate animation at %i Hz', (hz) => {
     const period = 1000 / hz
     const good = assessCadence(hz, [Array(120).fill(period)])
     const slow = assessCadence(hz, [Array(120).fill(2 * period)])
-    expect(good).toMatchObject({ withinTarget: true, meetsMinimum: true, missedCycles: 0 })
+    expect(good).toMatchObject({ meetsMinimum: true, missedCycles: 0 })
     expect(slow).toMatchObject({
-      withinTarget: false,
       meetsMinimum: false,
       missedCycles: 120,
       missedRatio: 0.5,
@@ -65,15 +71,14 @@ describe('animation acceptance', () => {
       longestRunMs: 40,
       pauses: 1,
       longTasks: 1,
-      withinTarget: false,
       meetsMinimum: false
     })
   })
 
-  it('distinguishes target and minimum even for a short sequence of losses', () => {
+  it('distinguishes scattered losses from a burst at the same frequency', () => {
     const regular = Array(98).fill(10)
     const dispersed = assessCadence(100, [[20, ...regular, 20]])
-    expect(dispersed).toMatchObject({ withinTarget: false, meetsMinimum: true })
+    expect(dispersed).toMatchObject({ meetsMinimum: true })
     const burst = assessCadence(100, [[...regular, 20, 20]])
     expect(burst).toMatchObject({ longestRun: 2, longestRunMs: 40, meetsMinimum: false })
     expect(frameRegressions(dispersed, burst)).toContain('burst')
@@ -105,9 +110,13 @@ describe('animation acceptance', () => {
   it('does not pass an absent refresh rate, insufficient samples or incomparable measurements', () => {
     expect(assessCadence(0, [Array(60).fill(10)])).toBeNull()
     expect(assessCadence(120, [])).toBeNull()
-    expect(assessCadence(120, [[8, 8]])?.withinTarget).toBeNull()
+    expect(assessCadence(120, [[8, 8]])?.meetsMinimum).toBeNull()
     expect(assessFrameCpu(120, [])).toBeNull()
     expect(frameRegressions(null, null)).toBeNull()
+    const short = assessCadence(120, [[8, 8]])
+    const full = assessCadence(120, [Array(40).fill(8)])
+    expect(frameRegressions(short, full)).toBeNull()
+    expect(frameRegressions(full, short)).toBeNull()
     expect(
       frameRegressions(
         assessCadence(60, [Array(40).fill(16)]),
@@ -123,7 +132,6 @@ describe('animation acceptance', () => {
       p95: 8,
       p99: 8,
       maximum: 14,
-      withinTarget: false,
       meetsMinimum: true
     })
     expect(assessFrameCpu(144, costs)?.meetsMinimum).toBe(false)
@@ -149,13 +157,12 @@ describe('animation acceptance', () => {
   it('does not hide a local stall or missing evidence in a large passing sample', () => {
     const steady = assessCadence(100, [Array(1000).fill(10)])
     const failed = assessCadence(100, [[10, 20, 20]])
-    expect(frameVerdict([steady])).toEqual({ withinTarget: true, meetsMinimum: true })
+    expect(frameVerdict([steady])).toEqual({ meetsMinimum: true })
     expect(frameVerdict([steady, failed, null])).toEqual({
-      withinTarget: false,
       meetsMinimum: false
     })
-    expect(frameVerdict([steady, null])).toEqual({ withinTarget: null, meetsMinimum: null })
-    expect(frameVerdict([])).toEqual({ withinTarget: null, meetsMinimum: null })
+    expect(frameVerdict([steady, null])).toEqual({ meetsMinimum: null })
+    expect(frameVerdict([])).toEqual({ meetsMinimum: null })
   })
 })
 
@@ -195,10 +202,10 @@ describe('renderer timing evidence', () => {
     expect(trace).toMatchObject({
       submitted: 22,
       matched: 22,
-      cpu: { count: 22, p95: 5, withinTarget: true },
+      cpu: { count: 22, p95: 5, meetsMinimum: true },
       layoutMs: { p95: 1 },
       paintMs: { p95: 0.9 },
-      chromiumPresentation: { count: 20, missedCycles: 1, withinTarget: false }
+      chromiumPresentation: { count: 20, missedCycles: 1, meetsMinimum: false }
     })
   })
 

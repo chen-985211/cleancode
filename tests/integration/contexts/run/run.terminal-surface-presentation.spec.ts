@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
+import { uxEnvironment, writeTimingReport } from '../../../support/uxMeasurements'
 import { useTerminalPresentationWindow } from '../../../support/terminalPresentationWindow'
 
 import type {} from '../../../fixtures/terminalSurfacePresentation'
@@ -141,7 +142,7 @@ it('switches retained mounts with no replay or blank frame, including hidden out
   await page.evaluate(() => window.terminalPresentationFixture.mount())
   await restoreAndCheck('green', [0, 128, 0, 255])
   const samples: number[] = []
-  for (let index = 0; index < 12; index += 1) {
+  for (let index = 0; index < 20; index += 1) {
     const result = await page.evaluate(() => window.terminalPresentationFixture.switchHot())
     expect(result).toMatchObject({
       retained: true,
@@ -151,7 +152,6 @@ it('switches retained mounts with no replay or blank frame, including hidden out
       blankFrames: 0
     })
     expect(result.firstReadyMs).not.toBeNull()
-    expect(result.firstReadyMs!).toBeLessThan(100)
     for (const pixel of result.firstColors!) expect(pixel).toEqual([0, 128, 0, 255])
     samples.push(result.firstReadyMs!)
   }
@@ -176,21 +176,12 @@ it('switches retained mounts with no replay or blank frame, including hidden out
   expect(state.responses[0]?.slice(2)).toMatch(/^\d+;\d+R$/)
   expect(state.detachCalls).toBe(0)
   const output = join(process.cwd(), 'test-results/terminal-surface-presentation')
-  await mkdir(output, { recursive: true })
-  samples.sort((left, right) => left - right)
-  await writeFile(
-    join(output, 'hot-switch-timings.json'),
-    JSON.stringify(
-      {
-        samples,
-        medianMs: samples[Math.floor(samples.length / 2)],
-        p95Ms: samples.at(-1),
-        blankFrames: 0,
-        hiddenOutputSwitchMs: afterOutput.firstReadyMs
-      },
-      null,
-      2
-    )
+  expect(afterOutput.firstReadyMs).not.toBeNull()
+  await writeTimingReport(
+    'terminal-surface-presentation/hot-switch-timings.json',
+    await uxEnvironment(windowFixture.application),
+    { readyMs: samples, hiddenOutputSwitchMs: [afterOutput.firstReadyMs!] },
+    { samples, blankFrames: 0, hiddenOutputSwitchMs: afterOutput.firstReadyMs }
   )
   await page.screenshot({ path: join(output, 'hot-viewport.png') })
   const resized = await page.evaluate(() =>

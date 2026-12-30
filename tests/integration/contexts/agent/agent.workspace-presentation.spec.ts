@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/agentWorkspacePresentation'
+import { uxEnvironment, writeTimingReport } from '../../../support/uxMeasurements'
 import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
 
 let application: ElectronApplication | undefined
@@ -71,7 +72,7 @@ it.each(['webgl', 'dom'] as const)(
       results.push(result)
       expect(result.counts).toEqual(baseline)
       expect(result.firstFrameMs).toBeGreaterThanOrEqual(0)
-      expect(result.firstFrameMs).toBeLessThan(1000)
+      expect(result.frames).toHaveLength(20)
       for (const frame of result.frames) {
         expect(frame).toHaveLength(6)
         for (const terminal of frame) {
@@ -86,10 +87,11 @@ it.each(['webgl', 'dom'] as const)(
       }
     }
     const output = join(process.cwd(), 'test-results/agent-workspace-presentation')
-    await mkdir(output, { recursive: true })
-    await writeFile(
-      join(output, `${renderer}.json`),
-      JSON.stringify({ baseline, results }, null, 2)
+    await writeTimingReport(
+      `agent-workspace-presentation/${renderer}.json`,
+      { ...(await uxEnvironment(application!)), renderer, consoles: 6 },
+      { firstFrameMs: results.map((result) => result.firstFrameMs) },
+      { baseline, results }
     )
     await page.screenshot({ path: join(output, `${renderer}.png`) })
   },
