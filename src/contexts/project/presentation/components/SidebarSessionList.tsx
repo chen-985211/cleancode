@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ComponentPropsWithRef,
+  type ReactNode,
   type Ref
 } from 'react'
 import { useSurfaceMotionPresence } from '../../../../presentation/shared/hooks/useSurfaceMotionPresence'
@@ -184,6 +185,7 @@ export const WorkspaceSessions = memo(function WorkspaceSessions({
 export function SidebarSessionList({
   open,
   ref,
+  projectPicker,
   onReselect,
   sessions,
   history,
@@ -193,6 +195,7 @@ export function SidebarSessionList({
 }: {
   open: boolean
   ref: Ref<HTMLDivElement>
+  projectPicker: ReactNode
   onReselect: () => void
   sessions?: SidebarSessions
   history: readonly SidebarSession[]
@@ -211,6 +214,9 @@ export function SidebarSessionList({
   // effects and removes its controls from layout, focus and accessibility.
   return (
     <Activity mode={presence.isPresent ? 'visible' : 'hidden'}>
+      <div className="project-sidebar__session-picker" {...presence.surfaceProps}>
+        {projectPicker}
+      </div>
       <div
         ref={ref}
         {...presence.surfaceProps}

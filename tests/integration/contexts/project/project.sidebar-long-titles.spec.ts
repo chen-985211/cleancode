@@ -80,8 +80,16 @@ it.each([
     await page.keyboard.press('Escape')
     await arrow.and(page.locator(':focus')).waitFor()
     for (const list of [projects, sidebar.locator('#sidebar-sessions')]) {
-      if (list !== projects)
+      if (list !== projects) {
+        const top = await projects.evaluate((el) => el.getBoundingClientRect().top)
         await sidebar.getByRole('radio', { name: english ? 'Sessions' : '会话' }).click()
+        // The outgoing workspace rows should fade in place even with a different picker height.
+        expect(await projects.evaluate((el) => el.getBoundingClientRect().top)).toBe(top)
+        const picker = sidebar.getByRole('group', { name: english ? 'Switch project' : '切换项目' })
+        expect(await picker.getByRole('button').textContent()).toBe(query.get('projectName'))
+        expect(await picker.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+        expect(await checkTitle(picker.locator('.project-card__name > span'))).toBe(english)
+      }
       const session = list.locator('.sidebar-session').filter({ hasText: sessionTitle })
       await session.hover()
       expect(await session.evaluate((el) => el.clientHeight)).toBe(30)
@@ -115,6 +123,31 @@ it.each([
   },
   30_000
 )
+
+it('switches projects above a scrolled global session list without filtering or moving it', async () => {
+  const { page, baseUrl } = host
+  const query = new URLSearchParams({ projects: '3', sessions: '20', sessionTitle: 'Same title' })
+  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
+  await page.getByRole('radio', { name: '会话' }).click()
+  const list = page.locator('#sidebar-sessions')
+  const rows = list.locator('.sidebar-session')
+  const picker = page.getByRole('group', { name: '切换项目' }).getByRole('button')
+  const bounds = await picker.boundingBox()
+  await list.evaluate((el) => el.scrollTo(0, 390))
+  expect(await picker.boundingBox()).toEqual(bounds)
+  const before = await rows.allTextContents()
+  expect(before).toHaveLength(60)
+  await picker.click()
+  const search = page.getByRole('searchbox', { name: '搜索项目' })
+  await search.fill('project 2')
+  await search.press('Enter')
+  await picker.and(page.locator(':focus')).waitFor()
+  expect(await picker.textContent()).toBe('Project 2')
+  expect(await picker.boundingBox()).toEqual(bounds)
+  expect(await rows.allTextContents()).toEqual(before)
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(390)
+  expect(await page.getByRole('radio', { name: '会话' }).isChecked()).toBe(true)
+}, 30_000)
 
 it('moves the shared hint between identically named sessions in different projects', async () => {
   const { page, baseUrl } = host

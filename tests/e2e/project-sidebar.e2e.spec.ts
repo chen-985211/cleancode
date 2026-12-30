@@ -577,12 +577,30 @@ describe('sidebar project navigation', () => {
       expect(second).not.toBe(first)
       await page.getByRole('radio', { name: '会话', exact: true }).click()
       const history = page.getByRole('region', { name: '会话', exact: true })
-      const target = history.getByRole('button', { name: /cleancode \// })
-      await target.click()
-      await page
-        .locator(`[data-agent-console-node="${first}"][data-selection-state="selected"]`)
-        .waitFor()
-      await target.and(page.locator('[aria-current="true"]')).waitFor()
+      const positions = () =>
+        history
+          .locator('.sidebar-session')
+          .evaluateAll((rows) =>
+            rows.map((row) => [row.getAttribute('aria-label'), row.getBoundingClientRect().top])
+          )
+      const initial = await positions()
+      expect(initial).toHaveLength(2)
+      for (const [name, id] of [
+        ['cleancode', first],
+        ['cli', second],
+        ['cleancode', first]
+      ] as const) {
+        const target = history.getByRole('button', { name: new RegExp(name + ' /') })
+        await target.click()
+        await page
+          .locator(`[data-agent-console-node="${id}"][data-selection-state="selected"]`)
+          .waitFor()
+        await target.and(page.locator('[aria-current="true"]')).waitFor()
+        expect(await positions()).toEqual(initial)
+        expect(await page.getByRole('button', { name: '切换项目 · ' + name }).isVisible()).toBe(
+          true
+        )
+      }
       await captureSidebar(page, 'sessions')
       await page.getByRole('radio', { name: '项目', exact: true }).click()
       await page

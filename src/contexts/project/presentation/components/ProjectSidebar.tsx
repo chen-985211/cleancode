@@ -157,7 +157,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     const requested = pendingProjectFocus.current
     pendingProjectFocus.current = null
     const picker = projectSwitchRef.current
-    if (!picker || isCollapsed || !projectsOpen) return
+    if (!picker || isCollapsed) return
     const selected = picker.querySelector<HTMLButtonElement>(
       '[data-current] .project-switch__button'
     )
@@ -200,15 +200,43 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     pendingProjectFocus.current = item.project.id
     return onSelectWorkspace(item, workspace.workspaceId)
   }
-  const entryProps = (item: T) => ({
+  const entryProps = (item: T, forSessions = false) => ({
     workbench: item,
     current: item === active,
     pinned,
-    intentTarget: intent?.projectId === item.project.id ? intentTarget : undefined,
+    intentTarget: !forSessions && intent?.projectId === item.project.id ? intentTarget : undefined,
     onTogglePin: () => prefs.togglePin(item.project.id),
     onCreate: (branch: string, base: string) => onCreateBranchWorkspace(item, branch, base),
     onRemove: () => onRemoveProject(item)
   })
+
+  // Keep each picker in its own panel so that an outgoing list fades in
+  // place, even when the project tabs wrap or the tree has no picker.
+  const renderPicker = (view: 'projects' | 'sessions') => {
+    const forSessions = view === 'sessions'
+    if (!active || (tree && !forSessions)) return null
+    const dropdown = forSessions || style === 'dropdown'
+    const visible = forSessions ? !projectsOpen : projectsOpen
+    return (
+      <div
+        ref={visible ? projectSwitchRef : undefined}
+        className="project-switch"
+        role="group"
+        aria-label={dropdown ? t('sidebar.switchProject') : t('sidebar.projectTabs')}
+      >
+        <SidebarScrollContent>
+          <ProjectPicker
+            active={active}
+            dropdown={dropdown}
+            entryProps={(item) => entryProps(item, forSessions)}
+            ordered={ordered}
+            recent={recent}
+            onSelect={selectProject}
+          />
+        </SidebarScrollContent>
+      </div>
+    )
+  }
 
   return (
     <aside
@@ -234,6 +262,32 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
             setView('projects')
           }}
         />
+        <div className="project-sidebar__section-header">
+          <h2 className="project-sidebar__label">{t('sidebar.projects')}</h2>
+          <TooltipLabel content={shortcutTooltips?.addProject ?? t('sidebar.addProject')}>
+            <button
+              className="project-sidebar__add icon-button icon-button--small"
+              type="button"
+              aria-label={t('sidebar.addProject')}
+              onClick={onAddProject}
+              disabled={!isDesktopRuntime}
+            >
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20.5 10V9q0-2-2-2H12L9 4H4.5q-2 0-2 2v11q0 2 2 2H11M14 16h8m-4-4v8" />
+              </svg>
+            </button>
+          </TooltipLabel>
+        </div>
         <div className="project-sidebar__views" data-reduced-motion={reducedMotion || undefined}>
           <div
             id="sidebar-projects"
@@ -242,57 +296,11 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
             aria-hidden={!projectsOpen || undefined}
             inert={!projectsOpen}
           >
-            <div className="project-sidebar__section-header">
-              <h2 className="project-sidebar__label">{t('sidebar.projects')}</h2>
-              <TooltipLabel content={shortcutTooltips?.addProject ?? t('sidebar.addProject')}>
-                <button
-                  className="project-sidebar__add icon-button icon-button--small"
-                  type="button"
-                  aria-label={t('sidebar.addProject')}
-                  onClick={onAddProject}
-                  disabled={!isDesktopRuntime}
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.65"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M20.5 10V9q0-2-2-2H12L9 4H4.5q-2 0-2 2v11q0 2 2 2H11M14 16h8m-4-4v8" />
-                  </svg>
-                </button>
-              </TooltipLabel>
-            </div>
+            {renderPicker('projects')}
             {!tree && active && (
-              <>
-                <div
-                  ref={projectSwitchRef}
-                  className="project-switch"
-                  role="group"
-                  aria-label={
-                    style === 'tabs' ? t('sidebar.projectTabs') : t('sidebar.switchProject')
-                  }
-                >
-                  <SidebarScrollContent>
-                    <ProjectPicker
-                      active={active}
-                      dropdown={style === 'dropdown'}
-                      entryProps={entryProps}
-                      ordered={ordered}
-                      recent={recent}
-                      onSelect={selectProject}
-                    />
-                  </SidebarScrollContent>
-                </div>
-                <h2 className="project-sidebar__label project-sidebar__workspace-label">
-                  {t('sidebar.workspaces')}
-                </h2>
-              </>
+              <h2 className="project-sidebar__label project-sidebar__workspace-label">
+                {t('sidebar.workspaces')}
+              </h2>
             )}
             <div
               className={
@@ -358,6 +366,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
           <SidebarSessionList
             open={!projectsOpen}
             ref={historyRef}
+            projectPicker={renderPicker('sessions')}
             onReselect={reselectSession}
             sessions={sessions}
             history={history}
