@@ -29,6 +29,7 @@ import {
   sameProviderSession,
   type ProviderSessionRef
 } from '../../domain/value-objects/ProviderSessionRef'
+import { withWindowsFileLockRetry } from './withWindowsFileLockRetry'
 
 interface AgentWorkspaceSnapshot {
   readonly creations?: readonly {
@@ -302,7 +303,7 @@ export class FileSystemAgentSessionRepository
   private async readStore(): Promise<AgentSessionStore> {
     let file
     try {
-      file = await stat(this.filePath, { bigint: true })
+      file = await withWindowsFileLockRetry(() => stat(this.filePath, { bigint: true }))
     } catch (error) {
       this.currentRead = undefined
       if (isMissingFileError(error)) return { version: 7, workspaces: [] }
@@ -322,7 +323,8 @@ export class FileSystemAgentSessionRepository
 
   private async loadStore(): Promise<AgentSessionStore> {
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, 'utf8')) as Partial<
+      const contents = await withWindowsFileLockRetry(() => readFile(this.filePath, 'utf8'))
+      const parsed = JSON.parse(contents) as Partial<
         Omit<AgentSessionStore, 'version'> & { readonly version: 5 | 6 | 7 }
       >
 
@@ -448,7 +450,7 @@ async function writeFileAtomically(filePath: string, contents: string): Promise<
     await temporaryFile.sync()
     await temporaryFile.close()
     temporaryFile = null
-    await rename(temporaryPath, filePath)
+    await withWindowsFileLockRetry(() => rename(temporaryPath, filePath))
   } catch (error) {
     await temporaryFile?.close().catch(() => undefined)
     await unlink(temporaryPath).catch(() => undefined)

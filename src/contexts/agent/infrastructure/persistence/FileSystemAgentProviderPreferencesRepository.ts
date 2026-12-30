@@ -7,13 +7,14 @@ import {
   AgentProviderPreferences,
   type AgentProviderPreferencesSnapshot
 } from '../../domain/aggregates/AgentProviderPreferences'
+import { withWindowsFileLockRetry } from './withWindowsFileLockRetry'
 
 export class FileSystemAgentProviderPreferencesRepository implements AgentProviderPreferencesRepository {
   constructor(private readonly filePath: string) {}
 
   async load(): Promise<AgentProviderPreferencesSnapshot> {
     try {
-      const raw = await readFile(this.filePath, 'utf8')
+      const raw = await withWindowsFileLockRetry(() => readFile(this.filePath, 'utf8'))
       return AgentProviderPreferences.restore(JSON.parse(raw)).toSnapshot()
     } catch (error) {
       if (isMissingFile(error) || error instanceof SyntaxError) {
@@ -29,21 +30,7 @@ export class FileSystemAgentProviderPreferencesRepository implements AgentProvid
     const temporaryPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`
     try {
       await writeFile(temporaryPath, `${JSON.stringify(normalized, null, 2)}\n`, { mode: 0o600 })
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await rename(temporaryPath, this.filePath)
-          return
-        } catch (error) {
-          if (
-            process.platform !== 'win32' ||
-            attempt >= 5 ||
-            !['EACCES', 'EBUSY', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')
-          )
-            throw error
-          // Windows readers/scanners can briefly lock the existing destination.
-          await new Promise((resolve) => setTimeout(resolve, 10 * 2 ** attempt))
-        }
-      }
+      await withWindowsFileLockRetry(() => rename(temporaryPath, this.filePath))
     } finally {
       await unlink(temporaryPath).catch(() => undefined)
     }
