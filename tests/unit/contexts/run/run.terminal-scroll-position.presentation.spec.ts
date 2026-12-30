@@ -40,6 +40,22 @@ it('keeps the same reading line after eviction with new output appended below', 
   expect(bookmark).toEqual({})
 })
 
+it('carries only the last viewport size and signals a complete frame once, never a partial paint', () => {
+  const bookmark = {}
+  const { terminal, presentation } = mount(40, 40, bookmark)
+  presentation.detach(true, { width: 601, height: 352 })
+  expect(bookmark).toEqual({ viewport: { width: 601, height: 352 } })
+  const painted = vi.fn()
+  presentation.conceal()
+  presentation.attach(document.createElement('div'), true, bookmark, painted)
+  presentation.present(() => true)
+  const draw = terminal.onRender.mock.calls.at(-1)![0]
+  draw({ start: 0, end: 9 })
+  expect(painted).not.toHaveBeenCalled()
+  draw({ start: 0, end: 19 })
+  expect(painted).toHaveBeenCalledOnce()
+})
+
 it('relocates a repeated heading when background output has trimmed the top of scrollback', () => {
   const bookmark = {}
   mount(911, 1000, bookmark).presentation.detach(true)
@@ -59,4 +75,20 @@ it('clamps a short history, ignores alternate screens and follows the tail at th
   const tail = mount(10, 10, {})
   tail.presentation.restoreScroll(null)
   expect(tail.terminal.scrollToBottom).toHaveBeenCalledOnce()
+})
+
+it('keeps the painted watermark only for a synchronous staged handoff', async () => {
+  const { terminal, presentation } = mount(40, 40, {})
+  for (const immediate of [true, false]) {
+    presentation.conceal()
+    presentation.attach(document.createElement('div'), true, {}, vi.fn())
+    presentation.present(() => true)
+    terminal.onRender.mock.calls.at(-1)![0]({ start: 0, end: 19 })
+    presentation.detach(true)
+    if (!immediate) await Promise.resolve()
+    expect(presentation.prepared).toBe(immediate)
+    presentation.attach(document.createElement('div'), true)
+    expect(presentation.prepared).toBe(false)
+    presentation.detach(true)
+  }
 })

@@ -6,6 +6,58 @@ import {
 } from '../../../../src/contexts/run/presentation/terminal-surface/terminalSurfaceRegistry'
 
 describe('terminal surface registry disposable views', () => {
+  it('keeps reading positions for only the current incarnation of each terminal', () => {
+    const registry = new TerminalSurfaceRegistry()
+    const old = createIdentity()
+    const other = { ...old, workspaceId: 'other' }
+    const current = { ...old, sessionId: 'session-2', runId: 'run-2', generation: 2 }
+    registry.scrollBookmark(old).viewport = { width: 300, height: 240 }
+    registry.scrollBookmark(other).viewport = { width: 480, height: 320 }
+    expect(registry.scrollBookmark(current).viewport).toBeUndefined()
+    registry.scrollBookmark(current).viewport = { width: 500, height: 340 }
+    expect(registry.viewportForReturn(old)).toBeUndefined()
+    registry.forget(old)
+    expect(registry.viewportForReturn(current)).toEqual({ width: 500, height: 340 })
+    registry.forget(current)
+    expect(registry.viewportForReturn(current)).toBeUndefined()
+    expect(registry.viewportForReturn(other)).toEqual({ width: 480, height: 320 })
+    registry.disposeAll()
+    expect(registry.viewportForReturn(other)).toBeUndefined()
+  })
+
+  it('only advances retained output for the exact destination, never an evicted lease', async () => {
+    const registry = new TerminalSurfaceRegistry()
+    const destination = createIdentity()
+    const matching = vi.fn()
+    const other = vi.fn()
+    const evicted = vi.fn()
+    const removed = { ...destination, blockId: 'removed' }
+    for (const [identity, prepareReturn] of [
+      [destination, matching],
+      [{ ...destination, workspaceId: 'elsewhere' }, other],
+      [{ ...destination, projectId: 'elsewhere' }, other],
+      [removed, evicted]
+    ] as const) {
+      const { viewId } = registry.create(identity, () => ({
+        ...createFakeSurface(),
+        prepareReturn,
+        retain: () => true
+      }))
+      registry.retain(viewId, { detach: async () => undefined, onInput: vi.fn() })
+    }
+    registry.forget(removed)
+    const lifetime = new AbortController()
+    await registry.prepareWorkspaceReturn(
+      destination.projectId,
+      destination.workspaceId,
+      lifetime.signal
+    )
+    expect(matching).toHaveBeenCalledOnce()
+    expect(other).not.toHaveBeenCalled()
+    expect(evicted).not.toHaveBeenCalled()
+    registry.disposeAll()
+  })
+
   it('shares the six mounted views across workspaces and preserves their visible terminals', async () => {
     let id = 0
     const registry = new TerminalSurfaceRegistry(undefined, () => `view-${++id}`)

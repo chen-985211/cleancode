@@ -301,10 +301,18 @@ it.each([
   async (priority, renderer) => {
     await page.goto(`${windowFixture.presentationUrl}?renderer=${renderer}`)
     try {
-      await page.evaluate((value) => {
-        window.terminalPresentationFixture.startContinuousOutput(value)
-        window.terminalPresentationFixture.mount()
-      }, priority)
+      await page.evaluate(
+        (value) => window.terminalPresentationFixture.startContinuousOutput(value),
+        priority
+      )
+      // Establish a running competitor before measuring the first restored frame.
+      // A visible producer's first idle turn may otherwise be later than that frame.
+      await page.waitForFunction(
+        () => window.terminalPresentationFixture.state().continuousOutputBatches > 0,
+        undefined,
+        { timeout: 5000 }
+      )
+      await page.evaluate(() => window.terminalPresentationFixture.mount())
       await page.evaluate(() => window.terminalPresentationFixture.restore('green'))
       await page.waitForFunction(
         () => window.terminalPresentationFixture.state().firstFrame !== null,

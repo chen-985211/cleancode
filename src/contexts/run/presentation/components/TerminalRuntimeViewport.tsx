@@ -37,11 +37,14 @@ import { useTerminalSurfaceRegistry } from '../terminal-surface/useTerminalSurfa
 import { appendTerminalOutputTail } from '../view-models/terminalOutputTail'
 import type {
   TerminalDimensions,
+  TerminalStateStore,
   TerminalViewState
 } from '../view-models/TerminalPresentationTypes'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 
 export interface TerminalRuntimeViewportProps {
+  readonly onPrepared?: () => void
+  readonly subscribeOutput?: TerminalStateStore['subscribeOutput']
   readonly blockName: string
   readonly session: TerminalViewState
   readonly focusRequestId: number
@@ -70,7 +73,9 @@ const pasteNoticeMessages = {
 
 export function TerminalRuntimeViewport({
   blockName,
+  onPrepared,
   session,
+  subscribeOutput,
   focusRequestId,
   isResizeSuspended = false,
   isInputDisabled = false,
@@ -92,7 +97,7 @@ export function TerminalRuntimeViewport({
   } | null>(null)
   const requestRestoreRef = useRef<() => void>(() => undefined)
   const outputTailRef = useRef(appendTerminalOutputTail('', session.output))
-  const runIdentityRef = useRef(session.runIdentity ?? null)
+  const sessionRef = useRef(session)
   const onDimensionsChangeRef = useRef(onDimensionsChange)
   const onViewIdentityStaleRef = useRef(onViewIdentityStale)
   const onInputRef = useRef(onInput)
@@ -111,7 +116,7 @@ export function TerminalRuntimeViewport({
     : null
 
   useLayoutEffect(() => {
-    runIdentityRef.current = session.runIdentity ?? null
+    sessionRef.current = session
     onInputRef.current = onInput
     onPasteRef.current = onPaste
     onDimensionsChangeRef.current = onDimensionsChange
@@ -152,21 +157,18 @@ export function TerminalRuntimeViewport({
     }
   }, [surfaceIdentityKey, attachedSessionId])
 
-  useEffect(() => {
-    outputTailRef.current = appendTerminalOutputTail('', session.output)
-
-    if (outputTailElementRef.current) {
-      outputTailElementRef.current.textContent = outputTailRef.current
+  useLayoutEffect(() => {
+    const accept = (text: string) => {
+      const tail = appendTerminalOutputTail('', text)
+      outputTailRef.current = tail
+      updateTranscript(outputTailElementRef.current, tail)
     }
-  }, [session.output])
+    accept(session.output)
+    const identity = sessionRef.current.runIdentity
+    return identity ? subscribeOutput?.(identity, accept) : undefined
+  }, [session.output, subscribeOutput, surfaceIdentityKey])
 
   useEffect(() => surfaceRef.current?.setResizeSuspended(isResizeSuspended), [isResizeSuspended])
-
-  useEffect(() => {
-    if (outputTailElementRef.current) {
-      outputTailElementRef.current.textContent = outputTailRef.current
-    }
-  })
 
   const focusTerminal = useCallback(() => {
     surfaceRef.current?.focus()
@@ -258,7 +260,7 @@ export function TerminalRuntimeViewport({
     }
 
     const element = terminalElementRef.current
-    const runIdentity = runIdentityRef.current
+    const runIdentity = sessionRef.current.runIdentity ?? null
     const unbound = unboundSurfaceRef.current
     const reusable = unbound?.theme === terminalSourceTheme ? unbound : null
     unboundSurfaceRef.current = null
@@ -270,6 +272,12 @@ export function TerminalRuntimeViewport({
     if (reusable && surface !== reusable.surface) reusable.surface.dispose()
     const api = window.cleancode
     let isReleased = false
+    // An inert incoming or parked host can't receive keystrokes. Its xterm
+    // still owns protocol replies for this lease, independent of foreground focus.
+    const replyToSession = (input: string) => {
+      if (runIdentity && api?.writeTerminal)
+        void api.writeTerminal({ sessionId: runIdentity.sessionId, input }).catch(() => undefined)
+    }
     let hasAttachedView = Boolean(lease?.retained)
     let restoreTail = Promise.resolve()
     const pendingSurface =
@@ -279,6 +287,11 @@ export function TerminalRuntimeViewport({
     surfaceRef.current = surface
     surface.attach({
       element,
+      scrollBookmark:
+        runIdentity && sessionRef.current.status === 'running'
+          ? surfaceRegistry?.scrollBookmark(runIdentity)
+          : undefined,
+      onPresented: onPrepared,
       resume: lease?.retained,
       preview:
         runIdentity && lease
@@ -287,7 +300,9 @@ export function TerminalRuntimeViewport({
       isResizeSuspended: isResizeSuspendedRef.current,
       onDimensionsChange: (dimensions) => onDimensionsChangeRef.current(dimensions),
       onInput: (input) => {
-        if (!isInputDisabledRef.current) onInputRef.current(input)
+        if (isReleased) return
+        if (onPrepared) replyToSession(input)
+        else if (!isInputDisabledRef.current) onInputRef.current(input)
       },
       onOpenLink: (rawTarget) => {
         setHasLinkError(false)
@@ -346,18 +361,20 @@ export function TerminalRuntimeViewport({
                   '',
                   outputTailRef.current || snapshot.transcript
                 )
-                if (outputTailElementRef.current) {
-                  outputTailElementRef.current.textContent = outputTailRef.current
-                }
+                updateTranscript(outputTailElementRef.current, outputTailRef.current)
                 return restoreResult
               }
             })
             if (!isReleased) {
               hasAttachedView = result === 'ready'
               setRestoreStatus(result === 'ready' ? 'ready' : 'failed')
+              if (!hasAttachedView) onPrepared?.()
             }
           } catch {
-            if (!isReleased) setRestoreStatus('failed')
+            if (!isReleased) {
+              setRestoreStatus('failed')
+              onPrepared?.()
+            }
           }
         })
       void restoreTail.catch(() => undefined)
@@ -379,14 +396,10 @@ export function TerminalRuntimeViewport({
         runIdentity &&
         lease &&
         api?.detachTerminalView &&
-        api.writeTerminal &&
+        typeof api.writeTerminal === 'function' &&
         surfaceRegistry?.retain(lease.viewId, {
           detach: () => api.detachTerminalView({ ...runIdentity, viewId: lease.viewId }),
-          onInput: (input) => {
-            void api
-              .writeTerminal({ sessionId: runIdentity.sessionId, input })
-              .catch(() => undefined)
-          }
+          onInput: replyToSession
         })
       )
         return
@@ -402,6 +415,7 @@ export function TerminalRuntimeViewport({
     }
   }, [
     attachedSessionId,
+    onPrepared,
     openSearch,
     setSearchResults,
     terminalFilePreviewSource,
@@ -565,7 +579,10 @@ export function TerminalRuntimeViewport({
           {t(pasteNoticeMessages[pasteNotice])}
         </div>
       ) : null}
-      <TerminalThemeProjection sourceTheme={terminalSourceTheme}>
+      <TerminalThemeProjection
+        sourceTheme={terminalSourceTheme}
+        className={onPrepared ? 'terminal-theme-projection--measured' : undefined}
+      >
         <div
           className="terminal-viewport nodrag nopan nowheel"
           ref={terminalElementRef}
@@ -582,6 +599,16 @@ export function TerminalRuntimeViewport({
       />
     </div>
   )
+}
+
+function updateTranscript(element: HTMLElement | null, text: string) {
+  if (!element) return
+  const node = element.firstChild
+  if (node) {
+    if (node.nodeValue !== text) node.nodeValue = text
+  } else if (text) {
+    element.textContent = text
+  }
 }
 
 function isTestRuntime(): boolean {

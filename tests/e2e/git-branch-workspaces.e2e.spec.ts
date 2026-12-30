@@ -492,6 +492,27 @@ describe('git branch workspaces e2e', () => {
       expect(measurement.latencyMs).toBeLessThan(1000)
       await scrollTerminalToTop(page, sessionId)
       await waitForVisibleXtermText(page, sessionId, terminalWorkspaceRetentionEarlyMarker)
+
+      // Drop the renderer while the user is reading history. The PTY, model and
+      // workspace selection all remain real, only the pressure signal is injected.
+      await mainWorkspace.click()
+      await waitForCurrentWorkspace(mainWorkspace)
+      await waitForTerminalSessionDetached(page, sessionId)
+      await electronApp.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0]!.webContents.send('cleancode:memory-pressure', {
+          level: 'critical',
+          memoryGiB: 16
+        })
+      })
+      await page.locator('body > [inert] .xterm').first().waitFor({ state: 'detached' })
+      await armTerminalWorkspaceMeasurement(featureWorkspace, [{ kind: 'terminal', sessionId }])
+      await featureWorkspace.click()
+      await waitForCurrentWorkspace(featureWorkspace)
+      const recovered = await readTerminalWorkspaceMeasurement(page)
+      expect(recovered.blankFrames, JSON.stringify(recovered.blankReasons)).toBe(0)
+      expect(recovered.sampledFrames).toBe(20)
+      expect(await readTerminalSessionId(page, 'Terminal 1')).toBe(sessionId)
+      await waitForVisibleXtermText(page, sessionId, terminalWorkspaceRetentionEarlyMarker)
     },
     electronScenarioTimeoutMs
   )

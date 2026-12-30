@@ -55,7 +55,20 @@
   pointer-events: none;
 }
 
-.terminal-group-node__material::before {
+/* Use the rounded-rectangle blur path even on a large moving squircle.
+   Keep the foreground silhouette, inset stroke and hit area unchanged. */
+.terminal-group-node__material::after {
+  z-index: -1;
+  corner-shape: round;
+  box-shadow:
+    0 calc(3px - 2px * var(--terminal-group-collapsed-progress))
+      calc(8px - 6px * var(--terminal-group-collapsed-progress)) var(--cc-shadow-color),
+    0 calc(16px - 12px * var(--terminal-group-collapsed-progress))
+      calc(32px - 22px * var(--terminal-group-collapsed-progress)) var(--cc-shadow-color);
+}
+
+.terminal-group-node__material::before,
+.terminal-group-node__material::after {
   position: absolute;
   inset: 0 auto auto 0;
   width: var(--terminal-group-material-width);
@@ -66,16 +79,15 @@
     0
   );
   border-radius: var(--terminal-group-material-radius);
+  content: '';
+}
+
+.terminal-group-node__material::before {
   corner-shape: var(--cc-canvas-node-corner-shape);
   background: var(--terminal-group-surface);
   box-shadow:
-    0 calc(3px - 2px * var(--terminal-group-collapsed-progress))
-      calc(8px - 6px * var(--terminal-group-collapsed-progress)) var(--cc-shadow-color),
-    0 calc(16px - 12px * var(--terminal-group-collapsed-progress))
-      calc(32px - 22px * var(--terminal-group-collapsed-progress)) var(--cc-shadow-color),
     0 0 0 1px var(--terminal-group-border) inset,
     0 calc(1px - 1px * var(--terminal-group-collapsed-progress)) 0 var(--cc-neutral-overlay) inset;
-  content: '';
 }
 
 .terminal-group-node > .react-flow__handle {

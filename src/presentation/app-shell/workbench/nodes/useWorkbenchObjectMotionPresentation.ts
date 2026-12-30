@@ -27,31 +27,24 @@ export function useWorkbenchObjectMotionPresentation(
   onComplete?: (motionId: string) => void,
   suspended = false
 ): WorkbenchObjectMotionPresentation {
-  const [presentation, setPresentation] = useState(motion)
+  const [presentation, setPresentation] = useState(suspended ? undefined : motion)
+  const [completedId, setCompletedId] = useState<string>()
   const surfaceElement = useRef<HTMLElement | null>(null)
-  const completedMotionIdRef = useRef<string | null>(null)
   const onCompleteRef = useRef(onComplete)
   const controller = useMemo(() => createWorkbenchObjectSpringController(), [])
   const reducedMotion = usePrefersReducedMotion()
   onCompleteRef.current = onComplete
 
-  useLayoutEffect(() => {
-    if ((suspended || (!motion && presentation?.kind === 'delete')) && presentation) {
-      setPresentation(undefined)
-      return
-    }
-    if (
-      !suspended &&
-      motion &&
-      motion.id !== presentation?.id &&
-      motion.id !== completedMotionIdRef.current
-    ) {
-      setPresentation(motion)
-    }
-  }, [motion, presentation?.id, suspended])
+  // Keep an in-flight spring across graph refreshes, but never commit its old
+  // classes or start its layout effects on the new geometry during a reversal.
+  if (suspended || (!motion && presentation?.kind === 'delete')) {
+    if (presentation) setPresentation(undefined)
+  } else if (motion && motion.id !== presentation?.id && motion.id !== completedId) {
+    setPresentation(motion)
+  }
 
   const completeSpatialMotion = useCallback((motionId: string): void => {
-    completedMotionIdRef.current = motionId
+    setCompletedId(motionId)
     setPresentation((currentPresentation) =>
       currentPresentation?.id === motionId ? undefined : currentPresentation
     )
@@ -89,11 +82,9 @@ export function useWorkbenchObjectMotionPresentation(
         return
       }
 
-      completedMotionIdRef.current = presentation.id
-      setPresentation(undefined)
-      onCompleteRef.current?.(presentation.id)
+      completeSpatialMotion(presentation.id)
     },
-    [presentation]
+    [completeSpatialMotion, presentation]
   )
 
   return {

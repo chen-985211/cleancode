@@ -533,7 +533,9 @@
   margin: -1px;
   overflow: hidden;
   clip-path: inset(50%);
-  white-space: pre-wrap;
+  /* Keep the transcript accessible without wrapping every word at 1px. */
+  white-space: pre;
+  contain: strict;
 }
 
 .terminal-fallback {

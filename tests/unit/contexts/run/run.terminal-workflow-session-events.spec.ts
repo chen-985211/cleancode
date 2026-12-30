@@ -81,6 +81,28 @@ describe('terminal workflow session events', () => {
     expect(states['["project-alpha","main","terminal","build"]']?.output).toBe('')
   })
 
+  it('rejects an output event with a matching run but a different workspace', () => {
+    const states = {
+      install: {
+        sessionId: 'command',
+        status: 'running' as const,
+        output: 'local',
+        runIdentity: runIdentity('command')
+      }
+    }
+    const next = applyTerminalWorkflowEventToStates(states, {
+      type: 'terminal-output',
+      blockId: 'install',
+      output: {
+        sessionId: 'command',
+        sequence: 1,
+        data: 'other workspace',
+        scope: { ...runScope('command'), workspaceId: 'other' }
+      }
+    })
+    expect(next).toBe(states)
+  })
+
   it('ignores a stale workflow session start after a newer run owns the block', () => {
     const key = '["project-alpha","main","terminal","install"]'
     const current = {

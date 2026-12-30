@@ -260,6 +260,56 @@ describe('terminal xterm workload target', () => {
     next.remove()
   })
 
+  it('finishes a retained backlog on the inert host and hands off only a complete frame', async () => {
+    const surface = createTerminalXtermSurface('dark')
+    const attachment = makeAttachment(document.createElement('div'))
+    surface.attach(attachment)
+    await surface.restore(createTerminalSnapshot())
+    await surface.workloadTarget?.runInitialization?.()
+    expect(surface.retain?.({ onInput: vi.fn(), onRestoreRequired: vi.fn() })).toBe(true)
+    surface.write({ sequence: 1, data: 'accepted' })
+    const ready = vi.fn()
+    const prepared = surface.prepareReturn!(new AbortController().signal)!.then(ready)
+    // The shared scheduler owns even a small write, ahead of newer background output.
+    expect(surface.workloadTarget!.getOutputPriority()).toBe('visible')
+    expect(surface.getDiagnostics().pendingOutputBytes).toBe(8)
+    await surface.workloadTarget!.drainOutput(2048)
+    expect(surface.workloadTarget!.getOutputPriority()).toBe('hidden')
+    xtermState.render?.({ start: 1, end: 23 })
+    await Promise.resolve()
+    expect(ready).not.toHaveBeenCalled()
+    xtermState.render?.({ start: 0, end: 23 })
+    await prepared
+    surface.write({ sequence: 2, data: 'live' })
+    surface.attach({ ...attachment, resume: true })
+    expect(attachment.element.dataset.terminalContentReady).toBe('true')
+    surface.dispose()
+  })
+
+  it('schedules a large return in bounded turns and gives up priority on abort', async () => {
+    const surface = createTerminalXtermSurface('dark')
+    surface.attach(makeAttachment(document.createElement('div')))
+    await surface.restore(createTerminalSnapshot())
+    const target = surface.workloadTarget!
+    await target.runInitialization?.()
+    expect(surface.retain?.({ onInput: vi.fn(), onRestoreRequired: vi.fn() })).toBe(true)
+    const input = 'x'.repeat(1500)
+    surface.write({ sequence: 1, data: input })
+    surface.write({ sequence: 2, data: input })
+    const lifetime = new AbortController()
+    const prepared = surface.prepareReturn!(lifetime.signal)
+    expect(prepared).toBeInstanceOf(Promise)
+    expect(target.getOutputPriority()).toBe('visible')
+    expect(surface.getDiagnostics().pendingOutputBytes).toBe(3000)
+    await target.drainOutput(2048)
+    expect(surface.getDiagnostics().pendingOutputBytes).toBe(1500)
+    lifetime.abort()
+    await prepared
+    expect(target.getOutputPriority()).toBe('hidden')
+    expect(surface.getDiagnostics().pendingOutputBytes).toBe(1500)
+    surface.dispose()
+  })
+
   it('keeps restored content concealed until the final renderer paints the fitted viewport', async () => {
     const frames: FrameRequestCallback[] = []
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
@@ -480,16 +530,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('light')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange: vi.fn(),
-      onInput,
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach({ ...makeAttachment(element), onInput })
     const terminal = xtermState.terminals[0]!
 
     expect(terminal.processOsc(10, '?')).toBe(true)
@@ -512,16 +553,7 @@ describe('terminal xterm workload target', () => {
     const element = document.createElement('div')
     document.body.append(element)
 
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange,
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach({ ...makeAttachment(element), onDimensionsChange })
     expect(onDimensionsChange).toHaveBeenLastCalledWith({ columns: 80, rows: 24 })
     onDimensionsChange.mockClear()
 
@@ -617,16 +649,7 @@ describe('terminal xterm workload target', () => {
       const element = document.createElement('div')
       document.body.append(element)
       const onDimensionsChange = vi.fn()
-      surface.attach({
-        element,
-        isResizeSuspended: false,
-        onDimensionsChange,
-        onInput: vi.fn(),
-        onOpenLink: vi.fn(),
-        onOpenSearch: vi.fn(),
-        onRestoreRequired: vi.fn(),
-        onSearchResultsChange: vi.fn()
-      })
+      surface.attach({ ...makeAttachment(element), onDimensionsChange })
       await surface.workloadTarget?.runInitialization?.()
       flushFrames()
       onDimensionsChange.mockClear()
@@ -654,16 +677,7 @@ describe('terminal xterm workload target', () => {
     const surface = createTerminalXtermSurface('dark')
     const element = document.createElement('div')
     document.body.append(element)
-    surface.attach({
-      element,
-      isResizeSuspended: false,
-      onDimensionsChange,
-      onInput: vi.fn(),
-      onOpenLink: vi.fn(),
-      onOpenSearch: vi.fn(),
-      onRestoreRequired: vi.fn(),
-      onSearchResultsChange: vi.fn()
-    })
+    surface.attach({ ...makeAttachment(element), onDimensionsChange })
     onDimensionsChange.mockClear()
 
     const initialization = surface.workloadTarget?.runInitialization?.()

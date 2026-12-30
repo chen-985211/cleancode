@@ -11,6 +11,7 @@ import type { TerminalRasterScale } from './terminalZoomRasterPolicy'
 import type { TerminalWorkloadTarget } from './terminalWorkloadScheduler'
 
 export interface TerminalSurfaceAttachment {
+  readonly onPresented?: () => void
   readonly restoreAfterRendererReady?: boolean
   readonly scrollBookmark?: TerminalScrollBookmark
   readonly preview?: TerminalFilePreviewSource
@@ -67,6 +68,7 @@ export interface TerminalSurface {
   dispose(): void
   park(): void
   releaseBackgroundGraphics?(reserveBeforePromotion: () => void): boolean
+  prepareReturn?(signal: AbortSignal): Promise<void> | undefined
   retain?(handlers: TerminalSurfaceRetentionHandlers): boolean
   clearSearch(): void
   find(query: string, direction: TerminalSearchDirection): void

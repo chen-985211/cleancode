@@ -30,10 +30,12 @@
   pointer-events: none;
 }
 
-.app-shell:has(.task-surface-host:not([hidden])) .application-settings-trigger {
+.app-shell:has(> .task-navigation-owner > .task-surface-host:not([hidden]))
+  .application-settings-trigger {
   visibility: hidden;
 }
-.app-shell:has(.task-surface-host:not([hidden])) > .app-shell__workspace {
+.app-shell:has(> .task-navigation-owner > .task-surface-host:not([hidden]))
+  > .app-shell__workspace {
   isolation: isolate;
 }
 .task-surface .project-issues__header {

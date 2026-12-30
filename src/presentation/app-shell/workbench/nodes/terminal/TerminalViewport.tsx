@@ -10,6 +10,7 @@ import type {
 import type { TerminalRunIdentity } from '../../../../../contexts/run/application/dto/TerminalRunEvent'
 
 interface TerminalViewportProps {
+  readonly subscribeOutput?: TerminalRuntimeViewportProps['subscribeOutput']
   readonly block: TerminalBlockSnapshot
   readonly session: TerminalViewState
   readonly focusRequestId: number

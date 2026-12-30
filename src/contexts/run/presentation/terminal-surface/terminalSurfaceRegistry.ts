@@ -9,6 +9,8 @@ import {
   type TerminalWorkloadDiagnostics
 } from './terminalWorkloadScheduler'
 import type { TerminalSurface, TerminalSurfaceDiagnostics } from './terminalSurfaceTypes'
+import type { TerminalDimensions } from '../view-models/TerminalPresentationTypes'
+import type { TerminalScrollBookmark } from './terminalSurfacePresentation'
 
 export type {
   TerminalSurface,
@@ -35,6 +37,7 @@ export interface TerminalSurfaceLease {
   readonly viewId: string
   readonly surface: TerminalSurface
   readonly retained?: boolean
+  readonly sessionDimensions?: TerminalDimensions
 }
 
 type TerminalSurfaceFactory = () => TerminalSurface
@@ -59,6 +62,10 @@ export class TerminalSurfaceRegistry {
     return { count, bytes, graphicsCount }
   })
   private isDisposed = false
+  private readonly bookmarks = new Map<
+    string,
+    { readonly identityKey: string; readonly position: TerminalScrollBookmark }
+  >()
   private readonly views = new Map<
     string,
     {
@@ -67,6 +74,7 @@ export class TerminalSurfaceRegistry {
       readonly workspaceKey: string
       retentionAllowed: boolean
       retained: boolean
+      sessionDimensions?: TerminalDimensions
       readonly surface: TerminalSurface
       readonly unregisterOutputStateObservers: () => void
       readonly unregisterWorkloadTarget: () => void
@@ -95,13 +103,18 @@ export class TerminalSurfaceRegistry {
 
     const identityKey = createTerminalSurfaceKey(identity)
     const workspaceKey = [identity.projectId, identity.workspaceId].join('\0')
-    const ownerKey = [workspaceKey, identity.blockId].join('\0')
+    const ownerKey = terminalOwnerKey(identity)
     const retained = this.retention.take(identityKey, ownerKey)
     if (retained?.viewId) {
       const view = this.views.get(retained.viewId)
       if (view) {
         view.retained = false
-        return { viewId: retained.viewId, surface: retained.surface, retained: true }
+        return {
+          viewId: retained.viewId,
+          surface: retained.surface,
+          retained: true,
+          sessionDimensions: view.sessionDimensions
+        }
       }
     }
     const viewId = this.createUniqueViewId()
@@ -137,6 +150,50 @@ export class TerminalSurfaceRegistry {
     return { viewId, surface }
   }
 
+  hasLiveView(identity: TerminalRunIdentity): boolean {
+    const key = createTerminalSurfaceKey(identity)
+    for (const view of this.views.values()) {
+      if (view.retentionAllowed && view.identityKey === key) return true
+    }
+    return false
+  }
+
+  /** Only the geometry and reading position outlive an evicted shell renderer. */
+  scrollBookmark(identity: TerminalRunIdentity): TerminalScrollBookmark {
+    const owner = terminalOwnerKey(identity)
+    const identityKey = createTerminalSurfaceKey(identity)
+    const saved = this.bookmarks.get(owner)
+    if (saved?.identityKey === identityKey) return saved.position
+    const position: TerminalScrollBookmark = {}
+    this.bookmarks.set(owner, { identityKey, position })
+    return position
+  }
+
+  viewportForReturn(identity: TerminalRunIdentity) {
+    const saved = this.bookmarks.get(terminalOwnerKey(identity))
+    return saved?.identityKey === createTerminalSurfaceKey(identity)
+      ? saved.position.viewport
+      : undefined
+  }
+
+  /** Overlap the existing scheduler’s first-paint turns with workspace selection. */
+  readonly prepareWorkspaceReturn = (
+    projectId: string,
+    workspaceId: string,
+    lifetime: AbortSignal
+  ) => {
+    const key = [projectId, workspaceId].join('\0')
+    const waits: Promise<void>[] = []
+    const signal = AbortSignal.any([lifetime, AbortSignal.timeout(80)])
+    for (const view of this.views.values()) {
+      if (!view.retained || !view.retentionAllowed || view.workspaceKey !== key) continue
+      const wait = view.surface.prepareReturn?.(signal)
+      if (wait) waits.push(wait)
+    }
+    if (waits.length) return Promise.all(waits).then(() => undefined)
+    return undefined
+  }
+
   updateMemoryPressure(pressure: TerminalMemoryPressure): void {
     if (this.isDisposed) return
     const { oldestPendingOutputAgeMs } = this.workloadScheduler.getDiagnostics()
@@ -156,6 +213,7 @@ export class TerminalSurfaceRegistry {
     handlers: {
       readonly detach: () => Promise<unknown>
       readonly onInput: (input: string) => void
+      readonly sessionDimensions?: TerminalDimensions
     }
   ): boolean {
     const view = this.views.get(viewId)
@@ -169,6 +227,7 @@ export class TerminalSurfaceRegistry {
     )
       return false
     view.retained = true
+    view.sessionDimensions = handlers.sessionDimensions
     this.retention.put(view.identityKey, view.ownerKey, {
       workspaceKey: view.workspaceKey,
       priority,
@@ -215,6 +274,8 @@ export class TerminalSurfaceRegistry {
 
   forget(identity: TerminalRunIdentity): void {
     const identityKey = createTerminalSurfaceKey(identity)
+    const owner = terminalOwnerKey(identity)
+    if (this.bookmarks.get(owner)?.identityKey === identityKey) this.bookmarks.delete(owner)
     this.retention.evict(identityKey)
     for (const view of this.views.values()) {
       if (view.identityKey === identityKey) view.retentionAllowed = false
@@ -223,6 +284,7 @@ export class TerminalSurfaceRegistry {
 
   disposeAll(): void {
     this.isDisposed = true
+    this.bookmarks.clear()
     this.retention.dispose()
     for (const view of this.views.values()) {
       view.unregisterOutputStateObservers()
@@ -304,6 +366,10 @@ export class TerminalSurfaceRegistry {
   private notifyOutputStateChange(): void {
     for (const listener of this.outputStateListeners) listener()
   }
+}
+
+function terminalOwnerKey(identity: TerminalRunIdentity): string {
+  return [identity.projectId, identity.workspaceId, identity.blockId].join('\0')
 }
 
 export function createTerminalSurfaceKey(

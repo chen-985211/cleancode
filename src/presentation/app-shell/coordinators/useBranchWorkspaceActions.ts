@@ -20,6 +20,11 @@ import type { WorkspaceDefaults } from '../../../contexts/project/application/dt
 import type { WorkbenchSnapshot } from '../types/workbenchSnapshot'
 
 interface UseBranchWorkspaceActionsInput {
+  readonly prepareWorkspaceReturn?: (
+    projectId: string,
+    workspaceId: string,
+    lifetime: AbortSignal
+  ) => Promise<void> | undefined
   readonly currentWorkbench: WorkbenchSnapshot | null
   readonly notifications: AppNotificationController
   readonly replaceWorkbench: (workbench: WorkbenchSnapshot) => void
@@ -50,10 +55,26 @@ interface PublishedWorkspaceActionError {
   readonly titleKey: WorkspaceActionTitleKey
 }
 
+export type PrepareRestoredViews = (
+  target: WorkbenchSnapshot,
+  lifetime: AbortSignal
+) => Promise<void> | undefined
+
 export type WorkspaceSelectionResult = 'failed' | 'selected' | 'superseded'
+
+// A retained view can be disposed while the selection is in flight. In that case the
+// incoming canvas restores it normally. Only the actual selection can fail navigation.
+function tryPrepareViews(prepare: () => Promise<void> | undefined) {
+  try {
+    return prepare()?.catch(() => undefined)
+  } catch {
+    return undefined
+  }
+}
 
 export function useBranchWorkspaceActions({
   currentWorkbench,
+  prepareWorkspaceReturn,
   notifications,
   replaceWorkbench,
   rememberCreatedWorkspace,
@@ -68,6 +89,8 @@ export function useBranchWorkspaceActions({
   const translateRef = useRef(t)
   const currentActionOccurrenceIdsRef = useRef(new Map<string, string>())
   const selectionEpoch = useRef(0)
+  const prepareRestoredViews = useRef<PrepareRestoredViews>(null)
+  const pendingReturn = useRef<AbortController | null>(null)
   const appliedCheckoutEpochs = useRef(new Map<string, number>())
   const currentWorkbenchRef = useRef(currentWorkbench)
   useLayoutEffect(() => {
@@ -78,6 +101,13 @@ export function useBranchWorkspaceActions({
     readonly occurrenceId: string
     skippedSelection?: { projectId: string; workspaceId: string }
   } | null>(null)
+  useLayoutEffect(
+    () => () => {
+      currentSelectionAttemptRef.current = null
+      pendingReturn.current?.abort()
+    },
+    []
+  )
 
   useEffect(() => {
     notificationsRef.current = notifications
@@ -136,6 +166,8 @@ export function useBranchWorkspaceActions({
   )
   const beginSelectionAttempt = useCallback(
     (key: string): string => {
+      pendingReturn.current?.abort()
+      pendingReturn.current = null
       selectionEpoch.current += 1
       const previous = currentSelectionAttemptRef.current
       if (
@@ -265,7 +297,12 @@ export function useBranchWorkspaceActions({
 
       const occurrenceId = beginSelectionAttempt(key)
 
+      const lifetime = new AbortController()
+      pendingReturn.current = lifetime
       try {
+        const prepared = tryPrepareViews(() =>
+          prepareWorkspaceReturn?.(workbench.project.id, workspaceId, lifetime.signal)
+        )
         const switchedWorkbench = await window.cleancode?.switchBranchWorkspace({
           projectDirectory: workbench.project.directory,
           workspaceId
@@ -276,13 +313,22 @@ export function useBranchWorkspaceActions({
           return 'superseded'
         }
         if (switchedWorkbench) {
+          const restoring = tryPrepareViews(() =>
+            prepareRestoredViews.current?.(switchedWorkbench, lifetime.signal)
+          )
+          if (prepared || restoring) {
+            rememberSkippedSelection(switchedWorkbench)
+            await Promise.all([prepared, restoring])
+            if (!isCurrentSelectionAttempt(key, occurrenceId)) return 'superseded'
+          }
           window.dispatchEvent(new CustomEvent(manualWorkspaceSelectionBrowserEventName))
           clearCurrentBlockSelection()
           replaceWorkbench(switchedWorkbench)
-        }
+        } else lifetime.abort()
         if (settleSelectionAttempt(key, occurrenceId)) dismissPublishedActionError(key)
         return switchedWorkbench ? 'selected' : 'failed'
       } catch (error) {
+        lifetime.abort()
         return failSelection({
           error,
           fallbackKey: 'workspaceAction.selectFailed',
@@ -299,6 +345,7 @@ export function useBranchWorkspaceActions({
       dismissPublishedActionError,
       failSelection,
       isCurrentSelectionAttempt,
+      prepareWorkspaceReturn,
       rememberSkippedSelection,
       replaceWorkbench,
       settleSelectionAttempt
@@ -479,6 +526,7 @@ export function useBranchWorkspaceActions({
   )
 
   return {
+    prepareRestoredViews,
     archiveBranchWorkspace,
     checkoutMainBranch,
     createBranchWorkspace,

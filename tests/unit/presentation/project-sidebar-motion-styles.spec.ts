@@ -34,6 +34,13 @@ describe('project sidebar motion styles', () => {
     expect(taskStyles).not.toContain('.app-shell--sidebar-collapsed .project-issues__header')
   })
 
+  it('limits panel layout matching to shell state and direct children, outside live terminal rows', () => {
+    const layout = shellStyles + taskStyles
+    expect(layout).not.toMatch(/\.app-shell:has\(\./)
+    expect(shellStyles).toContain('.app-shell[data-todo-drawer-layout]')
+    expect(taskStyles).toContain('> .task-navigation-owner > .task-surface-host:not([hidden])')
+  })
+
   it('keeps the application layout stable while motion is running on compositor surfaces', () => {
     const shellRule = readRule(shellStyles, '.app-shell')
     const sidebarColumnRule = readRule(sidebarLayoutStyles, '.project-sidebar-column')

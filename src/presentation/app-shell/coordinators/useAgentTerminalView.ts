@@ -38,6 +38,7 @@ export function useAgentTerminalView({
   terminalElementRef,
   workspaceKey,
   onStaleView,
+  onPrepared,
   onDimensionsChange
 }: {
   readonly colorPairs?: readonly TerminalColorPair[]
@@ -47,6 +48,7 @@ export function useAgentTerminalView({
   readonly session: AgentSessionSnapshot | null
   readonly terminalElementRef: MutableRefObject<HTMLDivElement | null>
   readonly workspaceKey: string | null
+  readonly onPrepared?: () => void
   readonly onStaleView?: () => boolean
   readonly onDimensionsChange: (dimensions: TerminalDimensions) => void
 }) {
@@ -108,9 +110,13 @@ export function useAgentTerminalView({
     let isReleased = false
     const inputLifetime = new AbortController()
     let viewState: 'restoring' | 'ready' | 'failed' = lease.retained ? 'ready' : 'restoring'
-    let currentDimensions = lease.retained ? surface.dimensions : undefined
+    // A prepared viewport can be fitted before it owns the PTY resize.
+    let currentDimensions = lease.retained
+      ? (lease.sessionDimensions ?? surface.dimensions)
+      : undefined
     let pendingDimensions: TerminalDimensions | undefined
     const resize = (dimensions: TerminalDimensions) => {
+      if (onPrepared) return
       if (
         currentDimensions?.columns === dimensions.columns &&
         currentDimensions.rows === dimensions.rows
@@ -164,6 +170,7 @@ export function useAgentTerminalView({
       return operation
     }
     const rejectView = () => {
+      if (!isReleased) onPrepared?.()
       viewState = 'failed'
       pendingInput = ''
     }
@@ -202,6 +209,7 @@ export function useAgentTerminalView({
     surface.attach({
       element,
       restoreAfterRendererReady: true,
+      onPresented: onPrepared,
       scrollBookmark: bindings?.scrollBookmark(workspaceKey, identity),
       resume: lease.retained,
       preview: terminalFilePreviewSource({ ...identity, viewId: lease.viewId }),
@@ -242,6 +250,7 @@ export function useAgentTerminalView({
       if (
         viewState === 'ready' &&
         surfaceRegistry.retain(lease.viewId, {
+          sessionDimensions: currentDimensions,
           detach: () => api.detachTerminalView({ ...identity, viewId: lease.viewId }),
           onInput: (input) => {
             void api
@@ -263,6 +272,7 @@ export function useAgentTerminalView({
     dimensionsRef,
     enabled,
     identityKey,
+    onPrepared,
     onStaleView,
     openSearch,
     setSearchResults,

@@ -40,6 +40,10 @@ export interface TerminalViewState {
 }
 
 export interface TerminalStateStore {
+  readonly subscribeOutput?: (
+    identity: TerminalRunIdentity,
+    accept: (tail: string) => void
+  ) => () => void
   readonly getDiagnostics: () => {
     readonly listenerCount: number
     readonly stateCount: number

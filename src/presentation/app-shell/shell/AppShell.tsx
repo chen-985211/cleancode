@@ -52,6 +52,7 @@ import { useApplicationSettingsNavigation } from '../app-features/settings/useAp
 import { useWorkbenchNodeCreationActions } from '../workbench/creation/useWorkbenchNodeCreationActions'
 import { useBlockTemplateActions } from '../coordinators/useBlockTemplateActions'
 import { AppShellSettings } from '../app-features/settings/AppShellSettings'
+import { WorkspaceTerminalHandoff } from './WorkspaceTerminalHandoff'
 import { AppShellProviders } from './AppShellProviders'
 import { useQuickExecutionActions } from '../coordinators/useQuickExecutionActions'
 import { useAppShellBlockActions } from '../coordinators/useAppShellBlockActions'
@@ -105,12 +106,6 @@ export function AppShell({
   const { bindings, changeBinding, resetAllBindings } =
     useApplicationShortcutPreference(shortcutPlatform)
   const agentCreation = useAgentCreationProviders()
-  const {
-    changePreferredProvider,
-    creatableAgentProviders,
-    effectiveAgentProviderId,
-    enabledCreatableAgentProviders
-  } = agentCreation
   const shortcutTooltips = useMemo(
     () => createApplicationShortcutTooltipLabels(bindings, shortcutPlatform, t),
     [bindings, shortcutPlatform, t]
@@ -138,10 +133,7 @@ export function AppShell({
     setSelectedTerminalBlockIds,
     setSelectedTerminalGroupId
   })
-  const initialWorkbenchLoad = useInitialWorkbenchLoad({
-    setCurrentWorkbench,
-    setWorkbenches
-  })
+  const initialWorkbenchLoad = useInitialWorkbenchLoad({ setCurrentWorkbench, setWorkbenches })
   const {
     cancelPendingWorkbenchInputFocus,
     focusAgentConsole,
@@ -239,7 +231,7 @@ export function AppShell({
   } = useWorkspaceAgentActions({
     currentWorkbench,
     currentWorkspace,
-    defaultProviderId: effectiveAgentProviderId,
+    defaultProviderId: agentCreation.effectiveAgentProviderId,
     layoutCommitQueue,
     nodeCreationCoordinator,
     notify: notifications.notify,
@@ -348,8 +340,9 @@ export function AppShell({
     setCurrentGraph,
     terminalWorkflowBuildMode
   })
-  const { branchWorkspaceActions, workspaceInitialization, updateIssueRepository } =
+  const { branchWorkspaceActions, workspaceInitialization, updateIssueRepository, handoffRef } =
     useProjectWorkspaceLifecycle({
+      prepareWorkspaceReturn: terminalSurfaceRegistry.prepareWorkspaceReturn,
       currentWorkbench,
       notifications,
       replaceWorkbench,
@@ -568,6 +561,11 @@ export function AppShell({
   })
   return (
     <AppShellProviders {...{ notifications, onAgentActivityNavigate, terminalSurfaceRegistry }}>
+      <WorkspaceTerminalHandoff
+        key={JSON.stringify([currentWorkbench?.project.id, graph?.workspaceId])}
+        ref={handoffRef}
+        readSession={terminalStateProjection.readSession}
+      />
       <main
         className={derived.appShellClassName(
           shortcutPlatform,
@@ -619,12 +617,14 @@ export function AppShell({
         <WorkbenchCanvas
           blockTemplates={blockTemplates}
           approvalIntents={agentToolApprovals.approvals}
-          agentProviders={enabledCreatableAgentProviders}
-          defaultAgentProviderId={effectiveAgentProviderId}
+          agentProviders={agentCreation.enabledCreatableAgentProviders}
+          defaultAgentProviderId={agentCreation.effectiveAgentProviderId}
           isDesktopRuntime={isDesktopRuntime}
           initialWorkbenchLoadPhase={initialWorkbenchLoad.phase}
           isCreatingAgent={isCreatingAgent}
-          isAgentProviderDiscoveryPending={creatableAgentProviders.state.status === 'loading'}
+          isAgentProviderDiscoveryPending={
+            agentCreation.creatableAgentProviders.state.status === 'loading'
+          }
           terminalRuntimeAvailability={terminalRuntimeAvailability}
           currentWorkbench={currentWorkbench}
           currentWorkspace={currentWorkspace}
@@ -670,7 +670,7 @@ export function AppShell({
           onCreateTerminalBlock={createTerminalBlock}
           onCreateWorkspaceAgent={createWorkspaceAgent}
           onOpenAgentSettings={applicationSettings.openAgents}
-          onSelectDefaultAgentProvider={changePreferredProvider}
+          onSelectDefaultAgentProvider={agentCreation.changePreferredProvider}
           onCreateTerminalGroup={blockActions.createTerminalGroup}
           onCancelTerminalGroupSelection={cancelTerminalGroupSelection}
           isTerminalGroupSelectionMode={isTerminalGroupSelectionMode}

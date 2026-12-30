@@ -72,14 +72,19 @@ class XtermTerminalSurface implements TerminalSurface {
   readonly workloadTarget: TerminalSurfaceWorkloadTarget = {
     blocksFirstPaint: () => this.expectedSequence < this.presentationSequence,
     drainOutput: (maximumBatchBytes) => this.drainOutput(maximumBatchBytes),
-    getOutputPriority: () => this.xtermRasterTarget.target.getRasterPriority(),
+    // Only output through the captured sequence competes for a first-paint turn.
+    // The actual host stays hidden and cannot take focus or a visible raster slot.
+    getOutputPriority: () =>
+      this.presentation.awaitingReturn && this.expectedSequence < this.presentationSequence
+        ? 'visible'
+        : this.xtermRasterTarget.target.getRasterPriority(),
     hasPendingInitialization: () => this.hasPendingRendererInitialization(),
     hasPendingOutput: (maximumBatchBytes) => this.hasPendingOutput(maximumBatchBytes),
-    onNonCriticalWorkChange: (listener) => this.subscribeNonCriticalWork(listener),
-    onOutputPendingChange: (listener) => this.subscribePendingOutput(listener),
+    onNonCriticalWorkChange: (listener) => subscribe(this.nonCriticalWorkListeners, listener),
+    onOutputPendingChange: (listener) => subscribe(this.pendingOutputListeners, listener),
     onOutputPriorityChange: (listener) =>
       this.xtermRasterTarget.target.onRasterPriorityChange?.(listener) ?? (() => undefined),
-    onTerminalInput: (listener) => this.subscribeTerminalInput(listener),
+    onTerminalInput: (listener) => subscribe(this.terminalInputListeners, listener),
     runInitialization: () => this.activateRenderer()
   }
   private readonly pendingOutputs: MeasuredTerminalOutput[] = []
@@ -147,8 +152,8 @@ class XtermTerminalSurface implements TerminalSurface {
     this.terminal.loadAddon(this.unicodeAddon)
     this.terminal.loadAddon(this.webLinksAddon)
     this.terminal.unicode.activeVersion = '11'
-    this.registerColorQueryHandler(10)
-    this.registerColorQueryHandler(11)
+    for (const code of [10, 11])
+      this.terminal.parser.registerOscHandler(code, (data) => data === '?')
     this.fileLinkProviderSubscription = this.terminal.registerLinkProvider(
       createTerminalFileLinkProvider(
         this.terminal,
@@ -173,7 +178,9 @@ class XtermTerminalSurface implements TerminalSurface {
     this.isRestoring = !resume
     this.restoreAfterRendererReady = Boolean(attachment.restoreAfterRendererReady)
     this.presentationSequence = this.lastQueuedSequence
-    this.presentation.attach(attachment.element, resume, attachment.scrollBookmark)
+    const prepared = resume && this.presentation.prepared
+    const { element, scrollBookmark, onPresented } = attachment
+    this.presentation.attach(element, resume, scrollBookmark, onPresented)
     this.element = attachment.element
     if (!resume) this.xtermRasterTarget.attach(attachment.element)
     this.element.dataset.terminalRenderer = this.rendererController.state
@@ -214,7 +221,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.retainedHost?.remove()
     this.retainedHost = null
     this.rendererController.resumeGraphics(() => this.notifyNonCriticalWorkChange())
-    if (!resume || !this.isOutputSettled()) this.presentation.conceal()
+    if (!resume || (!prepared && !this.isOutputSettled())) this.presentation.conceal()
     if (!resume) this.fitAndReportDimensions()
     this.stopDisplay?.()
     this.selectionCopy?.dispose()
@@ -232,13 +239,14 @@ class XtermTerminalSurface implements TerminalSurface {
       this.terminal.refresh(0, this.terminal.rows - 1)
     })
   }
-  detach(element: HTMLDivElement, preserve = false): void {
+  detach(element: HTMLDivElement, size?: { width: number; height: number }): void {
+    const preserve = !!size
     if (this.element !== element) return
     this.rendererController.cancelPromotion()
     this.restoreRevision += 1
     this.previews?.dispose()
     this.previews = undefined
-    this.presentation.detach(preserve)
+    this.presentation.detach(preserve, size)
     if (this.pendingFitAnimationFrame !== null) {
       window.cancelAnimationFrame(this.pendingFitAnimationFrame)
       this.pendingFitAnimationFrame = null
@@ -300,18 +308,18 @@ class XtermTerminalSurface implements TerminalSurface {
   }
 
   getTextBeforeCursor(maximumLength = 128): string {
-    const buffer = this.terminal.buffer.active
-    let row = buffer.baseY + buffer.cursorY
-    let line = buffer.getLine(row)
-    let prefix = line?.translateToString(false, 0, buffer.cursorX) ?? ''
-    // Only the tail of the current logical line is needed, including a soft-wrapped token.
-    while (line?.isWrapped && row > 0 && prefix.length < maximumLength) {
-      line = buffer.getLine(--row)
-      prefix = (line?.translateToString(false) ?? '') + prefix
-    }
-    return prefix.slice(-maximumLength)
+    return this.presentation.getTextBeforeCursor(maximumLength)
   }
-
+  prepareReturn(signal: AbortSignal): Promise<void> | undefined {
+    if (!this.retainedHost || signal.aborted) return
+    this.presentationSequence = this.lastQueuedSequence
+    const ready = this.presentation.prepareReturn(this.retainedHost, signal, this.isOutputSettled())
+    if (ready) {
+      this.presentRestoredContent()
+      this.notifyNonCriticalWorkChange()
+    }
+    return ready
+  }
   isOutputSettled(): boolean {
     return (
       this.isDisposed ||
@@ -320,8 +328,7 @@ class XtermTerminalSurface implements TerminalSurface {
   }
 
   onOutputSettled(listener: () => void): () => void {
-    this.outputSettledListeners.add(listener)
-    return () => this.outputSettledListeners.delete(listener)
+    return subscribe(this.outputSettledListeners, listener)
   }
 
   async restore(snapshot: TerminalSnapshot): Promise<TerminalRestoreResult> {
@@ -459,7 +466,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.terminal.options.cursorBlink = false
     if (this.terminal.element) host.append(this.terminal.element)
     this.projectionFrames.moveTo(host)
-    this.detach(element, true)
+    this.detach(element, size)
     this.lastReportedDimensions = null
     return true
   }
@@ -556,10 +563,6 @@ class XtermTerminalSurface implements TerminalSurface {
     )
   }
 
-  private registerColorQueryHandler(code: 10 | 11): void {
-    this.terminal.parser.registerOscHandler(code, (data) => data === '?')
-  }
-
   private async activateRenderer(): Promise<boolean> {
     if (!this.hasPendingRendererInitialization()) return false
     this.isRendererActivationStarted = true
@@ -627,21 +630,6 @@ class XtermTerminalSurface implements TerminalSurface {
     return new Promise((resolve) => this.terminal.write(output, resolve))
   }
 
-  private subscribePendingOutput(listener: () => void): () => void {
-    this.pendingOutputListeners.add(listener)
-    return () => this.pendingOutputListeners.delete(listener)
-  }
-
-  private subscribeNonCriticalWork(listener: () => void): () => void {
-    this.nonCriticalWorkListeners.add(listener)
-    return () => this.nonCriticalWorkListeners.delete(listener)
-  }
-
-  private subscribeTerminalInput(listener: () => void): () => void {
-    this.terminalInputListeners.add(listener)
-    return () => this.terminalInputListeners.delete(listener)
-  }
-
   private notifyPendingOutputChange(): void {
     const hasPendingOutput = this.hasPendingOutput()
     if (hasPendingOutput === this.lastPublishedHasPendingOutput) return
@@ -696,4 +684,9 @@ class XtermTerminalSurface implements TerminalSurface {
     this.lastReportedDimensions = dimensions
     this.onDimensionsChange(dimensions)
   }
+}
+
+function subscribe(listeners: Set<() => void>, listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }

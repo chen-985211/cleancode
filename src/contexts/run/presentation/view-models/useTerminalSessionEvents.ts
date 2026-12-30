@@ -1,6 +1,7 @@
 import { useEffect, type SetStateAction } from 'react'
 
-import { appendTerminalOutput, bufferTerminalStartupOutput } from './terminalSessionOutputBuffer'
+import type { TerminalOutputEvent } from '../../application/ports/TerminalProcessPort'
+import { bufferTerminalStartupOutput } from './terminalSessionOutputBuffer'
 import { findTerminalStateKeyBySession } from './terminalSessionStateSelectors'
 import { createTerminalStateKey } from './terminalSessionWorkspaceMigration'
 import {
@@ -16,6 +17,7 @@ import type { TerminalSurfaceRegistry } from '../terminal-surface/terminalSurfac
 import type { TerminalViewState } from './TerminalPresentationTypes'
 
 interface UseTerminalSessionEventsInput {
+  readonly publishOutput: (event: TerminalOutputEvent) => boolean
   readonly clearPendingTerminalInput: (terminalStateKey: string) => void
   readonly terminalStartupOutputsRef: { readonly current: Map<string, string> }
   readonly terminalSurfaceRegistry: TerminalSurfaceRegistry
@@ -26,6 +28,7 @@ interface UseTerminalSessionEventsInput {
 }
 
 export function useTerminalSessionEvents({
+  publishOutput,
   clearPendingTerminalInput,
   terminalStartupOutputsRef,
   terminalSurfaceRegistry,
@@ -38,10 +41,9 @@ export function useTerminalSessionEvents({
     if (!api) return undefined
 
     const unsubscribeOutput = api.onTerminalOutput((event) => {
-      if (!findTerminalStateKeyBySession(terminalStatesRef.current, event.sessionId)) {
+      if (!publishOutput(event)) {
         bufferTerminalStartupOutput(terminalStartupOutputsRef.current, event)
       }
-      updateTerminalStates((states) => appendTerminalOutput(states, event))
     })
     const unsubscribeViewOutput =
       typeof api.onTerminalViewOutput === 'function'
@@ -81,6 +83,7 @@ export function useTerminalSessionEvents({
     }
   }, [
     clearPendingTerminalInput,
+    publishOutput,
     terminalStartupOutputsRef,
     terminalSurfaceRegistry,
     terminalStatesRef,
@@ -103,6 +106,10 @@ export function useTerminalSessionEvents({
     if (!api || typeof api.onTerminalWorkflowEvent !== 'function') return undefined
 
     return api.onTerminalWorkflowEvent((event) => {
+      if (event.type === 'terminal-output') {
+        publishOutput(event.output)
+        return
+      }
       let acceptedSessionKey: string | null = null
       updateTerminalStates((states) => {
         const nextStates = applyTerminalWorkflowEventToStates(states, event)
@@ -119,7 +126,7 @@ export function useTerminalSessionEvents({
       })
       if (acceptedSessionKey) clearPendingTerminalInput(acceptedSessionKey)
     })
-  }, [clearPendingTerminalInput, terminalSurfaceRegistry, updateTerminalStates])
+  }, [clearPendingTerminalInput, publishOutput, updateTerminalStates])
 }
 
 interface TerminalRunEventRuntimeApi {
