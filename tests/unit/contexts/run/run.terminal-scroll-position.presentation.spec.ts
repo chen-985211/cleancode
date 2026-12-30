@@ -65,6 +65,27 @@ it('relocates a repeated heading when background output has trimmed the top of s
   expect(second.terminal.scrollToLine).toHaveBeenCalledWith(877)
 })
 
+it('keeps measured image geometry on a refit without replacing a completed reading position', () => {
+  const bookmark = {}
+  const preview = {
+    bufferType: 'normal' as const,
+    sizes: new Map([[8, { naturalWidth: 400, naturalHeight: 200 }]]),
+    manualOffset: 12
+  }
+  const first = mount(0, 0, bookmark)
+  first.presentation.conceal()
+  first.presentation.detach(true, undefined, preview)
+  expect(bookmark).toEqual({ previews: preview })
+  const next = mount(0, 0, bookmark)
+  next.presentation.detach(true, undefined, { ...preview, manualOffset: 24 })
+  const interrupted = mount(0, 0, bookmark)
+  interrupted.presentation.conceal()
+  interrupted.presentation.detach(true, undefined, preview)
+  expect(bookmark).toMatchObject({ previews: { manualOffset: 24 } })
+  mount(0, 0, bookmark).presentation.detach(true)
+  expect(bookmark).toEqual({})
+})
+
 it('clamps a short history, ignores alternate screens and follows the tail at the bottom', () => {
   const { terminal, presentation } = mount(10, 10, { topLine: 85 })
   presentation.restoreScroll(null)

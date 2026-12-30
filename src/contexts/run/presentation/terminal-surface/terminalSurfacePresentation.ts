@@ -1,15 +1,20 @@
 import type { IBuffer, IDisposable, Terminal } from '@xterm/xterm'
+import type { TerminalPreviewBookmark } from './terminalPreviewLayout'
 
-/** A normal-buffer reading position. An absent line follows live output. */
+/** An absent normal-buffer line follows live output. Image geometry is scoped to its buffer. */
 export interface TerminalScrollBookmark {
   viewport?: { width: number; height: number }
   topLine?: number
   anchor?: readonly [number, number]
+  previews?: TerminalPreviewBookmark
 }
 
 // Two adjacent rows distinguish repeated headings without keeping terminal text in the shell.
 function rowFingerprint(buffer: IBuffer, row: number): number {
-  const text = buffer.getLine(row)?.translateToString(true) ?? ''
+  return terminalTextFingerprint(buffer.getLine(row)?.translateToString(true) ?? '')
+}
+
+export function terminalTextFingerprint(text: string): number {
   let value = 0
   for (let i = 0; i < text.length; i++) value = (Math.imul(value, 31) + text.charCodeAt(i)) | 0
   return value
@@ -166,7 +171,11 @@ export class TerminalSurfacePresentation {
     this.terminal.refresh(0, rows - 1)
   }
 
-  detach(preserve = false, size?: TerminalScrollBookmark['viewport']): void {
+  detach(
+    preserve = false,
+    size?: TerminalScrollBookmark['viewport'],
+    previews?: TerminalPreviewBookmark
+  ): void {
     this.onPresented = undefined
     // New output following an already painted snapshot doesn't invalidate that frame.
     // Only the incoming host in this commit can use it. Later visits must catch up.
@@ -178,7 +187,12 @@ export class TerminalSurfacePresentation {
       this.bookmark.viewport = { width: size.width, height: size.height }
     this.finishPreparation?.()
     this.preparing = undefined
+    // Switching from WebGL to DOM can temporarily hide an already measured image
+    // while the grid refits. An unfinished frame must not replace a complete one.
+    if (this.bookmark && previews && !this.ready) this.bookmark.previews ??= previews
     if (this.bookmark && this.ready) {
+      if (previews) this.bookmark.previews = previews
+      else delete this.bookmark.previews
       const buffer = this.terminal.buffer.active
       if (buffer.type === 'normal' && buffer.viewportY < buffer.baseY) {
         this.bookmark.topLine = buffer.viewportY

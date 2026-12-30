@@ -215,7 +215,12 @@ class XtermTerminalSurface implements TerminalSurface {
     this.previews?.dispose()
     const enableRows = () => this.rendererController.useDomForImages()
     this.previews = attachment.preview
-      ? new TerminalFilePreviews(this.terminal, attachment.preview, enableRows)
+      ? new TerminalFilePreviews(
+          this.terminal,
+          attachment.preview,
+          enableRows,
+          scrollBookmark?.previews
+        )
       : undefined
     this.projectionFrames.attach(attachment.element)
     this.retainedHost?.remove()
@@ -236,6 +241,7 @@ class XtermTerminalSurface implements TerminalSurface {
       if (this.resizeObserver !== observer) return
       this.xtermRasterTarget.attach(attachment.element)
       this.fitAndReportDimensions()
+      this.previews?.restore()
       this.terminal.refresh(0, this.terminal.rows - 1)
     })
   }
@@ -244,9 +250,9 @@ class XtermTerminalSurface implements TerminalSurface {
     if (this.element !== element) return
     this.rendererController.cancelPromotion()
     this.restoreRevision += 1
+    this.presentation.detach(preserve, size, this.previews?.bookmark())
     this.previews?.dispose()
     this.previews = undefined
-    this.presentation.detach(preserve, size)
     if (this.pendingFitAnimationFrame !== null) {
       window.cancelAnimationFrame(this.pendingFitAnimationFrame)
       this.pendingFitAnimationFrame = null
@@ -380,6 +386,7 @@ class XtermTerminalSurface implements TerminalSurface {
     this.notifyOutputSettledChange()
     this.fitAndReportDimensions()
     this.presentation.restoreScroll(bottomOffset)
+    this.previews?.restore()
     if (this.searchQuery) this.find(this.searchQuery, 'incremental')
     this.presentRestoredContent()
     return 'ready'

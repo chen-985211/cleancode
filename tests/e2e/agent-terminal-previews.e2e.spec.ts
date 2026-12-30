@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { waitForAgentTerminalReady } from '../support/e2eAgentRuntime'
 import { createCodexAgent, launchWorkspaceAgentsE2e } from '../support/e2eWorkspaceAgents'
 import {
@@ -20,7 +20,7 @@ afterEach(async ({ task }) =>
 // Only the assembled app crosses the Agent PTY, Run view authorization and
 // sandboxed preload to decode real workspace bytes in the same console.
 it(
-  'previews and searches workspace paths printed by the active Codex CLI',
+  'previews and searches Codex paths and keeps logs anchored on project return',
   async () => {
     const { workbench, page } = await launchWorkspaceAgentsE2e(resources, 'cc-terminal-previews', {
       showFilePaths: true
@@ -76,6 +76,66 @@ it(
     await node.screenshot({ path: join('test-results', 'terminal-previews', 'codex.png') })
     await search.press('Escape')
     expect(await terminal.evaluate((el) => document.activeElement === el)).toBe(true)
+
+    // Measure the line below the OSC image in terminal coordinates, independent of canvas zoom.
+    const measure = await page.evaluateHandle((id) => {
+      const positions: number[] = []
+      const sample = () => {
+        const screen = document.querySelector<HTMLElement>(
+          '[data-agent-console-node="' +
+            id +
+            '"] [data-terminal-content-ready="true"] .xterm-screen'
+        )
+        if (!screen) return
+        const rect = screen.getBoundingClientRect()
+        const row = Array.from(screen.querySelectorAll('.xterm-rows > div')).find((line) =>
+          line.textContent?.includes('./home.ts:2')
+        )
+        const y =
+          row && ((row.getBoundingClientRect().top - rect.top) * screen.clientHeight) / rect.height
+        positions.push(y ?? -1)
+      }
+      let frame: number
+      function tick() {
+        sample()
+        frame = requestAnimationFrame(tick)
+      }
+      sample()
+      return {
+        start: () => {
+          positions.length = 1
+          tick()
+        },
+        finish: () => {
+          cancelAnimationFrame(frame)
+          sample()
+          return positions
+        }
+      }
+    }, agentId)
+    for (const name of ['away', 'another']) {
+      const away = join(workbench.projectDirectory, name)
+      await mkdir(away)
+      await resources.electronApp!.evaluate((_electron, path) => {
+        process.env.CLEANCODE_TEST_PROJECT_DIRECTORY = path
+      }, away)
+      await page.getByRole('button', { name: '添加项目', exact: true }).click()
+      await page.getByText(away, { exact: true }).and(page.locator('.status-path')).waitFor()
+      await node.waitFor({ state: 'detached' })
+      await measure.evaluate((observer) => observer.start())
+      await page
+        .getByRole('button', {
+          name: basename(workbench.projectDirectory),
+          exact: true
+        })
+        .click()
+      await image.waitFor()
+      const positions = await measure.evaluate((observer) => observer.finish())
+      expect(positions[0]).toBeGreaterThan(0)
+      expect(positions.length).toBeGreaterThan(1)
+      expect(Math.max(...positions) - Math.min(...positions)).toBeLessThan(0.5)
+    }
+    await measure.dispose()
   },
   electronLaunchTimeoutMs + electronScenarioTimeoutMs
 )

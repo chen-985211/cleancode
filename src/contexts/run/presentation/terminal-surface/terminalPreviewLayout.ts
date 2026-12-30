@@ -1,9 +1,17 @@
-import type { Terminal } from '@xterm/xterm'
+import type { IBuffer, Terminal } from '@xterm/xterm'
+
+type ImageSize = Pick<HTMLImageElement, 'naturalWidth' | 'naturalHeight'>
+
+export interface TerminalPreviewBookmark {
+  readonly bufferType: IBuffer['type']
+  readonly sizes: ReadonlyMap<number, ImageSize>
+  readonly manualOffset?: number
+}
 
 export interface InlinePicture {
   readonly row: number
-  readonly button: HTMLButtonElement
-  readonly image: HTMLImageElement
+  readonly button?: HTMLButtonElement
+  readonly image: ImageSize
 }
 
 type GridScreen = HTMLElement & { terminalGridY?: (localY: number) => number }
@@ -31,13 +39,21 @@ export class TerminalPreviewLayout {
     this.screen.addEventListener('wheel', this.wheel, { capture: true, passive: false })
   }
 
-  show(pictures: InlinePicture[], lastRow: number) {
+  get manualOffset() {
+    return this.following ? undefined : this.scrollOffset
+  }
+
+  show(pictures: InlinePicture[], lastRow: number, manualOffset?: number) {
     if (!pictures.length) {
       if (this.pictures.length) this.reset()
       return
     }
     const rows = this.screen.querySelector<HTMLElement>('.xterm-rows')
     if (!rows) return
+    if (manualOffset !== undefined) {
+      this.following = false
+      this.scrollOffset = manualOffset
+    }
     if (!this.pictures.length) {
       this.screen.terminalGridY = this.gridY
       for (const layer of this.screen.querySelectorAll(
@@ -47,7 +63,7 @@ export class TerminalPreviewLayout {
       }
     }
     for (const item of this.pictures) {
-      if (!pictures.some((p) => p.button === item.button)) item.button.remove()
+      if (item.button && !pictures.some((p) => p.button === item.button)) item.button.remove()
     }
     this.pictures = pictures
     this.lastRow = lastRow
@@ -74,9 +90,11 @@ export class TerminalPreviewLayout {
       )
       const top = (row + 1) * this.rowHeight + extra[row]! + 5
       extra[row]! += h + 10
-      button.style.height = h + 'px'
-      button.style.width = width + 'px'
-      if (!button.isConnected) this.screen.append(button)
+      if (button) {
+        button.style.height = h + 'px'
+        button.style.width = width + 'px'
+        if (!button.isConnected) this.screen.append(button)
+      }
       return top
     })
     let shift = 0
@@ -107,7 +125,7 @@ export class TerminalPreviewLayout {
       this.shift(row as HTMLElement, i)
     }
     this.pictures.forEach(({ button, row }, i) => {
-      button.style.top = positions[i]! + this.offsets[row]! + 'px'
+      if (button) button.style.top = positions[i]! + this.offsets[row]! + 'px'
     })
     this.alignOverlays()
   }
@@ -161,7 +179,7 @@ export class TerminalPreviewLayout {
   reset() {
     this.observer.disconnect()
     delete this.screen.terminalGridY
-    this.pictures.forEach((p) => p.button.remove())
+    this.pictures.forEach((p) => p.button?.remove())
     this.pictures = []
     this.offsets = []
     this.scrollOffset = this.overflow = 0

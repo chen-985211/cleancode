@@ -53,6 +53,7 @@ let sequence = 0
 let restoreCalls = 0
 let detachCalls = 0
 let hiddenLease: TerminalSurfaceLease | null = null
+let imageBarrier: Promise<boolean> | undefined
 const responses: string[] = []
 
 document.body.style.cssText = 'margin:24px;background:#202020;color:white;'
@@ -78,13 +79,13 @@ function readRowColors(host: HTMLElement): number[][] {
   })
 }
 
-function unmount(retainMounted = false): void {
+function unmount(mode: 'live' | 'park' | 'evict' = 'park'): void {
   if (!current) return
   const { lease, host, observer } = current
   previousElement = host.querySelector('.xterm')
   hiddenLease = lease
   if (
-    !retainMounted ||
+    mode !== 'live' ||
     !registry.retain(lease.viewId, {
       detach: async () => {
         detachCalls += 1
@@ -94,7 +95,7 @@ function unmount(retainMounted = false): void {
   ) {
     lease.surface.detach(host)
     // This fixture represents the successfully acknowledged detach boundary.
-    registry.release(lease.viewId, { retain: true })
+    registry.release(lease.viewId, { retain: mode !== 'evict' })
   }
   observer.disconnect()
   host.remove()
@@ -110,7 +111,7 @@ function mount(
     hot?: boolean
   } = {}
 ) {
-  unmount(options.hot)
+  unmount(options.hot ? 'live' : 'park')
   firstFrame = null
   hiddenBeforeReady = true
   const host = document.createElement('div')
@@ -136,6 +137,7 @@ function mount(
   lease.surface.attach({
     element: host,
     resume: lease.retained,
+    scrollBookmark: registry.scrollBookmark(scope),
     isResizeSuspended: false,
     onDimensionsChange: (value) => {
       dimensions = value
@@ -149,6 +151,7 @@ function mount(
             if (kind === 'image') {
               const requests = JSON.parse(host.dataset.imageRequests ?? '[]') as string[]
               host.dataset.imageRequests = JSON.stringify([...requests, rawTarget])
+              if (imageBarrier && !(await imageBarrier)) return null
             }
             if (kind === 'code')
               return {
@@ -244,6 +247,16 @@ async function restore(color: 'green' | 'blue' | 'unchanged') {
 
 const fixture = {
   mount,
+  holdImages() {
+    let release!: (allowed: boolean) => void
+    imageBarrier = new Promise<boolean>((resolve) => {
+      release = resolve
+    })
+    return (allowed = true) => {
+      imageBarrier = undefined
+      release(allowed)
+    }
+  },
   search(query: string) {
     if (query) current?.lease.surface.find(query, 'incremental')
     else current?.lease.surface.clearSearch()
@@ -280,7 +293,7 @@ const fixture = {
     current?.lease.surface.clearSearch()
   },
   unmount,
-  hide: () => unmount(true),
+  hide: () => unmount('live'),
   writeHidden: () => {
     if (!hiddenLease) throw new Error('Hide a mounted terminal first.')
     sequence += 1
