@@ -360,6 +360,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
       </SidebarPopover>
       <BranchWorkspaceForm
         id={id + '-branch-workspace-form'}
+        projectName={name}
         form={form}
         anchorName={tree ? undefined : anchorName}
         anchorSide="bottom"

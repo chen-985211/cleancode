@@ -145,3 +145,65 @@ it('matches fold hover surfaces and smoothly collapses sessions without shifting
   expect(await branch.boundingBox()).toEqual(before)
   expect(await card.getByRole('button', { name: /Agent/ }).count()).toBe(0)
 }, 30_000)
+
+it.each([
+  ['树状', 'dark'],
+  ['标签', 'light']
+] as const)(
+  'identifies the Worktree target without changing the active project and contains a long base in %s',
+  async (style, theme) => {
+    const page = await mount(style)
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme
+      const ref = 'refs/remotes/origin/' + 'very-long-feature-'.repeat(6) + 'base'
+      window.cleancode!.listWorkspaceBaseBranches = async () => ({
+        branches: [ref, 'refs/heads/main'],
+        defaultBranch: ref
+      })
+    }, theme)
+    const projects = page.locator('#sidebar-projects')
+    const trigger = projects
+      .locator(style === '树状' ? '.project-card__select' : '.project-switch__button')
+      .nth(1)
+    await trigger.click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '新建Worktree…', exact: true }).click()
+    const form = page.getByRole('dialog', { name: '新建分支工作区' })
+    await form.and(page.locator('[data-branch-workspace-spring-state="open"]')).waitFor()
+    expect(
+      await form.evaluate((dialog) => {
+        const id = dialog.getAttribute('aria-describedby')
+        return id && document.getElementById(id)?.textContent
+      })
+    ).toBe('Project 1')
+    const input = form.getByLabel('分支名称')
+    expect(await input.evaluate((field) => field === document.activeElement)).toBe(true)
+    const create = form.getByRole('button', { name: '创建 Worktree' })
+    expect(await create.isDisabled()).toBe(true)
+    await input.fill('feat/remember-agents')
+    expect(await create.isEnabled()).toBe(true)
+    const bounds = await form.boundingBox()
+    const header = await page.locator('.project-sidebar__section-header').boundingBox()
+    expect(bounds!.x).toBeCloseTo(header!.x, 0)
+    expect(Math.abs(bounds!.width - header!.width)).toBeLessThanOrEqual(1)
+    expect(await form.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await form.locator('[aria-haspopup="menu"]').click()
+    const bases = page.locator('.branch-workspace-base-menu')
+    await bases.and(page.locator('[data-surface-motion-state="open"]')).waitFor()
+    const menu = await bases.boundingBox()
+    expect(menu!.x).toBeGreaterThanOrEqual(bounds!.x)
+    expect(menu!.x + menu!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)
+    expect(
+      await bases
+        .getByText(/very-long-feature/)
+        .evaluate((name) => name.scrollWidth <= name.clientWidth)
+    ).toBe(true)
+    await bases.getByText('main', { exact: true }).click()
+    await form.getByText('main', { exact: true }).waitFor()
+    await page.keyboard.press('Escape')
+    await form.waitFor({ state: 'hidden' })
+    expect(
+      await projects.locator('[data-project-entry][data-current]').first().textContent()
+    ).toContain('Project 0')
+  },
+  30_000
+)
