@@ -128,10 +128,9 @@ describe('application preferences in the desktop runtime', () => {
         await page.screenshot({ path: 'test-results/settings/' + name + '.png', scale: 'css' })
       }
       const gear = button('设置')
-      const star = button('收藏模板')
       const settingsBounds = (await gear.boundingBox())!
       const task = (await button('任务').locator('svg').boundingBox())!
-      const favoritesBounds = (await star.boundingBox())!
+      const favoritesBounds = (await button('收藏模板').boundingBox())!
       const bar = (await page.locator('.app-shell__statusbar').boundingBox())!
       expect(settingsBounds.x + settingsBounds.width / 2).toBeCloseTo(task.x + task.width / 2)
       expect(settingsBounds.y + settingsBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
@@ -152,6 +151,7 @@ describe('application preferences in the desktop runtime', () => {
       const expand = button('展开侧边栏')
       expect(await expand.evaluate((el) => el === document.activeElement)).toBe(true)
       await expand.click()
+      await page.locator('#project-sidebar [data-project-sidebar-motion-state=expanded]').waitFor()
       await button('添加项目').click()
       await page.locator('.project-switch__button[aria-pressed="true"]').waitFor()
       const wide = { width: 1052, height: 828 }
