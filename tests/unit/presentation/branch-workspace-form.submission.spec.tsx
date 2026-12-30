@@ -44,7 +44,7 @@ it.each(['todo', 'sidebar'])(
         />
       )
       fireEvent.contextMenu(screen.getByRole('button', { name: /alpha-project.*切换项目/ }))
-      fireEvent.click(screen.getByRole('menuitem', { name: /新建工作区/ }))
+      fireEvent.click(screen.getByRole('menuitem', { name: '新建Worktree…' }))
       fireEvent.change(screen.getByLabelText('分支名称'), { target: { value: branch } })
     }
 

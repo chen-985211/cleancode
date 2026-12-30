@@ -412,7 +412,7 @@ describe('sidebar project and session views', () => {
   it('right-clicks the dropdown to remove only after confirmation, and routes workspace creation to the clicked tab', async () => {
     const { props } = setup()
     fireEvent.contextMenu(button(longName))
-    fireEvent.click(menuItem(/新建工作区/))
+    fireEvent.click(menuItem('新建Worktree…'))
     const field = await screen.findByRole('textbox', { name: '分支名称' })
     expect(field).toHaveFocus()
     expect(field.closest('[data-anchored]')).toHaveAttribute('data-side', 'bottom')

@@ -224,7 +224,7 @@ export const zhCNProjectMessages = {
   'sidebar.recent': '最近使用',
   'sidebar.otherProjects': '其他项目',
   'sidebar.projectMenu': '{projectName} 的项目操作',
-  'sidebar.createWorkspace': '新建工作区…',
+  'sidebar.createWorkspace': '新建Worktree…',
   'sidebar.pin': '置顶',
   'sidebar.unpin': '取消置顶',
   'sidebar.removeProjectFromList': '从列表移除…',

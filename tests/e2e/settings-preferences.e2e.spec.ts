@@ -677,7 +677,7 @@ describe('application preferences in the desktop runtime', () => {
       expect(await solidCanvasColor(canvas)).toBe(highDark)
       await page.screenshot({ path: 'test-results/settings/workbench-dark.png', scale: 'css' })
       await page.locator('.project-switch__button').click({ button: 'right' })
-      await page.getByRole('menuitem', { name: '新建工作区…' }).click()
+      await page.getByRole('menuitem', { name: '新建Worktree…', exact: true }).click()
       const input = page.getByLabel('分支名称', { exact: true })
       await pollUntilState({
         description: 'prefilled branch name',

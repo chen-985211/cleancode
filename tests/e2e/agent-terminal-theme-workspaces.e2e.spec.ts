@@ -101,7 +101,7 @@ describe('Agent terminal theme across workspaces e2e', () => {
       await selectProjectStyle(page, '下拉框')
       const project = page.locator('.project-switch__button')
       await project.click({ button: 'right' })
-      await page.getByRole('menuitem', { name: '新建工作区…' }).click()
+      await page.getByRole('menuitem', { name: '新建Worktree…', exact: true }).click()
       const form = page.getByRole('dialog', { name: '新建分支工作区' })
       await form.getByLabel('分支名称').fill(featureBranchName)
       await form.getByRole('button', { name: '创建 Worktree' }).click()

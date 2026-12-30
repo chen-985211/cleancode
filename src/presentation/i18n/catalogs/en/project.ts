@@ -234,7 +234,7 @@ export const enProjectMessages = {
   'sidebar.recent': 'Recent',
   'sidebar.otherProjects': 'Other projects',
   'sidebar.projectMenu': 'Project actions for {projectName}',
-  'sidebar.createWorkspace': 'New workspace…',
+  'sidebar.createWorkspace': 'New worktree…',
   'sidebar.pin': 'Pin',
   'sidebar.unpin': 'Unpin',
   'sidebar.removeProjectFromList': 'Remove from list…',
