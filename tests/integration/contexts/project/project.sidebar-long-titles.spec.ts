@@ -84,28 +84,55 @@ it.each([
         await sidebar.getByRole('radio', { name: english ? 'Sessions' : '会话' }).click()
       const session = list.locator('.sidebar-session').filter({ hasText: sessionTitle })
       await session.hover()
-      const tip = page.getByRole('tooltip').filter({ hasText: sessionTitle })
-      await tip.waitFor()
-      const surface = page.locator('.cc-tooltip-content').filter({ has: tip })
-      const bounds = await surface.evaluate(async (el) => {
-        await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
-        const box = el.getBoundingClientRect()
-        return { left: box.left, right: box.right }
-      })
-      expect(bounds.left).toBeGreaterThanOrEqual(right)
-      expect(bounds.right).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth))
-      if (list !== projects) expect(await tip.textContent()).toContain(branch)
       expect(await session.evaluate((el) => el.clientHeight)).toBe(30)
       expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
       const clipped = await checkTitle(session.getByText(sessionTitle, { exact: true }))
       if (style !== 'dropdown') expect(clipped).toBe(true)
       expect(await checkTitle(list.getByText(shortTitle, { exact: true }))).toBe(false)
+      const tip = page.getByRole('tooltip')
+      if (list === projects) {
+        await list.locator('.sidebar-session').filter({ hasText: shortTitle }).focus()
+        await page.keyboard.press('Tab')
+        await session.and(page.locator(':focus')).waitFor()
+        expect(await session.getAttribute('aria-describedby')).toBeNull()
+        expect(await tip.count()).toBe(0)
+        continue
+      }
+      await tip.waitFor()
+      expect(await tip.textContent()).toBe(query.get('projectName') + ' / ' + branch)
+      const surface = page.locator('.cc-tooltip-content').filter({ has: tip })
+      const bounds = await surface.evaluate(async (el) => {
+        await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+        const box = el.getBoundingClientRect()
+        return { left: box.left, right: box.right, bottom: box.bottom }
+      })
+      expect(bounds.bottom).toBeLessThanOrEqual((await session.boundingBox())!.y)
+      expect(bounds.left).toBeGreaterThanOrEqual(0)
+      expect(bounds.right).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth))
       await page.keyboard.press('Escape')
       await tip.waitFor({ state: 'hidden' })
     }
   },
   30_000
 )
+
+it('moves the shared hint between identically named sessions in different projects', async () => {
+  const { page, baseUrl } = host
+  const query = new URLSearchParams({ projects: '2', sessions: '1', sessionTitle: 'Same title' })
+  await page.goto(baseUrl + 'tests/fixtures/presentation/applicationUpdate.html?' + query)
+  await page.getByRole('radio', { name: '会话' }).click()
+  const list = page.locator('#sidebar-sessions')
+  const tip = page.getByRole('tooltip')
+  for (const project of ['Project 0', 'Project 1', 'Project 0']) {
+    const detail = project + ' / main'
+    const row = list.getByRole('button', { name: 'Same title · ' + detail, exact: true })
+    await row.hover()
+    await row.and(page.locator('[aria-describedby]')).waitFor()
+    expect(await tip.textContent()).toBe(detail)
+  }
+  await page.mouse.move(500, 220)
+  await tip.waitFor({ state: 'hidden' })
+}, 30_000)
 
 it('keeps the linked branch badge between the workspace title and the more button', async () => {
   const { page, baseUrl } = host

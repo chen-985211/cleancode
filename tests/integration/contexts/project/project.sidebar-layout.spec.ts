@@ -473,6 +473,7 @@ it.each(['light', 'dark'] as const)(
     await row.hover()
     const tip = page.getByRole('tooltip')
     await tip.filter({ hasText: 'Project 0 / main' }).waitFor()
+    expect(await tip.textContent()).toBe('Project 0 / main')
     await page.locator('.cc-tooltip-content').evaluate(async (el) => {
       await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
     })
@@ -486,8 +487,8 @@ it.each(['light', 'dark'] as const)(
     await tip.waitFor({ state: 'hidden' })
     await row.focus()
     await page.keyboard.press('Tab')
-    await tip.filter({ hasText: 'Agent 1.2' }).waitFor()
-    expect(await tip.textContent()).toContain('Project 0 / main')
+    await tip.waitFor()
+    expect(await tip.textContent()).toBe('Project 0 / main')
     await page.keyboard.press('Escape')
     await tip.waitFor({ state: 'hidden' })
     expect(await list.locator(':focus').textContent()).toBe('Agent 1.2')

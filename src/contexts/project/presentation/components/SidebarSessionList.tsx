@@ -27,20 +27,20 @@ interface SessionLinksProps {
   tasksOpen?: boolean
 }
 
-// Share a single tooltip per list. Only the live trigger receives its anchor ref
-// and description. Each row remains a native tab stop, even far off screen.
+// Only the active history row anchors the shared workspace hint. In the project
+// tree the enclosing workspace already supplies that context.
 function SessionButtons({
   rows,
   onReselect,
   tasksOpen,
-  activeIndex,
+  activeIndex = -1,
   activate,
   ref,
   ...trigger
 }: SessionLinksProps &
   ComponentPropsWithRef<'button'> & {
-    activeIndex: number
-    activate: (key: string) => void
+    activeIndex?: number
+    activate?: (key: string) => void
   }) {
   const events = useRef(trigger)
   useLayoutEffect(() => {
@@ -57,15 +57,27 @@ function SessionButtons({
           aria-description={item.providerName}
           aria-current={(item.current && !tasksOpen) || undefined}
           onFocus={(event) => {
-            activate(item.key)
+            activate?.(item.key)
             events.current.onFocus?.(event)
           }}
           onBlur={(event) => events.current.onBlur?.(event)}
           onPointerMove={(event) => {
-            if (!event.buttons && event.pointerType !== 'touch') activate(item.key)
+            if (!event.buttons && event.pointerType !== 'touch') activate?.(item.key)
             events.current.onPointerMove?.(event)
           }}
-          onPointerLeave={(event) => events.current.onPointerLeave?.(event)}
+          onPointerLeave={(event) => {
+            // Moving directly to a sibling retargets the open hint. Closing and
+            // reopening the same trigger in one pointer event loses the open.
+            const next = event.relatedTarget
+            if (
+              events.current['aria-describedby'] &&
+              next instanceof Element &&
+              next.closest('.sidebar-session')?.parentElement === event.currentTarget.parentElement
+            ) {
+              return
+            }
+            events.current.onPointerLeave?.(event)
+          }}
           onPointerDown={(event) => events.current.onPointerDown?.(event)}
           onClick={(event) => {
             events.current.onClick?.(event)
@@ -96,20 +108,16 @@ function SessionButtons({
   return displayed
 }
 
-function SessionLinks(props: SessionLinksProps) {
+function HistorySessionLinks(props: SessionLinksProps) {
   const [activeKey, activate] = useState<string>()
   const activeIndex = props.rows.findIndex(({ item }) => item.key === activeKey)
   const row = props.rows[activeIndex]
   return (
     <TooltipLabel
       disabled={!!activeKey && !row}
-      side="right"
-      content={
-        <>
-          {row?.item.name}
-          {row?.detail && <span className="sidebar-session-tip__scope">{row.detail}</span>}
-        </>
-      }
+      side="top"
+      className="sidebar-session-tip"
+      content={row?.detail}
     >
       <SessionButtons {...props} activeIndex={activeIndex} activate={activate} />
     </TooltipLabel>
@@ -140,7 +148,7 @@ const HistoryLinks = memo(function HistoryLinks({
         : workspace.displayName)
     rows.push({ item, detail: project.name + ' / ' + branch })
   }
-  return <SessionLinks {...props} rows={rows} />
+  return <HistorySessionLinks {...props} rows={rows} />
 })
 
 export const WorkspaceSessions = memo(function WorkspaceSessions({
@@ -165,7 +173,7 @@ export const WorkspaceSessions = memo(function WorkspaceSessions({
       <div className="project-card__disclosure-content">
         <div className="workspace-sessions">
           {items.length > 0 && (
-            <SessionLinks rows={items.map((item) => ({ item }))} tasksOpen={tasksOpen} />
+            <SessionButtons rows={items.map((item) => ({ item }))} tasksOpen={tasksOpen} />
           )}
         </div>
       </div>

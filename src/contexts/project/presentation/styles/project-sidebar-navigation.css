@@ -285,12 +285,8 @@
   contain-intrinsic-block-size: auto var(--session-row-height);
 }
 
-.sidebar-session-tip__scope {
-  display: block;
-  margin-top: 2px;
-  font-size: 11.5px;
-  font-weight: 400;
-  color: color-mix(in srgb, var(--cc-tooltip-foreground) 78%, transparent);
+.cc-tooltip-content.sidebar-session-tip {
+  max-width: min(320px, calc(100vw - 24px));
 }
 
 .sidebar-history .sidebar-session:hover,
