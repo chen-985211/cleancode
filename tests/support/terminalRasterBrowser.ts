@@ -102,7 +102,8 @@ export function renderTerminalRasterFixture(
     const preparedAt = performance.now()
     let renderedAt = preparedAt
     await new Promise<void>((resolve) => {
-      const subscription = terminal.onRender(() => {
+      const subscription = terminal.onRender(({ start, end }) => {
+        if (start !== 0 || end !== terminal.rows - 1) return
         subscription.dispose()
         renderedAt = performance.now()
         requestAnimationFrame(() => resolve())
@@ -114,8 +115,20 @@ export function renderTerminalRasterFixture(
       candidate.getContext('webgl2')
     )!
     const gl = canvas.getContext('webgl2')!
-    const pixels = new Uint8Array(canvas.width * canvas.height * 4)
-    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    const readBitmap = (scale: number) => {
+      const { width, height } = canvas
+      const bitmap = new Uint8Array(width * height * 4)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bitmap)
+      const location = `${entry}/${font}/${theme} @${devicePixelRatio}x, scale ${scale}, ${width}x${height}`
+      if (gl.isContextLost()) throw new Error(`WebGL context lost at ${location}`)
+      const error = gl.getError()
+      if (error !== gl.NO_ERROR) throw new Error(`WebGL error ${error} at ${location}`)
+      // The bottom-left cell is an opaque space in both themes. A cleared
+      // framebuffer would otherwise look like black ink on the light theme.
+      if (bitmap[3] === 0) throw new Error(`Unexpected transparent background at ${location}`)
+      return bitmap
+    }
+    const pixels = readBitmap(rasterScale)
     const pixelsReadAt = performance.now()
     // These scanlines pass through solid foreground, including the mascot's
     // forehead. Changing only cell backgrounds must not punch holes in it.
@@ -156,7 +169,7 @@ export function renderTerminalRasterFixture(
           const pixel = ((canvas.height - 1 - y) * canvas.width + left + x) * 4
           const red = pixels[pixel]!
           glyph.push(red)
-          if (theme === 'light' ? red < 200 : red > 100) hasInk = true
+          if (pixels[pixel + 3]! > 0 && (theme === 'light' ? red < 200 : red > 100)) hasInk = true
         }
       }
       glyphs.add(glyph.join(','))
@@ -183,8 +196,7 @@ export function renderTerminalRasterFixture(
     // before yielding to another frame, when Chromium can present the bitmap.
     const rasterTransitions = [rasterScale === 1 ? 1.6 : 1, rasterScale].map((scale) => {
       addon.setRasterScale(scale)
-      const frame = new Uint8Array(canvas.width * canvas.height * 4)
-      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, frame)
+      const frame = readBitmap(scale)
       let inkPixels = 0
       for (let index = 0; index < frame.length; index += 4) {
         if (
