@@ -3,15 +3,35 @@ import { pollUntilState } from './e2ePolling'
 
 type WindowSize = { readonly width: number; readonly height: number }
 
+function lostEvaluation(error: unknown) {
+  return error instanceof Error && error.message.includes('Execution context was destroyed')
+}
+
+// Read only the running process. The caller still verifies the first path
+// returned against its expected build, before creating any benchmark data.
+export function readElectronAppPath(app: ElectronApplication) {
+  return pollUntilState({
+    description: 'Electron application path at startup',
+    observe: async () => {
+      try {
+        return await app.evaluate(({ app }) => app.getAppPath())
+      } catch (error) {
+        if (!lostEvaluation(error)) throw error
+        return ''
+      }
+    },
+    accept: (path) => path.length > 0,
+    timeoutMs: 5000
+  })
+}
+
 async function resizeOnce(resize: () => Promise<void>) {
   try {
     await resize()
   } catch (error) {
     // Windows can lose the evaluation response while resizing. Do not repeat
     // the mutation: require its native postcondition before proceeding.
-    if (!(error instanceof Error) || !error.message.includes('Execution context was destroyed')) {
-      throw error
-    }
+    if (!lostEvaluation(error)) throw error
   }
 }
 

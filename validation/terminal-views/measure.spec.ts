@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MemoryPressure } from '../../src/platform/ipc/memoryPressure'
 import { execGit } from '../../tests/support/e2eGitProject'
 import { assertPrebuiltE2eApplication } from '../../tests/support/e2eGlobalSetup'
-import { setElectronContentSize } from '../../tests/support/e2eWindow'
+import { readElectronAppPath, setElectronContentSize } from '../../tests/support/e2eWindow'
 import { teardownE2eScenario, type E2eScenarioResources } from '../../tests/support/e2eWorkbench'
 import {
   createCodexAgent,
@@ -245,7 +245,7 @@ for (const [index, [fixture, counts]] of Object.entries(fixtures).entries()) {
           )
           vi.restoreAllMocks()
           const app = resources.electronApp!
-          const actual = await app.evaluate(({ app }) => app.getAppPath())
+          const actual = await readElectronAppPath(app)
           expect(await realpath(actual)).toBe(await realpath(root))
           await setElectronContentSize(app, { width: 1580, height: 930 })
           const metadata = await app.evaluate(({ BrowserWindow, screen }) => {

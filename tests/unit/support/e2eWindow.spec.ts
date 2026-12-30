@@ -1,12 +1,47 @@
 import type { ElectronApplication } from 'playwright'
 import {
+  readElectronAppPath,
   setElectronContentSize,
   setElectronWindowSize,
   waitForElectronWindowSize
 } from '../../support/e2eWindow'
 
-describe('native Electron window sizing', () => {
+describe('native Electron window setup', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('reads the actual application path after losing a startup response', async () => {
+    vi.useFakeTimers()
+    const getAppPath = vi.fn(() => '/build/actual')
+    const evaluate = vi
+      .fn(async (action) => action({ app: { getAppPath } }))
+      .mockRejectedValueOnce(new Error('Execution context was destroyed'))
+    const result = readElectronAppPath({ evaluate } as unknown as ElectronApplication)
+    await Promise.all([
+      expect(result).resolves.toBe('/build/actual'),
+      vi.advanceTimersByTimeAsync(5000)
+    ])
+    expect(evaluate).toHaveBeenCalledTimes(2)
+    expect(getAppPath).toHaveBeenCalledOnce()
+  })
+
+  it('fails setup if the application context never returns', async () => {
+    vi.useFakeTimers()
+    const evaluate = vi.fn().mockRejectedValue(new Error('Execution context was destroyed'))
+    const result = readElectronAppPath({ evaluate } as unknown as ElectronApplication)
+    await Promise.all([
+      expect(result).rejects.toThrow('application path'),
+      vi.advanceTimersByTimeAsync(5000)
+    ])
+  })
+
+  it('does not retry unrelated application errors', async () => {
+    const error = new Error('Electron process exited')
+    const evaluate = vi.fn().mockRejectedValue(error)
+    await expect(readElectronAppPath({ evaluate } as unknown as ElectronApplication)).rejects.toBe(
+      error
+    )
+    expect(evaluate).toHaveBeenCalledOnce()
+  })
 
   it('observes the restored window across startup without setting its size', async () => {
     vi.useFakeTimers()
