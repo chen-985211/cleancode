@@ -41,6 +41,7 @@ function matches(current: LiveBinding, identity: AgentTerminalViewIdentity): boo
 export class AgentSessionBindingStore {
   private readonly bindings = new Map<string, LiveBinding>()
 
+  private listedTitles: ReadonlyMap<string, string | undefined> = new Map()
   private readonly titleListeners = new Set<() => void>()
   private titles = new Map<string, { providerId: string; title?: string }>()
   readonly getTitles = (): ReadonlyMap<string, { providerId: string; title?: string }> =>
@@ -48,6 +49,24 @@ export class AgentSessionBindingStore {
   readonly subscribeTitles = (notify: () => void) => {
     this.titleListeners.add(notify)
     return () => this.titleListeners.delete(notify)
+  }
+
+  // A stopped terminal has no live binding, but its last title (including a
+  // clear on /resume) is newer than the workbench snapshot that launched it.
+  retainListedTitles(listed: ReadonlyMap<string, string | undefined>): void {
+    const previous = this.listedTitles
+    this.listedTitles = listed
+    let next: typeof this.titles | undefined
+    for (const key of this.titles.keys()) {
+      if (this.bindings.has(key) || (listed.has(key) && listed.get(key) === previous.get(key)))
+        continue
+      next ??= new Map(this.titles)
+      next.delete(key)
+    }
+    if (next) {
+      this.titles = next
+      for (const notify of this.titleListeners) notify()
+    }
   }
 
   private publishTitle(key: string, current?: AgentSessionSnapshot): void {
@@ -117,7 +136,7 @@ export class AgentSessionBindingStore {
     )
       return
     this.bindings.delete(binding.workspaceKey)
-    this.publishTitle(binding.workspaceKey)
+    if (!this.listedTitles.has(binding.workspaceKey)) this.publishTitle(binding.workspaceKey)
     this.surfaces.forget(current.identity)
   }
 
@@ -128,8 +147,11 @@ export class AgentSessionBindingStore {
       if (session === binding.session) continue
       // Only an attached console can establish a binding for a new terminal generation.
       const identity = liveIdentity(session)
-      if (!identity || !matches(binding, identity)) this.invalidate(binding)
-      else {
+      if (!identity || !matches(binding, identity)) {
+        if (this.listedTitles.has(binding.workspaceKey))
+          this.publishTitle(binding.workspaceKey, session)
+        this.invalidate(binding)
+      } else {
         this.bindings.set(binding.workspaceKey, { ...binding, session })
         this.publishTitle(binding.workspaceKey, session)
       }

@@ -1,6 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { createDeferred } from '../../fixtures/deferred'
-import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
+import { AgentSessionBindingStore } from '../../../src/presentation/app-shell/coordinators/agentSessionBindingStore'
+import { AgentSessionBindingContext } from '../../../src/presentation/app-shell/coordinators/agentSessionBindingContext'
+import {
+  createAgentSessionSnapshot,
+  createWorkbenchSnapshot
+} from '../../fixtures/presentation/appShellFixtures'
 import { useSidebarSessions } from '../../../src/presentation/app-shell/shell/project-sidebar/useSidebarSessions'
 
 const fixture = createWorkbenchSnapshot('/tmp/app', 'app', { gitBranch: 'main' })
@@ -59,6 +64,65 @@ describe('sidebar session projection', () => {
     expect(result.current.items[0]!.name).toBe('手动名称')
     expect(read).toHaveBeenCalledOnce()
   })
+
+  it.each(['切换后的新标题', undefined])(
+    'keeps the last observed conversation after terminal exit without resurrecting older metadata (%s)',
+    (title) => {
+      const store = new AgentSessionBindingStore({ forget: vi.fn() })
+      const agent = { ...active.agents[0]!, name: '手动名称', conversationTitle: '旧会话' }
+      const workbench = { ...fixture, agents: [agent] }
+      const { result, rerender } = renderHook(
+        (current: typeof fixture) => useSidebarSessions([current], current, null),
+        {
+          initialProps: workbench as typeof fixture,
+          wrapper: ({ children }) => (
+            <AgentSessionBindingContext.Provider value={store}>
+              {children}
+            </AgentSessionBindingContext.Provider>
+          )
+        }
+      )
+      const workspaceKey = result.current.items[0]!.key
+      const session = createAgentSessionSnapshot({ projectId, agentId: agent.agentId })
+      const identity = {
+        blockId: agent.agentId,
+        owner: { kind: 'agent' as const, id: agent.agentId },
+        workspaceId: session.workspaceId,
+        projectId,
+        sessionId: 'pty',
+        generation: 1,
+        runId: 'run'
+      }
+      const runtime = {
+        ...session.runtime,
+        binding: { status: 'persisted' as const, title },
+        terminal: { ...session.runtime.terminal, viewIdentity: identity }
+      }
+      act(() =>
+        store.remember({ session: { ...session, runtime }, workspaceKey, agentName: agent.name })
+      )
+      expect(result.current.items[0]!.name).toBe(title ?? agent.name)
+      act(() =>
+        store.accept({
+          sessionId: session.sessionId,
+          agentId: agent.agentId,
+          runtime: {
+            ...runtime,
+            revision: 2,
+            terminal: { ...runtime.terminal, status: 'exited', viewIdentity: null }
+          }
+        })
+      )
+      expect(store.read(workspaceKey, agent)).toBeNull()
+      expect(result.current.items[0]!.name).toBe(title ?? agent.name)
+      rerender({ ...fixture, agents: [{ ...agent, conversationTitle: '重新读取的标题' }] })
+      expect(result.current.items[0]!.name).toBe('重新读取的标题')
+      rerender({ ...fixture, agents: [] })
+      expect(store.getTitles().has(workspaceKey)).toBe(false)
+      rerender(workbench)
+      expect(result.current.items[0]!.name).toBe('旧会话')
+    }
+  )
 
   it('reuses unchanged lists across canvas updates and unselected project switches', () => {
     const readName = vi.fn(() => 'First')

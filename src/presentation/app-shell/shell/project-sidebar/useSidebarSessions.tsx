@@ -1,4 +1,11 @@
-import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import type {
   AgentNavigationEntry,
   AgentNavigationScope
@@ -155,34 +162,45 @@ export function useSidebarSessions(
   // When no Agent is selected the active canvas does not affect this list.
   const currentProjectId = selectedAgentId ? current?.project.id : undefined
   const currentWorkspaceId = selectedAgentId ? current?.graph.workspaceId : undefined
+  const targets = useMemo(
+    () =>
+      rows.map((row) => {
+        const { projectId, workspaceId, agentId: objectId } = row
+        const target = { projectId, workspaceId, objectId, objectKind: 'agent' as const }
+        return { row, target, key: createCanvasObjectIdentityKey(target) }
+      }),
+    [rows]
+  )
+  useLayoutEffect(() => {
+    bindings?.retainListedTitles(
+      new Map(targets.map(({ key, row }) => [key, row.conversationTitle]))
+    )
+  }, [bindings, targets])
   const items = useMemo(() => {
     const providers = new Map(
       catalog.status === 'ready' ? catalog.providers.map((p) => [p.id, p]) : []
     )
-    return rows.map(
-      ({ projectId, workspaceId, agentId, name, conversationTitle, providerId, order }) => {
-        const provider = providers.get(providerId)
-        const target = { projectId, workspaceId, objectId: agentId, objectKind: 'agent' as const }
-        const key = createCanvasObjectIdentityKey(target)
-        const live = titles?.get(key)
-        const title = live?.providerId === providerId ? live.title : conversationTitle
-        return {
-          key,
-          projectId,
-          workspaceId,
-          name: title || name,
-          order,
-          providerName: provider?.displayName ?? formatProviderDisplayName(providerId),
-          icon: <AgentProviderIcon icon={provider?.icon ?? null} />,
-          current:
-            currentProjectId === projectId &&
-            currentWorkspaceId === workspaceId &&
-            selectedAgentId === agentId,
-          open: () => navigate?.({ target })
-        }
+    return targets.map(({ row, target, key }) => {
+      const { projectId, workspaceId, agentId, name, conversationTitle, providerId, order } = row
+      const provider = providers.get(providerId)
+      const live = titles?.get(key)
+      const title = live?.providerId === providerId ? live.title : conversationTitle
+      return {
+        key,
+        projectId,
+        workspaceId,
+        name: title || name,
+        order,
+        providerName: provider?.displayName ?? formatProviderDisplayName(providerId),
+        icon: <AgentProviderIcon icon={provider?.icon ?? null} />,
+        current:
+          currentProjectId === projectId &&
+          currentWorkspaceId === workspaceId &&
+          selectedAgentId === agentId,
+        open: () => navigate?.({ target })
       }
-    )
-  }, [catalog, currentProjectId, currentWorkspaceId, navigate, rows, selectedAgentId, titles])
+    })
+  }, [catalog, currentProjectId, currentWorkspaceId, navigate, targets, selectedAgentId, titles])
   return {
     items,
     loading: !!query && result?.query !== query,
