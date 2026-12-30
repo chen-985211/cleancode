@@ -112,11 +112,18 @@ describe('application update Electron UI', () => {
         await page.goto(fixtureUrl + '&about')
         await page.locator('.application-update-footer').waitFor()
         await selectProjectStyle(page, theme === 'dark' ? 'Tree' : '树状')
+        await page.locator('#sidebar-projects[data-style-enter]').waitFor({ state: 'detached' })
         const gear = page.getByRole('button', {
           name: theme === 'dark' ? 'Settings' : '设置',
           exact: true
         })
         const gearBounds = (await gear.boundingBox())!
+        expect(gearBounds).toMatchObject({ width: 32, height: 32 })
+        const gearGlyph = (await gear.locator('svg').boundingBox())!
+        expect(gearGlyph).toMatchObject({ width: 16, height: 16 })
+        expect(gearGlyph.x - gearBounds.x).toBe(8)
+        expect(gearGlyph.y - gearBounds.y).toBe(8)
+        expect(await gear.evaluate((button) => button.clientWidth)).toBe(24)
         const row = page.locator('.project-sidebar-footer')
         const rowBounds = (await row.boundingBox())!
         const centerY = gearBounds.y + gearBounds.height / 2

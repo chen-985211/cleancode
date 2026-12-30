@@ -22,9 +22,9 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  /* Match the 26px update button while retaining the full 32px hit area. */
-  border-width: 3px;
-  border-radius: calc(7px * var(--cc-corner-radius-scale) + 3px);
+  /* Compact 24px highlight inside the full 32px hit area. */
+  border-width: 4px;
+  border-radius: calc(7px * var(--cc-corner-radius-scale) + 4px);
   corner-shape: var(--cc-corner-shape);
   background-clip: padding-box;
   color: var(--cc-sidebar-foreground);
