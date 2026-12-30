@@ -1,6 +1,7 @@
 import { memo, type Ref } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
+import { useProjectDisclosureMotion } from '../motion/useProjectDisclosureMotion'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 
@@ -39,16 +40,30 @@ function SessionLink({
 
 export const WorkspaceSessions = memo(function WorkspaceSessions({
   items,
-  tasksOpen
+  expanded,
+  tasksOpen,
+  onLayoutChange
 }: {
   items: readonly SidebarSession[]
+  expanded: boolean
   tasksOpen?: boolean
+  onLayoutChange: () => void
 }) {
+  const disclosure = useProjectDisclosureMotion(expanded, onLayoutChange)
   return (
-    <div className="workspace-sessions">
-      {items.map((item) => (
-        <SessionLink key={item.key} item={item} tasksOpen={tasksOpen} />
-      ))}
+    <div
+      ref={disclosure}
+      className="workspace-sessions-disclosure"
+      aria-hidden={!expanded}
+      inert={!expanded || undefined}
+    >
+      <div className="project-card__disclosure-content">
+        <div className="workspace-sessions">
+          {items.map((item) => (
+            <SessionLink key={item.key} item={item} tasksOpen={tasksOpen} />
+          ))}
+        </div>
+      </div>
     </div>
   )
 })

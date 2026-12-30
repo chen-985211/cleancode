@@ -336,7 +336,7 @@
 }
 
 .project-card__header .icon-button:hover:not(:disabled),
-.project-card__fold:hover {
+:is(.project-card__fold, .workspace-row__fold):hover {
   border-color: transparent;
   background: var(--cc-sidebar-action-hover);
   color: var(--cc-foreground);
@@ -382,7 +382,8 @@
   box-shadow: 0 0 0 2px var(--cc-chrome);
 }
 
-.project-card__fold {
+.project-card__fold,
+.workspace-row__fold {
   display: grid;
   width: 33px;
   height: 30px;
@@ -425,7 +426,8 @@
   background: var(--cc-success);
 }
 
-.project-card__disclosure {
+.project-card__disclosure,
+.workspace-sessions-disclosure {
   display: grid;
   grid-template-rows: var(--project-disclosure-rows, 1fr);
   opacity: var(--project-disclosure-progress, 1);
@@ -439,7 +441,11 @@
   min-height: 0;
 }
 
-.project-card:not([data-project-disclosure-state='open']) .project-card__disclosure-content {
+.project-card:not([data-project-disclosure-state='open'])
+  > .project-card__disclosure
+  > .project-card__disclosure-content,
+.workspace-sessions-disclosure:not([data-project-disclosure-state='open'])
+  > .project-card__disclosure-content {
   overflow: hidden;
 }
 
@@ -450,6 +456,14 @@
   min-height: 0;
   padding: 1px 0 0;
   isolation: isolate;
+}
+
+.workspace-sessions-disclosure[data-project-disclosure-state='closed'] {
+  visibility: hidden;
+}
+
+.workspace-list,
+.workspace-sessions {
   transform: translateY(calc(-6px * (1 - var(--project-disclosure-progress, 1))));
 }
 
@@ -525,24 +539,11 @@
    when Agents load and the branch changes from a passive glyph to a control. */
 .workspace-row__fold {
   position: absolute;
-  inset-inline-start: 4px;
+  inset-inline-start: 0;
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  background: transparent;
   color: inherit;
-}
-
-.workspace-row__fold:is(:hover, :focus-visible) {
-  background: var(--cc-sidebar-action-hover);
-  color: var(--cc-sidebar-selection-foreground);
 }
 
 .workspace-row__fold[aria-expanded='false'] .workspace-row__branch {

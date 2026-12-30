@@ -18,13 +18,14 @@ beforeAll(() => assertElectronRunsInBackground(host.application))
 async function mountSidebar(
   projects: number,
   style: '树状' | '标签' = '树状',
-  theme: 'light' | 'dark' = 'light'
+  theme: 'light' | 'dark' = 'light',
+  sessions = 0
 ) {
   await setElectronContentSize(host.application, { width: 1100, height: 640 })
   await host.page.emulateMedia({ colorScheme: theme })
   await host.page.goto(
     host.baseUrl +
-      `tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=${projects}&theme=${theme}`
+      `tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=${projects}&theme=${theme}&sessions=${sessions}`
   )
   await selectProjectStyle(host.page, style)
   await host.page
@@ -66,6 +67,52 @@ it.each(['light', 'dark'] as const)(
     })
   }
 )
+
+it('matches fold hover surfaces and smoothly collapses sessions without shifting the branch', async () => {
+  const { page } = await mountSidebar(2, '树状', 'light', 3)
+  const card = page.locator('.project-card').first()
+  const branch = card.locator('.workspace-row__fold')
+  const project = card.locator('.project-card__fold')
+  const hover = async (button: Locator) => {
+    await button.hover()
+    return button.evaluate(async (element) => {
+      await Promise.allSettled(element.getAnimations().map((animation) => animation.finished))
+      const style = getComputedStyle(element)
+      return [
+        style.width,
+        style.height,
+        style.borderRadius,
+        style.getPropertyValue('corner-shape'),
+        style.backgroundColor
+      ]
+    })
+  }
+  await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+  const expected = await hover(project)
+  const actual = await hover(branch)
+  await page
+    .locator('.cc-tooltip-content[data-state="closed"]')
+    .first()
+    .waitFor({ state: 'detached' })
+  await page
+    .locator('#project-sidebar')
+    .screenshot({ path: output + '/session-fold.png', scale: 'css' })
+  expect(actual).toEqual(expected)
+  const before = await branch.boundingBox()
+  const heights = await branch.evaluate(async (button: HTMLButtonElement) => {
+    const card = button.closest('.project-card')!
+    const samples = [card.getBoundingClientRect().height]
+    button.click()
+    do {
+      await new Promise(requestAnimationFrame)
+      samples.push(card.getBoundingClientRect().height)
+    } while (card.querySelector('[data-project-disclosure-state="closing"]'))
+    return samples
+  })
+  expect(heights.some((value) => value < heights[0]! && value > heights.at(-1)!)).toBe(true)
+  expect(await branch.boundingBox()).toEqual(before)
+  expect(await card.getByRole('button', { name: /Agent/ }).count()).toBe(0)
+})
 
 it('scrolls overflowing projects inside the sidebar', async () => {
   const { page, application } = await mountSidebar(9)

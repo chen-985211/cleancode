@@ -375,6 +375,7 @@
 :is(
   .project-switch__button,
   .project-card__fold,
+  .workspace-row__fold,
   .sidebar-session,
   .sidebar-empty button,
   .sidebar-popover button

@@ -406,7 +406,11 @@ describe('sidebar project and session views', () => {
       expect(project.getAllByTestId('provider')).toHaveLength(4)
       fireEvent.click(fold)
       expect(fold).toHaveAttribute('aria-expanded', 'false')
-      expect(project.queryByTestId('provider')).toBeNull()
+      expect(project.queryByRole('button', { name: 'Four0' })).toBeNull()
+      expect(project.getAllByTestId('provider')[0]!.closest('[inert]')).toHaveAttribute(
+        'aria-hidden',
+        'true'
+      )
       expect(props.onSelectWorkspace).not.toHaveBeenCalled()
       expect(props.sessions.items[3].open).not.toHaveBeenCalled()
       if (style === '树状') expect(button('Four1')).toBeInTheDocument()
@@ -419,6 +423,35 @@ describe('sidebar project and session views', () => {
       expect(props.onSelectWorkspace).toHaveBeenCalledExactlyOnceWith(workbenches[0], 'main')
     }
   )
+
+  it('reverses the session disclosure from its live height without replacing Agent links', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+    try {
+      setup()
+      const fold = button(/收起会话.*main/)
+      const agent = button('Four0')
+      fireEvent.click(fold)
+      const group = agent.closest<HTMLElement>('[inert]')
+      expect(group).toBeInTheDocument()
+      const progress = () =>
+        parseFloat(group!.style.getPropertyValue('--project-disclosure-progress'))
+      act(() => vi.advanceTimersByTime(80))
+      const mid = progress()
+      expect(mid).toBeGreaterThan(0)
+      expect(mid).toBeLessThan(1)
+      fireEvent.click(fold)
+      expect(button('Four0')).toBe(agent)
+      expect(progress()).toBe(mid)
+      act(() => vi.advanceTimersByTime(1000))
+      expect(progress()).toBe(1)
+      fireEvent.click(fold)
+      act(() => vi.advanceTimersByTime(1000))
+      expect(progress()).toBe(0)
+      expect(group).toHaveAttribute('aria-hidden', 'true')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('keeps an explicit Agent collapse when opening the workspace itself', () => {
     const { props, rerender } = setup()

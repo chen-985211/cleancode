@@ -171,8 +171,13 @@ export function ProjectSidebarCard<TWorkbench extends ProjectWorkbenchViewModel>
                       }}
                     />
                   </WorkspaceArchiveMotion>
-                  {present && show && items?.length ? (
-                    <WorkspaceSessions items={items} tasksOpen={tasksOpen} />
+                  {present && items?.length ? (
+                    <WorkspaceSessions
+                      items={items}
+                      expanded={show}
+                      tasksOpen={tasksOpen}
+                      onLayoutChange={refreshWorkspaceSelection}
+                    />
                   ) : null}
                 </Fragment>
               )
