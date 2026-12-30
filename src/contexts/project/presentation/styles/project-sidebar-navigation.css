@@ -60,19 +60,19 @@
   grid-area: 1 / 1;
   min-height: 0;
   min-width: 0;
-  transition:
-    opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard),
-    visibility var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+  transition: opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.project-sidebar__views > [inert] {
+  /* Only delay hiding on exit. The incoming list must accept the next click immediately. */
+  transition-property: opacity, visibility;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .project-sidebar__views[data-reduced-motion] > * {
   transition: none;
-}
-
-.project-sidebar__views > [inert] {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
 }
 
 @starting-style {

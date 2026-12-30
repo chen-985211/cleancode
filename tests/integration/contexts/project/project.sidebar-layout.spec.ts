@@ -28,6 +28,7 @@ async function mountSidebar(
       `tests/fixtures/presentation/applicationUpdate.html?state=idle&projects=${projects}&theme=${theme}&sessions=${sessions}`
   )
   await selectProjectStyle(host.page, style)
+  await host.page.locator('.sidebar-popover').waitFor({ state: 'detached' })
   await host.page
     .locator(style === '树状' ? '.project-card' : '.project-switch__tab')
     .nth(projects - 1)
@@ -87,7 +88,6 @@ it('matches fold hover surfaces and smoothly collapses sessions without shifting
       ]
     })
   }
-  await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
   const expected = await hover(project)
   const actual = await hover(branch)
   await page
@@ -462,7 +462,6 @@ it.each(['light', 'dark'] as const)(
   'keeps session rows compact and reveals the workspace on hover and keyboard focus in %s',
   async (theme) => {
     const { page } = await mountSidebar(3, '标签', theme, 40)
-    await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
     await page.getByRole('radio', { name: '会话' }).click()
     const list = page.getByRole('region', { name: '会话' })
     const row = list.getByRole('button', { name: 'Agent 1.1 · Project 0 / main', exact: true })
@@ -501,11 +500,8 @@ it('holds the Projects and Sessions control still through a reversible view chan
   const bar = page.locator('#project-sidebar .elastic-segment')
   const projects = page.locator('#sidebar-projects .project-list')
   const sessions = page.getByRole('region', { name: '会话' })
-  await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
   const bounds = await bar.boundingBox()
-  await projects.evaluate((el) => {
-    el.scrollTop = 140
-  })
+  await projects.evaluate((el) => el.scrollTo(0, 140))
   const transition = await bar.evaluate(async (el) => {
     const [projects, sessions] = el.querySelectorAll('button')
     const body = document.getElementById('sidebar-projects')!
@@ -532,10 +528,14 @@ it('holds the Projects and Sessions control still through a reversible view chan
   await bar.getByRole('radio', { name: '会话' }).click()
   await sessions.waitFor()
   expect(await bar.boundingBox()).toEqual(bounds)
-  await sessions.evaluate((list) => {
-    list.scrollTop = 60
+  await sessions.evaluate((list) => list.scrollTo(0, 60))
+  await page.locator('#sidebar-projects').waitFor({ state: 'hidden' })
+  const visible = await bar.evaluate(async (el) => {
+    el.querySelector('button')!.click()
+    await Promise.resolve()
+    return getComputedStyle(document.getElementById('sidebar-projects')!).visibility
   })
-  await bar.getByRole('radio', { name: '项目' }).click()
+  expect(visible).toBe('visible')
   await page.locator('#sidebar-sessions').waitFor({ state: 'hidden' })
   expect(await page.locator('#sidebar-sessions').getAttribute('inert')).toBe('')
   expect(await projects.evaluate((list) => list.scrollTop)).toBe(140)
@@ -547,7 +547,6 @@ it('holds the Projects and Sessions control still through a reversible view chan
 it('uses short draggable thumbs without moving either list when overflow changes', async () => {
   const { page, application } = await mountSidebar(5, '树状', 'light', 4)
   const sidebar = page.locator('#project-sidebar')
-  await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
   for (const id of ['projects', 'sessions']) {
     if (id === 'sessions') await page.getByRole('radio', { name: '会话' }).click()
     const list =
