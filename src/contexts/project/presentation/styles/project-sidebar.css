@@ -129,19 +129,51 @@
 }
 
 .project-list {
-  --project-scrollbar-width: 6px;
-
   position: relative;
   min-height: 0;
   flex: 1 1 auto;
   margin-top: 1px;
-  /* Put the stable gutter in the sidebar padding so rows align with the heading. */
-  margin-inline-end: calc(-1 * var(--project-scrollbar-width));
-  padding: 0 4px 44px;
+  margin-inline-end: -12px;
+  padding: 0 16px 44px 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
   isolation: isolate;
+}
+
+.sidebar-scroll-content {
+  display: flow-root;
+}
+
+.sidebar-scrollbar {
+  position: sticky;
+  overflow-anchor: none;
+  top: 0;
+  height: 0;
+  z-index: 7;
+}
+
+.sidebar-scrollbar__track {
+  position: absolute;
+  top: 3px;
+  right: -16px;
+  width: 12px;
+  touch-action: none;
+  user-select: none;
+}
+
+.sidebar-scrollbar__thumb {
+  display: block;
+  width: 6px;
+  margin-inline: auto;
+  border-radius: 999px;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--cc-muted) 25%, transparent);
+  transition: background-color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.sidebar-scrollbar__track:is(:hover, :active) .sidebar-scrollbar__thumb {
+  background: var(--cc-scrollbar);
 }
 
 .project-list > .project-list__hover {
@@ -177,32 +209,13 @@
   background: transparent;
 }
 
-.project-list::-webkit-scrollbar {
-  width: var(--project-scrollbar-width);
-}
-
-.project-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.project-list::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  corner-shape: round;
-  background: color-mix(in srgb, var(--cc-muted) 23%, transparent);
-}
-
-.project-list::-webkit-scrollbar-thumb:hover,
-.project-list::-webkit-scrollbar-thumb:active {
-  background: var(--cc-scrollbar);
-}
-
 .project-list--dragging {
   cursor: grabbing;
 }
 
 .project-list__drop-indicator {
   position: absolute;
-  right: 3px;
+  right: 15px;
   left: 3px;
   z-index: 6;
   display: flex;

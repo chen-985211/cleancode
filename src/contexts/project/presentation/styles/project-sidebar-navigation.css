@@ -1,3 +1,8 @@
+.project-sidebar__device,
+.project-sidebar__task-navigation {
+  flex: none;
+}
+
 .project-sidebar__device {
   display: flex;
   align-items: center;
@@ -44,10 +49,40 @@
   pointer-events: none;
 }
 
-.project-sidebar__projects:not([hidden]) {
-  display: flex;
+.project-sidebar__views {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
+}
+
+.project-sidebar__views > * {
+  grid-area: 1 / 1;
+  min-height: 0;
+  min-width: 0;
+  transition:
+    opacity var(--cc-motion-duration-feedback) var(--cc-easing-standard),
+    visibility var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.project-sidebar__views[data-reduced-motion] > * {
+  transition: none;
+}
+
+.project-sidebar__views > [inert] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .sidebar-history[data-surface-motion-state='opening'] {
+    opacity: 0;
+  }
+}
+
+.project-sidebar__projects {
+  display: flex;
   flex-direction: column;
 }
 

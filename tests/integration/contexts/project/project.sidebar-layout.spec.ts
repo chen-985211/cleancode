@@ -457,3 +457,89 @@ async function expectBranchFormToFit(page: Page, projectList: Locator): Promise<
   expect(await trigger.evaluate((button) => button === document.activeElement)).toBe(true)
   await page.locator('.branch-workspace-surface').waitFor({ state: 'detached' })
 }
+
+it('holds the Projects and Sessions control still through a reversible view change', async () => {
+  const { page } = await mountSidebar(5, '树状', 'light', 2)
+  const bar = page.locator('#project-sidebar .elastic-segment')
+  const projects = page.locator('#sidebar-projects .project-list')
+  const sessions = page.getByRole('region', { name: '会话' })
+  await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+  const bounds = await bar.boundingBox()
+  await projects.evaluate((el) => {
+    el.scrollTop = 140
+  })
+  const transition = await bar.evaluate(async (el) => {
+    const [projects, sessions] = el.querySelectorAll('button')
+    const body = document.getElementById('sidebar-projects')!
+    const opacity = () => Number(getComputedStyle(body).opacity)
+    const nextFrame = () => new Promise(requestAnimationFrame)
+    sessions!.click()
+    await nextFrame()
+    const top = el.getBoundingClientRect().top
+    const inert = body.inert
+    while (opacity() === 1 && body.getAnimations().length) await nextFrame()
+    const before = opacity()
+    projects!.click()
+    await Promise.resolve()
+    const restored = !body.inert && document.getElementById('sidebar-sessions')?.inert
+    const after = opacity()
+    await Promise.allSettled(body.getAnimations().map((animation) => animation.finished))
+    return { before, after, restored, inert, top }
+  })
+  expect(transition.top).toBe(bounds!.y)
+  expect(transition.inert && transition.restored).toBe(true)
+  expect(transition.before).toBeGreaterThan(0)
+  expect(transition.before).toBeLessThan(1)
+  expect(transition.after).toBeCloseTo(transition.before, 1)
+  await bar.getByRole('radio', { name: '会话' }).click()
+  await sessions.waitFor()
+  expect(await bar.boundingBox()).toEqual(bounds)
+  await sessions.evaluate((list) => {
+    list.scrollTop = 60
+  })
+  await bar.getByRole('radio', { name: '项目' }).click()
+  await page.locator('#sidebar-sessions').waitFor({ state: 'detached' })
+  expect(await projects.evaluate((list) => list.scrollTop)).toBe(140)
+  expect(await bar.boundingBox()).toEqual(bounds)
+  await bar.getByRole('radio', { name: '会话' }).click()
+  expect(await sessions.evaluate((list) => list.scrollTop)).toBe(60)
+})
+
+it('uses short draggable thumbs without moving either list when overflow changes', async () => {
+  const { page, application } = await mountSidebar(5, '树状', 'light', 2)
+  const sidebar = page.locator('#project-sidebar')
+  await page.locator('.sidebar-popover').waitFor({ state: 'detached' })
+  for (const id of ['projects', 'sessions']) {
+    if (id === 'sessions') await page.getByRole('radio', { name: '会话' }).click()
+    const list =
+      id === 'projects'
+        ? sidebar.locator('#sidebar-projects .project-list')
+        : sidebar.locator('#sidebar-sessions')
+    const thumb = list.locator('.sidebar-scrollbar__thumb')
+    await thumb.waitFor()
+    const area = (await list.boundingBox())!
+    const start = (await thumb.boundingBox())!
+    expect(start.width).toBe(6)
+    expect(start.height).toBeLessThanOrEqual(area.height / 3)
+    expect(start.x + start.width).toBeLessThan((await sidebar.boundingBox())!.width)
+    await page.mouse.move(start.x + 3, start.y + 5)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 3, area.y + area.height - 1, { steps: 5 })
+    await page.mouse.up()
+    expect(
+      await list.evaluate((el) => el.scrollTop + el.clientHeight - el.scrollHeight)
+    ).toBeCloseTo(0, 0)
+    await list.evaluate(async (el) => {
+      await Promise.allSettled(el.getAnimations().map((animation) => animation.finished))
+    })
+    await sidebar.screenshot({ path: output + '/views-' + id + '.png', scale: 'css' })
+    const end = (await thumb.boundingBox())!
+    expect(end.y + end.height).toBeCloseTo(area.y + area.height - 3, 0)
+  }
+  const list = sidebar.locator('#sidebar-sessions')
+  const row = list.locator('.sidebar-session').first()
+  const width = (await row.boundingBox())!.width
+  await setElectronContentSize(application, { width: 1100, height: 900 })
+  await list.locator('.sidebar-scrollbar__thumb').waitFor({ state: 'hidden' })
+  expect((await row.boundingBox())!.width).toBe(width)
+})

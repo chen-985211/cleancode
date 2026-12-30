@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
+import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { useProjectSidebarHoverMotion } from '../motion/useProjectSidebarHoverMotion'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
@@ -17,6 +18,7 @@ import { useProjectSidebarReorder } from '../view-models/useProjectSidebarReorde
 import { ProjectSidebarCard } from './ProjectSidebarCard'
 import { ProjectPicker, ProjectSidebarEntry } from './ProjectSidebarEntry'
 import { ProjectSidebarHeader } from './ProjectSidebarHeader'
+import { SidebarScrollContent } from './SidebarScrollContent'
 import { SidebarSessionList } from './SidebarSessionList'
 
 export interface ProjectSidebarIntent {
@@ -82,6 +84,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   onSelectWorkspace
 }: ProjectSidebarProps<T>) {
   const { t } = useI18n()
+  const reducedMotion = usePrefersReducedMotion()
   const [sessionsView, setSessionsView] = useState<{ intentId?: number } | null>(null)
   const projectsOpen = !sessionsView || sessionsView.intentId !== intent?.id
   const setView = useCallback(
@@ -142,6 +145,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
     }
     return groups
   }, [sessions?.items])
+  const lastReveal = useRef<string | null>(null)
   const selection =
     history.find((item) => item.current)?.key ??
     currentWorkbench?.project.workspaces.find((item) => item.isCurrent)?.workspaceId
@@ -174,15 +178,19 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   useLayoutEffect(() => {
     if (isCollapsed || !projectsOpen) return
     const list = projectListRef.current
-    if (!list) return
+    // Switching views alone must not pull a manually scrolled list back to the selection.
+    const key = JSON.stringify([current, selection, style, reselection])
+    if (!list || lastReveal.current === key) return
     const frame = requestAnimationFrame(() => {
+      lastReveal.current = key
       const target =
-        list.querySelector('.sidebar-session[aria-current="true"]') ??
-        list.querySelector('[aria-current="page"]')
+        list.querySelector(
+          '.workspace-sessions-disclosure:not([inert]) .sidebar-session[aria-current="true"]'
+        ) ?? list.querySelector('[aria-current="page"]')
       target?.scrollIntoView?.({ block: 'nearest' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [current, selection, isCollapsed, projectsOpen, style])
+  }, [current, selection, isCollapsed, projectsOpen, style, reselection])
 
   const selectProject = (item: T) => {
     const workspace =
@@ -225,122 +233,126 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
             setView('projects')
           }}
         />
-        <div
-          id="sidebar-projects"
-          className="project-sidebar__projects"
-          data-style={style}
-          hidden={!projectsOpen}
-        >
-          <div className="project-sidebar__section-header">
-            <h2 className="project-sidebar__label">{t('sidebar.projects')}</h2>
-            <TooltipLabel content={shortcutTooltips?.addProject ?? t('sidebar.addProject')}>
-              <button
-                className="project-sidebar__add icon-button icon-button--small"
-                type="button"
-                aria-label={t('sidebar.addProject')}
-                onClick={onAddProject}
-                disabled={!isDesktopRuntime}
-              >
-                <svg
-                  aria-hidden="true"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.65"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M20.5 10V9q0-2-2-2H12L9 4H4.5q-2 0-2 2v11q0 2 2 2H11M14 16h8m-4-4v8" />
-                </svg>
-              </button>
-            </TooltipLabel>
-          </div>
-          {!tree && active && (
-            <>
-              <div
-                ref={projectSwitchRef}
-                className="project-switch"
-                role="group"
-                aria-label={style === 'tabs' ? t('sidebar.frequent') : t('sidebar.switchProject')}
-              >
-                <ProjectPicker
-                  active={active}
-                  tabsFor={tabsFor}
-                  dropdown={style === 'dropdown'}
-                  entryProps={entryProps}
-                  ordered={ordered}
-                  recent={recent}
-                  onSelect={selectProject}
-                />
-              </div>
-              <h2 className="project-sidebar__label project-sidebar__workspace-label">
-                {t('sidebar.workspaces')}
-              </h2>
-            </>
-          )}
+        <div className="project-sidebar__views" data-reduced-motion={reducedMotion || undefined}>
           <div
-            className={
-              reorder.draggingProjectId ? 'project-list project-list--dragging' : 'project-list'
-            }
-            ref={projectListRef}
-            onPointerMove={onPointerMove}
-            onPointerLeave={onPointerLeave}
+            id="sidebar-projects"
+            className="project-sidebar__projects"
+            data-style={style}
+            aria-hidden={!projectsOpen || undefined}
+            inert={!projectsOpen}
           >
-            <span
-              ref={indicatorRef}
-              className="selection-motion-indicator project-list__hover"
-              aria-hidden="true"
-            />
-            {reorder.dropIndicatorY !== null && (
-              <div
-                className="project-list__drop-indicator"
-                role="presentation"
-                style={{ top: reorder.dropIndicatorY }}
-              >
-                <span />
-                <span />
-                <span />
-              </div>
+            <div className="project-sidebar__section-header">
+              <h2 className="project-sidebar__label">{t('sidebar.projects')}</h2>
+              <TooltipLabel content={shortcutTooltips?.addProject ?? t('sidebar.addProject')}>
+                <button
+                  className="project-sidebar__add icon-button icon-button--small"
+                  type="button"
+                  aria-label={t('sidebar.addProject')}
+                  onClick={onAddProject}
+                  disabled={!isDesktopRuntime}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.65"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M20.5 10V9q0-2-2-2H12L9 4H4.5q-2 0-2 2v11q0 2 2 2H11M14 16h8m-4-4v8" />
+                  </svg>
+                </button>
+              </TooltipLabel>
+            </div>
+            {!tree && active && (
+              <>
+                <div
+                  ref={projectSwitchRef}
+                  className="project-switch"
+                  role="group"
+                  aria-label={style === 'tabs' ? t('sidebar.frequent') : t('sidebar.switchProject')}
+                >
+                  <ProjectPicker
+                    active={active}
+                    tabsFor={tabsFor}
+                    dropdown={style === 'dropdown'}
+                    entryProps={entryProps}
+                    ordered={ordered}
+                    recent={recent}
+                    onSelect={selectProject}
+                  />
+                </div>
+                <h2 className="project-sidebar__label project-sidebar__workspace-label">
+                  {t('sidebar.workspaces')}
+                </h2>
+              </>
             )}
-            {!cards.length && <div className="sidebar-empty">{t('sidebar.noProjects')}</div>}
-            {cards.map((item) => (
-              <ProjectSidebarCard
-                key={item.project.id}
-                workbench={item}
-                currentProjectId={current}
-                reselection={item.project.id === current ? reselection : 0}
-                dragging={reorder.draggingProjectId === item.project.id}
-                sessions={sessionGroups.get(item.project.id)}
-                tasksOpen={tasksOpen}
-                onArchiveBranchWorkspace={onArchiveBranchWorkspace}
-                onCheckoutMainBranch={onCheckoutMainBranch}
-                onSelectWorkspace={onSelectWorkspace}
-                header={
-                  tree
-                    ? (expanded, setExpanded) => (
-                        <ProjectSidebarEntry
-                          {...entryProps(item)}
-                          tree={{
-                            expanded,
-                            setExpanded,
-                            canReorder,
-                            onPointerDown: (event) => reorder.onProjectPointerDown(event, item),
-                            tooltip:
-                              shortcutTooltips?.createBranchWorkspace ??
-                              t('sidebar.newBranchWorkspace')
-                          }}
-                        />
-                      )
-                    : undefined
-                }
+            <div
+              className={
+                reorder.draggingProjectId ? 'project-list project-list--dragging' : 'project-list'
+              }
+              ref={projectListRef}
+              onPointerMove={onPointerMove}
+              onPointerLeave={onPointerLeave}
+            >
+              <span
+                ref={indicatorRef}
+                className="selection-motion-indicator project-list__hover"
+                aria-hidden="true"
               />
-            ))}
+              {reorder.dropIndicatorY !== null && (
+                <div
+                  className="project-list__drop-indicator"
+                  role="presentation"
+                  style={{ top: reorder.dropIndicatorY }}
+                >
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              )}
+              <SidebarScrollContent>
+                {!cards.length && <div className="sidebar-empty">{t('sidebar.noProjects')}</div>}
+                {cards.map((item) => (
+                  <ProjectSidebarCard
+                    key={item.project.id}
+                    workbench={item}
+                    currentProjectId={current}
+                    reselection={item.project.id === current ? reselection : 0}
+                    dragging={reorder.draggingProjectId === item.project.id}
+                    sessions={sessionGroups.get(item.project.id)}
+                    tasksOpen={tasksOpen}
+                    onArchiveBranchWorkspace={onArchiveBranchWorkspace}
+                    onCheckoutMainBranch={onCheckoutMainBranch}
+                    onSelectWorkspace={onSelectWorkspace}
+                    header={
+                      tree
+                        ? (expanded, setExpanded) => (
+                            <ProjectSidebarEntry
+                              {...entryProps(item)}
+                              tree={{
+                                expanded,
+                                setExpanded,
+                                canReorder,
+                                onPointerDown: (event) => reorder.onProjectPointerDown(event, item),
+                                tooltip:
+                                  shortcutTooltips?.createBranchWorkspace ??
+                                  t('sidebar.newBranchWorkspace')
+                              }}
+                            />
+                          )
+                        : undefined
+                    }
+                  />
+                ))}
+              </SidebarScrollContent>
+            </div>
           </div>
-        </div>
-        {!projectsOpen && (
           <SidebarSessionList
+            open={!projectsOpen}
             ref={historyRef}
             onReselect={() => setReselection((value) => value + 1)}
             sessions={sessions}
@@ -349,7 +361,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
             tasksOpen={tasksOpen}
             onProjects={() => setView('projects')}
           />
-        )}
+        </div>
         {sessions?.failed && (
           <div className="sidebar-empty" role="status">
             {t('sidebar.loadSessionsFailed')}

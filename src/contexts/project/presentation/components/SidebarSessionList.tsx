@@ -1,9 +1,11 @@
 import { memo, type Ref } from 'react'
+import { useSurfaceMotionPresence } from '../../../../presentation/shared/hooks/useSurfaceMotionPresence'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { TooltipLabel } from '../../../../presentation/shared/components/Tooltip'
 import { useProjectDisclosureMotion } from '../motion/useProjectDisclosureMotion'
 import type { SidebarSession, SidebarSessions } from '../view-models/SidebarSessions'
 import type { ProjectWorkbenchViewModel } from '../view-models/ProjectWorkbenchViewModel'
+import { SidebarScrollContent } from './SidebarScrollContent'
 
 function SessionLink({
   item,
@@ -69,6 +71,7 @@ export const WorkspaceSessions = memo(function WorkspaceSessions({
 })
 
 export function SidebarSessionList({
+  open,
   ref,
   onReselect,
   sessions,
@@ -77,6 +80,7 @@ export function SidebarSessionList({
   tasksOpen,
   onProjects
 }: {
+  open: boolean
   ref: Ref<HTMLDivElement>
   onReselect: () => void
   sessions?: SidebarSessions
@@ -86,45 +90,50 @@ export function SidebarSessionList({
   onProjects: () => void
 }) {
   const { t } = useI18n()
+  const presence = useSurfaceMotionPresence(open)
+  if (!presence.isPresent) return null
   const projects = new Map(workbenches.map((item) => [item.project.id, item.project]))
   return (
     <div
       ref={ref}
+      {...presence.surfaceProps}
       id="sidebar-sessions"
       className="project-list sidebar-history"
       role="region"
       aria-label={t('sidebar.sessions')}
       aria-busy={sessions?.loading}
     >
-      {history.map((item) => {
-        const project = projects.get(item.projectId)
-        const workspace = project?.workspaces.find(
-          (workspace) => workspace.workspaceId === item.workspaceId
-        )
-        if (!project || !workspace) return null
-        const branch =
-          workspace.gitBranch ??
-          (workspace.workspaceKind === 'default'
-            ? t('sidebar.gitUninitialized')
-            : workspace.displayName)
-        return (
-          <SessionLink
-            key={item.key}
-            item={item}
-            onReselect={onReselect}
-            detail={project.name + ' / ' + branch}
-            tasksOpen={tasksOpen}
-          />
-        )
-      })}
-      {!history.length && !sessions?.loading && !sessions?.failed && (
-        <div className="sidebar-empty">
-          <span>{t('sidebar.noSessions')}</span>
-          <button type="button" onClick={onProjects}>
-            {t('sidebar.viewProjects')}
-          </button>
-        </div>
-      )}
+      <SidebarScrollContent>
+        {history.map((item) => {
+          const project = projects.get(item.projectId)
+          const workspace = project?.workspaces.find(
+            (workspace) => workspace.workspaceId === item.workspaceId
+          )
+          if (!project || !workspace) return null
+          const branch =
+            workspace.gitBranch ??
+            (workspace.workspaceKind === 'default'
+              ? t('sidebar.gitUninitialized')
+              : workspace.displayName)
+          return (
+            <SessionLink
+              key={item.key}
+              item={item}
+              onReselect={onReselect}
+              detail={project.name + ' / ' + branch}
+              tasksOpen={tasksOpen}
+            />
+          )
+        })}
+        {!history.length && !sessions?.loading && !sessions?.failed && (
+          <div className="sidebar-empty">
+            <span>{t('sidebar.noSessions')}</span>
+            <button type="button" onClick={onProjects}>
+              {t('sidebar.viewProjects')}
+            </button>
+          </div>
+        )}
+      </SidebarScrollContent>
     </div>
   )
 }
