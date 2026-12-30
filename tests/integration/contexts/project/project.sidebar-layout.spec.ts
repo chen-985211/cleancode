@@ -584,3 +584,77 @@ it.each(['light', 'dark'] as const)(
   },
   30_000
 )
+
+it.each(['light', 'dark'] as const)(
+  'keeps the whole registry and a stable project search field when switching layouts in %s',
+  async (theme) => {
+    const { page, application } = await mountSidebar(18, '树状', theme)
+    const tree = page.locator('.project-card__select .project-card__name')
+    const projects = await tree.allTextContents()
+    await selectProjectStyle(page, '标签')
+    const tabs = page.locator('.project-switch__name')
+    expect(await tabs.allTextContents()).toEqual(projects)
+    await tabs.last().click()
+    const active = page.locator('.project-switch__button[aria-pressed="true"]')
+    await active.filter({ hasText: 'Project 17' }).waitFor()
+    await selectProjectStyle(page, '下拉框')
+    await setElectronContentSize(application, { width: 1000, height: 480 })
+    const picker = page.getByRole('button', { name: '切换项目 · Project 17', exact: true })
+    await picker.click()
+    const popup = page.getByRole('dialog', { name: '切换项目', exact: true })
+    await page.locator('.sidebar-popover[data-surface-motion-state="open"]').waitFor()
+    const choices = popup.locator('.sidebar-popover__results button')
+    expect((await choices.allTextContents()).sort()).toEqual([...projects].sort())
+    expect(await popup.locator('[aria-current=true]').textContent()).toBe('Project 17')
+    const search = popup.getByRole('searchbox')
+    const bounds = await search.boundingBox()
+    const thumb = popup.locator('.sidebar-scrollbar__thumb')
+    expect(await thumb.isVisible()).toBe(true)
+    await page.screenshot({
+      path: output + '/picker-' + theme + '.png',
+      clip: { x: 0, y: 0, width: 510, height: 480 },
+      scale: 'css'
+    })
+    await search.press('ArrowUp')
+    await choices.last().and(page.locator(':focus')).waitFor()
+    await page.keyboard.press('Home')
+    await page.keyboard.press('ArrowUp')
+    await search.and(page.locator(':focus')).waitFor()
+    await search.fill('no match')
+    await popup.getByRole('status').waitFor()
+    await thumb.waitFor({ state: 'hidden' })
+    expect(await search.boundingBox()).toEqual(bounds)
+    await search.press('Escape')
+    await page.keyboard.press('Enter')
+    await search.and(page.locator(':focus')).waitFor()
+    expect(await search.inputValue()).toBe('')
+    expect(await choices.count()).toBe(projects.length)
+    await page.locator('.sidebar-popover[data-surface-motion-state="open"]').waitFor()
+    const keyboardBounds = await search.boundingBox()
+    expect(keyboardBounds!.x).toBeLessThan(bounds!.x)
+    await search.fill('PROJECT 14')
+    expect(await choices.allTextContents()).toEqual(['Project 14'])
+    await thumb.waitFor({ state: 'hidden' })
+    expect(await search.boundingBox()).toEqual(keyboardBounds)
+    await search.press('Enter')
+    await page
+      .getByRole('button', { name: '切换项目 · Project 14' })
+      .and(page.locator(':focus'))
+      .waitFor()
+    await selectProjectStyle(page, '标签')
+    expect(await tabs.allTextContents()).toEqual(projects)
+    await active.filter({ hasText: 'Project 14' }).waitFor()
+    await pollUntilState({
+      description: 'the active tab to be visible after scrolling across many projects',
+      observe: () =>
+        active.evaluate((el) => {
+          const scroller = el.closest('.project-switch')!.getBoundingClientRect()
+          const rect = el.getBoundingClientRect()
+          return rect.top >= scroller.top && rect.bottom <= scroller.bottom
+        }),
+      accept: Boolean,
+      timeoutMs: 5000
+    })
+  },
+  30_000
+)

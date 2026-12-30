@@ -9,19 +9,16 @@ interface SidebarPreferences {
   readonly style: ProjectStyle
   readonly pinned: readonly string[]
   readonly recent: readonly string[]
-  readonly tabs: readonly string[]
   readonly visits: readonly string[]
 }
 
 const storageKey = 'cleancode.project-sidebar'
-const tabLimit = 4
 
 function readPreferences(): SidebarPreferences {
   const defaults: SidebarPreferences = {
     style: 'tabs',
     pinned: [],
     recent: [],
-    tabs: [],
     visits: []
   }
   try {
@@ -35,7 +32,6 @@ function readPreferences(): SidebarPreferences {
       style: stored.style === 'tree' || stored.style === 'dropdown' ? stored.style : 'tabs',
       pinned: ids(stored.pinned),
       recent: ids(stored.recent).slice(0, 3),
-      tabs: ids(stored.tabs).slice(0, tabLimit),
       visits: ids(stored.visits).slice(0, 100)
     }
   } catch {
@@ -58,13 +54,6 @@ function reconcile(
   const recent = [...new Set([...(current ? [current] : []), ...previous.recent])]
     .filter((id) => registered.has(id))
     .slice(0, 3)
-  const tabs = [...new Set([...previous.tabs, ...recent, ...ids])]
-    .filter((id) => registered.has(id))
-    .slice(0, tabLimit)
-  if (current && registered.has(current) && !tabs.includes(current)) {
-    const index = tabs.findLastIndex((id) => !recent.includes(id))
-    tabs[index < 0 ? tabs.length - 1 : index] = current
-  }
   let visits = previous.visits
   if (!ids.length && visits.length) visits = []
   else if (sessionKey && visits[0] !== sessionKey)
@@ -72,11 +61,10 @@ function reconcile(
   if (
     visits === previous.visits &&
     sameIds(pinned, previous.pinned) &&
-    sameIds(recent, previous.recent) &&
-    sameIds(tabs, previous.tabs)
+    sameIds(recent, previous.recent)
   )
     return previous
-  return { ...previous, pinned, recent, tabs, visits }
+  return { ...previous, pinned, recent, visits }
 }
 
 export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel>(
@@ -104,25 +92,8 @@ export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel
     )
   }, [preferences])
 
-  const { style, recent, pinned, tabs, visits } = preferences
-  const projectsFor = (ids: Iterable<string>) =>
-    [...new Set(ids)].flatMap((id) => byId.get(id) ?? [])
-  const ordered = projectsFor([...pinned, ...byId.keys()])
-  // Use the same slots for a pending choice from search, without persisting a
-  // visit until the workspace actually opens.
-  const tabsFor = (selected: T) => {
-    const id = selected.project.id
-    const slots =
-      id === current || tabs.includes(id) || pinned.includes(id)
-        ? tabs
-        : reconcile(preferences, [...byId.keys()], id, activeSession).tabs
-    const visible = projectsFor([...pinned, ...slots]).slice(0, Math.max(pinned.length, tabLimit))
-    if (!visible.some((item) => item.project.id === id)) {
-      if (visible.length >= tabLimit && visible.length > pinned.length) visible.pop()
-      visible.push(selected)
-    }
-    return visible
-  }
+  const { style, recent, pinned, visits } = preferences
+  const ordered = [...new Set([...pinned, ...byId.keys()])].flatMap((id) => byId.get(id) ?? [])
   const history = useMemo(() => {
     const rank = new Map(visits.map((key, index) => [key, index]))
     return [...sessions].sort(
@@ -135,7 +106,6 @@ export function useProjectSidebarPreferences<T extends ProjectWorkbenchViewModel
     pinned,
     recent,
     ordered,
-    tabsFor,
     history,
     changeStyle: (style: ProjectStyle) => setStored((prev) => ({ ...prev, style })),
     togglePin: (id: string) =>

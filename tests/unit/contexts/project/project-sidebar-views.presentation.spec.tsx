@@ -79,11 +79,11 @@ describe('sidebar project and session views', () => {
     expect(props.onSelectWorkspace).not.toHaveBeenCalled()
   })
 
-  it('keeps a single add action, wraps text-only tabs and searches beyond the visible set', () => {
+  it('keeps a single add action, wraps all text-only tabs and searches the full set', () => {
     const { props } = setup()
     expect(button('添加项目')).toBeInTheDocument()
-    const tabs = screen.getByRole('group', { name: '常用项目' })
-    expect(within(tabs).getAllByRole('button')).toHaveLength(4)
+    const tabs = screen.getByRole('group', { name: '项目标签' })
+    expect(within(tabs).getAllByRole('button')).toHaveLength(workbenches.length)
     expect(button(longName)).toHaveTextContent(longName)
     expect(screen.queryByRole('button', { name: '新建分支工作区' })).toBeNull()
     expect(screen.getByText('工作区')).toBeInTheDocument()
@@ -241,18 +241,18 @@ describe('sidebar project and session views', () => {
     }
   })
 
-  it('shows a project outside the visible tabs immediately without committing history on failure', async () => {
+  it('keeps all tabs in place when a search selection fails without committing history', async () => {
     const { props } = setup()
     const before = window.localStorage.getItem('cleancode.project-sidebar')
     const tabs = () =>
       Array.from(document.querySelectorAll('.project-switch__name'), (el) => el.textContent)
     const initial = tabs()
-    expect(initial).not.toContain('last')
+    expect(initial).toContain('last')
     props.onSelectWorkspace.mockRejectedValueOnce(new Error('failed'))
     fireEvent.click(button(/alpha.*切换项目/))
-    fireEvent.click(button('last'))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'last' }))
     expect(button(/last.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
-    expect(tabs()).toHaveLength(initial.length)
+    expect(tabs()).toEqual(initial)
     expect(window.localStorage.getItem('cleancode.project-sidebar')).toBe(before)
     await act(async () => Promise.resolve())
     expect(tabs()).toEqual(initial)
@@ -317,9 +317,9 @@ describe('sidebar project and session views', () => {
     const { props, unmount } = setup()
     fireEvent.contextMenu(button('tools'))
     fireEvent.click(menuItem('置顶'))
-    expect(screen.getByRole('group', { name: '常用项目' }).firstElementChild).toHaveTextContent(
-      'tools'
-    )
+    expect(
+      within(screen.getByRole('group', { name: '项目标签' })).getAllByRole('button')[0]
+    ).toHaveTextContent('tools')
     changeStyle('下拉框')
     expect(screen.queryByRole('button', { name: '新建分支工作区' })).toBeNull()
     const picker = button(/切换项目.*alpha/)
@@ -541,6 +541,56 @@ describe('sidebar project and session views', () => {
     expect(within(list).getAllByRole('button')[1]).toHaveTextContent('Four0')
   })
 
+  it('uses every registered project across layouts even with old tab slots and a reordered list', () => {
+    const key = 'cleancode.project-sidebar'
+    const ids = workbenches.map((item) => item.project.id)
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        version: 1,
+        pinned: [ids[2]],
+        tabs: [ids[0], ids[1], 'gone', ids[3]],
+        recent: [ids[5]]
+      })
+    )
+    const { props, rerender } = setup()
+    const tabs = () =>
+      within(screen.getByRole('group', { name: '项目标签' }))
+        .getAllByRole('button')
+        .map((tab) => tab.textContent)
+    const names = ['tools', 'alpha', longName, 'cli', 'another', 'last']
+    expect(tabs()).toEqual(names)
+    changeStyle('树状')
+    expect(
+      screen.getAllByRole('group', { name: /^项目 / }).map((row) => row.getAttribute('aria-label'))
+    ).toEqual(names.map((name) => '项目 ' + name))
+    changeStyle('下拉框')
+    fireEvent.click(button(/切换项目.*alpha/))
+    const picker = within(screen.getByRole('dialog'))
+    expect(picker.getAllByRole('button').map((choice) => choice.textContent)).toEqual([
+      'tools',
+      'alpha',
+      'last',
+      longName,
+      'cli',
+      'another'
+    ])
+    expect(picker.getByRole('button', { name: 'alpha', current: true })).toBeVisible()
+    fireEvent.keyDown(picker.getByRole('searchbox'), { key: 'Escape' })
+    changeStyle('标签')
+    expect(tabs()).toEqual(names)
+    expect(button(/alpha.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
+    expect(props.onSelectWorkspace).not.toHaveBeenCalled()
+    rerender(
+      <ProjectSidebar
+        {...props}
+        workbenches={[...workbenches].reverse().filter((item) => item.project.name !== 'cli')}
+      />
+    )
+    expect(tabs()).toEqual(['tools', 'last', 'another', longName, 'alpha'])
+    expect(JSON.parse(localStorage.getItem(key)!)).not.toHaveProperty('tabs')
+  })
+
   it('keeps a selected project outside four pins, drops stale pins and clears history on last removal', () => {
     const storage = 'cleancode.project-sidebar'
     const pins = workbenches.slice(1, 5).map((item) => item.project.id)
@@ -549,8 +599,8 @@ describe('sidebar project and session views', () => {
       JSON.stringify({ version: 1, style: 'unknown', pinned: ['old', ...pins, pins[0]] })
     )
     const { props, rerender, unmount } = setup()
-    const tabs = screen.getByRole('group', { name: '常用项目' })
-    expect(within(tabs).getAllByRole('button')).toHaveLength(5)
+    const tabs = screen.getByRole('group', { name: '项目标签' })
+    expect(within(tabs).getAllByRole('button')).toHaveLength(workbenches.length)
     expect(button(/alpha.*切换项目/)).toHaveAttribute('aria-pressed', 'true')
     expect(JSON.parse(localStorage.getItem(storage)!).pinned).toEqual(pins)
     rerender(
@@ -558,7 +608,6 @@ describe('sidebar project and session views', () => {
     )
     expect(JSON.parse(localStorage.getItem(storage)!)).toMatchObject({
       pinned: [],
-      tabs: [],
       recent: [],
       visits: []
     })
@@ -572,7 +621,7 @@ describe('sidebar project and session views', () => {
     const storage = 'cleancode.project-sidebar'
     localStorage.setItem(storage, 'broken')
     const { props, unmount } = setup()
-    expect(screen.getByRole('group', { name: '常用项目' })).toBeVisible()
+    expect(screen.getByRole('group', { name: '项目标签' })).toBeVisible()
     unmount()
     localStorage.setItem(
       storage,

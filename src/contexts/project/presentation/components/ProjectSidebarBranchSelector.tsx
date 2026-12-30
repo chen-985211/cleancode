@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type { GitBranchNavigationItemSnapshot } from '../../application/dto/GitBranchNavigationSnapshot'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import type { SidebarPoint } from '../view-models/useSidebarPopoverPosition'
-import { SidebarPopover } from './SidebarPopover'
+import { SidebarPopover, SidebarSearchResults } from './SidebarPopover'
 import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
 type GitBranchNavigationItem = GitBranchNavigationItemSnapshot
@@ -46,20 +46,12 @@ export function BranchSelectorPopover({
       searchable
       label={t('branchSelector.dialog')}
     >
-      <label className="sidebar-popover__search">
-        <ProjectSidebarIcon name="search" size={15} />
-        <input
-          type="search"
-          aria-label={t('branchSelector.search')}
-          autoComplete="off"
-          spellCheck={false}
-          value={searchQuery}
-          onChange={(event) => onSearchQueryChange(event.target.value)}
-          placeholder={t('branchSelector.search')}
-        />
-      </label>
-      <div className="sidebar-popover__label">{t('branchSelector.branches')}</div>
-      <div className="sidebar-popover__results">
+      <SidebarSearchResults
+        label={t('branchSelector.search')}
+        query={searchQuery}
+        onSearch={onSearchQueryChange}
+        heading={t('branchSelector.branches')}
+      >
         {orderedVisibleBranches.map((branch) => {
           const isWorktreeBranch = Boolean(
             branch.worktreeDirectory && !branch.isMainWorkspaceBranch
@@ -93,7 +85,7 @@ export function BranchSelectorPopover({
             {t('branchSelector.empty')}
           </div>
         ) : null}
-      </div>
+      </SidebarSearchResults>
       <button className="branch-selector-create" type="button" disabled>
         <ProjectSidebarIcon name="add" />
         {t('branchSelector.create')}

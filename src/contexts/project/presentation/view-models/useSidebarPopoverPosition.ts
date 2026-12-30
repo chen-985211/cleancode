@@ -38,9 +38,11 @@ export function useSidebarPopoverPosition(
     const anchor = anchorRef.current
     const menu = popoverRef.current
     if (!anchor || !menu) return
+    // Keep the search field in place when filtering shortens a menu near the window edge.
+    let height = 0
     const update = () => {
       const width = menu.offsetWidth
-      const height = menu.offsetHeight
+      height = Math.max(height, menu.offsetHeight)
       const rect = point
         ? { left: point.x, right: point.x, top: point.y, bottom: point.y }
         : anchor.getBoundingClientRect()

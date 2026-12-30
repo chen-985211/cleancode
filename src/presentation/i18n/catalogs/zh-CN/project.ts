@@ -216,7 +216,7 @@ export const zhCNProjectMessages = {
   'sidebar.views': '侧栏视图',
   'sidebar.sessions': '会话',
   'sidebar.workspaces': '工作区',
-  'sidebar.frequent': '常用项目',
+  'sidebar.projectTabs': '项目标签',
   'sidebar.switchProject': '切换项目',
   'sidebar.searchProjects': '搜索项目',
   'sidebar.noMatches': '未找到匹配的项目',

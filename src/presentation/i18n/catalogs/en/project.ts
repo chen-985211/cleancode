@@ -226,7 +226,7 @@ export const enProjectMessages = {
   'sidebar.views': 'Sidebar view',
   'sidebar.sessions': 'Sessions',
   'sidebar.workspaces': 'Workspaces',
-  'sidebar.frequent': 'Frequent projects',
+  'sidebar.projectTabs': 'Project tabs',
   'sidebar.switchProject': 'Switch project',
   'sidebar.searchProjects': 'Search projects',
   'sidebar.noMatches': 'No matching projects',

@@ -20,7 +20,7 @@ import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 import { BranchWorkspaceForm } from './BranchWorkspaceForm'
 import { ProjectSidebarProjectRemovalPopover } from './ProjectSidebarProjectRemovalPopover'
 import { ProjectCurrentMarker } from './ProjectCurrentMarker'
-import { SidebarPopover } from './SidebarPopover'
+import { SidebarPopover, SidebarSearchResults } from './SidebarPopover'
 
 interface TreeEntry {
   readonly expanded: boolean
@@ -54,20 +54,18 @@ interface ProjectEntryProps<T extends ProjectWorkbenchViewModel> {
 // still follow the workbench, so a failure only has to clear this request.
 export function ProjectPicker<T extends ProjectWorkbenchViewModel>({
   active,
-  tabsFor,
   entryProps,
   onSelect,
   ...picker
 }: Pick<Picker<T>, 'dropdown' | 'ordered' | 'recent'> & {
   active: T
-  tabsFor: (selected: T) => readonly T[]
   entryProps: (item: T) => ProjectEntryProps<T>
   onSelect: (item: T) => void | Promise<void>
 }) {
   const [pending, setPending] = useState<{ id: string } | null>(null)
   const selected =
     (pending && picker.ordered.find((item) => item.project.id === pending.id)) ?? active
-  const visible = picker.dropdown ? [selected] : tabsFor(selected)
+  const visible = picker.dropdown ? [selected] : picker.ordered
   const select = (item: T) => {
     const selection = onSelect(item)
     if (!selection) return
@@ -144,6 +142,7 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
   const { id, name, directory } = workbench.project
   const isPinned = pinned.includes(id)
   const { popup, point, setPopup } = useSidebarPopup<'actions' | 'context' | 'remove' | 'picker'>()
+  const [search, setSearch] = useState('')
   const anchor = useRef<HTMLButtonElement>(null)
   const actions = useRef<HTMLButtonElement>(null)
   const form = useBranchWorkspaceForm(directory, onCreate)
@@ -234,8 +233,11 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             }
             if (tree) expand(!tree.expanded)
             else if (form.isOpen) form.dismiss()
-            else if (opensPicker) setPopup('picker', event)
-            else picker?.onSelect(workbench)
+            else if (opensPicker) {
+              // The previous search may still be mounted during its exit transition.
+              setSearch('')
+              setPopup('picker', event)
+            } else picker?.onSelect(workbench)
           }}
           onKeyDown={(event) => {
             if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
@@ -309,6 +311,8 @@ export function ProjectSidebarEntry<T extends ProjectWorkbenchViewModel>({
             {...picker}
             pinned={pinned}
             current={id}
+            search={search}
+            onSearch={setSearch}
             onSelect={(item) => {
               close()
               trigger.current?.focus({ preventScroll: true })
@@ -379,12 +383,20 @@ function ProjectChoices<T extends ProjectWorkbenchViewModel>({
   ordered,
   pinned,
   recent,
+  search,
+  onSearch,
   onSelect
-}: Picker<T> & { current: string; pinned: readonly string[] }) {
+}: Picker<T> & {
+  current: string
+  pinned: readonly string[]
+  search: string
+  onSearch: (value: string) => void
+}) {
   const { t } = useI18n()
-  const [search, setSearch] = useState('')
   const query = search.trim().toLocaleLowerCase()
-  const matching = ordered.filter((item) => item.project.name.toLocaleLowerCase().includes(query))
+  const matching = query
+    ? ordered.filter((item) => item.project.name.toLocaleLowerCase().includes(query))
+    : []
   const group = (items: readonly T[], title?: string) =>
     items.length ? (
       <>
@@ -397,55 +409,41 @@ function ProjectChoices<T extends ProjectWorkbenchViewModel>({
             aria-current={item.project.id === current}
           >
             <ProjectSidebarIcon
-              name="check"
-              size={14}
-              style={{ visibility: item.project.id === current ? 'visible' : 'hidden' }}
+              name={item.project.id === current ? 'folderOpen' : 'folder'}
+              size={15}
             />
             <span className="project-card__name truncate">{item.project.name}</span>
             {query && pinned.includes(item.project.id) && (
               <ProjectSidebarIcon name="pinned" size={12} className="sidebar-pin" />
             )}
+            {item.project.id === current && <ProjectSidebarIcon name="check" size={16} />}
           </button>
         ))}
       </>
     ) : null
   const unpinned = ordered.filter((item) => !pinned.includes(item.project.id))
   return (
-    <>
-      <label className="sidebar-popover__search">
-        <ProjectSidebarIcon name="search" size={15} />
-        <input
-          autoComplete="off"
-          spellCheck={false}
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          aria-label={t('sidebar.searchProjects')}
-          placeholder={t('sidebar.searchProjects')}
-        />
-      </label>
-      <div className="sidebar-popover__results">
-        {query ? (
-          (group(matching) ?? <span role="status">{t('sidebar.noMatches')}</span>)
-        ) : (
-          <>
-            {group(
-              ordered.filter((item) => pinned.includes(item.project.id)),
-              t('sidebar.pinned')
-            )}
-            {group(
-              unpinned
-                .filter((item) => recent.includes(item.project.id))
-                .sort((a, b) => recent.indexOf(a.project.id) - recent.indexOf(b.project.id)),
-              t('sidebar.recent')
-            )}
-            {group(
-              unpinned.filter((item) => !recent.includes(item.project.id)),
-              t('sidebar.otherProjects')
-            )}
-          </>
-        )}
-      </div>
-    </>
+    <SidebarSearchResults label={t('sidebar.searchProjects')} query={search} onSearch={onSearch}>
+      {query ? (
+        (group(matching) ?? <span role="status">{t('sidebar.noMatches')}</span>)
+      ) : (
+        <>
+          {group(
+            ordered.filter((item) => pinned.includes(item.project.id)),
+            t('sidebar.pinned')
+          )}
+          {group(
+            unpinned
+              .filter((item) => recent.includes(item.project.id))
+              .sort((a, b) => recent.indexOf(a.project.id) - recent.indexOf(b.project.id)),
+            t('sidebar.recent')
+          )}
+          {group(
+            unpinned.filter((item) => !recent.includes(item.project.id)),
+            t('sidebar.otherProjects')
+          )}
+        </>
+      )}
+    </SidebarSearchResults>
   )
 }

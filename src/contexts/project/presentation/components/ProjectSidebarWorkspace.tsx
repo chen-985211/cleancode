@@ -42,10 +42,7 @@ export function ProjectSidebarWorkspace({
   const [owner, setOwner] = useState(currentProjectId)
   const branchTrigger = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
-  const close = () => {
-    setPopup(null)
-    setQuery('')
-  }
+  const close = () => setPopup(null)
   if (owner !== currentProjectId || (!interactive && popup)) {
     setOwner(currentProjectId)
     close()
@@ -146,7 +143,11 @@ export function ProjectSidebarWorkspace({
               aria-label={t('sidebar.chooseDefaultBranch', { branchName: name })}
               aria-expanded={branchesOpen}
               aria-haspopup="dialog"
-              onClick={(event) => (branchesOpen ? close() : setPopup('branches', event))}
+              onClick={(event) => {
+                if (branchesOpen) return close()
+                setQuery('')
+                setPopup('branches', event)
+              }}
             >
               <ProjectSidebarIcon name="down" size={13} />
             </button>

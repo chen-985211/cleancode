@@ -17,6 +17,50 @@ import {
   useSidebarPopoverPosition,
   type SidebarPoint
 } from '../view-models/useSidebarPopoverPosition'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
+import { SidebarScrollContent } from './SidebarScrollContent'
+
+export function SidebarSearchResults({
+  label,
+  query,
+  onSearch,
+  heading,
+  children
+}: {
+  label: string
+  query: string
+  onSearch: (value: string) => void
+  heading?: string
+  children: ReactNode
+}) {
+  const results = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const list = results.current
+    if (!list) return
+    if (query.trim()) list.scrollTop = 0
+    else list.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [query])
+  return (
+    <>
+      <label className="sidebar-popover__search">
+        <ProjectSidebarIcon name="search" size={15} />
+        <input
+          type="search"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={label}
+          placeholder={label}
+          value={query}
+          onChange={(event) => onSearch(event.target.value)}
+        />
+      </label>
+      {heading && <div className="sidebar-popover__label">{heading}</div>}
+      <div ref={results} className="sidebar-popover__results">
+        <SidebarScrollContent>{children}</SidebarScrollContent>
+      </div>
+    </>
+  )
+}
 
 interface SidebarPopoverProps {
   readonly className?: string

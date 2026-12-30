@@ -36,10 +36,6 @@
   color: var(--cc-sidebar-selection-foreground);
 }
 
-.sidebar-popover.branch-selector-popover[role='dialog'] {
-  width: min(280px, calc(100vw - 16px));
-}
-
 .sidebar-popover .branch-selector-option {
   padding-block: 5px;
 }

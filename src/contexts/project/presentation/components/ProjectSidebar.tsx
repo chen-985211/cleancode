@@ -104,7 +104,7 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
   const intentTarget = useRef<((createWorkspace: boolean) => void) | null>(null)
   const current = currentWorkbench?.project.id
   const prefs = useProjectSidebarPreferences(workbenches, current, sessions?.items ?? [])
-  const { style, pinned, ordered, tabsFor, recent, history } = prefs
+  const { style, pinned, ordered, recent, history } = prefs
   const tree = style === 'tree'
   const active = workbenches.find((item) => item.project.id === current) ?? workbenches[0]
   const cards = tree ? ordered : active ? [active] : []
@@ -273,17 +273,20 @@ export function ProjectSidebar<T extends ProjectWorkbenchViewModel>({
                   ref={projectSwitchRef}
                   className="project-switch"
                   role="group"
-                  aria-label={style === 'tabs' ? t('sidebar.frequent') : t('sidebar.switchProject')}
+                  aria-label={
+                    style === 'tabs' ? t('sidebar.projectTabs') : t('sidebar.switchProject')
+                  }
                 >
-                  <ProjectPicker
-                    active={active}
-                    tabsFor={tabsFor}
-                    dropdown={style === 'dropdown'}
-                    entryProps={entryProps}
-                    ordered={ordered}
-                    recent={recent}
-                    onSelect={selectProject}
-                  />
+                  <SidebarScrollContent>
+                    <ProjectPicker
+                      active={active}
+                      dropdown={style === 'dropdown'}
+                      entryProps={entryProps}
+                      ordered={ordered}
+                      recent={recent}
+                      onSelect={selectProject}
+                    />
+                  </SidebarScrollContent>
                 </div>
                 <h2 className="project-sidebar__label project-sidebar__workspace-label">
                   {t('sidebar.workspaces')}

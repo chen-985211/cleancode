@@ -102,7 +102,7 @@ describe('sidebar project navigation', () => {
         .waitFor()
       await page.keyboard.press('Tab')
       await page.getByRole('button', { name: '任务', exact: true }).and(focused).waitFor()
-      const tabs = page.getByRole('group', { name: '常用项目' })
+      const tabs = page.getByRole('group', { name: '项目标签' })
       const longTab = tabs.getByRole('button', { name: longName, exact: true })
       expect(
         await longTab.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight > 30)
@@ -115,6 +115,8 @@ describe('sidebar project navigation', () => {
       await tabs.locator('[aria-pressed="true"]', { hasText: 'alma' }).waitFor()
       await captureSidebar(page, 'tabs')
       await addProject('docs')
+      const opened = await tabs.locator('.project-switch__name').allTextContents()
+      expect([...opened].sort()).toEqual(['cli', 'cleancode', longName, 'alma', 'docs'].sort())
       await tabs.locator('[aria-pressed="true"]').click()
       const search = page.getByRole('searchbox', { name: '搜索项目' })
       await search.fill('CLEAN')
@@ -132,6 +134,9 @@ describe('sidebar project navigation', () => {
       await picker.click()
       const projectPicker = page.getByRole('dialog', { name: '切换项目', exact: true })
       await projectPicker.getByText('已置顶').waitFor()
+      expect(
+        (await projectPicker.locator('.sidebar-popover__results button').allTextContents()).sort()
+      ).toEqual([...opened].sort())
       expect(await projectPicker.getByRole('button').first().innerText()).toBe('cli')
       await projectPicker.getByRole('searchbox').press('Escape')
       await picker.and(page.locator(':focus')).waitFor()
@@ -144,6 +149,9 @@ describe('sidebar project navigation', () => {
       await picker.and(page.locator(':focus')).waitFor()
       await selectProjectStyle(page, '树状')
       const tree = page.locator('#sidebar-projects .project-list')
+      expect(
+        await tree.locator('.project-card__select .project-card__name').allTextContents()
+      ).toEqual(opened)
       await tree
         .getByRole('group', { name: '项目 cleancode', exact: true })
         .locator('[aria-current="page"]')

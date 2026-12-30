@@ -107,21 +107,22 @@
 }
 
 .project-switch {
-  display: flex;
-  position: relative;
-  isolation: isolate;
   flex: none;
-  flex-wrap: wrap;
-  gap: 2px;
-  /* Keep the tab shadow inside the scrollport. */
-  padding: 2px 1px;
-  margin: 0 3px;
+  padding: 2px 16px 2px 1px;
+  margin: 0 -12px 0 3px;
   min-width: 0;
   max-height: min(30vh, 220px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--cc-divider) transparent;
+  scrollbar-width: none;
+}
+
+.project-switch .sidebar-scroll-content {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
 }
 
 .project-switch__tab {
@@ -349,7 +350,7 @@
 }
 
 .sidebar-popover[role='dialog'] {
-  width: min(248px, calc(100vw - 16px));
+  width: min(280px, calc(100vw - 16px));
 }
 
 .sidebar-popover:has([role='menuitemradio']),
@@ -414,7 +415,39 @@
   max-height: min(300px, 48vh);
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.sidebar-popover__results .sidebar-scrollbar__track {
+  width: 10px;
+  right: 0;
+}
+
+.sidebar-popover__results:has(.sidebar-scrollbar__track:not([hidden])) .sidebar-scroll-content {
+  padding-right: 10px;
+}
+
+.sidebar-popover__results .sidebar-popover__label:not(:first-child) {
+  margin-top: 5px;
+  border-top: 1px solid var(--cc-divider);
+  padding-top: 8px;
+}
+
+.sidebar-popover__results button[aria-current='true'] svg {
+  color: var(--cc-foreground);
+}
+
+.project-switch__dropdown .project-switch__button > svg:last-child {
+  color: var(--cc-muted-strong);
+  transition: transform var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+}
+
+.project-switch__dropdown .project-switch__button[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.project-sidebar__views[data-reduced-motion] .project-switch__dropdown svg {
+  transition: none;
 }
 
 .sidebar-popover__search {
@@ -440,7 +473,11 @@
   border: 0;
   outline: none;
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13.5px + var(--ui-step, 0px));
+}
+
+.sidebar-popover__search input::placeholder {
+  color: var(--cc-muted);
 }
 
 .sidebar-popover__search:focus-within {
