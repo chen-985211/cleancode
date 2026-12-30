@@ -21,7 +21,11 @@ export async function setElectronWindowSize(app: ElectronApplication, size: Wind
       BrowserWindow.getAllWindows()[0]!.setSize(width, height)
     }, size)
   )
-  await pollUntilState({
+  await waitForElectronWindowSize(app, size)
+}
+
+export function waitForElectronWindowSize(app: ElectronApplication, size: WindowSize) {
+  return pollUntilState({
     description: `Electron window size ${size.width}x${size.height}`,
     observe: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize()),
     accept: ([width, height]) => width === size.width && height === size.height,

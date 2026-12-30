@@ -1,8 +1,43 @@
 import type { ElectronApplication } from 'playwright'
-import { setElectronContentSize, setElectronWindowSize } from '../../support/e2eWindow'
+import {
+  setElectronContentSize,
+  setElectronWindowSize,
+  waitForElectronWindowSize
+} from '../../support/e2eWindow'
 
 describe('native Electron window sizing', () => {
   afterEach(() => vi.useRealTimers())
+
+  it('observes the restored window across startup without setting its size', async () => {
+    vi.useFakeTimers()
+    const setSize = vi.fn()
+    const getSize = vi.fn().mockReturnValueOnce([1024, 720]).mockReturnValue([1000, 700])
+    const BrowserWindow = { getAllWindows: () => [{ setSize, getSize }] }
+    const evaluate = vi
+      .fn(async (action) => action({ BrowserWindow }))
+      .mockRejectedValueOnce(new Error('Execution context was destroyed'))
+    const result = waitForElectronWindowSize({ evaluate } as unknown as ElectronApplication, {
+      width: 1000,
+      height: 700
+    })
+    await Promise.all([
+      expect(result).resolves.toEqual([1000, 700]),
+      vi.advanceTimersByTimeAsync(5000)
+    ])
+    expect(getSize).toHaveBeenCalledTimes(2)
+    expect(setSize).not.toHaveBeenCalled()
+  })
+
+  it('rejects a restored window even one pixel larger than expected', async () => {
+    vi.useFakeTimers()
+    const evaluate = vi.fn().mockResolvedValue([1001, 700])
+    const result = waitForElectronWindowSize({ evaluate } as unknown as ElectronApplication, {
+      width: 1000,
+      height: 700
+    })
+    const assertion = expect(result).rejects.toThrow('Electron window size 1000x700')
+    await Promise.all([assertion, vi.advanceTimersByTimeAsync(5000)])
+  })
 
   it('checks the exact outer size after a lost resize response without resizing twice', async () => {
     vi.useFakeTimers()
