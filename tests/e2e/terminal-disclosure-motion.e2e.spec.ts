@@ -1,6 +1,8 @@
 // @vitest-environment node
 
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { cpus, release } from 'node:os'
+import { isDeepStrictEqual } from 'node:util'
 import type { Page } from 'playwright'
 import {
   createE2eWorkbench,
@@ -10,9 +12,32 @@ import {
   electronScenarioTimeoutMs,
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
-import { createE2eTerminalEnvironment } from '../support/e2eTerminal'
+import {
+  asE2eTerminalInput,
+  createE2eTerminalEnvironment,
+  createE2eStreamingCommand,
+  waitForTerminalOutput,
+  waitForTerminalShellReady,
+  writeTerminalCommand
+} from '../support/e2eTerminal'
 import { pollUntilState } from '../support/e2ePolling'
 import { settle } from '../support/e2eTerminalGeometry'
+import {
+  activeSamples,
+  assessCadence,
+  distribution,
+  frameRegressions,
+  frameVerdict,
+  type MotionWindow
+} from '../support/motionFrameBudget'
+import { startFrameTrace } from '../support/motionFrameTraceE2e'
+
+type Action = {
+  name: string
+  phase: 'first' | 'regular' | 'interrupt' | 'stress' | 'reduced'
+  windows: MotionWindow[]
+  raf: ReturnType<typeof assessCadence>
+}
 
 describe('terminal disclosure presentation', () => {
   let page: Page
@@ -39,10 +64,24 @@ describe('terminal disclosure presentation', () => {
     })
   )
 
-  it.each([1.6])(
-    'keeps visible ports on their animated shells through disclosure at zoom %s',
-    async (zoom) => {
-      await page.emulateMedia({ colorScheme: zoom === 1.6 ? 'dark' : 'light' })
+  // Reading layout for every port changes frame cost. Keep those assertions in
+  // the original test and use a fresh window for optional timing or tracing.
+  const cases = [
+    { title: 'keeps visible ports on their animated shells through disclosure', mode: 'geometry' }
+  ]
+  const requested = process.env.CLEANCODE_MOTION_MODE
+  if (requested === 'timing' || requested === 'trace')
+    cases.push({ title: 'measures active disclosure frames', mode: requested })
+
+  it.each(cases)(
+    '$title at zoom 1.6',
+    async ({ mode }) => {
+      const zoom = 1.6
+      const geometry = mode === 'geometry'
+      await page.emulateMedia({
+        reducedMotion: 'no-preference',
+        colorScheme: 'dark'
+      })
       await page.getByRole('button', { name: '添加项目' }).click()
       const entries = await pollUntilState({
         description: 'registered disclosure motion project',
@@ -110,42 +149,76 @@ describe('terminal disclosure presentation', () => {
       const group = page.locator(`[data-terminal-group-id="${graph.terminalGroups[0]!.id}"]`)
       await terminalToggle(ids[0]!).waitFor()
       await settle(page)
-      const cdp = await page.context().newCDPSession(page)
-      await cdp.send('Profiler.enable')
-      await cdp.send('Profiler.start')
-      const results: unknown[] = []
-      let maxGap = 0,
-        maxOrphanOpacity = 0,
-        maxHiddenGroupPortOpacity = 0,
-        midMotionInitializations = 0
-      const measure = async (name: string, action: () => Promise<void>) => {
-        const recorder = await recordPresentation(page, ids)
-        await action()
-        await settle(page)
-        // Renderer activation is asynchronous after the shell settles. Finish the
-        // cold expansion before measuring the next gesture, so its delayed ready
-        // signal is not attributed to that subsequent collapse.
-        if (name === 'cold-expand') {
-          await page.waitForFunction(
-            () =>
-              !document.querySelector('.terminal-viewport[data-terminal-renderer-ready="false"]')
+      const display = () =>
+        resources.electronApp!.evaluate(({ screen, BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0]!
+          const { displayFrequency, id, scaleFactor, bounds } = screen.getDisplayMatching(
+            win.getBounds()
           )
+          const [x, y] = win.getPosition()
+          return {
+            platform: process.platform,
+            arch: process.arch,
+            electron: process.versions.electron,
+            hz: displayFrequency,
+            displayId: id,
+            scaleFactor,
+            size: win.getContentSize(),
+            onScreen:
+              x >= bounds.x &&
+              x < bounds.x + bounds.width &&
+              y >= bounds.y &&
+              y < bounds.y + bounds.height
+          }
+        })
+      const stress = !geometry && process.env.CLEANCODE_MOTION_STRESS === '1'
+      const machine = { os: release(), cpu: cpus()[0]?.model, zoom, stress, mode }
+      const environment = { ...machine, ...(await display()) }
+      const trace = mode === 'trace' ? await startFrameTrace(page) : undefined
+      const results: Action[] = []
+      let complete = false
+      const measure = async (phase: Action['phase'], name: string, action: () => Promise<void>) => {
+        const recorder = await recordPresentation(page, geometry ? ids : [])
+        let sample
+        try {
+          await action()
+          await settle(page)
+          // Keep the first renderer's delayed ready signal out of the next gesture.
+          if (name === 'cold-expand') {
+            await page.waitForFunction(
+              () =>
+                !document.querySelector('.terminal-viewport[data-terminal-renderer-ready="false"]')
+            )
+          }
+        } finally {
+          sample = await recorder.evaluate((recorder) => recorder.stop())
+          await recorder.dispose()
         }
-        const metrics = await recorder.evaluate((recorder) => recorder.stop())
-        await recorder.dispose()
-        results.push({ name, ...metrics })
+        const { windows, timestamps, tasks, ...metrics } = sample
+        const { intervals, longTasks } = activeSamples(windows, timestamps, tasks)
+        const raf = phase === 'reduced' ? null : assessCadence(environment.hz, intervals, longTasks)
+        const observation = {
+          name,
+          phase,
+          windows,
+          intervals,
+          longTasks,
+          raf,
+          uncalibratedMs: raf ? undefined : distribution(intervals.flat()),
+          ...(geometry ? metrics : {})
+        }
+        results.push(observation)
+        if (phase !== 'reduced') expect(windows.length, name).toBeGreaterThan(0)
+        if (!geometry) return
         if (name === 'cold-expand') {
           expect(metrics.newViewCount).toBe(1)
           expect(metrics.viewsBeforeShellFeedback).toBe(0)
         }
         if (name === 'warm-expand') expect(metrics.newViewCount).toBe(0)
-        maxGap = Math.max(maxGap, metrics.maxGap)
-        maxOrphanOpacity = Math.max(maxOrphanOpacity, metrics.maxOrphanOpacity)
-        maxHiddenGroupPortOpacity = Math.max(
-          maxHiddenGroupPortOpacity,
-          metrics.maxHiddenGroupPortOpacity
-        )
-        midMotionInitializations += metrics.midMotionInitializations
+        expect(metrics.maxGap, name).toBeLessThan(2)
+        expect(metrics.maxOrphanOpacity, name).toBeLessThan(0.03)
+        expect(metrics.maxHiddenGroupPortOpacity, name).toBe(0)
+        expect(metrics.midMotionInitializations, name).toBe(0)
       }
       const toggleTerminal = async (id: string, expanded: boolean, pointer = false) => {
         if (pointer) await terminalToggle(id).click()
@@ -175,15 +248,17 @@ describe('terminal disclosure presentation', () => {
           .waitFor()
       }
       try {
-        await measure('cold-expand', () => toggleTerminal(ids[0]!, true, true))
-        await measure('collapse', () => toggleTerminal(ids[0]!, false))
-        await measure('warm-expand', () => toggleTerminal(ids[0]!, true, true))
+        await measure('first', 'cold-expand', () => toggleTerminal(ids[0]!, true, true))
+        await measure('regular', 'collapse', () => toggleTerminal(ids[0]!, false))
+        await measure('regular', 'warm-expand', () => toggleTerminal(ids[0]!, true, true))
         for (const id of ids.slice(1))
-          await measure(`expand-${ids.indexOf(id)}`, () => toggleTerminal(id, true))
+          await measure('first', `expand-${ids.indexOf(id)}`, () => toggleTerminal(id, true))
         for (const expanded of [false, true, false, true]) {
-          await measure(`group-${expanded ? 'expand' : 'collapse'}`, () => toggleGroup(expanded))
+          await measure('regular', `group-${expanded ? 'expand' : 'collapse'}`, () =>
+            toggleGroup(expanded)
+          )
         }
-        await measure('terminal-reversal', async () => {
+        await measure('interrupt', 'terminal-reversal', async () => {
           await toggleTerminal(ids[0]!, false)
           await page.waitForFunction((id) => {
             const shell = document.querySelector(`[data-terminal-block-id="${id}"] .terminal-node`)!
@@ -191,7 +266,29 @@ describe('terminal disclosure presentation', () => {
           }, ids[0]!)
           await toggleTerminal(ids[0]!, true)
         })
-        await measure('group-reversal', async () => {
+        await measure('interrupt', 'group-reversal', async () => {
+          await toggleGroup(false)
+          await page.waitForFunction(() =>
+            document.querySelector('.terminal-node.workbench-object-motion--group-collapse')
+          )
+          await toggleGroup(true)
+        })
+        if (stress) {
+          for (const block of graph.blocks) {
+            await waitForTerminalShellReady(page, block.name)
+            const marker = 'CC_MOTION_' + block.id
+            await writeTerminalCommand(
+              page,
+              block.name,
+              asE2eTerminalInput(createE2eStreamingCommand(marker, 50))
+            )
+            await waitForTerminalOutput(page, block.name, marker)
+          }
+          await measure('stress', 'busy-group-collapse', () => toggleGroup(false))
+          await measure('stress', 'busy-group-expand', () => toggleGroup(true))
+        }
+        if (geometry) {
+          // Take the diagnostic screenshot outside the timed reversal.
           await toggleGroup(false)
           await page.waitForFunction(() =>
             document.querySelector('.terminal-node.workbench-object-motion--group-collapse')
@@ -200,33 +297,78 @@ describe('terminal disclosure presentation', () => {
             path: `test-results/terminal-disclosure-motion/moving-${zoom}.png`
           })
           await toggleGroup(true)
-        })
-        await page.emulateMedia({ reducedMotion: 'reduce' })
-        await measure('reduced-motion', async () => {
-          await toggleTerminal(ids[0]!, false)
-          await toggleTerminal(ids[0]!, true)
-          await toggleGroup(false)
-          await toggleGroup(true)
-        })
-        await page.screenshot({
-          path: `test-results/terminal-disclosure-motion/settled-${zoom}.png`
-        })
+          await settle(page)
+          await page.emulateMedia({ reducedMotion: 'reduce' })
+          await measure('reduced', 'reduced-motion', async () => {
+            await toggleTerminal(ids[0]!, false)
+            await toggleTerminal(ids[0]!, true)
+            await toggleGroup(false)
+            await toggleGroup(true)
+          })
+          await page.screenshot({
+            path: `test-results/terminal-disclosure-motion/settled-${zoom}.png`
+          })
+        }
+        complete = true
       } finally {
-        const { profile } = await cdp.send('Profiler.stop')
-        await cdp.detach()
-        await writeFile(
-          `test-results/terminal-disclosure-motion/profile-${zoom}.json`,
-          JSON.stringify(profile)
-        )
-        await writeFile(
-          `test-results/terminal-disclosure-motion/metrics-${zoom}.json`,
-          JSON.stringify(results, null, 2)
-        )
+        const readTrace = await trace?.()
+        const stable = isDeepStrictEqual({ ...machine, ...(await display()) }, environment)
+        const actions = results.map((sample) => ({
+          ...sample,
+          raf: stable ? sample.raf : null,
+          trace:
+            stable && sample.phase !== 'reduced'
+              ? readTrace?.(environment.hz, sample.windows)
+              : undefined
+        }))
+        const assessed = actions
+          .filter((a) => a.phase !== 'reduced')
+          .flatMap((a) =>
+            readTrace ? [a.raf, a.trace?.cpu, a.trace?.chromiumPresentation] : [a.raf]
+          )
+        const summary = {
+          environment,
+          stable,
+          complete,
+          traceEnabled: !!trace,
+          ...frameVerdict(complete ? assessed : [])
+        }
+        const baseline = !geometry && process.env.CLEANCODE_MOTION_BASELINE
+        const previous = baseline
+          ? (JSON.parse(await readFile(baseline, 'utf8')) as typeof summary & {
+              actions: typeof actions
+            })
+          : null
+        const comparisons =
+          previous &&
+          previous.complete &&
+          complete &&
+          previous.stable &&
+          stable &&
+          previous.traceEnabled === !!trace &&
+          isDeepStrictEqual(previous.environment, environment) &&
+          previous.actions.length === actions.length &&
+          previous.actions.every(
+            (b, i) => b.name === actions[i]!.name && b.phase === actions[i]!.phase
+          )
+            ? actions.map((a, i) => {
+                if (a.phase === 'reduced') return null
+                const b = previous.actions[i]!
+                return {
+                  name: a.name,
+                  raf: frameRegressions(b.raf, a.raf),
+                  cpu: frameRegressions(b.trace?.cpu ?? null, a.trace?.cpu ?? null),
+                  chromiumPresentation: frameRegressions(
+                    b.trace?.chromiumPresentation ?? null,
+                    a.trace?.chromiumPresentation ?? null
+                  )
+                }
+              })
+            : null
+        const file = `test-results/terminal-disclosure-motion/${geometry ? 'metrics' : mode}-${zoom}.json`
+        await writeFile(file, JSON.stringify({ ...summary, actions, comparisons }, null, 2))
+        console.info('Terminal disclosure', { ...summary, file })
       }
-      expect(maxGap, JSON.stringify(results)).toBeLessThan(2)
-      expect(maxOrphanOpacity, JSON.stringify(results)).toBeLessThan(0.03)
-      expect(maxHiddenGroupPortOpacity, JSON.stringify(results)).toBe(0)
-      expect(midMotionInitializations, JSON.stringify(results)).toBe(0)
     },
     electronScenarioTimeoutMs
   )
@@ -235,7 +377,6 @@ describe('terminal disclosure presentation', () => {
 async function recordPresentation(page: Page, ids: string[]) {
   return page.evaluateHandle((ids) => {
     let frame = 0,
-      previous = performance.now(),
       maxGap = 0,
       maxOrphanOpacity = 0,
       maxHiddenGroupPortOpacity = 0,
@@ -283,17 +424,39 @@ async function recordPresentation(page: Page, ids: string[]) {
           midMotionInitializations++
       }
     })
-    initializationObserver.observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ['data-terminal-renderer-ready']
+    if (ids.length)
+      initializationObserver.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['data-terminal-renderer-ready']
+      })
+    // A click, a screenshot or a renderer becoming ready can precede or follow
+    // the actual motion. Record only the time its animated shells are active.
+    const windows: MotionWindow[] = []
+    const timestamps: number[] = []
+    let start: number | undefined
+    const motion = new MutationObserver(() => {
+      const moving = document.querySelector(
+        '.terminal-node.workbench-object-motion--spatial, .terminal-group-node.workbench-object-motion--spatial'
+      )
+      if (moving && start === undefined) start = performance.now()
+      if (!moving && start !== undefined) {
+        windows.push({ start, end: performance.now() })
+        start = undefined
+      }
     })
-    const frames: number[] = []
-    const longTasks: number[] = []
-    const observer = new PerformanceObserver((list) =>
-      longTasks.push(...list.getEntries().map((entry) => entry.duration))
-    )
+    motion.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class']
+    })
+    const tasks: { startTime: number; duration: number }[] = []
+    const collect = (entries: PerformanceEntry[]) => {
+      for (const { startTime, duration } of entries) tasks.push({ startTime, duration })
+    }
+    const observer = new PerformanceObserver((list) => collect(list.getEntries()))
     observer.observe({ type: 'longtask' })
     const channel = new MessageChannel()
     const visible = (element: Element) => {
@@ -333,12 +496,13 @@ async function recordPresentation(page: Page, ids: string[]) {
           )
         }
       }
-      frame = requestAnimationFrame(tick)
     }
+    // Re-arm immediately. Waiting for MessageChannel would charge the
+    // geometry probe's scheduling delay to the animation.
     const tick = (now: number) => {
-      frames.push(now - previous)
-      previous = now
-      channel.port2.postMessage(null)
+      timestamps.push(now)
+      frame = requestAnimationFrame(tick)
+      if (ids.length) channel.port2.postMessage(null)
     }
     frame = requestAnimationFrame(tick)
     return {
@@ -346,14 +510,14 @@ async function recordPresentation(page: Page, ids: string[]) {
         cancelAnimationFrame(frame)
         channel.port1.close()
         channel.port2.close()
+        collect(observer.takeRecords())
         observer.disconnect()
+        motion.disconnect()
         initializationObserver.disconnect()
-        const sorted = [...frames].sort((a, b) => a - b)
         return {
-          frames: frames.length,
-          p95: sorted[Math.floor(sorted.length * 0.95)],
-          maximum: Math.max(...frames),
-          longTasks,
+          windows,
+          timestamps,
+          tasks,
           maxGap,
           maxOrphanOpacity,
           maxHiddenGroupPortOpacity,
