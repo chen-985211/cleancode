@@ -321,7 +321,7 @@ export function reconcileStaleTerminalViewSnapshot(
   )
 }
 
-function isSameRunIdentity(left: TerminalRunIdentity, right: TerminalRunIdentity): boolean {
+export function isSameRunIdentity(left: TerminalRunIdentity, right: TerminalRunIdentity): boolean {
   return (
     left.projectId === right.projectId &&
     left.workspaceId === right.workspaceId &&

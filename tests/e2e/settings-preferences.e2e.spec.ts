@@ -1,6 +1,4 @@
 // @vitest-environment node
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, dirname, basename } from 'node:path'
 import type { Locator } from 'playwright'
@@ -12,6 +10,7 @@ import {
   teardownE2eScenario,
   type E2eScenarioResources
 } from '../support/e2eWorkbench'
+import { execGit } from '../support/e2eGitProject'
 import { pollUntilState } from '../support/e2ePolling'
 
 async function settingsControlFill(control: Locator) {
@@ -97,7 +96,7 @@ describe('application preferences in the desktop runtime', () => {
           'initial'
         ]
       ])
-        await promisify(execFile)('git', args, { cwd })
+        await execGit(cwd, args)
       await writeFile(join(cwd, 'local.ini'), 'local fixture')
       const app = await launchApp(workbench)
       resources.electronApp = app
@@ -129,11 +128,11 @@ describe('application preferences in the desktop runtime', () => {
         await page.screenshot({ path: 'test-results/settings/' + name + '.png', scale: 'css' })
       }
       const gear = button('设置')
-      const star = button('收藏模板')
       const settingsBounds = (await gear.boundingBox())!
-      const favoritesBounds = (await star.boundingBox())!
+      const task = (await button('任务').locator('svg').boundingBox())!
+      const favoritesBounds = (await button('收藏模板').boundingBox())!
       const bar = (await page.locator('.app-shell__statusbar').boundingBox())!
-      expect(settingsBounds.x + settingsBounds.width / 2).toBeCloseTo(28)
+      expect(settingsBounds.x + settingsBounds.width / 2).toBeCloseTo(task.x + task.width / 2)
       expect(settingsBounds.y + settingsBounds.height / 2).toBeCloseTo(bar.y + bar.height / 2)
       expect(settingsBounds.width).toBe(32)
       expect(settingsBounds.height).toBe(settingsBounds.width)
@@ -152,8 +151,9 @@ describe('application preferences in the desktop runtime', () => {
       const expand = button('展开侧边栏')
       expect(await expand.evaluate((el) => el === document.activeElement)).toBe(true)
       await expand.click()
+      await page.locator('#project-sidebar [data-project-sidebar-motion-state=expanded]').waitFor()
       await button('添加项目').click()
-      await button('新建分支工作区').waitFor()
+      await page.locator('.project-switch__button[aria-pressed="true"]').waitFor()
       const wide = { width: 1052, height: 828 }
       await page.setViewportSize(wide)
       const noOverflow = async () =>
@@ -282,14 +282,16 @@ describe('application preferences in the desktop runtime', () => {
       await noOverflow()
       await capture('workspace-english-compact')
       await page.setViewportSize(wide)
-      await page
+      const interfaceTab = page
         .locator('.application-settings-navigation')
         .getByRole('button', { name: 'User interface', exact: true })
-        .click()
+      await interfaceTab.click()
       await page.getByRole('heading', { name: 'User interface', exact: true }).waitFor()
       const englishTheme = current.getByRole('radiogroup', { name: 'Theme', exact: true })
       expect(await englishTheme.getByRole('radio', { name: 'Match system' }).isChecked()).toBe(true)
       const font = current.getByRole('spinbutton', { name: 'Interface font size' })
+      const defaultSize = await font.inputValue()
+      expect(defaultSize).toBe('13')
       await font.fill('17')
       await page
         .locator('.application-settings-navigation')
@@ -303,10 +305,7 @@ describe('application preferences in the desktop runtime', () => {
       const actions = current.locator('.workspace-file-actions')
       expect(await actions.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
       await page.setViewportSize(wide)
-      await page
-        .locator('.application-settings-navigation')
-        .getByRole('button', { name: 'User interface', exact: true })
-        .click()
+      await interfaceTab.click()
       await page.setViewportSize({ width: 390, height: 720 })
       await page.locator('.application-settings-picker').waitFor()
       expect(
@@ -316,7 +315,7 @@ describe('application preferences in the desktop runtime', () => {
           )
         )
       ).toBe(true)
-      await font.fill('14')
+      await font.fill(defaultSize)
       await page.setViewportSize({ width: 600, height: 730 })
       await page.locator('.application-settings-picker').waitFor()
       await noOverflow()
@@ -677,7 +676,8 @@ describe('application preferences in the desktop runtime', () => {
       await page.locator('#application-settings-dialog').waitFor({ state: 'hidden' })
       expect(await solidCanvasColor(canvas)).toBe(highDark)
       await page.screenshot({ path: 'test-results/settings/workbench-dark.png', scale: 'css' })
-      await button('新建分支工作区').click()
+      await page.locator('.project-switch__button').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: '新建Worktree…', exact: true }).click()
       const input = page.getByLabel('分支名称', { exact: true })
       await pollUntilState({
         description: 'prefilled branch name',

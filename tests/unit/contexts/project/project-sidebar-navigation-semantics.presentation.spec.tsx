@@ -1,9 +1,12 @@
+import { startWithProjectTree } from '../../../fixtures/presentation/projectSidebar'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { ProjectSidebar } from '../../../../src/contexts/project/presentation/components/ProjectSidebar'
 import { createWorkbenchSnapshot } from '../../../fixtures/presentation/appShellFixtures'
 
 describe('project sidebar navigation semantics', () => {
+  beforeEach(startWithProjectTree)
+
   it('moves one shared selection material between workspaces while semantic selection updates immediately', () => {
     const createWorkspaceWorkbench = (currentWorkspaceId: string) =>
       createWorkbenchSnapshot('/tmp/motion-project', 'motion-project', {
@@ -150,7 +153,9 @@ describe('project sidebar navigation semantics', () => {
       />
     )
 
-    const projectsHeader = screen.getByText('项目').closest('.project-sidebar__section-header')
+    const projectsHeader = screen
+      .getByRole('heading', { name: '项目' })
+      .closest('.project-sidebar__section-header')
 
     expect(projectsHeader).not.toBeNull()
     const addProjectButton = within(projectsHeader as HTMLElement).getByRole('button', {
@@ -214,7 +219,7 @@ describe('project sidebar navigation semantics', () => {
       />
     )
 
-    const projectButton = screen.getByRole('button', { name: projectName })
+    const projectButton = screen.getByRole('button', { name: '收起项目 ' + projectName })
     fireEvent.keyDown(document, { key: 'Tab' })
     fireEvent.focus(projectButton)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(`收起项目 ${projectName}`)
@@ -247,10 +252,10 @@ describe('project sidebar navigation semantics', () => {
       />
     )
 
-    const collapseProject = screen.getByRole('button', { name: 'alpha-project' })
+    const collapseProject = screen.getByRole('button', { name: '收起项目 alpha-project' })
     expect(collapseProject).toHaveAttribute('aria-expanded', 'true')
-    expect(collapseProject.querySelector('svg:not(.project-dot)')).toBeNull()
-    expect(collapseProject.querySelector('.project-dot')).toHaveAttribute('aria-hidden', 'true')
+    expect(collapseProject.querySelector('svg:not(.project-folder)')).toBeNull()
+    expect(collapseProject.querySelector('.project-folder')).toHaveAttribute('aria-hidden', 'true')
     expect(screen.getByRole('button', { name: 'Git 未初始化 默认工作区' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: '新建分支工作区' }))
     expect(screen.getByLabelText('分支名称')).toBeVisible()
@@ -302,7 +307,7 @@ describe('project sidebar navigation semantics', () => {
       />
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'alpha-project' }))
+    fireEvent.click(screen.getByRole('button', { name: '收起项目 alpha-project' }))
 
     expect(
       within(screen.getByRole('group', { name: '项目 alpha-project' })).queryByRole('button', {
@@ -359,7 +364,10 @@ describe('project sidebar navigation semantics', () => {
     fireEvent.pointerUp(window, { pointerId: 2, clientX: 20, clientY: 101 })
 
     expect(onReorderProject).toHaveBeenCalledWith(gamma, '/tmp/alpha-project')
-    expect(gammaTitle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: '收起项目 gamma-project' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    )
   })
 
   it('cancels an armed project reorder with Escape', () => {

@@ -282,6 +282,28 @@ describe('application shortcut navigation', () => {
     ).toBe('visible')
   })
 
+  it('skips a departing Agent and targets it again if removal fails', () => {
+    const selected = createNode('selected', 'terminal', 0, 0)
+    const agent = createNode('agent', 'agentConsole', 180, 0)
+    const next = createNode('next', 'terminal', 360, 0)
+    const navigate = (candidate: WorkbenchFlowNode) =>
+      resolveDirectionalWorkbenchNode(
+        [selected, candidate, next],
+        selected.id,
+        { x: 0, y: 0, zoom: 1 },
+        { width: 960, height: 640 },
+        'right'
+      )?.id
+
+    expect(navigate({ ...agent, data: { isRemovalPending: true } } as WorkbenchFlowNode)).toBe(
+      'next'
+    )
+    expect(
+      navigate({ ...agent, data: { objectMotion: { kind: 'delete' } } } as WorkbenchFlowNode)
+    ).toBe('next')
+    expect(navigate(agent)).toBe('agent')
+  })
+
   it('cycles through every project workspace in sidebar order', () => {
     const alpha = createWorkbenchSnapshot('/tmp/alpha', 'alpha', {
       workspaces: [

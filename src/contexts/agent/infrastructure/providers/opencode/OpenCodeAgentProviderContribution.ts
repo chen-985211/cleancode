@@ -156,6 +156,8 @@ class OpenCodeTelemetryContribution implements AgentTelemetryContribution {
       onNativeMessageEndpoint: (url, token) => delivery?.bindEndpoint(url, token),
       expectedSessionId,
       onActivityChanged: command.onActivityChanged ?? (() => undefined),
+      onConversationTitle: (value, title) =>
+        command.onConversationTitle?.({ formatVersion: 1, kind: 'opencode-session', value }, title),
       onSessionIdentified: (sessionId, confirmedBy) => {
         delivery?.bindSession(sessionId)
         command.onProviderSessionIdentified({

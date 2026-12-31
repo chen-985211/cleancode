@@ -27,6 +27,29 @@ const appShellStyles = readFileSync(
 )
 
 describe('workbench object motion styles', () => {
+  it('does not wrap the accessible output into a one-pixel column during streaming', () => {
+    const tail = readStyleRule(terminalNodeStyles, '.terminal-output-tail')
+    expect(tail).toContain('white-space: pre;')
+    expect(tail).toContain('contain: strict;')
+    expect(tail).not.toMatch(/display:\s*none|visibility:\s*hidden/)
+  })
+
+  it('keeps per-frame spring coordinates on the shell and out of xterm descendants', () => {
+    for (const axis of ['x', 'y', 'scale', 'opacity', 'shell-width', 'shell-height']) {
+      expect(readRule(`@property --workbench-object-motion-${axis}`)).toContain('inherits: false')
+    }
+  })
+
+  it('draws the large group blur separately from its continuous-corner fill', () => {
+    const fill = readTerminalGroupRule('.terminal-group-node__material::before')
+    const shadow = readTerminalGroupRule('.terminal-group-node__material::after')
+    expect(fill).toContain('var(--cc-canvas-node-corner-shape)')
+    expect(fill).not.toContain('var(--cc-shadow-color)')
+    expect(shadow).toContain('corner-shape: round')
+    expect(shadow).toContain('var(--cc-shadow-color)')
+    expect(shadow).toContain('var(--terminal-group-collapsed-progress)')
+  })
+
   it('materializes terminals and Agents from their center without changing layout geometry', () => {
     const createKeyframes = readRule('@keyframes workbench-object-create-in')
     const accentKeyframes = readRule('@keyframes workbench-object-create-accent')
@@ -94,6 +117,9 @@ describe('workbench object motion styles', () => {
     const dropTargetDepthRule = readTerminalGroupRule('.terminal-group-node--drop-join::after')
     const groupRule = readTerminalGroupRule('.terminal-group-node')
     const materialRule = readTerminalGroupRule('.terminal-group-node__material')
+    const materialGeometry = readTerminalGroupRule(
+      '.terminal-group-node__material::before,\n.terminal-group-node__material::after'
+    )
     const materialFillRule = readTerminalGroupRule('.terminal-group-node__material::before')
 
     expect(spatialMotionRule).toContain('var(--workbench-object-motion-x)')
@@ -106,10 +132,10 @@ describe('workbench object motion styles', () => {
     expect(materialRule).toContain('background: transparent;')
     expect(materialRule).not.toContain('opacity: var(--workbench-object-motion-content-opacity);')
     expect(materialRule).not.toContain('transform:')
-    expect(materialFillRule).toContain('var(--terminal-group-material-x)')
-    expect(materialFillRule).toContain('var(--terminal-group-material-y)')
-    expect(materialFillRule).toContain('width: var(--terminal-group-material-width);')
-    expect(materialFillRule).toContain('height: var(--terminal-group-material-height);')
+    expect(materialGeometry).toContain('var(--terminal-group-material-x)')
+    expect(materialGeometry).toContain('var(--terminal-group-material-y)')
+    expect(materialGeometry).toContain('width: var(--terminal-group-material-width);')
+    expect(materialGeometry).toContain('height: var(--terminal-group-material-height);')
     expect(materialFillRule).toContain('background: var(--terminal-group-surface);')
     expect(objectMotionStyles).toContain('width: var(--workbench-object-motion-shell-width);')
     expect(objectMotionStyles).toContain('var(--workbench-object-motion-shell-height) -')

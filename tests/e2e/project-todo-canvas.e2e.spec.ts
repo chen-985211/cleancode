@@ -43,7 +43,7 @@ it(
       process.env.CLEANCODE_TEST_PROJECT_DIRECTORY = directory
     }, secondDirectory)
     await add.click()
-    await page.getByRole('button', { name: 'second-project', exact: true }).waitFor()
+    await page.getByRole('button', { name: /second-project.*切换项目/ }).waitFor()
     const secondId = await page.evaluate(
       async () =>
         (await window.cleancode!.listWorkbenches()).find((entry) => entry.isCurrentProject)!.project
@@ -60,12 +60,7 @@ it(
     ).toBe(true)
     await close.click()
     const firstCard = page.locator(`[data-project-card-id="${first.id}"]`)
-    const toggle = firstCard.getByRole('button', { name: first.name, exact: true })
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click()
-    const workspace = firstCard
-      .locator('.workspace-row__select, .default-branch-selector__select')
-      .first()
-    await workspace.click()
+    await page.getByRole('button', { name: first.name, exact: true }).click()
     await firstCard.locator('button[aria-current="page"]').waitFor()
     await open.click()
     await drawer.getByRole('button', { name: '项目一已更新', exact: true }).waitFor()

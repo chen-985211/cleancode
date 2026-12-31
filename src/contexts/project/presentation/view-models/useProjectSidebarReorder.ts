@@ -40,6 +40,7 @@ interface PendingProjectReorder {
 
 interface UseProjectSidebarReorderInput<TWorkbench extends ProjectWorkbenchViewModel> {
   readonly canReorder: boolean
+  readonly pinnedCount?: number
   readonly getProjectList: () => HTMLElement | null
   readonly isReorderPending: boolean
   readonly onReorderProject: (workbench: TWorkbench, beforeProjectDirectory: string | null) => void
@@ -54,6 +55,7 @@ interface ProjectCardRect {
 
 export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchViewModel>({
   canReorder,
+  pinnedCount = 0,
   getProjectList,
   isReorderPending,
   onReorderProject,
@@ -107,7 +109,10 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
   )
 
   const releasePresentation = useCallback(() => {
-    controller.targetsChanged(new Map(), null, reducedMotionRef.current, () => undefined)
+    controller.targetsChanged(new Map(), null, reducedMotionRef.current, () => {
+      // Release detached cards after settling, without measuring them on ordinary renders.
+      if (!sessionRef.current && !pendingReorderRef.current) controller.layoutChanged([], false)
+    })
   }, [controller])
 
   const clearDragState = useCallback(() => {
@@ -126,7 +131,10 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
       }
 
       const rects = measureProjectCardRects(projectList, controller.offsetFor)
-      const dropIndex = resolveProjectDropIndex(pointerY, rects)
+      const target = resolveProjectDropIndex(pointerY, rects)
+      const source = rects.findIndex((item) => item.projectId === session.workbench.project.id)
+      const dropIndex =
+        source < pinnedCount ? Math.min(target, pinnedCount) : Math.max(target, pinnedCount)
       const beforeProjectDirectory = resolveProjectReorderTarget(
         workbenchesRef.current,
         session.workbench.project.directory,
@@ -153,7 +161,7 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
         )
       }
     },
-    [controller.offsetFor]
+    [controller.offsetFor, pinnedCount]
   )
 
   const finishDrag = useCallback(
@@ -245,6 +253,7 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
         }
 
         session.promoted = true
+        syncControllerLayout(false)
         if (session.source.isConnected && typeof session.source.setPointerCapture === 'function') {
           try {
             session.source.setPointerCapture(session.pointerId)
@@ -307,7 +316,7 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('blur', onBlur)
     }
-  }, [computeDrop, controller, finishDrag, isSessionArmed])
+  }, [computeDrop, controller, finishDrag, isSessionArmed, syncControllerLayout])
 
   useEffect(
     () => () => {
@@ -322,6 +331,7 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
 
   useLayoutEffect(() => {
     const pending = pendingReorderRef.current
+    if (!pending && !sessionRef.current?.promoted) return
     const orderChanged = Boolean(pending && pending.orderKey !== orderKey)
     syncControllerLayout(orderChanged)
     if (!pending) return
@@ -354,7 +364,6 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
         return
       }
 
-      syncControllerLayout(false)
       const projectId = workbench.project.id
       const sourceCard = getProjectListRef
         .current()
@@ -374,7 +383,7 @@ export function useProjectSidebarReorder<TWorkbench extends ProjectWorkbenchView
       }
       setIsSessionArmed(true)
     },
-    [canReorder, controller, syncControllerLayout]
+    [canReorder, controller]
   )
 
   return { ...state, onProjectPointerDown }

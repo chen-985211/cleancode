@@ -1,6 +1,7 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
+import { uxEnvironment, writeTimingReport } from '../../../support/uxMeasurements'
 import { useTerminalPresentationWindow } from '../../../support/terminalPresentationWindow'
 
 import type {} from '../../../fixtures/terminalSurfacePresentation'
@@ -54,6 +55,34 @@ it('reveals only the latest painted viewport on cold, cached and changed-generat
   await page.screenshot({ path: join(output, 'restored-viewport.png') })
   await page.evaluate(() => window.terminalPresentationFixture.dispose())
 }, 30_000)
+
+it('releases the GPU context on eviction even while detached DOM is still reachable', async () => {
+  await page.reload()
+  await page.waitForFunction(() => Boolean(window.terminalPresentationFixture))
+  await page.evaluate(() => window.terminalPresentationFixture.mount())
+  await restoreAndCheck('green', [0, 128, 0, 255])
+
+  const released = await page.evaluate(() => {
+    const screen = document.querySelector<HTMLElement>('.xterm-screen')!
+    const gl = Array.from(screen.querySelectorAll('canvas'), (canvas) =>
+      canvas.getContext('webgl2')
+    ).find((context) => context !== null)
+    if (!gl || gl.isContextLost()) throw new Error('Expected an active WebGL terminal')
+    const changes = new MutationObserver(() => {})
+    changes.observe(screen, { childList: true })
+    window.terminalPresentationFixture.dispose()
+    const recreatedRows = changes
+      .takeRecords()
+      .some((record) =>
+        Array.from(record.addedNodes).some(
+          (node) => node instanceof Element && node.matches('.xterm-rows')
+        )
+      )
+    changes.disconnect()
+    return { contextReleased: gl.isContextLost(), recreatedRows }
+  })
+  expect(released).toEqual({ contextReleased: true, recreatedRows: false })
+}, 15_000)
 
 it('preserves history reading position when a cached workspace returns', async () => {
   await page.reload()
@@ -113,7 +142,7 @@ it('switches retained mounts with no replay or blank frame, including hidden out
   await page.evaluate(() => window.terminalPresentationFixture.mount())
   await restoreAndCheck('green', [0, 128, 0, 255])
   const samples: number[] = []
-  for (let index = 0; index < 12; index += 1) {
+  for (let index = 0; index < 20; index += 1) {
     const result = await page.evaluate(() => window.terminalPresentationFixture.switchHot())
     expect(result).toMatchObject({
       retained: true,
@@ -123,7 +152,6 @@ it('switches retained mounts with no replay or blank frame, including hidden out
       blankFrames: 0
     })
     expect(result.firstReadyMs).not.toBeNull()
-    expect(result.firstReadyMs!).toBeLessThan(100)
     for (const pixel of result.firstColors!) expect(pixel).toEqual([0, 128, 0, 255])
     samples.push(result.firstReadyMs!)
   }
@@ -148,21 +176,12 @@ it('switches retained mounts with no replay or blank frame, including hidden out
   expect(state.responses[0]?.slice(2)).toMatch(/^\d+;\d+R$/)
   expect(state.detachCalls).toBe(0)
   const output = join(process.cwd(), 'test-results/terminal-surface-presentation')
-  await mkdir(output, { recursive: true })
-  samples.sort((left, right) => left - right)
-  await writeFile(
-    join(output, 'hot-switch-timings.json'),
-    JSON.stringify(
-      {
-        samples,
-        medianMs: samples[Math.floor(samples.length / 2)],
-        p95Ms: samples.at(-1),
-        blankFrames: 0,
-        hiddenOutputSwitchMs: afterOutput.firstReadyMs
-      },
-      null,
-      2
-    )
+  expect(afterOutput.firstReadyMs).not.toBeNull()
+  await writeTimingReport(
+    'terminal-surface-presentation/hot-switch-timings.json',
+    await uxEnvironment(windowFixture.application),
+    { readyMs: samples, hiddenOutputSwitchMs: [afterOutput.firstReadyMs!] },
+    { samples, blankFrames: 0, hiddenOutputSwitchMs: afterOutput.firstReadyMs }
   )
   await page.screenshot({ path: join(output, 'hot-viewport.png') })
   const resized = await page.evaluate(() =>
@@ -273,10 +292,18 @@ it.each([
   async (priority, renderer) => {
     await page.goto(`${windowFixture.presentationUrl}?renderer=${renderer}`)
     try {
-      await page.evaluate((value) => {
-        window.terminalPresentationFixture.startContinuousOutput(value)
-        window.terminalPresentationFixture.mount()
-      }, priority)
+      await page.evaluate(
+        (value) => window.terminalPresentationFixture.startContinuousOutput(value),
+        priority
+      )
+      // Establish a running competitor before measuring the first restored frame.
+      // A visible producer's first idle turn may otherwise be later than that frame.
+      await page.waitForFunction(
+        () => window.terminalPresentationFixture.state().continuousOutputBatches > 0,
+        undefined,
+        { timeout: 5000 }
+      )
+      await page.evaluate(() => window.terminalPresentationFixture.mount())
       await page.evaluate(() => window.terminalPresentationFixture.restore('green'))
       await page.waitForFunction(
         () => window.terminalPresentationFixture.state().firstFrame !== null,

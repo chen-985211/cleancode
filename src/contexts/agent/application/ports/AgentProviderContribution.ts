@@ -162,6 +162,7 @@ export interface CreateAgentLaunchPlanCommand {
     isCurrent?: () => boolean
   ) => Promise<boolean>
   readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+  readonly onConversationTitle?: (ref: ProviderSessionRefSnapshot, title: string) => void
   /** The current CLI switched to a conversation that has no durable reference yet. */
   readonly onProviderSessionCleared?: () => void
   readonly onTurnCompleted?: () => void
@@ -177,11 +178,17 @@ export interface AgentResumeStrategy {
   createResumeArgs(sessionRef: ProviderSessionRefSnapshot): readonly string[]
 }
 
+interface AgentFreshSession {
+  readonly args: readonly string[]
+  readonly sessionRef: ProviderSessionRefSnapshot
+}
+
 export interface AgentFreshSessionStrategy {
-  createFreshSession(): {
-    readonly args: readonly string[]
-    readonly sessionRef: ProviderSessionRefSnapshot
-  }
+  /** Some CLIs allocate their own identifier before the interactive launch. */
+  createFreshSession(
+    profile: AgentProviderLaunchProfile,
+    workspaceDirectory: string
+  ): AgentFreshSession | Promise<AgentFreshSession>
 }
 
 export interface AgentProviderSessionRefCodec {
@@ -201,6 +208,7 @@ export interface AgentTelemetryContribution {
       isCurrent?: () => boolean
     ) => Promise<boolean>
     readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+    readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
     readonly onProviderSessionCleared?: () => void
     readonly onTurnCompleted?: () => void
     readonly workspaceDirectory: string

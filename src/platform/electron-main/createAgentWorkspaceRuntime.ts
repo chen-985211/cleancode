@@ -1,5 +1,7 @@
 import { CreateWorkspaceAgentUseCase } from '../../contexts/agent/application/use-cases/CreateWorkspaceAgentUseCase'
 import { ListWorkspaceAgentsUseCase } from '../../contexts/agent/application/use-cases/ListWorkspaceAgentsUseCase'
+import { ListAgentNavigationUseCase } from '../../contexts/agent/application/use-cases/ListAgentNavigationUseCase'
+import type { AgentNavigationReader } from '../../contexts/agent/application/ports/AgentNavigationReader'
 import { RenameWorkspaceAgentUseCase } from '../../contexts/agent/application/use-cases/RenameWorkspaceAgentUseCase'
 import { UpdateWorkspaceAgentLayoutUseCase } from '../../contexts/agent/application/use-cases/UpdateWorkspaceAgentLayoutUseCase'
 import { AgentWorkspaceTransactionCoordinator } from '../../contexts/agent/application/services/AgentWorkspaceTransactionCoordinator'
@@ -15,7 +17,7 @@ import type { AgentWorkspaceCreationScopePort } from '../../contexts/agent/appli
 import type { AgentProviderPreferencesRepository } from '../../contexts/agent/application/ports/AgentProviderPreferencesRepository'
 
 export function createAgentWorkspaceRuntime(
-  repository: AgentSessionRepository & AgentWorkspaceInitializer,
+  repository: AgentSessionRepository & AgentWorkspaceInitializer & AgentNavigationReader,
   providers: AgentProviderRegistryPort,
   availability: AgentProviderAvailabilityService,
   creationScope: AgentWorkspaceCreationScopePort,
@@ -44,6 +46,7 @@ export function createAgentWorkspaceRuntime(
       preferences,
       creations
     ),
+    listAgentNavigationUseCase: new ListAgentNavigationUseCase(repository),
     listWorkspaceAgentsUseCase: new ListWorkspaceAgentsUseCase(repository, transactions),
     renameWorkspaceAgentUseCase: new RenameWorkspaceAgentUseCase(repository),
     updateWorkspaceAgentLayoutUseCase: new UpdateWorkspaceAgentLayoutUseCase(repository)

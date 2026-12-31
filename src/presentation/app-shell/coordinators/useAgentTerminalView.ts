@@ -1,6 +1,6 @@
 import { useTerminalFilePreviewSource } from '../../../contexts/run/presentation/terminal-surface/terminalFilePreviewSource'
 import { useTerminalSearch } from '../../../contexts/run/presentation/components/useTerminalSearch'
-import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
+import { useContext, useLayoutEffect, useRef, type MutableRefObject } from 'react'
 
 import type {
   AgentSessionInput,
@@ -8,6 +8,7 @@ import type {
 } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
 import type { AgentProviderDescriptor } from '../../../contexts/agent/application/ports/AgentProviderContribution'
 import { pasteAgentPrompt, type AgentPromptDraft } from './agentPromptPaste'
+import { AgentSessionBindingContext } from './agentSessionBindingContext'
 import { bindTerminalSurfaceAttachmentIdentity } from '../../../contexts/run/presentation/terminal-surface/terminalSurfaceAttachmentIdentity'
 import {
   attachTerminalViewWithRetry,
@@ -36,6 +37,8 @@ export function useAgentTerminalView({
   session,
   terminalElementRef,
   workspaceKey,
+  onStaleView,
+  onPrepared,
   onDimensionsChange
 }: {
   readonly colorPairs?: readonly TerminalColorPair[]
@@ -45,6 +48,8 @@ export function useAgentTerminalView({
   readonly session: AgentSessionSnapshot | null
   readonly terminalElementRef: MutableRefObject<HTMLDivElement | null>
   readonly workspaceKey: string | null
+  readonly onPrepared?: () => void
+  readonly onStaleView?: () => boolean
   readonly onDimensionsChange: (dimensions: TerminalDimensions) => void
 }) {
   const terminalFilePreviewSource = useTerminalFilePreviewSource()
@@ -53,6 +58,7 @@ export function useAgentTerminalView({
   imageLabelRef.current = imagePasteLabel
   const promptWriter = useRef<AgentPromptWriter | null>(null)
   const surfaceRegistry = useTerminalSurfaceRegistry()
+  const bindings = useContext(AgentSessionBindingContext)
   const identity = session?.runtime.terminal.viewIdentity
   const runtimeSessionId = session?.sessionId ?? null
   const terminalSourceTheme = session?.terminalSourceTheme
@@ -103,28 +109,44 @@ export function useAgentTerminalView({
     activeSurface.current = surface
     let isReleased = false
     const inputLifetime = new AbortController()
-    let hasAttachedView = Boolean(lease.retained)
+    let viewState: 'restoring' | 'ready' | 'failed' = lease.retained ? 'ready' : 'restoring'
+    // A prepared viewport can be fitted before it owns the PTY resize.
+    let currentDimensions = lease.retained
+      ? (lease.sessionDimensions ?? surface.dimensions)
+      : undefined
+    let pendingDimensions: TerminalDimensions | undefined
+    const resize = (dimensions: TerminalDimensions) => {
+      if (onPrepared) return
+      if (
+        currentDimensions?.columns === dimensions.columns &&
+        currentDimensions.rows === dimensions.rows
+      )
+        return
+      currentDimensions = dimensions
+      void api.resizeAgentSession({ ...dimensions, sessionId: runtimeSessionId }).catch(() => {
+        if (currentDimensions === dimensions) currentDimensions = undefined
+      })
+    }
     let restoreTail = Promise.resolve()
     let pendingInput = ''
     let inputTimer: number | null = null
     let inputWriteTail = Promise.resolve()
     const flushInput = (): void => {
       inputTimer = null
+      if (isReleased || viewState !== 'ready') return
       const input = pendingInput
       pendingInput = ''
-      if (!input || isReleased) return
+      if (!input) return
       inputWriteTail = inputWriteTail
         .catch(() => undefined)
-        .then(() => {
-          if (!isReleased) {
-            return api.writeAgentSession({ input, sessionId: runtimeSessionId })
-          }
-        })
+        .then(() => api.writeAgentSession({ input, sessionId: runtimeSessionId }))
         .catch(() => undefined)
     }
     const enqueueInput = (input: string): void => {
+      if (isReleased || viewState === 'failed') return
       pendingInput += input
-      inputTimer ??= window.setTimeout(flushInput, terminalInputBatchWindowMs)
+      if (viewState === 'ready')
+        inputTimer ??= window.setTimeout(flushInput, terminalInputBatchWindowMs)
     }
     promptWriter.current = (draft, expectedLaunch, submit) => {
       if (inputTimer !== null) window.clearTimeout(inputTimer)
@@ -134,7 +156,7 @@ export function useAgentTerminalView({
         await api.writeAgentSession({ input, sessionId: runtimeSessionId, expectedLaunch })
       }
       const operation = inputWriteTail.then(async () => {
-        if (isReleased || !hasAttachedView) throw new Error('Agent view is unavailable.')
+        if (isReleased || viewState !== 'ready') throw new Error('Agent view is unavailable.')
         await pasteAgentPrompt(draft, {
           surface,
           signal: inputLifetime.signal,
@@ -147,10 +169,14 @@ export function useAgentTerminalView({
       inputWriteTail = operation.catch(() => undefined)
       return operation
     }
+    const rejectView = () => {
+      if (!isReleased) onPrepared?.()
+      viewState = 'failed'
+      pendingInput = ''
+    }
     const requestRestore = (): void => {
-      hasAttachedView = false
+      viewState = 'restoring'
       restoreTail = restoreTail
-        .catch(() => undefined)
         .then(async () => {
           if (isReleased) return
           const result = await restoreTerminalViewWithRetry({
@@ -158,26 +184,41 @@ export function useAgentTerminalView({
             loadSnapshot: async () => {
               const snapshot = await attachTerminalViewWithRetry({
                 attach: () => api.attachTerminalView({ ...identity, viewId: lease.viewId }),
-                isCancelled: () => isReleased
+                isCancelled: () => isReleased,
+                onMissing: onStaleView,
+                onStale: onStaleView
               })
               return snapshot?.restoreMarker.viewId === lease.viewId ? snapshot : null
             },
-            restore: (snapshot) => surface.restore(snapshot)
+            restore: (snapshot) => {
+              currentDimensions = snapshot.dimensions
+              return surface.restore(snapshot)
+            }
           })
-          if (!isReleased) hasAttachedView = result === 'ready'
+          if (isReleased || result !== 'ready') return rejectView()
+          viewState = 'ready'
+          if (pendingDimensions) {
+            resize(pendingDimensions)
+            pendingDimensions = undefined
+          }
+          if (pendingInput && inputTimer === null) flushInput()
         })
-      void restoreTail.catch(() => undefined)
+        .catch(rejectView)
     }
 
     surface.attach({
       element,
+      restoreAfterRendererReady: true,
+      onPresented: onPrepared,
+      scrollBookmark: bindings?.scrollBookmark(workspaceKey, identity),
       resume: lease.retained,
       preview: terminalFilePreviewSource({ ...identity, viewId: lease.viewId }),
       isResizeSuspended: false,
       onDimensionsChange: (dimensions) => {
         dimensionsRef.current = { dimensions, workspaceKey }
         onDimensionsChangeRef.current(dimensions)
-        void api.resizeAgentSession({ ...dimensions, sessionId: runtimeSessionId })
+        if (viewState === 'ready') resize(dimensions)
+        else pendingDimensions = dimensions
       },
       onInput: enqueueInput,
       onOpenLink: (rawTarget) => {
@@ -199,14 +240,17 @@ export function useAgentTerminalView({
     return () => {
       activeSurface.current = null
       promptWriter.current = null
+      if (inputTimer !== null) window.clearTimeout(inputTimer)
+      // Commit already accepted keystrokes to this exact session before releasing its view.
+      flushInput()
       isReleased = true
       inputLifetime.abort()
-      if (inputTimer !== null) window.clearTimeout(inputTimer)
       pendingInput = ''
       releaseAttachmentIdentity()
       if (
-        hasAttachedView &&
+        viewState === 'ready' &&
         surfaceRegistry.retain(lease.viewId, {
+          sessionDimensions: currentDimensions,
           detach: () => api.detachTerminalView({ ...identity, viewId: lease.viewId }),
           onInput: (input) => {
             void api
@@ -224,9 +268,12 @@ export function useAgentTerminalView({
       })
     }
   }, [
+    bindings,
     dimensionsRef,
     enabled,
     identityKey,
+    onPrepared,
+    onStaleView,
     openSearch,
     setSearchResults,
     runtimeSessionId,

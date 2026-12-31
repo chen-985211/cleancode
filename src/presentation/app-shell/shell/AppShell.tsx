@@ -52,6 +52,7 @@ import { useApplicationSettingsNavigation } from '../app-features/settings/useAp
 import { useWorkbenchNodeCreationActions } from '../workbench/creation/useWorkbenchNodeCreationActions'
 import { useBlockTemplateActions } from '../coordinators/useBlockTemplateActions'
 import { AppShellSettings } from '../app-features/settings/AppShellSettings'
+import { WorkspaceTerminalHandoff } from './WorkspaceTerminalHandoff'
 import { AppShellProviders } from './AppShellProviders'
 import { useQuickExecutionActions } from '../coordinators/useQuickExecutionActions'
 import { useAppShellBlockActions } from '../coordinators/useAppShellBlockActions'
@@ -105,12 +106,6 @@ export function AppShell({
   const { bindings, changeBinding, resetAllBindings } =
     useApplicationShortcutPreference(shortcutPlatform)
   const agentCreation = useAgentCreationProviders()
-  const {
-    changePreferredProvider,
-    creatableAgentProviders,
-    effectiveAgentProviderId,
-    enabledCreatableAgentProviders
-  } = agentCreation
   const shortcutTooltips = useMemo(
     () => createApplicationShortcutTooltipLabels(bindings, shortcutPlatform, t),
     [bindings, shortcutPlatform, t]
@@ -138,10 +133,7 @@ export function AppShell({
     setSelectedTerminalBlockIds,
     setSelectedTerminalGroupId
   })
-  const initialWorkbenchLoad = useInitialWorkbenchLoad({
-    setCurrentWorkbench,
-    setWorkbenches
-  })
+  const initialWorkbenchLoad = useInitialWorkbenchLoad({ setCurrentWorkbench, setWorkbenches })
   const {
     cancelPendingWorkbenchInputFocus,
     focusAgentConsole,
@@ -228,18 +220,10 @@ export function AppShell({
       reactFlowInstanceRef,
       setCurrentGraph
     })
-  const {
-    createWorkspaceAgent,
-    isCreatingAgent,
-    moveWorkspaceAgent,
-    removeWorkspaceAgent,
-    renameWorkspaceAgent,
-    resizeWorkspaceAgent,
-    updateWorkspaceAgentMcpCapability
-  } = useWorkspaceAgentActions({
+  const agentActions = useWorkspaceAgentActions({
     currentWorkbench,
     currentWorkspace,
-    defaultProviderId: effectiveAgentProviderId,
+    defaultProviderId: agentCreation.effectiveAgentProviderId,
     layoutCommitQueue,
     nodeCreationCoordinator,
     notify: notifications.notify,
@@ -253,7 +237,7 @@ export function AppShell({
   const canvasArrangement = useAppShellCanvasArrangement({
     currentWorkbench,
     currentWorkspace,
-    moveWorkspaceAgent,
+    moveWorkspaceAgent: agentActions.moveWorkspaceAgent,
     notify: notifications.notify,
     setCurrentGraph,
     setCurrentWorkbench,
@@ -341,15 +325,16 @@ export function AppShell({
     currentWorkspace,
     graph,
     layoutCommitQueue,
-    moveWorkspaceAgent,
+    moveWorkspaceAgent: agentActions.moveWorkspaceAgent,
     nodeStore,
     onCancelLayoutFocus: cancelPendingWorkbenchInputFocus,
     reactFlowInstanceRef,
     setCurrentGraph,
     terminalWorkflowBuildMode
   })
-  const { branchWorkspaceActions, workspaceInitialization, updateIssueRepository } =
+  const { branchWorkspaceActions, workspaceInitialization, updateIssueRepository, handoffRef } =
     useProjectWorkspaceLifecycle({
+      prepareWorkspaceReturn: terminalSurfaceRegistry.prepareWorkspaceReturn,
       currentWorkbench,
       notifications,
       replaceWorkbench,
@@ -474,7 +459,7 @@ export function AppShell({
       writeTerminalImmediately
     ]
   )
-  useWorkbenchFlowNodes({
+  const initialNodes = useWorkbenchFlowNodes({
     setNodeTemplates: nodeStore.setNodeTemplates,
     agentToolApprovals,
     canvasArrangementMotion: canvasArrangement.motionChoreography,
@@ -500,10 +485,11 @@ export function AppShell({
         ? launchCommandEditRequest
         : null,
     workflowNodeStates: terminalWorkflow.nodeStates,
-    onRemoveAgent: removeWorkspaceAgent,
-    onMcpCapabilityChange: updateWorkspaceAgentMcpCapability,
-    onRenameAgent: renameWorkspaceAgent,
-    onResizeAgent: resizeWorkspaceAgent,
+    pendingAgentRemovals: agentActions.pendingAgentRemovals,
+    onRemoveAgent: agentActions.removeWorkspaceAgent,
+    onMcpCapabilityChange: agentActions.updateWorkspaceAgentMcpCapability,
+    onRenameAgent: agentActions.renameWorkspaceAgent,
+    onResizeAgent: agentActions.resizeWorkspaceAgent,
     onSelectAgent: workbenchNodeSelection.selectAgentFromTitle
   })
   useAgentActivityNotificationNavigation({
@@ -528,7 +514,7 @@ export function AppShell({
   })
   const applicationShortcutActions = useAppShellShortcutActions({
     addProject,
-    createAgent: createWorkspaceAgent,
+    createAgent: agentActions.createWorkspaceAgent,
     createBranchWorkspace: shortcutNavigation.requestBranchWorkspaceCreation,
     createTerminal: createTerminalBlock,
     executeQuickExecutionSlot: quickExecution.executeSlot,
@@ -568,6 +554,11 @@ export function AppShell({
   })
   return (
     <AppShellProviders {...{ notifications, onAgentActivityNavigate, terminalSurfaceRegistry }}>
+      <WorkspaceTerminalHandoff
+        key={JSON.stringify([currentWorkbench?.project.id, graph?.workspaceId])}
+        ref={handoffRef}
+        readSession={terminalStateProjection.readSession}
+      />
       <main
         className={derived.appShellClassName(
           shortcutPlatform,
@@ -598,6 +589,9 @@ export function AppShell({
             />
           }
           {...{ workbenches, currentWorkbench, isDesktopRuntime, shortcutTooltips }}
+          {...{ selectedAgentId, onAgentActivityNavigate }}
+          pendingAgentRemovals={agentActions.pendingAgentRemovals}
+          onReturnToCanvas={workbenchNodeSelection.clearWorkbenchSelection}
           isCollapsed={isProjectSidebarCollapsed}
           toggleRef={projectSidebarToggleRef}
           motion={projectSidebarMotion}
@@ -605,30 +599,31 @@ export function AppShell({
           onToggle={toggleProjectSidebar}
           intent={shortcutNavigation.projectSidebarIntent}
           isReorderPending={isReorderingProject}
-          onAddProject={addProject}
           onArchiveBranchWorkspace={branchWorkspaceActions.archiveBranchWorkspace}
           onCheckoutMainBranch={branchWorkspaceActions.checkoutMainBranch}
           onCreateIssueWorkspace={workspaceInitialization.createIssueWorkspace}
           onProjectChanged={updateIssueRepository}
           onCreateBranchWorkspace={workspaceInitialization.createBranchWorkspace}
-          onRemoveProject={removeProject}
+          {...{ onAddProject: addProject, onRemoveProject: removeProject }}
           onReorderProject={reorderProject}
           onSelectWorkspace={branchWorkspaceActions.selectWorkspace}
         />
         <WorkbenchCanvas
           blockTemplates={blockTemplates}
           approvalIntents={agentToolApprovals.approvals}
-          agentProviders={enabledCreatableAgentProviders}
-          defaultAgentProviderId={effectiveAgentProviderId}
+          agentProviders={agentCreation.enabledCreatableAgentProviders}
+          defaultAgentProviderId={agentCreation.effectiveAgentProviderId}
           isDesktopRuntime={isDesktopRuntime}
           initialWorkbenchLoadPhase={initialWorkbenchLoad.phase}
-          isCreatingAgent={isCreatingAgent}
-          isAgentProviderDiscoveryPending={creatableAgentProviders.state.status === 'loading'}
+          isCreatingAgent={agentActions.isCreatingAgent}
+          isAgentProviderDiscoveryPending={
+            agentCreation.creatableAgentProviders.state.status === 'loading'
+          }
           terminalRuntimeAvailability={terminalRuntimeAvailability}
           currentWorkbench={currentWorkbench}
           currentWorkspace={currentWorkspace}
           notifications={notifications}
-          nodeStore={nodeStore}
+          {...{ nodeStore, initialNodes }}
           nodeTypes={workbenchNodeTypes}
           canvasSizeRef={canvasSizeRef}
           canvasLeftInset={isProjectSidebarCollapsed ? 0 : projectSidebarExpandedWidth}
@@ -667,9 +662,9 @@ export function AppShell({
           onCreateBranchWorkspace={workspaceInitialization.createBranchWorkspace}
           onRetryInitialWorkbenchLoad={initialWorkbenchLoad.retry}
           onCreateTerminalBlock={createTerminalBlock}
-          onCreateWorkspaceAgent={createWorkspaceAgent}
+          onCreateWorkspaceAgent={agentActions.createWorkspaceAgent}
           onOpenAgentSettings={applicationSettings.openAgents}
-          onSelectDefaultAgentProvider={changePreferredProvider}
+          onSelectDefaultAgentProvider={agentCreation.changePreferredProvider}
           onCreateTerminalGroup={blockActions.createTerminalGroup}
           onCancelTerminalGroupSelection={cancelTerminalGroupSelection}
           isTerminalGroupSelectionMode={isTerminalGroupSelectionMode}

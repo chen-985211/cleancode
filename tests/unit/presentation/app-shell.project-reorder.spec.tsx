@@ -1,3 +1,4 @@
+import { startWithProjectTree } from '../../fixtures/presentation/projectSidebar'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 import { AppShell } from '../../../src/presentation/app-shell/shell/AppShell'
@@ -8,11 +9,61 @@ import {
 import { NotifiedAppShell } from '../../fixtures/presentation/NotifiedAppShell'
 
 describe('app shell project reordering', () => {
+  beforeEach(startWithProjectTree)
+
   beforeEach(() => {
     Object.defineProperty(window, 'cleancode', {
       configurable: true,
       value: undefined
     })
+  })
+
+  it('keeps pin reordering local and confines an unpinned drop to its group', async () => {
+    const projects = ['alpha', 'beta', 'gamma', 'delta'].map((name) =>
+      createWorkbenchSnapshot('/tmp/' + name, name)
+    )
+    const reorderProject = vi.fn(async () => [projects[3], ...projects.slice(0, 3)])
+    Object.defineProperty(window, 'cleancode', {
+      configurable: true,
+      value: createRuntimeApi({
+        listWorkbenches: vi.fn(async () => projects),
+        reorderProject
+      })
+    })
+    render(<AppShell />)
+    await screen.findByRole('button', { name: 'delta' })
+    const names = () =>
+      [...document.querySelectorAll('.project-card__name')].map((el) => el.textContent)
+    const drag = (name: string, index: number, end: number) => {
+      mockRect(document.querySelector<HTMLElement>('.project-list')!, { top: 100, bottom: 500 })
+      document.querySelectorAll<HTMLElement>('.project-card').forEach((card, i) => {
+        mockRect(card, { top: 100 + i * 90, bottom: 180 + i * 90 })
+      })
+      fireEvent.pointerDown(screen.getByRole('button', { name }), {
+        button: 0,
+        pointerId: 1,
+        clientX: 20,
+        clientY: 120 + index * 90
+      })
+      fireEvent.pointerMove(window, { pointerId: 1, clientX: 20, clientY: end })
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: 20, clientY: end })
+    }
+    for (const name of ['beta', 'gamma']) {
+      fireEvent.contextMenu(screen.getByRole('button', { name }))
+      fireEvent.click(screen.getByRole('menuitem', { name: '置顶' }))
+    }
+    expect(names()).toEqual(['gamma', 'beta', 'alpha', 'delta'])
+    drag('gamma', 0, 480)
+    expect(names()).toEqual(['beta', 'gamma', 'alpha', 'delta'])
+    expect(reorderProject).not.toHaveBeenCalled()
+    drag('delta', 3, 100)
+    await waitFor(() =>
+      expect(reorderProject).toHaveBeenCalledExactlyOnceWith({
+        projectDirectory: '/tmp/delta',
+        beforeProjectDirectory: '/tmp/alpha'
+      })
+    )
+    await waitFor(() => expect(names()).toEqual(['beta', 'gamma', 'delta', 'alpha']))
   })
 
   it('adopts the authoritative reordered list without changing the current project', async () => {

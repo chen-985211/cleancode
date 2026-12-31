@@ -6,7 +6,16 @@ import {
   type ResizeDragEvent,
   type ResizeParams
 } from '@xyflow/react'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 
 import { TerminalMetadataForm } from '../../../../../contexts/block-graph/presentation/components/TerminalMetadataForm'
 import type { TerminalExecutionConfigSnapshot } from '../../../../../contexts/block-graph/application/dto/BlockGraphSnapshot'
@@ -80,6 +89,7 @@ export const TerminalNode = memo(function TerminalNode({ data }: NodeProps<Termi
     isPresencePending ||
     isParked ||
     Boolean(data.isObjectDragPreview)
+  const headerRef = useRef<HTMLDivElement>(null)
   const terminalShellRef = useRef<HTMLElement | null>(null)
   const hasExpanded = useTerminalBodyMount(!isCollapsed, isInteractionSuppressed, terminalShellRef)
   const [isEditingMetadata, setIsEditingMetadata] = useState(false)
@@ -230,25 +240,7 @@ export const TerminalNode = memo(function TerminalNode({ data }: NodeProps<Termi
     setFocusRequestId((currentFocusRequestId) => currentFocusRequestId + 1)
   }, [])
 
-  const stopTerminal = useCallback(() => {
-    data.onStop(block)
-    requestTerminalFocus()
-  }, [block, data, requestTerminalFocus])
-
-  const restartTerminal = useCallback(() => {
-    data.onRestart(block)
-    requestTerminalFocus()
-  }, [block, data, requestTerminalFocus])
-
-  const quickLaunchTerminal = useCallback(() => {
-    if (!block.launchCommand.trim()) {
-      startEditingLaunchCommand()
-      return
-    }
-
-    data.onQuickLaunch(block)
-    requestTerminalFocus()
-  }, [block, data, requestTerminalFocus, startEditingLaunchCommand])
+  const actions = useTerminalHeaderActions(data, requestTerminalFocus, startEditingLaunchCommand)
 
   const resizeTerminalBlock = useCallback(
     (_event: ResizeDragEvent, layout: ResizeParams) => {
@@ -337,47 +329,43 @@ export const TerminalNode = memo(function TerminalNode({ data }: NodeProps<Termi
           isConnectable={false}
         />
         <div className="terminal-node__content">
-          <TerminalHeader
-            areActionsMounted={hasExpanded}
-            isCollapsed={isCollapsed}
-            onToggleCollapsed={() =>
-              void data.onResizeBlock(block, {
-                position: block.position,
-                size: block.size,
-                isCollapsed: !isCollapsed
-              })
-            }
-            blockName={block.name}
-            blockDescription={block.description}
-            canQuickLaunch={block.launchCommand.trim().length > 0}
-            editButtonRef={editButtonRef}
-            metadataFormId={metadataFormId}
-            isEditingMetadata={isEditingMetadata}
-            isSavingMetadata={isSavingMetadata}
-            isRunning={isRunning}
-            isRecoveryPending={Boolean(session.isRecoveryPending)}
-            isTerminalGroupSelectionMode={data.isTerminalGroupSelectionMode}
-            isSelectedForTerminalGroup={data.isSelected}
-            canSelectForTerminalGroup={data.canSelectForTerminalGroup}
-            sessionKind={session.sessionKind ?? null}
-            retentionPolicy={session.retentionPolicy ?? 'terminate-on-application-exit'}
-            workflowStatus={data.workflowStatus}
-            workflowRunId={data.workflowRunId}
-            collapsedSession={session}
-            isFeedbackVisible={isCollapsed && !isParked}
-            isActiveWorkflowRoot={Boolean(data.isActiveWorkflowRoot)}
-            isStoppingWorkflow={Boolean(data.isStoppingWorkflow)}
-            onSelect={() => data.onSelect?.(block)}
-            onToggleTerminalGroupCandidate={() => data.onToggleTerminalGroupCandidate(block)}
-            onToggleEditing={toggleEditingMetadata}
-            onStop={stopTerminal}
-            onQuickLaunch={quickLaunchTerminal}
-            onRestart={restartTerminal}
-            onToggleRetention={() => data.onToggleRetention?.(block)}
-            onRunFromHere={() => data.onRunFromHere?.(block)}
-            onStopWorkflow={() => data.onStopWorkflow?.()}
-            onDelete={() => data.onDelete(block)}
-          />
+          <div
+            ref={headerRef}
+            className="terminal-node__header"
+            onClick={() => data.onSelect?.(block)}
+          >
+            <TerminalCollapsedFeedback
+              visible={isCollapsed && !isParked}
+              name={block.name}
+              session={session}
+              workflowStatus={data.workflowStatus}
+              workflowRunId={data.workflowRunId}
+              surfaceRef={headerRef}
+            />
+            <TerminalHeaderControls
+              areActionsMounted={hasExpanded}
+              isCollapsed={isCollapsed}
+              {...actions}
+              blockName={block.name}
+              blockDescription={block.description}
+              canQuickLaunch={block.launchCommand.trim().length > 0}
+              editButtonRef={editButtonRef}
+              metadataFormId={metadataFormId}
+              isEditingMetadata={isEditingMetadata}
+              isSavingMetadata={isSavingMetadata}
+              isRunning={isRunning}
+              isRecoveryPending={Boolean(session.isRecoveryPending)}
+              isTerminalGroupSelectionMode={data.isTerminalGroupSelectionMode}
+              isSelectedForTerminalGroup={data.isSelected}
+              canSelectForTerminalGroup={data.canSelectForTerminalGroup}
+              sessionKind={session.sessionKind ?? null}
+              retentionPolicy={session.retentionPolicy ?? 'terminate-on-application-exit'}
+              workflowStatus={data.workflowStatus}
+              isActiveWorkflowRoot={Boolean(data.isActiveWorkflowRoot)}
+              isStoppingWorkflow={Boolean(data.isStoppingWorkflow)}
+              onToggleEditing={toggleEditingMetadata}
+            />
+          </div>
           {hasExpanded ? (
             <div
               className="terminal-node__body"
@@ -425,6 +413,7 @@ export const TerminalNode = memo(function TerminalNode({ data }: NodeProps<Termi
               <div className="terminal-frame">
                 <TerminalViewport
                   key={viewIdentity.generation}
+                  subscribeOutput={data.terminalStateStore?.subscribeOutput}
                   block={block}
                   session={session}
                   focusRequestId={focusRequestId}
@@ -433,7 +422,7 @@ export const TerminalNode = memo(function TerminalNode({ data }: NodeProps<Termi
                     session.status !== 'running' || Boolean(session.isRecoveryPending)
                   }
                   onViewIdentityStale={data.onViewIdentityStale}
-                  onRestart={restartTerminal}
+                  onRestart={actions.onRestart}
                   onDimensionsChange={handleDimensionsChange}
                   onInput={data.onInput}
                   onPaste={data.onPaste}
@@ -475,10 +464,56 @@ function toWorkbenchNodeLayoutInput(layout: ResizeParams): WorkbenchNodeLayoutIn
   }
 }
 
-interface TerminalHeaderProps {
+// Motion replaces node data on every retarget. Keep the toolbar stable while
+// routing clicks to the position and commands of the latest committed node.
+function useTerminalHeaderActions(
+  data: TerminalFlowNode['data'],
+  requestFocus: () => void,
+  editLaunchCommand: () => void
+) {
+  const latest = useRef(data)
+  useLayoutEffect(() => {
+    latest.current = data
+  }, [data])
+
+  return useMemo(
+    () => ({
+      onToggleCollapsed: () => {
+        const { block, onResizeBlock } = latest.current
+        void onResizeBlock(block, {
+          position: block.position,
+          size: block.size,
+          isCollapsed: !block.isCollapsed
+        })
+      },
+      onToggleTerminalGroupCandidate: () =>
+        latest.current.onToggleTerminalGroupCandidate(latest.current.block),
+      onStop: () => {
+        latest.current.onStop(latest.current.block)
+        requestFocus()
+      },
+      onRestart: () => {
+        latest.current.onRestart(latest.current.block)
+        requestFocus()
+      },
+      onQuickLaunch: () => {
+        const { block, onQuickLaunch } = latest.current
+        if (!block.launchCommand.trim()) return editLaunchCommand()
+        onQuickLaunch(block)
+        requestFocus()
+      },
+      onToggleRetention: () => latest.current.onToggleRetention?.(latest.current.block),
+      onRunFromHere: () => latest.current.onRunFromHere?.(latest.current.block),
+      onStopWorkflow: () => latest.current.onStopWorkflow?.(),
+      onDelete: () => latest.current.onDelete(latest.current.block)
+    }),
+    [requestFocus, editLaunchCommand]
+  )
+}
+
+interface TerminalHeaderProps extends ReturnType<typeof useTerminalHeaderActions> {
   readonly areActionsMounted: boolean
   readonly isCollapsed: boolean
-  readonly onToggleCollapsed: () => void
   readonly editButtonRef: RefObject<HTMLButtonElement | null>
   readonly blockName: string
   readonly blockDescription: string
@@ -494,24 +529,12 @@ interface TerminalHeaderProps {
   readonly sessionKind: TerminalSessionMenuItemsProps['sessionKind']
   readonly retentionPolicy: TerminalSessionMenuItemsProps['retentionPolicy']
   readonly workflowStatus: TerminalFlowNode['data']['workflowStatus']
-  readonly workflowRunId: string | undefined
-  readonly collapsedSession: TerminalFlowNode['data']['session']
-  readonly isFeedbackVisible: boolean
   readonly isActiveWorkflowRoot: boolean
   readonly isStoppingWorkflow: boolean
-  readonly onSelect: () => void
-  readonly onToggleTerminalGroupCandidate: () => void
   readonly onToggleEditing: () => void
-  readonly onStop: () => void
-  readonly onQuickLaunch: () => void
-  readonly onRestart: () => void
-  readonly onToggleRetention: () => void
-  readonly onRunFromHere: () => void
-  readonly onStopWorkflow: () => void
-  readonly onDelete: () => void
 }
 
-function TerminalHeader({
+const TerminalHeaderControls = memo(function TerminalHeaderControls({
   areActionsMounted,
   isCollapsed,
   onToggleCollapsed,
@@ -530,12 +553,8 @@ function TerminalHeader({
   sessionKind,
   retentionPolicy,
   workflowStatus,
-  workflowRunId,
-  collapsedSession,
-  isFeedbackVisible,
   isActiveWorkflowRoot,
   isStoppingWorkflow,
-  onSelect,
   onToggleTerminalGroupCandidate,
   onToggleEditing,
   onStop,
@@ -546,7 +565,6 @@ function TerminalHeader({
   onStopWorkflow,
   onDelete
 }: TerminalHeaderProps) {
-  const headerRef = useRef<HTMLDivElement>(null)
   const { t } = useI18n()
   const editActionLabel = t(
     isEditingMetadata ? 'terminal.action.cancelEdit' : 'terminal.action.edit'
@@ -555,15 +573,7 @@ function TerminalHeader({
     ? t('terminal.action.selected')
     : t('terminal.action.select')
   return (
-    <div ref={headerRef} className="terminal-node__header" onClick={() => onSelect()}>
-      <TerminalCollapsedFeedback
-        visible={isFeedbackVisible}
-        name={blockName}
-        session={collapsedSession}
-        workflowStatus={workflowStatus}
-        workflowRunId={workflowRunId}
-        surfaceRef={headerRef}
-      />
+    <>
       {!isCollapsed ? (
         <span className="terminal-node__icon">
           <WorkbenchIcon size={19} data-icon="terminal-node" role="terminal" />
@@ -681,6 +691,6 @@ function TerminalHeader({
           </button>
         </TooltipLabel>
       </div>
-    </div>
+    </>
   )
-}
+})

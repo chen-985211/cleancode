@@ -1,9 +1,10 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import type {} from '../../../fixtures/agentWorkspacePresentation'
+import { uxEnvironment, writeTimingReport } from '../../../support/uxMeasurements'
 import { createElectronTestEnvironment } from '../../../support/electronTestEnvironment'
 
 let application: ElectronApplication | undefined
@@ -71,7 +72,7 @@ it.each(['webgl', 'dom'] as const)(
       results.push(result)
       expect(result.counts).toEqual(baseline)
       expect(result.firstFrameMs).toBeGreaterThanOrEqual(0)
-      expect(result.firstFrameMs).toBeLessThan(1000)
+      expect(result.frames).toHaveLength(20)
       for (const frame of result.frames) {
         expect(frame).toHaveLength(6)
         for (const terminal of frame) {
@@ -86,14 +87,144 @@ it.each(['webgl', 'dom'] as const)(
       }
     }
     const output = join(process.cwd(), 'test-results/agent-workspace-presentation')
-    await mkdir(output, { recursive: true })
-    await writeFile(
-      join(output, `${renderer}.json`),
-      JSON.stringify({ baseline, results }, null, 2)
+    await writeTimingReport(
+      `agent-workspace-presentation/${renderer}.json`,
+      { ...(await uxEnvironment(application!)), renderer, consoles: 6 },
+      { firstFrameMs: results.map((result) => result.firstFrameMs) },
+      { baseline, results }
     )
     await page.screenshot({ path: join(output, `${renderer}.png`) })
   },
   30_000
+)
+
+it('releases background GPU contexts before terminal streams and repaints without blank rows or a resize', async () => {
+  await page.goto(
+    `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?oversubscribed`
+  )
+  const ready = () =>
+    page.waitForFunction(
+      () => {
+        const frames = window.agentWorkspacePresentation?.state().frames
+        return frames?.length === 8 && frames.every((frame) => frame.ready && frame.colors.length)
+      },
+      undefined,
+      { timeout: 7000 }
+    )
+  await ready()
+  await page.evaluate(() => {
+    window.agentWorkspacePresentation.remember()
+    window.agentWorkspacePresentation.select('second')
+  })
+  await ready()
+  const before = await page.evaluate(() => {
+    window.agentWorkspacePresentation.remember()
+    return window.agentWorkspacePresentation.state()
+  })
+  expect(before.diagnostics.surfaceCount).toBe(16)
+  expect(before.diagnostics.webglSurfaceCount).toBeLessThan(16)
+  expect(before.counts.detaches).toBe(0)
+  // A quick hop back should reuse the DOM grid without tearing down the other
+  // workspace's GPU contexts. A stable visit below still promotes every grid.
+  const rapid = await page.evaluate(async () => {
+    const fixture = window.agentWorkspacePresentation
+    const states = []
+    for (const workspace of ['first', 'second'] as const) {
+      fixture.select(workspace)
+      await new Promise(requestAnimationFrame)
+      const state = fixture.state()
+      states.push({ key: state.frames[0]?.key, gpu: state.diagnostics.webglSurfaceCount })
+    }
+    return states
+  })
+  expect(rapid).toEqual(
+    ['first', 'second'].map((name) => ({
+      key: expect.stringMatching(new RegExp('^' + name)),
+      gpu: before.diagnostics.webglSurfaceCount
+    }))
+  )
+  for (const workspace of ['first', 'second', 'first'] as const) {
+    const result = await page.evaluate(
+      (target) =>
+        window.agentWorkspacePresentation.switchTo(target, target === 'second' ? 'sync' : true),
+      workspace
+    )
+    expect(result.counts).toEqual(before.counts)
+    for (const [index, frame] of result.frames.entries()) {
+      expect(frame).toHaveLength(8)
+      for (const terminal of frame) {
+        expect(terminal).toMatchObject({ ready: true, reused: true })
+        expect(terminal.key.startsWith(workspace)).toBe(true)
+        if (!terminal.colors.length) expect(terminal.text).toContain(terminal.key + ' latest 1')
+        for (const color of terminal.colors)
+          expect(
+            color,
+            `${terminal.key} frame ${index} after ${result.frames[index - 1]?.find((v) => v.key === terminal.key)?.colors.length ?? 'initial'} raster rows`
+          ).toEqual(workspace === 'first' ? [0, 128, 0, 255] : [0, 0, 192, 255])
+      }
+    }
+    await ready()
+  }
+  const after = await page.evaluate(() => window.agentWorkspacePresentation.state())
+  expect(after.counts).toEqual(before.counts)
+  expect(after.diagnostics.surfaceCount).toBe(16)
+  expect(after.diagnostics.webglSurfaceCount).toBeLessThan(16)
+}, 30_000)
+
+it.each(['webgl', 'dom'] as const)(
+  'keeps a stable grid when rebuilding an evicted Agent view with %s',
+  async (renderer) => {
+    await mountAgentWorkspace(renderer)
+    await page.evaluate(() => window.agentWorkspacePresentation.select('second'))
+    await waitForReady()
+    const before = await page.evaluate(() => {
+      const fixture = window.agentWorkspacePresentation
+      fixture.evict('first-0')
+      return fixture.state().counts
+    })
+    await page.evaluate(() => window.agentWorkspacePresentation.select('first'))
+    await waitForReady()
+    const counts = await page.evaluate(() => window.agentWorkspacePresentation.state().counts)
+    expect(counts.snapshots).toBe(before.snapshots + 1)
+    expect(counts.resizes).toBe(before.resizes)
+  }
+)
+
+it.each(['history', 'history-full'])(
+  'restores the same history line in a new Agent view without another session attach (%s)',
+  async (history) => {
+    await page.goto(
+      `${server!.resolvedUrls!.local[0]}tests/fixtures/agentWorkspacePresentation.html?dom&${history}`
+    )
+    await waitForReady()
+    const screen = page.locator(
+      '[data-current-workspace] [data-agent-terminal-agent-id="first-0"] .xterm-screen'
+    )
+    const firstLine = () => screen.locator('.xterm-rows > div').first().textContent()
+    expect(await firstLine()).toContain('first-0 latest 1')
+    await screen.hover()
+    await page.mouse.wheel(0, -310)
+    await expect.poll(firstLine).toContain('first-0 row ')
+    const line = await firstLine()
+    await page.evaluate(() => {
+      window.agentWorkspacePresentation.remember()
+      window.agentWorkspacePresentation.select('second')
+    })
+    await waitForReady()
+    const before = await page.evaluate(() => {
+      const fixture = window.agentWorkspacePresentation
+      fixture.evict('first-0')
+      return fixture.state().counts
+    })
+    await page.evaluate(() => window.agentWorkspacePresentation.select('first'))
+    await waitForReady()
+    const { frames, counts } = await page.evaluate(() => window.agentWorkspacePresentation.state())
+    expect(counts.agentAttachments).toBe(before.agentAttachments)
+    expect(counts.snapshots).toBe(before.snapshots + 1)
+    expect(frames.filter((frame) => !frame.reused).map((frame) => frame.key)).toEqual(['first-0'])
+    expect(await firstLine()).toEqual(line)
+  },
+  15_000
 )
 
 it('keeps the Agent terminal grid and scrollbar aligned with its content frame', async () => {

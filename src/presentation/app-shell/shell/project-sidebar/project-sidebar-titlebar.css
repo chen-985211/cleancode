@@ -76,12 +76,14 @@
   padding: 4px 8px;
   color: var(--cc-muted);
   transition:
+    box-shadow var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     background var(--cc-motion-duration-feedback) var(--cc-easing-standard),
     color var(--cc-motion-duration-feedback) var(--cc-easing-standard);
   -webkit-app-region: no-drag;
 }
 
 .project-sidebar-toggle:hover {
-  background: var(--cc-neutral-overlay);
+  background: var(--cc-sidebar-hover);
+  box-shadow: var(--cc-sidebar-hover-shadow);
   color: var(--cc-foreground);
 }

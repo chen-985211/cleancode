@@ -49,7 +49,10 @@ vi.mock('@xterm/xterm', () => ({
     options: Record<string, unknown>
     unicode = { activeVersion: '6' }
     modes = { bracketedPasteMode: false }
-    buffer = { active: { getLine: vi.fn<(_: number) => FakeBufferLine | undefined>() } }
+    private readonly activeBuffer = { getLine: vi.fn<(_: number) => FakeBufferLine | undefined>() }
+    get buffer() {
+      return { active: this.activeBuffer, normal: { length: this.rows } }
+    }
     element: HTMLElement | undefined
     customKeyEventHandler: ((event: KeyboardEvent) => boolean) | null = null
     linkProvider: {

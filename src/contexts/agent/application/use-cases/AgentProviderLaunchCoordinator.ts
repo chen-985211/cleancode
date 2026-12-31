@@ -45,7 +45,7 @@ export class AgentProviderLaunchCoordinator {
   async launch(session: ManagedAgentSession, refresh = true): Promise<void> {
     await validateManagedAgentRuntimeScope(session, this.scopeValidation)
     await disposeAgentLaunchArtifacts(session)
-    await this.persistence.waitForIdle()
+    await this.persistence.settleSession(session)
     const providerLaunchGeneration = ++session.providerLaunchGeneration
     const processSessionId = session.sessionId
     if (!canLaunchAgentProvider(session, processSessionId)) return
@@ -132,6 +132,10 @@ export class AgentProviderLaunchCoordinator {
       onActivityChanged: managedActivity.recordStatus,
       onExecutionDirectoryChanged,
       onProviderSessionIdentified: persistProviderSessionRef,
+      onConversationTitle: (ref, title) => {
+        if (isCurrentLaunch())
+          this.persistence.recordTitle(session, ref, title, providerLaunchGeneration)
+      },
       onProviderSessionCleared: () => persistProviderSessionRef(null),
       onTurnCompleted: managedActivity.recordTurnCompleted,
       provider,
@@ -174,7 +178,17 @@ export class AgentProviderLaunchCoordinator {
           lifecycle.onExit(event)
         },
         onStarted: lifecycle.onStarted,
-        plan,
+        plan: plan.onTerminalTitleChanged
+          ? plan
+          : {
+              ...plan,
+              onTerminalTitleChanged: (raw) => {
+                if (!isCurrentLaunch()) return
+                const title = terminalTopic(raw, provider.descriptor.displayName)
+                if (title)
+                  this.persistence.recordTitle(session, 'terminal', title, providerLaunchGeneration)
+              }
+            },
         sessionId: processSessionId
       })
       lifecycle.bind(launch)
@@ -185,4 +199,19 @@ export class AgentProviderLaunchCoordinator {
       throw error
     }
   }
+}
+
+function terminalTopic(raw: string, provider: string): string | undefined {
+  const title = raw
+    .replace(/^(?:[\s\u2800-\u28ff✳✽✻✶✢✴✵✸✹✷∗✦✧·•●○◐◑◒◓★☆▪▫▸▹▶▷◆◇❖⏳⌛]\ufe0f?)+/u, '')
+    .trim()
+  if (
+    !title ||
+    title.toLowerCase() === provider.toLowerCase() ||
+    /^(?:agent \d+|(?:ba|da|fi|z)?sh|pwsh|cmd|powershell|terminal|new (?:session|chat)|working|thinking|idle|waiting|running tasks|starting|loading|connecting|ready|processing|starting up)[. …]*$/i.test(
+      title
+    )
+  )
+    return
+  return title
 }

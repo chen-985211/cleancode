@@ -4,7 +4,10 @@ import {
   retargetSpringAxis,
   type SpringAxis
 } from '../../../shared/motion/motionSpring'
-import { SpringFrameClock } from '../../../shared/motion/springFrameLoop'
+import {
+  browserSpringFrameScheduler,
+  SpringFrameClock
+} from '../../../shared/motion/springFrameLoop'
 import type { WorkbenchObjectMotion } from '../../types/workbenchObjectMotion'
 
 export interface WorkbenchObjectSpringSurface {
@@ -61,10 +64,27 @@ const positionSettlementThresholds = { speed: 1, value: 0.1 }
 const opacitySettlementThresholds = { speed: 0.02, value: 0.002 }
 const scaleSettlementThresholds = { speed: 0.02, value: 0.002 }
 
+// One browser callback per frame. Mutation observers (especially edges) see both
+// endpoints together, and React can commit motions settling in that frame once.
+const pendingFrames = new Map<number, FrameRequestCallback>()
+let frameHandle: number | null = null
+let nextFrameId = 0
+function advanceShells(timestamp: number) {
+  frameHandle = null
+  for (const id of [...pendingFrames.keys()]) {
+    const advance = pendingFrames.get(id)
+    pendingFrames.delete(id)
+    advance?.(timestamp)
+  }
+}
+
 const browserFrameScheduler: WorkbenchObjectSpringFrameScheduler = {
   cancelFrame: (frameId) => {
-    if (typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
-    else window.clearTimeout(frameId)
+    pendingFrames.delete(frameId)
+    if (!pendingFrames.size && frameHandle !== null) {
+      browserSpringFrameScheduler.cancelFrame(frameHandle)
+      frameHandle = null
+    }
   },
   // All shells committed within a frame must share RAF's clock. Mounting a
   // terminal between sibling layout effects can make performance.now() diverge
@@ -74,10 +94,10 @@ const browserFrameScheduler: WorkbenchObjectSpringFrameScheduler = {
     return typeof frameTime === 'number' ? frameTime : window.performance.now()
   },
   requestFrame: (callback) => {
-    if (typeof window.requestAnimationFrame === 'function') {
-      return window.requestAnimationFrame(callback)
-    }
-    return window.setTimeout(() => callback(window.performance.now()), 1000 / 60)
+    const id = ++nextFrameId
+    pendingFrames.set(id, callback)
+    frameHandle ??= browserSpringFrameScheduler.requestFrame(advanceShells)
+    return id
   }
 }
 
@@ -118,42 +138,36 @@ export function createWorkbenchObjectSpringController({
     animationFrameId = null
   }
 
+  const applied = new Map<string, string>()
+  const write = (name: string, value: string) => {
+    if (applied.get(name) === value) return
+    applied.set(name, value)
+    surface?.style.setProperty(name, value)
+  }
+  const clear = (name: string) => {
+    if (applied.delete(name)) surface?.style.removeProperty(name)
+  }
   const clearSurface = (): void => {
-    if (!surface) return
-    surface.style.removeProperty(xProperty)
-    surface.style.removeProperty(yProperty)
-    surface.style.removeProperty(opacityProperty)
-    surface.style.removeProperty(contentOpacityProperty)
-    surface.style.removeProperty(shellXProperty)
-    surface.style.removeProperty(shellYProperty)
-    surface.style.removeProperty(shellWidthProperty)
-    surface.style.removeProperty(shellHeightProperty)
-    surface.style.removeProperty(scaleProperty)
+    applied.forEach((_, name) => clear(name))
   }
 
   const present = (): void => {
     if (!surface) return
-    surface.style.setProperty(xProperty, `${round(xAxis.value)}px`)
-    surface.style.setProperty(yProperty, `${round(yAxis.value)}px`)
-    surface.style.setProperty(opacityProperty, `${round(opacityAxis.value)}`)
-    surface.style.setProperty(contentOpacityProperty, `${round(contentOpacityAxis.value)}`)
-    surface.style.setProperty(scaleProperty, `${round(scaleAxis.value)}`)
+    write(xProperty, `${round(xAxis.value)}px`)
+    write(yProperty, `${round(yAxis.value)}px`)
+    write(opacityProperty, `${round(opacityAxis.value)}`)
+    write(contentOpacityProperty, `${round(contentOpacityAxis.value)}`)
+    write(scaleProperty, `${round(scaleAxis.value)}`)
     if (motion?.shellRect) {
-      surface.style.setProperty(
-        shellXProperty,
-        `${round(shellXAxis.value - motion.shellRect.to.x)}px`
-      )
-      surface.style.setProperty(
-        shellYProperty,
-        `${round(shellYAxis.value - motion.shellRect.to.y)}px`
-      )
-      surface.style.setProperty(shellWidthProperty, `${round(shellWidthAxis.value)}px`)
-      surface.style.setProperty(shellHeightProperty, `${round(shellHeightAxis.value)}px`)
+      write(shellXProperty, `${round(shellXAxis.value - motion.shellRect.to.x)}px`)
+      write(shellYProperty, `${round(shellYAxis.value - motion.shellRect.to.y)}px`)
+      write(shellWidthProperty, `${round(shellWidthAxis.value)}px`)
+      write(shellHeightProperty, `${round(shellHeightAxis.value)}px`)
     } else {
-      surface.style.removeProperty(shellXProperty)
-      surface.style.removeProperty(shellYProperty)
-      surface.style.removeProperty(shellWidthProperty)
-      surface.style.removeProperty(shellHeightProperty)
+      clear(shellXProperty)
+      clear(shellYProperty)
+      clear(shellWidthProperty)
+      clear(shellHeightProperty)
     }
   }
 

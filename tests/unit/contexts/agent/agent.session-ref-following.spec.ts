@@ -1,3 +1,4 @@
+import { RecordingAgentSessionRepository } from '../../../fixtures/contexts/agent/recordingAgentSessionRepository'
 import type { AgentExecutionDirectoryPort } from '../../../../src/contexts/agent/application/ports/AgentExecutionDirectoryPort'
 import type {
   AgentMcpRegistration,
@@ -7,7 +8,7 @@ import type {
 import type { AgentSessionRepository } from '../../../../src/contexts/agent/application/ports/AgentSessionRepository'
 import { AgentSessionService } from '../../../../src/contexts/agent/application/use-cases/AgentSessionService'
 import type { AgentToolExecutionOperations } from '../../../../src/contexts/agent/application/use-cases/AgentToolApprovalCoordinator'
-import { AgentSession } from '../../../../src/contexts/agent/domain/aggregates/AgentSession'
+import type { AgentSession } from '../../../../src/contexts/agent/domain/aggregates/AgentSession'
 import type { AgentConversationScope } from '../../../../src/contexts/agent/domain/value-objects/AgentConversationScope'
 import {
   RecordingAgentProviderRegistry,
@@ -15,6 +16,99 @@ import {
 } from '../../../fixtures/agentTerminalRuntime'
 
 describe('Agent Provider session following', () => {
+  const ref = {
+    formatVersion: 1,
+    kind: 'codex-thread',
+    value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
+  }
+
+  it('does not block a different Agent launch on a slow title update', async () => {
+    const repository = new RecordingAgentSessionRepository()
+    const pending = createDeferred()
+    const save = vi.spyOn(repository, 'saveConversationTitle').mockReturnValueOnce(pending.promise)
+    const providers = new RecordingAgentProviderRegistry()
+    const service = createSessionService(providers, repository)
+    try {
+      await attachAgent(service, 'agent-1')
+      const launch = providers.launchCommands[0]!
+      launch.onProviderSessionIdentified(ref)
+      launch.onConversationTitle?.(ref, '新标题')
+      await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
+      const opened = attachAgent(service, 'agent-2')
+      await vi.waitFor(() => expect(providers.launchCommands).toHaveLength(2))
+      expect((await opened).agentId).toBe('agent-2')
+    } finally {
+      pending.resolve()
+      await service.disposeAll()
+    }
+  })
+
+  it('follows the latest bound title across relaunch, ignores stale reports and clears on conversation change', async () => {
+    const repository = new RecordingAgentSessionRepository()
+    const providers = new RecordingAgentProviderRegistry()
+    const service = createSessionService(providers, repository)
+    const other = { ...ref, value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e55' }
+    const saved = () => repository.findAgent('project-1', 'main', 'agent-1')
+    await attachAgent(service, 'agent-1')
+    const launch = providers.launchCommands[0]!
+    launch.onProviderSessionIdentified(ref)
+    launch.onConversationTitle?.(ref, '  修复   卡顿  ')
+    launch.onProviderSessionIdentified(ref)
+    await service.disposeAll()
+    expect((await saved())?.conversationTitle).toBe('修复 卡顿')
+    const next = createSessionService(providers, repository)
+    try {
+      const restored = await attachAgent(next, 'agent-1')
+      expect(restored.runtime.binding.title).toBe('修复 卡顿')
+      const current = providers.launchCommands.at(-1)!
+      current.onConversationTitle?.(ref, '新标题')
+      launch.onConversationTitle?.(ref, '旧进程')
+      await vi.waitFor(async () => expect((await saved())?.conversationTitle).toBe('新标题'))
+      current.onProviderSessionIdentified(other)
+      current.onConversationTitle?.(ref, '过期回报')
+      await vi.waitFor(async () =>
+        expect((await saved())?.providerSessionRef?.value).toBe(other.value)
+      )
+      expect((await saved())?.conversationTitle).toBeUndefined()
+      current.onConversationTitle?.(other, '另一段会话')
+      current.onProviderSessionCleared?.()
+    } finally {
+      await next.disposeAll()
+    }
+    expect((await saved())?.conversationTitle).toBeUndefined()
+    expect((await saved())?.providerSessionRef).toBeNull()
+  })
+
+  it('uses useful terminal topics, ignoring screen activity, shell paths and titles from retired launches', async () => {
+    const repository = new RecordingAgentSessionRepository()
+    const providers = new RecordingAgentProviderRegistry()
+    const runtime = new RecordingAgentTerminalRuntime()
+    const service = createSessionService(providers, repository, runtime)
+    await attachAgent(service, 'agent-1')
+    providers.launchCommands[0]!.onProviderSessionIdentified(ref)
+    const report = runtime.launches[0]!.plan.onTerminalTitleChanged
+    report?.('✳ 优化列表')
+    report?.('⠧ 优化列表')
+    report?.('Codex')
+    report?.('~/Private/project')
+    report?.(ref.value)
+    report?.('Agent 1')
+    report?.('bash')
+    await vi.waitFor(async () =>
+      expect((await repository.findAgent('project-1', 'main', 'agent-1'))?.conversationTitle).toBe(
+        '优化列表'
+      )
+    )
+    providers.launchCommands[0]!.onConversationTitle?.(ref, '确认的标题')
+    report?.('Running tasks…')
+    report?.('Another terminal subject')
+    await service.disposeAll()
+    report?.('too late')
+    expect((await repository.findAgent('project-1', 'main', 'agent-1'))?.conversationTitle).toBe(
+      '确认的标题'
+    )
+  })
+
   it('keeps the launch directory and archive protection when the resumed conversation is missing', async () => {
     const repository = new RecordingAgentSessionRepository()
     const initialProviders = new RecordingAgentProviderRegistry()
@@ -74,11 +168,6 @@ describe('Agent Provider session following', () => {
     const service = createSessionService(providers, repository)
     await attachAgent(service, 'agent-1')
     vi.spyOn(repository, 'save').mockRejectedValueOnce(new Error('disk unavailable'))
-    const ref = {
-      formatVersion: 1,
-      kind: 'codex-thread',
-      value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-    }
     providers.launchCommands[0]!.onProviderSessionIdentified(ref)
     await vi.waitFor(async () =>
       expect((await attachAgent(service, 'agent-1')).runtime.binding.status).toBe(
@@ -374,11 +463,6 @@ describe('Agent Provider session following', () => {
     const repository = new RecordingAgentSessionRepository()
     const firstProviders = new RecordingAgentProviderRegistry()
     await attachAgent(createSessionService(firstProviders, repository), 'agent-1')
-    const ref = {
-      formatVersion: 1,
-      kind: 'codex-thread',
-      value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
-    }
     firstProviders.launchCommands[0]!.onProviderSessionIdentified(ref)
     await vi.waitFor(async () => {
       expect(
@@ -548,56 +632,6 @@ class RecordingMcpServer implements AgentMcpServerPort {
   }
 }
 
-class RecordingAgentSessionRepository implements AgentSessionRepository {
-  readonly sessions = new Map<string, AgentSession>()
-
-  async find(scope: AgentConversationScope): Promise<AgentSession | null> {
-    const snapshot = scope.toSnapshot()
-    const session = this.sessions.get(
-      agentKey(snapshot.projectId, snapshot.workspaceId, snapshot.agentId)
-    )
-    return session ? AgentSession.fromSnapshot(session.toSnapshot(), scope) : null
-  }
-
-  findAgent(projectId: string, workspaceId: string, agentId: string): Promise<AgentSession | null> {
-    return Promise.resolve(this.sessions.get(agentKey(projectId, workspaceId, agentId)) ?? null)
-  }
-
-  findWorkspace(projectId: string, workspaceId: string): Promise<readonly AgentSession[]> {
-    return Promise.resolve(
-      [...this.sessions.values()].filter(
-        (session) => session.projectId === projectId && session.workspaceId === workspaceId
-      )
-    )
-  }
-
-  save(session: AgentSession): Promise<void> {
-    this.sessions.set(
-      agentKey(session.projectId, session.workspaceId, session.id),
-      AgentSession.fromSnapshot(session.toSnapshot())
-    )
-    return Promise.resolve()
-  }
-
-  delete(scope: AgentConversationScope): Promise<void> {
-    const snapshot = scope.toSnapshot()
-    this.sessions.delete(agentKey(snapshot.projectId, snapshot.workspaceId, snapshot.agentId))
-    return Promise.resolve()
-  }
-
-  deleteAgent(projectId: string, workspaceId: string, agentId: string): Promise<void> {
-    this.sessions.delete(agentKey(projectId, workspaceId, agentId))
-    return Promise.resolve()
-  }
-
-  deleteProject(projectId: string): Promise<void> {
-    for (const [key, session] of this.sessions) {
-      if (session.projectId === projectId) this.sessions.delete(key)
-    }
-    return Promise.resolve()
-  }
-}
-
 class GatedAgentSessionRepository extends RecordingAgentSessionRepository {
   private activeBlockedFind: Deferred<void> | null = null
   private blockedFind: Deferred<void> | null = null
@@ -651,8 +685,4 @@ function createDeferred<T = void>(): Deferred<T> {
     resolvePromise = resolve
   })
   return { promise, resolve: resolvePromise }
-}
-
-function agentKey(projectId: string, workspaceId: string, agentId: string): string {
-  return JSON.stringify([projectId, workspaceId, agentId])
 }

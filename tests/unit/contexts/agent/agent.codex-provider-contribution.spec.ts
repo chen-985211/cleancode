@@ -1,3 +1,4 @@
+import { createDeferred } from '../../../fixtures/deferred'
 import { spawn } from 'node:child_process'
 
 import { AgentLaunchArtifactScope } from '../../../../src/contexts/agent/application/services/AgentLaunchArtifactScope'
@@ -217,6 +218,48 @@ describe('Codex Agent Provider contribution', () => {
       await artifacts.dispose()
     }
     expect(disposeTelemetry).toHaveBeenCalledOnce()
+  })
+
+  it('overlaps independent resume and hook checks but waits for both before launch', async () => {
+    const inspection = createDeferred<'available'>()
+    const inspectThread = vi.fn(() => inspection.promise)
+    const trust = vi.fn(async () => null)
+    const dispose = vi.fn(async () => undefined)
+    const contribution = new CodexAgentProviderContribution({
+      threadResumabilityInspector: inspectThread,
+      hookTrustResolver: trust,
+      telemetryFactory: async () => ({
+        dispose,
+        env: {},
+        notifyCommand: ['/electron', '/tmp/relay.mjs'],
+        sessionEndHook: { command: 'relay', configuration: 'hooks.SessionEnd=[]' }
+      })
+    })
+    const artifacts = new AgentLaunchArtifactScope()
+    const planReady = vi.fn()
+    const pending = contribution.launcher
+      .createLaunchPlan({
+        artifacts,
+        onProviderSessionIdentified: vi.fn(),
+        workspaceDirectory: '/repo/app',
+        providerSessionRef: {
+          formatVersion: 1,
+          kind: 'codex-thread',
+          value: '0190d8a1-8b7d-7d75-9f62-7a663ef87e33'
+        }
+      })
+      .then(planReady)
+    try {
+      await vi.waitFor(() => expect(trust).toHaveBeenCalledOnce())
+      expect(inspectThread).toHaveBeenCalledOnce()
+      expect(planReady).not.toHaveBeenCalled()
+    } finally {
+      inspection.resolve('available')
+      await pending
+      await artifacts.dispose()
+    }
+    expect(planReady).toHaveBeenCalledOnce()
+    expect(dispose).toHaveBeenCalledOnce()
   })
 
   it('trusts only the discovered session-flags SessionEnd hook for the selected executable', async () => {
@@ -513,6 +556,30 @@ describe('Codex Agent Provider contribution', () => {
 
       expect(resolveThreadIdPrefix).toHaveBeenCalledWith(activeThreadId.slice(0, 29))
       expect(identified).toHaveBeenCalledTimes(1)
+    } finally {
+      await reporter.close()
+    }
+  })
+
+  it('only displays the latest resolved thread title and keeps separators inside the label', async () => {
+    const first = '0590d8a1-8b7d-7d75-9f62-7a663ef87e77'
+    const second = '0690d8a1-8b7d-7d75-9f62-7a663ef87e88'
+    const onThreadTitle = vi.fn()
+    const onThreadIdentified = vi.fn()
+    const reporter = await CodexThreadIdentityReporter.start({
+      onThreadIdentified,
+      onThreadTitle,
+      resolveThreadIdPrefix: async (prefix) => (first.startsWith(prefix) ? first : second)
+    })
+    try {
+      reporter.acceptTerminalTitle(first)
+      reporter.acceptTerminalTitle('旧对话 | ' + first.slice(0, 29) + '...')
+      reporter.acceptTerminalTitle('修复切换 | Agent | ' + second.slice(0, 29) + '...')
+      await vi.waitFor(() => expect(onThreadTitle).toHaveBeenCalledWith(second, '修复切换 | Agent'))
+      expect(onThreadTitle).toHaveBeenCalledOnce()
+      reporter.acceptTerminalTitle('新标题 | ' + second.slice(0, 29) + '...')
+      await vi.waitFor(() => expect(onThreadTitle).toHaveBeenLastCalledWith(second, '新标题'))
+      expect(onThreadIdentified.mock.calls).toEqual([[first], [second]])
     } finally {
       await reporter.close()
     }

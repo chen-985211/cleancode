@@ -1,13 +1,5 @@
 import { sendAlert } from '../../shared/notifications/alertPreferences'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type SetStateAction
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   maximumCanvasZoom,
@@ -37,7 +29,7 @@ import type { NotifyApp } from '../../shared/notifications/appNotifications'
 import { notifyTerminalLaunchFailure } from '../context-adapters/run/terminalSessionNotifications'
 import { resolveUserFacingErrorMessage } from '../../shared/errors/appErrorMessages'
 import { readTerminalSourceTheme } from '../../../contexts/run/presentation/terminal-surface/terminalTheme'
-import { createTerminalStateStore } from '../../../contexts/run/presentation/view-models/terminalStateStore'
+import { useTerminalSessionProjection } from '../../../contexts/run/presentation/view-models/useTerminalSessionProjection'
 import { createTerminalRenderingServices } from '../context-adapters/run/terminalRenderingWorkloadCoordinator'
 import {
   inheritTerminalRetention,
@@ -83,11 +75,14 @@ export function useTerminalSessions({
   runtimeAvailability
 }: UseTerminalSessionsInput) {
   const { t } = useI18n()
-  const [terminalStatesByKey, setTerminalStatesByKey] = useState<Record<string, TerminalViewState>>(
-    {}
-  )
-  const [terminalStateStore] = useState(createTerminalStateStore)
-  const terminalStatesRef = useRef<Record<string, TerminalViewState>>({})
+  const {
+    terminalStatesByKey,
+    terminalStatesRef,
+    readSession,
+    terminalStateStore,
+    updateTerminalStates,
+    publishOutput
+  } = useTerminalSessionProjection()
   const [
     {
       terminalZoomRasterCoordinator,
@@ -105,21 +100,6 @@ export function useTerminalSessions({
   const currentProjectId = currentProject?.id ?? null
   const currentWorkspaceId = currentWorkspace?.workspaceId ?? null
   const isRuntimeReady = runtimeAvailability.phase === 'ready'
-
-  useEffect(() => {
-    terminalStatesRef.current = terminalStatesByKey
-  }, [terminalStatesByKey])
-
-  const updateTerminalStates = useCallback(
-    (stateAction: SetStateAction<Record<string, TerminalViewState>>) => {
-      const nextStates =
-        typeof stateAction === 'function' ? stateAction(terminalStatesRef.current) : stateAction
-
-      terminalStatesRef.current = nextStates
-      setTerminalStatesByKey(nextStates)
-    },
-    []
-  )
 
   const recoveredTerminalStates = useTerminalRuntimeRecovery({
     currentProjectId,
@@ -299,6 +279,7 @@ export function useTerminalSessions({
   }, [terminalSurfaceRegistry, terminalWorkloadScheduler, terminalZoomRasterCoordinator])
 
   useTerminalSessionEvents({
+    publishOutput,
     clearPendingTerminalInput,
     terminalStartupOutputsRef,
     terminalSurfaceRegistry,
@@ -681,7 +662,7 @@ export function useTerminalSessions({
     moveTerminalSessionToWorkspace,
     setTerminalStates: updateTerminalStates,
     startTerminal,
-    terminalStateProjection: { states: terminalStates, store: terminalStateStore },
+    terminalStateProjection: { states: terminalStates, store: terminalStateStore, readSession },
     terminalSurfaceRegistry,
     terminalZoomRasterCoordinator: terminalRenderingWorkloadCoordinator,
     terminalStatesRef,

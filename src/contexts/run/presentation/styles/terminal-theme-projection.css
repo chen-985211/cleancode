@@ -11,6 +11,11 @@
   padding: var(--terminal-reading-insets);
 }
 
+/* The returning renderer was measured inside the reading insets. */
+.terminal-theme-projection--measured {
+  padding: 0;
+}
+
 .terminal-theme-projection .xterm {
   text-autospace: no-autospace;
   text-spacing-trim: space-all;

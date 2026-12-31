@@ -11,6 +11,8 @@ export const zhCNAgentMessages = {
   'agent.rename': '重命名',
   'agent.saveName': '保存 Agent 名称',
   'agent.remove': '移除',
+  'agent.removalFailed': '无法移除“{agentName}”',
+  'agent.removalFailedDescription': '请稍后重试。',
   'agent.multipleNoticeTitle': 'Agent 共享当前工作区',
   'agent.multipleNotice': '多个 Agent 可能同时修改相同文件，请留意未提交更改。',
   'agent.creationFailed': '无法创建 Agent',

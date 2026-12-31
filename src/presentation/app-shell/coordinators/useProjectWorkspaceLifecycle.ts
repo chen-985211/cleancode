@@ -28,11 +28,13 @@ export function useProjectWorkspaceLifecycle(input: ProjectWorkspaceLifecycleInp
     },
     [setWorkbenches, setCurrentWorkbench]
   )
-  const branchWorkspaceActions = useBranchWorkspaceActions({
-    ...input,
-    rememberCreatedWorkspace,
-    rememberCheckout
-  })
+  const { prepareRestoredViews: handoffRef, ...branchWorkspaceActions } = useBranchWorkspaceActions(
+    {
+      ...input,
+      rememberCreatedWorkspace,
+      rememberCheckout
+    }
+  )
   const workspaceInitialization = useWorkspaceInitialization({
     ...input,
     createWorkspace: branchWorkspaceActions.createBranchWorkspace
@@ -48,7 +50,7 @@ export function useProjectWorkspaceLifecycle(input: ProjectWorkspaceLifecycleInp
     input.setWorkbenches((current) => current.map(merge))
     input.setCurrentWorkbench((current) => (current ? merge(current) : current))
   }
-  return { branchWorkspaceActions, workspaceInitialization, updateIssueRepository }
+  return { branchWorkspaceActions, workspaceInitialization, updateIssueRepository, handoffRef }
 }
 
 function mergeCreatedWorkspace(

@@ -348,6 +348,12 @@ describe('app shell', () => {
 
     render(<AppShell />)
 
+    expect(await screen.findByRole('button', { name: /beta-project.*切换项目/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    fireEvent.click(screen.getByRole('button', { name: '项目样式' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '树状' }))
     const alphaProject = await screen.findByRole('group', { name: '项目 alpha-project' })
     const betaProject = screen.getByRole('group', { name: '项目 beta-project' })
     const alphaWorkspace = within(alphaProject).getByRole('button', {

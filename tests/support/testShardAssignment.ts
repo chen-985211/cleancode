@@ -1,3 +1,17 @@
+import e2e from '../fixtures/e2eDurations.json'
+import integration from '../fixtures/integrationDurations.json'
+
+export function testShardDurations(
+  files: readonly string[],
+  platform: keyof typeof e2e.durationMs
+): Readonly<Record<string, number>> | undefined {
+  if (files.every((file) => file.startsWith('tests/integration/'))) {
+    return integration.durationMs[platform]
+  }
+  if (files.every((file) => file.startsWith('tests/e2e/'))) return e2e.durationMs[platform]
+  return undefined
+}
+
 export function assignTestShards(
   files: readonly string[],
   durations: Readonly<Record<string, number>>,

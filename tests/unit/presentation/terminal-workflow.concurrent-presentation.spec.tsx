@@ -8,6 +8,7 @@ import type {
   AppNotificationInput
 } from '../../../src/presentation/shared/notifications/appNotifications'
 import { useTerminalWorkflow } from '../../../src/presentation/app-shell/coordinators/useTerminalWorkflow'
+import { createDeferred } from '../../fixtures/deferred'
 import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
 
 describe('terminal workflow concurrent presentation', () => {
@@ -15,6 +16,68 @@ describe('terminal workflow concurrent presentation', () => {
 
   afterEach(() => {
     window.cleancode = originalRuntime
+  })
+
+  it('does not invalidate empty workflow projections on a workspace switch or its reply', async () => {
+    const getRuns = vi.fn(async () => [])
+    window.cleancode = createRuntime({ getRuns })
+    const workbench = withTerminals([])
+    const { result, rerender } = renderHook(
+      (workspaceId: string) =>
+        useTerminalWorkflow({
+          currentWorkbench: workbench,
+          currentWorkspace: { ...workbench.project.workspaces[0]!, workspaceId },
+          focusWorkbenchNode: vi.fn(),
+          notifications: createNotifications(),
+          setCurrentGraph: vi.fn()
+        }),
+      { initialProps: 'main' }
+    )
+    const initial = result.current
+    await act(async () => rerender('another'))
+    expect(getRuns).toHaveBeenCalledTimes(2)
+    expect(result.current.nodeStates).toBe(initial.nodeStates)
+    expect(result.current.stoppingRunIds).toBe(initial.stoppingRunIds)
+  })
+
+  it('isolates the first projection and a late stop when workspaces share terminal IDs', async () => {
+    const stop = createDeferred<WorkflowRunSnapshot | null>()
+    const main = workflowRun('shared', 'frontend', 'running')
+    const feature = { ...main, workspaceId: 'feature', workspaceDirectory: '/feature' }
+    const workbench = withTerminals(['frontend'])
+    window.cleancode = createRuntime({
+      getRuns: vi.fn().mockResolvedValueOnce([main]).mockResolvedValueOnce([feature]),
+      stop: vi.fn(() => stop.promise)
+    })
+    const notifications = createNotifications()
+    const frames: ReturnType<typeof useTerminalWorkflow>[] = []
+    const { result, rerender } = renderHook(
+      (workspaceId: string) => {
+        const workflow = useTerminalWorkflow({
+          currentWorkbench: { ...workbench, graph: { ...workbench.graph, workspaceId } },
+          currentWorkspace: { ...workbench.project.workspaces[0]!, workspaceId },
+          focusWorkbenchNode: vi.fn(),
+          notifications,
+          setCurrentGraph: vi.fn()
+        })
+        if (workspaceId === 'feature') frames.push(workflow)
+        return workflow
+      },
+      { initialProps: 'main' }
+    )
+    await waitFor(() => expect(result.current.runs).toEqual([main]))
+    act(() => {
+      void result.current.stop(main.id)
+    })
+    expect(result.current.stoppingRunIds).toEqual([main.id])
+    await act(async () => rerender('feature'))
+    expect(frames[0]?.runs).toEqual([])
+    expect(frames[0]?.stoppingRunIds).toEqual([])
+    expect(frames[0]?.nodeStates).toEqual({})
+    expect(frames[0]?.activeRunIdByRootBlockId).toEqual({})
+    expect(result.current.runs).toEqual([feature])
+    await act(async () => stop.resolve(null))
+    expect(result.current.runs).toEqual([feature])
   })
 
   it('projects every workspace run without requiring a terminal combination', async () => {

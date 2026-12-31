@@ -73,7 +73,10 @@ vi.mock('@xterm/xterm', () => ({
     options: { macOptionClickForcesSelection?: boolean; theme?: Record<string, string> }
     modes = { bracketedPasteMode: false }
     unicode = { activeVersion: '6' }
-    buffer = { active: { getLine: vi.fn<(_: number) => FakeBufferLine | undefined>() } }
+    private readonly activeBuffer = { getLine: vi.fn<(_: number) => FakeBufferLine | undefined>() }
+    get buffer() {
+      return { active: this.activeBuffer, normal: { length: this.rows } }
+    }
     selection = ''
     element: HTMLElement | undefined
     textarea: HTMLTextAreaElement | null = null

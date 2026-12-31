@@ -1,9 +1,15 @@
-import type { Terminal } from '@xterm/xterm'
+import type { IBuffer, Terminal } from '@xterm/xterm'
+
+export interface TerminalPreviewBookmark {
+  readonly bufferType: IBuffer['type']
+  readonly occurrences: ReadonlySet<number>
+  readonly manualOffset?: number
+}
 
 export interface InlinePicture {
   readonly row: number
-  readonly button: HTMLButtonElement
-  readonly image: HTMLImageElement
+  readonly button?: HTMLButtonElement
+  readonly image?: HTMLImageElement
 }
 
 type GridScreen = HTMLElement & { terminalGridY?: (localY: number) => number }
@@ -31,13 +37,21 @@ export class TerminalPreviewLayout {
     this.screen.addEventListener('wheel', this.wheel, { capture: true, passive: false })
   }
 
-  show(pictures: InlinePicture[], lastRow: number) {
+  get manualOffset() {
+    return this.following ? undefined : this.scrollOffset
+  }
+
+  show(pictures: InlinePicture[], lastRow: number, manualOffset?: number) {
     if (!pictures.length) {
       if (this.pictures.length) this.reset()
       return
     }
     const rows = this.screen.querySelector<HTMLElement>('.xterm-rows')
     if (!rows) return
+    if (manualOffset !== undefined) {
+      this.following = false
+      this.scrollOffset = manualOffset
+    }
     if (!this.pictures.length) {
       this.screen.terminalGridY = this.gridY
       for (const layer of this.screen.querySelectorAll(
@@ -47,7 +61,7 @@ export class TerminalPreviewLayout {
       }
     }
     for (const item of this.pictures) {
-      if (!pictures.some((p) => p.button === item.button)) item.button.remove()
+      if (item.button && !pictures.some((p) => p.button === item.button)) item.button.remove()
     }
     this.pictures = pictures
     this.lastRow = lastRow
@@ -65,19 +79,21 @@ export class TerminalPreviewLayout {
     if (!rows || !height) return
     this.rowHeight = height / this.terminal.rows
     const width = Math.min(320, Math.max(1, this.screen.clientWidth - 24))
+    // A slot depends only on viewport geometry. Queued, decoding and displayed
+    // pictures must reserve the same rows even when aspect ratios differ.
+    const slot = Math.max(1, Math.min(Math.floor(height * 0.4), Math.round(width / 2)))
     const extra = Array<number>(this.terminal.rows).fill(0)
     const positions = this.pictures.map(({ row, image, button }) => {
-      const h = Math.min(
-        168,
-        Math.floor(height * 0.4),
-        Math.round((width * image.naturalHeight) / image.naturalWidth)
-      )
       const top = (row + 1) * this.rowHeight + extra[row]! + 5
-      extra[row]! += h + 10
+      extra[row]! += slot + 10
+      if (!image || !button) return top
+      const h = Math.max(
+        1,
+        Math.min(slot, Math.round((width * image.naturalHeight) / image.naturalWidth))
+      )
       button.style.height = h + 'px'
       button.style.width = width + 'px'
-      if (!button.isConnected) this.screen.append(button)
-      return top
+      return top + (slot - h) / 2
     })
     let shift = 0
     this.offsets = extra.map((space) => {
@@ -106,9 +122,16 @@ export class TerminalPreviewLayout {
     for (const [i, row] of Array.from(rows.children).entries()) {
       this.shift(row as HTMLElement, i)
     }
-    this.pictures.forEach(({ button, row }, i) => {
+    // Decoding can finish out of order. Insert before the next loaded picture
+    // without detaching a focused button or changing its reserved position.
+    let next: HTMLButtonElement | null = null
+    for (let i = this.pictures.length - 1; i >= 0; i--) {
+      const { button, row } = this.pictures[i]!
+      if (!button) continue
       button.style.top = positions[i]! + this.offsets[row]! + 'px'
-    })
+      if (button.parentNode !== this.screen) this.screen.insertBefore(button, next)
+      next = button
+    }
     this.alignOverlays()
   }
 
@@ -161,7 +184,7 @@ export class TerminalPreviewLayout {
   reset() {
     this.observer.disconnect()
     delete this.screen.terminalGridY
-    this.pictures.forEach((p) => p.button.remove())
+    this.pictures.forEach((p) => p.button?.remove())
     this.pictures = []
     this.offsets = []
     this.scrollOffset = this.overflow = 0

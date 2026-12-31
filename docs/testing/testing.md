@@ -89,23 +89,46 @@ E2E 测试只允许作为测试金字塔顶端的少量关键路径验证。新�
 
 ### 界面体验验收
 
-设计时先明确用户进入页面后要完成的首个操作。涉及异步数据时，按以下三条标准决定何时取数、哪些结果能复用、哪些状态需要用户注意。按场景选用，避免为了满足形式增加启动请求或缓存层。
+[用户体验验收规范](ux-acceptance.md)统一规定选测范围、体验底线和退化判定。这里说明如何取证。具体用例中的请求次数、视图复用和回收数量用于诊断相应实现，替换实现时仍应验证相同的用户结果。
 
-- 决定是否**提前加载**时，先检查启动或上一步取得的结果能否复用。确有收益时，在用户接近入口或系统空闲时准备必要数据。次要请求不阻塞启动和首个操作，预加载不得触发安装、写入或授权等用户动作。
-- 按来源、作用域和变化频率做**分层缓存**。明确由谁复用在途请求、何时过期、写入后如何失效、手动刷新如何取得新值。跨项目、账号或配置不可误用旧结果。需要实时确认的操作在执行前复核。
-- 让**加载过程尽量无感**，保留可信内容，在原位补齐次要信息。自动刷新不闪回空白、全页加载或反复转圈。首次确实需要等待时给出局部反馈，用户主动操作要能看见进度或结果。
+异步界面优先用可控请求和时钟在[最低有效层](#测试金字塔与层级选择)验证时序。布局、闪动和真实焦点按[组件样式与真实渲染验证](#组件样式与真实渲染验证)核验。
 
-按下表为适用场景写出起始条件、用户动作和可观察结果。异步场景同时检查请求返回前、返回后和失败时的界面。
+| 场景     | 验证方法                                                                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 首次打开 | 分别带着和不带初始数据进入，暂缓次要请求。核对首屏、可执行的首个操作，以及未加载和空结果的区别。若有提前加载，检查不会自行安装、写入或授权。 |
+| 重复进入 | 在请求中、完成后和数据变更后分别返回，再切换项目、账号或配置，核对首帧、数据归属和刷新结果。若有缓存，覆盖失效和写入后的更新。               |
+| 加载过程 | 分批、乱序返回结果，期间输入或切换选项，核对位置、焦点、滚动、输入和最终选择。                                                               |
+| 异常恢复 | 模拟离线、超时和部分失败，检查其他功能和重试入口。重试成功后返回旧请求，确认新结果未被覆盖、旧提示已清除。                                   |
+| 操作反馈 | 对比自动与手动刷新，连续点击或按键，核对等待反馈、实际生效次数和结束状态。                                                                   |
 
-| 场景     | 验收结果                                                                       | 验证方法                                                                                 |
-| -------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| 首次打开 | 已知内容立即可用，能区分尚未取到数据和确认没有结果。                           | 分别带着和不带初始数据进入，暂缓次要请求，核对首屏、可用操作及提前发起的请求。           |
-| 重复进入 | 有效结果直接复用，相同请求不重复执行。已过期或已变更的数据按策略更新。         | 在请求中、完成后、过期后分别返回，再模拟写入和切换作用域，核对首帧、请求次数和数据归属。 |
-| 加载过程 | 已就绪的内容仍可操作，控件不跳位，焦点、滚动位置和输入不丢失。                 | 分批、乱序返回结果，在等待期间输入或切换选项。                                           |
-| 异常恢复 | 单项失败不拖累其他项。保留仍可信的信息，允许重试时提供入口，恢复后清除旧提示。 | 模拟离线、超时和部分失败，重试成功后再返回旧请求，确认新结果未被覆盖。                   |
-| 操作反馈 | 自动刷新不打断操作，主动操作能判断是否完成、失败后如何继续。                   | 对比自动与手动刷新，连续点击或按键，核对等待反馈、执行次数和结束状态。                   |
+### 性能对照
 
-优先用可控请求和时钟在最低有效层验证时序。布局、闪动和真实焦点按下节在 Electron 中核验。交付时指出覆盖场景、对应断言或实际操作记录，以及未覆盖的风险。
+每轮将 `test-results/` 中的报告按原目录结构另存。复测时用 `CLEANCODE_UX_BASELINE_DIR` 指向上一版的报告根目录，`CLEANCODE_UX_STABLE_DIR` 指向历史稳定版，均可单独使用。先核实[对照条件](ux-acceptance.md#对照判定和交付)，工具再核对报告中的环境和样本。每轮分别查看 `comparisons` 与 `stableComparisons`。`null` 表示缺少可比证据，不能判通过。
+
+项目轮换、工作区切换、终端与 Agent 首帧、多终端退出的报告保留原始样本和 `timings`。各项单列样本数、中位数、最大值和满 20 次时的 P95。对照记录所用统计量、前后值和变化百分比。`retest: true` 提示复测，按同一基线的独立配对结果确认退化。单次观测只作线索。
+
+### 动效采样与复测
+
+[终端与组合开合](../../tests/e2e/terminal-disclosure-motion.e2e.spec.ts)按[单帧预算](ux-acceptance.md#动画流畅度)判定。运行 `pnpm test:e2e tests/e2e/terminal-disclosure-motion.e2e.spec.ts --retry=0`，按轮保存 `test-results/terminal-disclosure-motion/` 下的 JSON。默认用例逐帧核对端口几何，`metrics-*.json` 含布局读取开销，仅作诊断。正式计时用以下环境变量在独立窗口复测。
+
+- `CLEANCODE_MOTION_MODE=timing` 记录回调节奏和长任务，结果见 `timing-*.json`。另跑 `CLEANCODE_MOTION_MODE=trace`，查看 `trace-*.json` 中的主线程 CPU、样式、布局、绘制和去重后的 Chromium 呈现反馈。追踪会增加开销，和普通采样分开判读。
+- 两种模式均可加 `CLEANCODE_MOTION_STRESS=1`，加测 6 个终端各以约 20 行/秒输出时的开合。
+- 逐动作查看 `meetsMinimum` 和两组对照的复测信号。空数组表示未触发，`null` 表示无法判断。仍可用 `CLEANCODE_MOTION_BASELINE` 指定单个上版 JSON，优先于上一版目录，历史稳定版对照不受影响。
+
+正式复测时两种模式各跑至少 3 轮，逐轮另存结果。仅筛选 `visible ports` 会跳过正式测量。以下为 POSIX shell 示例，PowerShell 用 `$env:CLEANCODE_MOTION_MODE` 设置同名变量再运行对应的 pnpm 命令。
+
+```sh
+CLEANCODE_MOTION_MODE=timing pnpm test:e2e tests/e2e/terminal-disclosure-motion.e2e.spec.ts -t "measures active" --retry=0
+CLEANCODE_MOTION_MODE=trace pnpm test:e2e tests/e2e/terminal-disclosure-motion.e2e.spec.ts -t "measures active" --retry=0
+```
+
+### 项目切换与压力恢复
+
+用 `pnpm test:e2e tests/e2e/project-sidebar.e2e.spec.ts -t "ten live views" --retry=0` 复测[项目侧栏](../../tests/e2e/project-sidebar.e2e.spec.ts)。在 `test-results/project-sidebar/rotation.json` 中分开查看热切换与压力恢复。
+
+- 4 个项目、10 个 Agent 先轮换一圈，再记录 5 圈共 20 次点击。按[响应速度](ux-acceptance.md#响应速度)分别计到选中反馈和全部目标终端可用。交接期间检查旧画布或目标画布仍可见，选中项目和目标路径都匹配后再连续检查 20 帧。核对会话身份、内容就绪、祖先可见性、终端尺寸和输入控件。帧回调后的 DOM 观测只能用于诊断，无法证明物理屏幕的呈现情况。
+- 按[资源管理](ux-acceptance.md#资源管理)测 3 次模拟严重压力。每次从渲染进程收到信号计到 8 个后台视图全部移除，核对 2 个前台视图仍在，另计从点击回访到可用的耗时。每次用一个不同的原进程续写未提交的命令。轮换间的 CPU 及进程工作集快照仅供诊断，长期趋势和正式优化对照另测。
+- 按[性能对照](#性能对照)分别复核热回访、回收和恢复。空白、会话错配、输入丢失和回收异常直接判失败。
 
 ### 组件样式与真实渲染验证
 
@@ -161,7 +184,7 @@ pnpm test:e2e:smoke
 
 ### 全量跨平台门禁
 
-桌面应用的支持矩阵是 macOS、Linux 和 Windows，平台条件分支或在其他系统上生成 PowerShell 文本不算 Windows 验收。[Full cross-platform quality workflow](../../.github/workflows/agent-terminal-platform.yml) 不使用路径过滤，每个 Pull Request 和 `main` 都必须在三个原生平台上执行 `pnpm check:quality`、全部 unit/integration/contract 和 `pnpm build`。Linux 与 macOS 的快速质量检查（contract、静态、unit）与串行原生 integration 分别在独立 runner 执行；Windows 保留独立静态检查、两个 contract/unit shard 和两个串行 integration shard。快速检查不等待 Electron/native 准备，contract 先于 unit。稳定的汇总 job 要求所有平台与分片成功，取消或遗漏不能视为通过。三平台构建由 Electron E2E workflow 的各平台 build job 执行 `pnpm build`，同时完成类型与原生产物验证，质量 workflow 不再重复构建：
+桌面应用的支持矩阵是 macOS、Linux 和 Windows，平台条件分支或在其他系统上生成 PowerShell 文本不算 Windows 验收。[Full cross-platform quality workflow](../../.github/workflows/agent-terminal-platform.yml) 不使用路径过滤，每个 Pull Request 和 `main` 都必须在三个原生平台上执行 `pnpm check:quality`、全部 unit/integration/contract 和 `pnpm build`。Linux 和 Windows 的原生 integration 各使用两个独立 runner，macOS 使用三个，每片内串行。Linux 与 macOS 的快速质量检查（contract、静态、unit）各使用一个独立 runner。Windows 保留独立静态检查和两个 contract/unit shard。快速检查不等待 Electron/native 准备，contract 先于 unit。稳定的汇总 job 要求所有平台与分片成功，取消或遗漏不能视为通过。三平台构建由 Electron E2E workflow 的各平台 build job 执行 `pnpm build`，同时完成类型与原生产物验证，质量 workflow 不再重复构建：
 
 | Runner       | 原生边界                     | 必须证明                                                                                     |
 | ------------ | ---------------------------- | -------------------------------------------------------------------------------------------- |
@@ -175,9 +198,11 @@ pnpm test:e2e:smoke
 
 Vitest 命令保留标准控制台结果，并把 JSON 报告写入被 Git 忽略的 `test-results/timings/`。`pnpm report:test-timings` 输出最慢文件、通过/失败/跳过数量和栅格阶段耗时；CI 无论成功或失败都上传各 runner 的报告，保留 14 天。文件耗时可能包含 hooks，不能把并行文件时长相加当作墙钟耗时。性能判断需要同时比较首轮失败率、整体墙钟时间和 runner 总分钟数，不允许靠自动 retry 或删除测试改善数字。
 
-E2E 分片由 `tests/support/e2eSequencer.ts` 使用同一份平台历史样本 `tests/fixtures/e2eDurations.json` 确定性分配。历史记录只提供耗时权重；测试集合始终来自 Vitest 实际发现结果。新文件使用历史中位数估算，已删除文件不得复活，输入顺序不影响分配，分片并集必须完整且无重复。更新权重时记录来源 commit/run，不能从未审查的远程 cache 直接决定测试是否执行。`test-shard-assignment.spec.ts` 覆盖多种分片数、未知文件、失效权重、输入顺序和完整当前套件。
+`tests/support/testShardSequencer.ts` 按各平台和测试层的历史耗时分配测试文件。纯 integration 和纯 E2E 分片分别使用 `tests/fixtures/integrationDurations.json` 和 `tests/fixtures/e2eDurations.json`。contract 和混合运行沿用 Vitest 默认分片。历史记录只提供耗时权重；测试集合始终来自 Vitest 实际发现结果。新文件使用历史中位数估算，已删除文件不得复活，输入顺序不影响分配，分片并集必须完整且无重复。更新权重时记录来源 commit/run，不能从未审查的远程 cache 直接决定测试是否执行。`test-shard-assignment.spec.ts` 覆盖多种分片数、未知文件、失效权重、输入顺序和完整当前套件。
 
-当前耗时权重取自完整通过的三平台 E2E 运行 `46259075553`（commit `1cf65df8`）。该轮的 16 份历史报告显示，每个平台都完整覆盖了当时的 39 个文件，且每个文件只执行一次。按当前分片数回放历史权重只能估算文件执行时间。评估 macOS 分片数调整的效果时，还需计入排队、安装和产物恢复时间。Windows contract/unit 与 native integration 继续各保留两片，不能通过合并分片掩盖文件锁或资源清理竞态。入口 workflow 传入各平台连续的一基分片索引，执行命令的总数取该 matrix 的实际 job 总数，避免索引与分母分别维护。每个 runner 内保持串行，平台间共享的只有不可变构建产物；允许 runner 全并发，但实际排队仍受 GitHub 配额和平台容量限制。增加 runner 会增加安装与准备开销，验收同时看墙钟时间和 runner 总分钟数。
+当前权重来自 commit `971e519b` 的三平台报告。运行 `52844319271` 每个平台各覆盖 125 个 integration 文件，运行 `52844319215` 各覆盖 46 个 E2E 文件，每个文件只计一次。权重取 Vitest 文件结束时间减开始时间，四舍五入到毫秒，最小为 1。按当前分片数回放历史权重只能估算文件执行时间。macOS 的集成测试分成 3 片，减少单个任务对总耗时的影响。构建完成后，4 个 E2E 分片可随机器空出陆续开始。评估分片数时，还需计入排队、安装和产物恢复时间。Windows contract/unit 与 native integration 继续各保留两片，不能通过合并分片掩盖文件锁或资源清理竞态。E2E 入口 workflow 传入各平台连续的一基分片索引，执行命令的总数取该 matrix 的实际 job 总数，避免索引与分母分别维护。每个 runner 内保持串行，平台间共享的只有不可变构建产物；允许 runner 全并发，但实际排队仍受 GitHub 配额和平台容量限制。增加 runner 会增加安装与准备开销，验收同时看墙钟时间和 runner 总分钟数。
+
+[终端多项目性能对照](../../.github/workflows/terminal-view-measurements.yml) 仅通过 `workflow_dispatch` 按需运行，保留三平台同机新旧版本对照。常规 PR 和 `main` 流程继续运行完整的功能回归。
 
 ## 专项回归
 

@@ -82,5 +82,10 @@ export function useProjectGitStateSynchronization({
       window.clearInterval(intervalId)
       window.removeEventListener('focus', handleWindowFocus)
     }
-  }, [currentWorkbench?.project.directory, replaceWorkbench])
+  }, [
+    currentWorkbench?.project.directory,
+    currentWorkbench?.project.id,
+    currentWorkbench?.graph.workspaceId,
+    replaceWorkbench
+  ])
 }

@@ -11,6 +11,7 @@ const labels = {
   language: ['general', 'settings.language'],
   theme: ['appearance', 'theme.section'],
   interface: ['appearance', 'settings.appearance.title'],
+  projectSidebar: ['appearance', 'sidebar.label'],
   todo: ['appearance', 'todo.settings'],
   nodeFocus: ['appearance', 'settings.canvas.nodeFocus'],
   blankZoom: ['appearance', 'settings.canvas.zoomOnBlankClick'],

@@ -1,3 +1,56 @@
+/* Spring coordinates belong to the shell. Inheriting them through the full
+   terminal would invalidate the text and controls on every animation frame.
+   Leave unset dimensions invalid so var(..., 100%) still uses the layout. */
+@property --workbench-object-motion-x {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-y {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-scale {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-opacity {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-content-opacity {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-shell-x {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-shell-y {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-shell-width {
+  syntax: '*';
+  inherits: false;
+}
+@property --workbench-object-motion-shell-height {
+  syntax: '*';
+  inherits: false;
+}
+
+.terminal-group-node > *,
+.terminal-node > .terminal-node__content {
+  --workbench-object-motion-content-opacity: inherit;
+}
+
+.terminal-group-node > .terminal-group-node__material,
+.terminal-group-node > .terminal-group-node__members--motion-exit {
+  --workbench-object-motion-shell-x: inherit;
+  --workbench-object-motion-shell-y: inherit;
+  --workbench-object-motion-shell-width: inherit;
+  --workbench-object-motion-shell-height: inherit;
+}
+
 :is(.terminal-node-anchor, .terminal-node, .terminal-group-node, .agent-console-node) {
   --workbench-object-motion-x: 0px;
   --workbench-object-motion-y: 0px;

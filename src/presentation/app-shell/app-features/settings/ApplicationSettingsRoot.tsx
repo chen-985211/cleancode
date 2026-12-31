@@ -13,7 +13,6 @@ import {
 } from './InterfacePreferences'
 import { AgentMcpSettingsPane } from '../../../../contexts/agent/presentation/components/AgentMcpSettingsPane'
 import { ArrowLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowLeft'
-import { GearSixIcon } from '@phosphor-icons/react/dist/csr/GearSix'
 import {
   useCallback,
   useEffect,
@@ -35,6 +34,7 @@ import { applicationShortcutTooltip } from '../shortcuts/applicationShortcutTool
 import { useI18n } from '../../../i18n/useI18n'
 import { OverlaySurfaceMotion } from '../../shell/AppShellSurfaceMotion'
 import { TooltipLabel } from '../../../shared/components/Tooltip'
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcons'
 import type { TerminalScrollbackRows } from '../../../../contexts/run/application/dto/TerminalRuntimeSettings'
 import { TerminalPreviewScope } from './SettingsTerminalPreview'
 import { TerminalSettingsPane } from './TerminalSettingsPane'
@@ -173,7 +173,7 @@ export function ApplicationSettingsRoot(props: ApplicationSettingsRootProps) {
             props.onOpen()
           }}
         >
-          <GearSixIcon className="toolbar-utility-button" size={18} aria-hidden="true" />
+          <WorkbenchIcon role="settings" className="toolbar-utility-button" size={16} />
         </button>
       </TooltipLabel>
       <InterfacePreferences />

@@ -164,11 +164,11 @@ function readCommandError(error: unknown): {
   return typeof error === 'object' && error !== null ? error : null
 }
 
-function runAgentProviderCliCommand(
+export function runAgentProviderCliCommand(
   executable: string,
   args: readonly string[],
   options: Parameters<AgentProviderCliCommandRunner>[2],
-  activeCommands: Set<() => Promise<void>>
+  activeCommands: Set<() => Promise<void>> = new Set()
 ): Promise<{ readonly stderr: string; readonly stdout: string }> {
   const invocation = createAgentProviderCliProcessInvocation(executable, args)
   return new Promise((resolve, reject) => {
@@ -183,9 +183,7 @@ function runAgentProviderCliCommand(
       },
       (error, stdout, stderr) => {
         if (timedOut) {
-          reject(
-            Object.assign(new Error('Provider version probe timed out.'), { code: 'ETIMEDOUT' })
-          )
+          reject(Object.assign(new Error('Provider command timed out.'), { code: 'ETIMEDOUT' }))
           return
         }
         if (error) {
@@ -199,7 +197,7 @@ function runAgentProviderCliCommand(
         resolve({ stderr, stdout })
       }
     )
-    // --version never consumes input. In particular, the Windows shim must see EOF.
+    // Noninteractive commands, including the Windows shim, must see EOF.
     child.stdin?.end()
     let stopping = false
     const closed = new Promise<void>((resolveClose) =>

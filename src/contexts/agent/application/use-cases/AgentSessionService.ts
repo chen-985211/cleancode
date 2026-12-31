@@ -288,6 +288,7 @@ export class AgentSessionService {
       rows: command.rows ?? 24,
       runtime: createInitialAgentRuntime({
         executionDirectory: persistedSession?.executionDirectory,
+        conversationTitle: persistedSession?.conversationTitle,
         binding: providerSessionRef ? 'persisted' : 'unbound',
         mcp: !cleancodeMcpEnabled ? 'disabled' : !mcpSupported ? 'unsupported' : 'inactive'
       }),

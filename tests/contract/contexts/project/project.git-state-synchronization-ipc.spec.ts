@@ -117,6 +117,7 @@ describe('project git state synchronization IPC contract', () => {
       ok: true,
       value: workbench
     })
+    expect(loadWorkbench).toHaveBeenCalledWith(project, 'selection')
     expect(selectCurrentProject).toHaveBeenCalledWith(project.directory)
     expect(loadWorkbench.mock.invocationCallOrder[0]).toBeLessThan(
       selectCurrentProject.mock.invocationCallOrder[0]!
@@ -127,7 +128,8 @@ describe('project git state synchronization IPC contract', () => {
     const ipcMain = new FakeIpcMain()
     const project = createProjectSnapshot('feature/free')
     const workbench = createWorkbenchSnapshot(project)
-    const synchronizeProjectGitState = vi.fn(async () => project)
+    const navigation = { branches: workbench.gitBranches }
+    const synchronizeProjectGitState = vi.fn(async () => ({ project, navigation }))
     const loadWorkbench = vi.fn(async () => workbench)
 
     registerProjectIpcHandlers(
@@ -147,7 +149,7 @@ describe('project git state synchronization IPC contract', () => {
       value: workbench
     })
     expect(synchronizeProjectGitState).toHaveBeenCalledWith({ projectDirectory: '/work/app' })
-    expect(loadWorkbench).toHaveBeenCalledWith(project)
+    expect(loadWorkbench).toHaveBeenCalledWith(project, navigation)
   })
 
   it('returns null without loading a workbench when project git state is unchanged', async () => {

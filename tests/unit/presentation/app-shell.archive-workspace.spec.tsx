@@ -99,15 +99,14 @@ describe('app shell worktree archive', () => {
       name: '打开 test 工作区菜单'
     })
 
-    fireEvent.click(trigger)
+    fireEvent.click(trigger, { detail: 1, clientX: 186, clientY: 114 })
 
     const menu = screen.getByRole('menu')
     const archive = screen.getByRole('menuitem', { name: '归档工作区' })
     expect(menu.parentElement).toBe(document.body)
-    await waitFor(() => expect(menu).toHaveStyle({ left: '170px', top: '134px' }))
+    await waitFor(() => expect(menu).toHaveStyle({ left: '186px', top: '114px' }))
     expect(menu).toHaveAttribute('data-side', 'bottom')
-    expect(archive).toHaveFocus()
-
+    expect(screen.getAllByRole('menuitem')).toEqual([archive])
     fireEvent.keyDown(archive, { key: 'ArrowDown' })
     expect(archive).toHaveFocus()
     fireEvent.keyDown(document, { key: 'Escape' })

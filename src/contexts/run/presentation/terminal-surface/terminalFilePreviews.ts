@@ -3,12 +3,18 @@ import { terminalPreviewFormat } from '../../application/services/terminalPrevie
 import { readTerminalImages } from './terminalImageLinks'
 import type { TerminalImageLink } from './terminalFileLinks'
 import type { TerminalFilePreviewSource } from './terminalFilePreviewSource'
-import { TerminalPreviewLayout, type InlinePicture } from './terminalPreviewLayout'
+import {
+  TerminalPreviewLayout,
+  type InlinePicture,
+  type TerminalPreviewBookmark
+} from './terminalPreviewLayout'
+import { terminalTextFingerprint } from './terminalSurfacePresentation'
 import { renderCodePreview } from './terminalCodePreview'
 
 interface PictureResource {
+  state: 'queued' | 'loading' | 'loaded' | 'failed'
   url?: string
-  picture?: InlinePicture
+  picture?: { image: HTMLImageElement; button: HTMLButtonElement }
 }
 
 const maxVisibleImages = 8
@@ -26,17 +32,19 @@ export class TerminalFilePreviews {
   private readonly layout: TerminalPreviewLayout
   private readonly subscriptions: IDisposable[]
   private readonly host: HTMLElement
-  private bufferType: string
+  private bufferType: TerminalPreviewBookmark['bufferType']
   private panel: HTMLElement | null = null
   private dialog: HTMLDialogElement | null = null
   private timer: number | undefined
   private hoverId = 0
+  private restoring = true
   private disposed = false
 
   constructor(
     private readonly terminal: Terminal,
     private readonly source: TerminalFilePreviewSource,
-    private readonly enableRows: () => void
+    private readonly enableRows: () => void,
+    private previous?: TerminalPreviewBookmark
   ) {
     this.host = terminal.element!
     this.layout = new TerminalPreviewLayout(terminal, this.leave)
@@ -143,12 +151,39 @@ export class TerminalFilePreviews {
     }
   }
 
+  // Keep only occurrence fingerprints and the reading offset, never paths or pixels.
+  bookmark(): TerminalPreviewBookmark | undefined {
+    if (this.previous) return this.previous
+    if (!this.pictures.size) return
+    const occurrences = new Set<number>()
+    for (const [key, resource] of this.pictures) {
+      if (resource.state !== 'failed') occurrences.add(terminalTextFingerprint(key))
+    }
+    if (occurrences.size)
+      return { bufferType: this.bufferType, occurrences, manualOffset: this.layout.manualOffset }
+  }
+
+  restore() {
+    this.restoring = false
+    const bookmark = this.previous
+    this.previous = undefined
+    // Request against the restored rows before the first paint. A prompt rejection
+    // can stay on WebGL. A known reading position needs its slots immediately.
+    if (bookmark?.bufferType === this.terminal.buffer.active.type) this.render(bookmark)
+    else this.render(undefined, true)
+  }
+
   private readonly refresh = () => {
+    // A replay can render intermediate rows before the reading line is restored.
+    if (!this.restoring) this.render()
+  }
+
+  private render(bookmark?: TerminalPreviewBookmark, preloadOnly = false) {
     if (this.disposed) return
     const { terminal } = this
     const buffer = terminal.buffer.active
     if (this.bufferType !== buffer.type) {
-      this.reset()
+      this.clear()
       this.bufferType = buffer.type
     }
     const { images, lastRow } = readTerminalImages(terminal)
@@ -167,21 +202,29 @@ export class TerminalFilePreviews {
       }
     }
     const rendered: InlinePicture[] = []
+    let manualOffset: number | undefined
     for (const [key, { row, target }] of visible) {
-      const resource = this.pictures.get(key)
-      if (!resource && this.pending < maxPendingImages) {
-        const entry: PictureResource = {}
-        this.pictures.set(key, entry)
-        void this.loadImage(key, target, row, entry)
+      let resource = this.pictures.get(key)
+      if (!resource) {
+        resource = { state: 'queued' }
+        this.pictures.set(key, resource)
       }
-      if (resource?.picture) rendered.push({ ...resource.picture, row })
+      if (resource.state === 'queued' && this.pending < maxPendingImages) {
+        resource.state = 'loading'
+        void this.loadImage(key, target, resource)
+      }
+      if (preloadOnly || resource.state === 'failed') continue
+      if (bookmark?.occurrences.has(terminalTextFingerprint(key)))
+        manualOffset = bookmark.manualOffset
+      rendered.push({ row, ...resource.picture })
     }
+    if (preloadOnly) return
     if (rendered.length) this.enableRows()
-    this.layout.show(rendered, lastRow)
+    this.layout.show(rendered, lastRow, manualOffset)
     this.showImage()
   }
 
-  private async loadImage(key: string, target: string, row: number, resource: PictureResource) {
+  private async loadImage(key: string, target: string, resource: PictureResource) {
     this.pending++
     try {
       const result = await this.source.load(target, 'image')
@@ -193,16 +236,17 @@ export class TerminalFilePreviews {
       image.src = resource.url
       await image.decode()
       if (this.pictures.get(key) !== resource) return
-      resource.picture = this.picture(target, row, image)
+      resource.picture = this.picture(target, image)
     } catch {
       if (resource.url) URL.revokeObjectURL(resource.url)
     } finally {
+      resource.state = resource.picture ? 'loaded' : 'failed'
       this.pending--
       this.refresh()
     }
   }
 
-  private picture(target: string, row: number, image: HTMLImageElement): InlinePicture {
+  private picture(target: string, image: HTMLImageElement) {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'terminal-inline-image'
@@ -215,7 +259,7 @@ export class TerminalFilePreviews {
       event.stopPropagation()
       this.zoom(thumbnail)
     }
-    return { image, row, button }
+    return { image, button }
   }
 
   private zoom(image: HTMLImageElement) {
@@ -242,6 +286,11 @@ export class TerminalFilePreviews {
   }
 
   reset() {
+    this.restoring = true
+    this.clear()
+  }
+
+  private clear() {
     this.dialog?.close()
     this.dialog = null
     this.leave()

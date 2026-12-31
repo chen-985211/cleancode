@@ -94,16 +94,20 @@ if (activeFile) {
   }
   function sample() {
     const session = sessions.get(syncActivitySelection());
-    if (session) reportSession(session.durable ? session.key : null);
+    if (session) reportSession(session.durable ? session.key : null, session.title);
   }
   function scheduleSample() {
     if (immediate) clearImmediate(immediate);
     immediate = setImmediate(() => { immediate = undefined; sample(); });
   }
-  function remember(id, key, durable) {
+  function remember(id, key, durable, title) {
     if (typeof id !== 'string' || !id || (key !== null && (typeof key !== 'string' || !/^[0-9]{8}_[0-9]{6}_[a-f0-9]{6,8}$/.test(key)))) return;
     const session = sessions.get(id) ?? sessions.get(key) ?? { key: null, durable: false, running: false, approvals: new Set(), prompts: new Map() };
-    if (key) session.key = key;
+    if (key && session.key !== key) {
+      session.key = key;
+      session.title = undefined;
+    }
+    if (key && typeof title === 'string' && title.length <= 1024) session.title = title;
     session.durable ||= Boolean(durable);
     sessions.set(id, session);
     if (key) sessions.set(key, session);
@@ -142,7 +146,7 @@ if (activeFile) {
     if (packet?.method === 'event' && packet.params?.type === 'session.info') {
       const params = packet.params;
       // Metadata alone does not prove that a draft has been persisted or selected.
-      remember(params.session_id, params.payload?.stored_session_id, false);
+      remember(params.session_id, params.payload?.stored_session_id, false, params.payload?.title);
       scheduleSample();
       return;
     }
@@ -152,10 +156,10 @@ if (activeFile) {
     if (packet.error || !packet.result || typeof packet.result !== 'object') return;
     const r = packet.result;
     if (call.method === 'session.create') remember(r.session_id, r.stored_session_id ?? r.session_key, false);
-    if (call.method === 'session.resume') remember(r.session_id, r.resumed ?? r.session_key, true);
+    if (call.method === 'session.resume') remember(r.session_id, r.resumed ?? r.session_key, true, r.title);
     if (call.method === 'session.activate') {
       const known = sessions.get(r.session_key);
-      remember(r.session_id, r.session_key, known?.durable || r.message_count > 0);
+      remember(r.session_id, r.session_key, known?.durable || r.message_count > 0, r.title);
       const session = sessions.get(r.session_id);
       if (session) {
         session.running = r.running === true || r.status === 'working' || r.status === 'waiting';

@@ -1,4 +1,5 @@
 import { createProjectError } from '../errors/ProjectErrors'
+import { projectGitNavigation } from '../services/projectGitNavigation'
 
 import type { GitBranchNavigationSnapshot } from '../dto/GitBranchNavigationSnapshot'
 import type { GitWorkspacePort } from '../ports/GitWorkspacePort'
@@ -23,41 +24,6 @@ export class ListGitBranchNavigationUseCase {
 
     const inspection = await this.gitWorkspacePort.inspectRepository(project.directory)
 
-    if (!inspection.isGitRepository) {
-      return { branches: [] }
-    }
-
-    const mainWorkspace = project.workspaces.find(
-      (workspace) => workspace.workspaceKind === 'default'
-    )
-    const mainGitBranch = mainWorkspace?.gitBranch ?? inspection.currentBranch
-
-    return {
-      ...(inspection.worktrees
-        ? {
-            worktrees: inspection.worktrees.map(({ directory, isLocked, lockReason }) => ({
-              directory,
-              isLocked,
-              lockReason
-            }))
-          }
-        : {}),
-      branches: inspection.branches.map((branch) => {
-        const isMainWorkspaceBranch = branch.name === mainGitBranch
-        const isCheckedOutInAnotherWorktree = Boolean(
-          branch.worktreeDirectory && !isMainWorkspaceBranch
-        )
-
-        return {
-          name: branch.name,
-          isCurrent: isMainWorkspaceBranch,
-          isMainWorkspaceBranch,
-          worktreeDirectory: branch.worktreeDirectory,
-          isSelectableInMainWorkspace: !isMainWorkspaceBranch && !isCheckedOutInAnotherWorktree,
-          isLocked: branch.isLocked,
-          lockReason: branch.lockReason
-        }
-      })
-    }
+    return projectGitNavigation(project, inspection)
   }
 }

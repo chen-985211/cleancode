@@ -27,8 +27,35 @@ const session = createAgentSessionSnapshot({
 })
 const binding = { session, agentName: agent.name, workspaceKey: 'scope' }
 
+it('publishes only title changes for a live identity, including a conversation reset', () => {
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
+  store.remember(binding)
+  const changed = vi.fn()
+  const stop = store.subscribeTitles(changed)
+  const update = (revision: number, title?: string) =>
+    store.accept({
+      agentId: agent.agentId,
+      sessionId: session.sessionId,
+      runtime: {
+        ...session.runtime,
+        revision,
+        binding: { status: title ? 'persisted' : 'unbound', title }
+      }
+    })
+  update(2, '处理图片')
+  update(3, '处理图片')
+  update(1, '旧标题')
+  expect(changed).toHaveBeenCalledTimes(1)
+  expect(store.read('scope', agent)?.session.runtime.binding.title).toBe('处理图片')
+  update(4)
+  expect(changed).toHaveBeenCalledTimes(2)
+  stop()
+  update(5, '新的对话')
+  expect(changed).toHaveBeenCalledTimes(2)
+})
+
 it('keeps hidden runtime events current without accepting stale revisions', () => {
-  const store = new AgentSessionBindingStore({ hasRetained: () => true, forget: vi.fn() })
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
   store.remember(binding)
   store.accept({
     agentId: agent.agentId,
@@ -50,7 +77,6 @@ it.each(['exited', 'suspended', 'failed', 'replacement'] as const)(
   (status) => {
     const forget = vi.fn()
     const store = new AgentSessionBindingStore({
-      hasRetained: (candidate) => candidate.sessionId === identity.sessionId,
       forget
     })
     store.remember(binding)
@@ -73,24 +99,95 @@ it.each(['exited', 'suspended', 'failed', 'replacement'] as const)(
   }
 )
 
-it('drops evicted projections and never revives them if a later view has the same owner', () => {
-  let retained = true
-  const store = new AgentSessionBindingStore({ hasRetained: () => retained, forget: vi.fn() })
+it('retains only live identity metadata when Run evicts the costly terminal view', () => {
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
   store.remember(binding)
-  retained = false
-  store.prune()
-  retained = true
+  expect(store.read('scope', agent)?.session).toBe(session)
+  expect(store.read('scope', { ...agent, projectId: 'other' })).toBeNull()
+  store.accept({
+    agentId: agent.agentId,
+    sessionId: session.sessionId,
+    runtime: { ...session.runtime, revision: 2, activity: { status: 'working' } }
+  })
+  expect(store.read('scope', agent)?.session.runtime.activity.status).toBe('working')
+  store.accept({
+    agentId: agent.agentId,
+    sessionId: session.sessionId,
+    runtime: {
+      ...session.runtime,
+      revision: 3,
+      terminal: { ...session.runtime.terminal, status: 'exited', viewIdentity: null }
+    }
+  })
   expect(store.read('scope', agent)).toBeNull()
 })
 
-it('allows terminal cleanup to retain a view after its console cleanup in the same commit', async () => {
-  let retained = false
-  const store = new AgentSessionBindingStore({ hasRetained: () => retained, forget: vi.fn() })
-  const release = store.acquire('scope')
+it('rejects an inconsistent terminal scope even if a matching surface is present', () => {
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
+  store.remember({
+    ...binding,
+    session: {
+      ...session,
+      runtime: {
+        ...session.runtime,
+        terminal: {
+          ...session.runtime.terminal,
+          viewIdentity: { ...identity, workspaceId: 'wrong-workspace' }
+        }
+      }
+    }
+  })
+  expect(store.read('scope', agent)).toBeNull()
+})
+
+it('does not discard the new session if an old view reports a late rejection', () => {
+  const forget = vi.fn()
+  const store = new AgentSessionBindingStore({ forget })
   store.remember(binding)
-  store.prune()
-  release()
-  retained = true
-  await Promise.resolve()
-  expect(store.read('scope', agent)?.session.sessionId).toBe(session.sessionId)
+  const replacement = {
+    ...session,
+    sessionId: 'replacement',
+    runtime: {
+      ...session.runtime,
+      terminal: {
+        ...session.runtime.terminal,
+        viewIdentity: { ...identity, generation: 2, sessionId: 'pty-2' }
+      }
+    }
+  }
+  store.remember({ ...binding, session: replacement })
+  store.invalidate(binding)
+  expect(store.read('scope', agent)?.session).toBe(replacement)
+  expect(forget).toHaveBeenCalledExactlyOnceWith(identity)
+})
+
+it('isolates reading positions by workspace and terminal generation across runtime refreshes', () => {
+  const store = new AgentSessionBindingStore({ forget: vi.fn() })
+  store.remember(binding)
+  const bookmark = store.scrollBookmark('scope', identity)!
+  bookmark.topLine = 21
+  store.accept({
+    agentId: agent.agentId,
+    sessionId: session.sessionId,
+    runtime: { ...session.runtime, revision: 2, activity: { status: 'waiting_input' } }
+  })
+  store.remember(store.read('scope', agent)!)
+  expect(store.scrollBookmark('scope', identity)).toBe(bookmark)
+  expect(store.scrollBookmark('elsewhere', identity)).toBeUndefined()
+  const nextIdentity = { ...identity, generation: 2 }
+  expect(store.scrollBookmark('scope', nextIdentity)).toBeUndefined()
+  store.remember({
+    ...binding,
+    session: {
+      ...session,
+      runtime: {
+        ...session.runtime,
+        terminal: { ...session.runtime.terminal, viewIdentity: nextIdentity }
+      }
+    }
+  })
+  bookmark.topLine = 35
+  store.invalidate(binding)
+  expect(store.scrollBookmark('scope', nextIdentity)).toEqual({})
+  expect(store.scrollBookmark('scope', identity)).toBeUndefined()
 })

@@ -51,6 +51,231 @@ async function hoverCell(column: number, row: number) {
   await screen.hover({ position })
 }
 
+it.each(['restore', 'output'] as const)(
+  'reserves slow and queued thumbnails from the first visible row during %s',
+  async (source) => {
+    const page = fixture.page
+    const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+    const terminal = page.locator('#terminal[data-terminal-content-ready="true"]')
+    const text = './image.png\r\n./wide-image.png\r\n./third-image.png\r\nreading marker'
+    await page.evaluate(
+      async ({ source, text }) => {
+        const app = window.terminalPresentationFixture
+        app.mount({ previews: true, width: 616, height: 700, restoreAfterRendererReady: true })
+        await app.restoreContent(source === 'output' ? '' : text)
+      },
+      { source, text }
+    )
+    await terminal.waitFor()
+    if (source === 'output') {
+      await page.evaluate((data) => window.terminalPresentationFixture.appendOutput(data), text)
+    }
+    await page.locator('#terminal[data-image-requests]').waitFor()
+    const marker = terminal.locator('.xterm-rows > div').filter({ hasText: 'reading marker' })
+    const before = await marker.evaluateAll((rows) =>
+      rows.map((row) => row.getBoundingClientRect().y)
+    )
+    expect(JSON.parse((await terminal.getAttribute('data-image-requests'))!)).toHaveLength(2)
+    expect(await terminal.locator('.terminal-inline-image').count()).toBe(0)
+    await release.evaluate((resume) => resume())
+    await release.dispose()
+    await terminal.locator('.terminal-inline-image img').nth(2).waitFor()
+    const after = (await marker.boundingBox())!.y
+    expect(before).toEqual([after])
+  }
+)
+
+it('keeps the live grid and input through image rendering, then fits a real resize', async () => {
+  const page = fixture.page
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true, width: 616, height: 460, restoreAfterRendererReady: true })
+    await app.restoreContent('plain text\r\n')
+  })
+  const terminal = page.locator('#terminal[data-terminal-content-ready="true"]')
+  await terminal.waitFor()
+  const grid = () => page.evaluate(() => window.terminalPresentationFixture.state().dimensions)
+  const before = await grid()
+  const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+  await page.evaluate(() =>
+    window.terminalPresentationFixture.appendOutput('./image.png\r\nprompt')
+  )
+  await page.locator('#terminal[data-image-requests]').waitFor()
+  await terminal.locator('textarea').focus()
+  await page.keyboard.type('x')
+  expect(await page.evaluate(() => window.terminalPresentationFixture.state().responses)).toContain(
+    'x'
+  )
+  expect(await grid()).toEqual(before)
+  await release.evaluate((resume) => resume())
+  await release.dispose()
+  await terminal.locator('.terminal-inline-image img').waitFor()
+  expect(await grid()).toEqual(before)
+  await terminal.evaluate((el) => (el.style.width = '460px'))
+  await page.waitForFunction(
+    (cols) => window.terminalPresentationFixture.state().dimensions.columns < cols,
+    before.columns
+  )
+  await terminal.locator('.terminal-inline-image img').waitFor()
+})
+
+it('keeps the accelerated text grid when a cold snapshot refers to a missing image', async () => {
+  const page = fixture.page
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true, restoreAfterRendererReady: true })
+    await app.restoreContent('./unknown.png\r\nprompt')
+  })
+  const terminal = page.locator(
+    '#terminal[data-terminal-content-ready="true"][data-image-requests]'
+  )
+  await terminal.waitFor()
+  expect(await terminal.getAttribute('data-terminal-renderer')).toBe('webgl')
+  expect(await terminal.locator('.terminal-inline-image').count()).toBe(0)
+})
+
+it('reclaims a failed decode without leaving an empty button or repeatedly loading it', async () => {
+  const page = fixture.page
+  const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+  await mountLinks('./broken-image.png\r\nprompt')
+  const terminal = page.locator('#terminal[data-image-requests]')
+  const prompt = terminal.locator('.xterm-rows > div').filter({ hasText: 'prompt' })
+  const reserved = (await prompt.boundingBox())!.y
+  await release.evaluate((resume) => resume())
+  await release.dispose()
+  await expect.poll(async () => (await prompt.boundingBox())!.y).toBeLessThan(reserved)
+  expect(await terminal.locator('.terminal-inline-image').count()).toBe(0)
+  expect(JSON.parse((await terminal.getAttribute('data-image-requests'))!)).toEqual([
+    './broken-image.png'
+  ])
+})
+
+it('discards the first pending reads on a switch and never inserts old pixels into a new view', async () => {
+  const page = fixture.page
+  const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+  await mountLinks('./a-image.png\r\n./b-image.png\r\nold marker')
+  await page.locator('#terminal[data-image-requests]').waitFor()
+  await page.evaluate(async () => {
+    const app = window.terminalPresentationFixture
+    app.mount({ previews: true, generation: 2 })
+    await app.restoreContent('./third-image.png\r\nnew marker')
+  })
+  const next = page.locator('#terminal[data-image-requests][data-terminal-content-ready="true"]')
+  await next.waitFor()
+  const marker = next.locator('.xterm-rows > div').filter({ hasText: 'new marker' })
+  const before = (await marker.boundingBox())!.y
+  await release.evaluate((resume) => resume())
+  await release.dispose()
+  const images = next.locator('.terminal-inline-image img')
+  await images.first().waitFor()
+  expect(await images.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('alt')))).toEqual([
+    './third-image.png'
+  ])
+  expect((await marker.boundingBox())!.y).toBe(before)
+})
+
+it.each([
+  { visit: 'live', scroll: 0 },
+  { visit: 'live', scroll: -32 },
+  { visit: 'parked', scroll: -32 },
+  { visit: 'rebuilt', scroll: -32 }
+])(
+  'keeps the reading position while returning images reload ($visit, $scroll)',
+  async ({ visit, scroll }) => {
+    const page = fixture.page
+    await page.evaluate(async () => {
+      const app = window.terminalPresentationFixture
+      app.mount({ previews: true })
+      const { rows } = app.state().dimensions
+      const lines = Array.from({ length: rows }, (_, i) => 'log ' + i)
+      lines[rows - 8] = 'reading marker'
+      lines[rows - 6] = './image.png'
+      await app.restoreContent(lines.join('\r\n'))
+    })
+    const terminal = page.locator('#terminal[data-terminal-content-ready="true"]')
+    const image = terminal.locator('.terminal-inline-image img')
+    const marker = terminal.locator('.xterm-rows > div').filter({ hasText: 'reading marker' })
+    await image.waitFor()
+    if (scroll) await terminal.locator('.xterm-screen').dispatchEvent('wheel', { deltaY: scroll })
+    const before = (await marker.boundingBox())!.y
+    const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+    const { retained, during, reused } = await page.evaluate(async (visit) => {
+      const app = window.terminalPresentationFixture
+      if (visit === 'rebuilt') app.unmount('evict')
+      const result = app.mount({ previews: true, hot: visit === 'live' })
+      if (!result.retained) await app.restore('unchanged')
+      const during: (number | undefined)[] = []
+      while (during.length < 3) {
+        await new Promise(requestAnimationFrame)
+        const host = document.querySelector('#terminal[data-terminal-content-ready="true"]')
+        if (!host) continue
+        const row = Array.from(host.querySelectorAll('.xterm-rows > div')).find((line) =>
+          line.textContent?.includes('reading marker')
+        )
+        during.push(row?.getBoundingClientRect().y)
+      }
+      return { retained: result.retained, during, reused: result.reusedElement }
+    }, visit)
+    expect(retained).toBe(visit === 'live')
+    expect(reused).toBe(visit !== 'rebuilt')
+    await page.locator('#terminal[data-image-requests]').waitFor()
+    const name = 'return-' + visit + '-' + Math.abs(scroll)
+    await terminal.screenshot({ path: join(directory, name + '-pending.png') })
+    await release.evaluate((resume) => resume())
+    await release.dispose()
+    await image.waitFor()
+    const after = (await marker.boundingBox())!.y
+    await terminal.screenshot({ path: join(directory, name + '-loaded.png') })
+    expect([...during, after]).toEqual([before, before, before, before])
+    await page.evaluate(() => window.terminalPresentationFixture.dispose())
+  }
+)
+
+it('reserves queued images through another switch without exposing the old previews', async () => {
+  const size = { width: 616, height: 580 }
+  const page = await mountLinks('./a-image.png\r\n./b-image.png\r\n./c-image.png\r\nprompt', size)
+  const images = page.locator('#terminal .terminal-inline-image')
+  const prompt = page.locator('#terminal .xterm-rows > div').filter({ hasText: 'prompt' })
+  await images.nth(2).waitFor()
+  const before = (await prompt.boundingBox())!.y
+  const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+  for (let visit = 0; visit < 2; visit++) {
+    await page.evaluate((size) => {
+      window.terminalPresentationFixture.mount({ previews: true, hot: true, ...size })
+    }, size)
+    const requests = await page
+      .locator('#terminal[data-image-requests]')
+      .getAttribute('data-image-requests')
+    expect(JSON.parse(requests!)).toHaveLength(2)
+    expect(await images.count()).toBe(0)
+    expect((await prompt.boundingBox())!.y).toBe(before)
+  }
+  await release.evaluate((resume) => resume())
+  await release.dispose()
+  await images.nth(2).waitFor()
+  expect((await prompt.boundingBox())!.y).toBe(before)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
+it('removes reserved space if the new view cannot read the image', async () => {
+  const page = await mountLinks('./image.png\r\nprompt', { width: 800, height: 360 })
+  await page.locator('.terminal-inline-image').waitFor()
+  const prompt = page.locator('#terminal .xterm-rows > div').filter({ hasText: 'prompt' })
+  const before = (await prompt.boundingBox())!.y
+  const release = await page.evaluateHandle(() => window.terminalPresentationFixture.holdImages())
+  const result = await page.evaluate(() =>
+    window.terminalPresentationFixture.mount({ previews: true, hot: true })
+  )
+  expect(result.retained).toBe(true)
+  await page.locator('#terminal[data-image-requests]').waitFor()
+  expect((await prompt.boundingBox())!.y).toBe(before)
+  await release.evaluate((resume) => resume(false))
+  await release.dispose()
+  await expect.poll(async () => (await prompt.boundingBox())!.y).toBeLessThan(before)
+  expect(await page.locator('.terminal-inline-image').count()).toBe(0)
+  await page.evaluate(() => window.terminalPresentationFixture.dispose())
+})
+
 it.each(['light', 'dark'])(
   'fits the hover surface to the image without padding or a border (%s)',
   async (theme) => {
@@ -132,15 +357,26 @@ it('scrolls forward when dragging a selection below the viewport with an image i
 })
 
 it('uses the OSC 8 destination for inline images and hover, even for a non-path label', async () => {
+  // Decode the second image first to check that keyboard order follows the log.
+  const release = await fixture.page.evaluateHandle(() =>
+    window.terminalPresentationFixture.holdImages('/work/my shots/image.png')
+  )
   const page = await mountLinks(
     'Viewed image \x1b]8;;file:///work/my%20shots/image.png\x07branch-workspace.png\x1b]8;;\x07\r\n' +
       '\x1b]8;;./shots/image.png\x1b\\查看截图\x1b]8;;\x1b\\\r\n> '
   )
   const images = page.locator('.terminal-inline-image img')
+  const second = page.locator('.terminal-inline-image:has(img[alt="./shots/image.png"])')
+  await second.focus()
+  const top = (await second.boundingBox())!.y
+  await release.evaluate((resume) => resume())
+  await release.dispose()
   await images.nth(1).waitFor({ timeout: 2500 })
   expect(
     await images.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('alt')))
   ).toEqual(['/work/my shots/image.png', './shots/image.png'])
+  expect(await second.evaluate((button) => button.matches(':focus'))).toBe(true)
+  expect((await second.boundingBox())!.y).toBe(top)
   const label = page.locator('.xterm-rows > div').filter({ hasText: 'branch-workspace.png' })
   const bounds = (await label.boundingBox())!
   await page.mouse.move(bounds.x + 145, bounds.y + bounds.height / 2)
@@ -226,9 +462,9 @@ it('joins indented filename and extension breaks and drops hover on redraw', asy
   const page = await mountLinks('Result ./gallery/ima\r\n  ge.p\r\n  ng\r\n> ')
   const image = page.locator('.terminal-inline-image img[alt="./gallery/image.png"]')
   await image.waitFor({ timeout: 2000 })
-  const line = page.locator('.xterm-rows > div').filter({ hasText: 'gallery' })
-  const rect = (await line.boundingBox())!
-  await page.mouse.move(rect.x + 96, rect.y + rect.height / 2)
+  // Inline images can switch renderers. Hover the path on the settled grid,
+  // since resizing the temporary grid dismisses an in-progress preview.
+  await hoverCell('Result ./'.length, 0)
   const preview = page.locator('.terminal-image-preview')
   await preview.waitFor({ timeout: 2000 })
   await page.evaluate(() =>

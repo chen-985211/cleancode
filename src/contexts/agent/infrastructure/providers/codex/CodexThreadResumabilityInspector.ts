@@ -6,6 +6,7 @@ interface CodexThreadResumabilityInput {
   readonly appServerArgs: readonly string[]
   readonly environment: Readonly<Record<string, string>>
   readonly executable: string
+  readonly onTitle?: (title: string) => void
   readonly threadId: string
   readonly workspaceDirectory: string
 }
@@ -119,7 +120,17 @@ async function readPersistedThread(
             })}\n`
           )
         } else if (message?.id === 2 && initialized) {
-          finish(classifyThreadRead(message, input.threadId))
+          const result = classifyThreadRead(message, input.threadId)
+          const payload = message.result
+          if (
+            result === 'available' &&
+            isRecord(payload) &&
+            isRecord(payload.thread) &&
+            typeof payload.thread.name === 'string'
+          ) {
+            input.onTitle?.(payload.thread.name)
+          }
+          finish(result)
         }
         newline = output.indexOf('\n')
       }

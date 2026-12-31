@@ -1,6 +1,6 @@
 import type { TerminalWorkflowEvent } from '../../application/ports/TerminalWorkflowEventPublisherPort'
 import type { TerminalViewState } from './TerminalPresentationTypes'
-import { appendTerminalOutputTail } from './terminalOutputTail'
+import { appendTerminalOutput } from './terminalSessionOutputBuffer'
 import { applyTerminalServiceRunEvent } from './terminalServiceRunProjection'
 import { applyTerminalExitEvent } from './terminalSessionRuntime'
 import { createTerminalStateKey } from './terminalSessionWorkspaceMigration'
@@ -58,14 +58,5 @@ export function applyTerminalWorkflowEventToStates(
     return states
   }
 
-  return Object.fromEntries(
-    Object.entries(states).map(([key, state]) => [
-      key,
-      state.sessionId === event.output.sessionId &&
-      state.runIdentity?.runId === event.output.scope.runId &&
-      state.runIdentity.generation === event.output.scope.generation
-        ? { ...state, output: appendTerminalOutputTail(state.output, event.output.data) }
-        : state
-    ])
-  )
+  return appendTerminalOutput(states, event.output)
 }

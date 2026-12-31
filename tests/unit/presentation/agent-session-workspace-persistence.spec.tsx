@@ -183,8 +183,7 @@ function mountAttachment(
       currentWorkbench: workbench,
       currentWorkspace: workbench.project.workspaces[0]!,
       currentWorkspaceKey: workspaceKey,
-      dimensionsRef,
-      measuredTerminalKey: workspaceKey
+      dimensionsRef
     })
   )
   return { attach, providers, runtime, service, view }

@@ -38,6 +38,10 @@
 
 Renderer 只能投影应用层返回的 Agent 列表；列表缺失或仍在加载时按空列表处理，不得合成 `default-agent`、默认 Codex 身份或启动任何 Provider。
 
+侧栏通过 `ListAgentNavigationUseCase` 和只读端口 `AgentNavigationReader` 批量读取尚未加载到工作台的工作区。查询只返回请求范围内已注册 Provider 的 `projectId`、`workspaceId`、`agentId`、`name`、`providerId` 和可选的 `conversationTitle`。读取不初始化工作区、不启动 CLI，也不向侧栏传递 Provider 会话引用。已加载工作区以实时 Agent 快照为准，切换范围后丢弃过期的查询结果。选择会话时复用工作区切换与画布对象定位流程。
+
+会话标题只取当前 launch 与已确认对话的元数据。优先使用 Provider 上报的标题或既有恢复查询中匹配的名称，终端主题只作补充。过滤空白、状态、路径和会话标识，不解析对话正文，不为列表逐条启动 CLI。标题通过运行时快照更新，写入时复核所属 Agent、Provider 和对话引用。切换或清除引用即清除旧标题，迟到的上报不能恢复旧绑定，标题保存失败不影响会话使用。
+
 手动创建由 Presentation 生成稳定 `agentId`，同一次选择流程的失败重试必须复用该 ID。Presentation 还必须通过主画布统一创建协调器，依据终端、终端组合与 Agent 的当前投影以及在途创建预留一个有限 `initialPosition`；该坐标是跨节点类型的用户可见布局意图，不是 Agent domain 私有落位策略。应用层按 `projectId + workspaceId` 串行检查和保存；相同 ID 与 Provider 的重复请求返回已提交 Agent，相同 ID 请求其他 Provider 以 `AGENT_CREATION_CONFLICT` 拒绝。Agent domain 根据事务内重新读取的工作区 Agent 原子分配唯一名称，校验 `initialPosition`，组合领域默认尺寸并持久化完整布局。Presentation 的预留阻止跨终端与 Agent 的并发重叠，Agent 事务阻止重名和重复身份；任一创建失败都必须由 Presentation 释放对应预留。保存前还必须在 Project 写事务内验证项目仍被记住且项目 ID、`workspaceId`、目录和 Agent 定义完整匹配；分支只作为 launch 元数据。失效作用域以 `AGENT_WORKSPACE_SCOPE_STALE` 拒绝且不保存。
 
 `AgentSession` 保持以下不变量：
@@ -50,7 +54,7 @@ Renderer 只能投影应用层返回的 Agent 列表；列表缺失或仍在加�
 6. CleanCode MCP 开关和 Agent 布局随稳定 Agent 持久化；应用级工具分类与新 Agent 默认开关由 `AgentProviderPreferences` 独立持久化，当前 launch 在启动、分类设置变更、切换 MCP 或显式重连时按最新偏好更新分类目录与调用准入；URL、Token、Hook、活动状态、完成事件、终端和 launch 都不持久化。
 7. 当前 Agent 布局是其画布工具自动落位的权威锚点，其他 Agent 是保留区域；模型不能提供或伪造这些身份事实。
 
-文件系统仓储当前写入 schema v7，兼容读取 v5/v6；读取旧版本不回写，下次真实写入时保存为 v7。每个 Agent 只有一个 `providerSessionRef`，以及可选的已确认 `executionDirectory`；旧记录缺少目录时沿用归属工作区。更早 schema、未知 session ref 版本或畸形数据必须拒绝读取，不迁移或回写；产品尚未公开期间由新的应用状态代际生成全新数据。cleancode 不复制或解析 Provider 对话正文。
+文件系统仓储当前写入 schema v7，兼容读取 v5/v6；读取旧版本不回写，下次真实写入时保存为 v7。每个 Agent 只有一个 `providerSessionRef`，可选的 `conversationTitle` 随该引用保存，已确认的 `executionDirectory` 仍独立保存；旧记录缺少目录时沿用归属工作区。更早 schema、未知 session ref 版本或畸形数据必须拒绝读取，不迁移或回写；产品尚未公开期间由新的应用状态代际生成全新数据。cleancode 不复制或解析 Provider 对话正文。
 
 Codex 的 title、完成回合 notify 和 `SessionEnd` Hook 上报的是已分配身份，UUID 存在不代表聊天记录已经保存。Agent 仍跟随并保存 CLI 最后报告的编号，包括 CLI 内切换到空 thread 的情况；是否可恢复由启动时的正式查询确认，不能因空 thread 尚无记录而继续恢复前一个 thread。
 
@@ -82,7 +86,7 @@ Provider contribution 只拥有对应 CLI 的检测、结构化启动参数、�
 
 [内建注册表](../../../src/contexts/agent/infrastructure/providers/catalog/BuiltinAgentProviderCatalog.ts)决定支持名单和顺序。所有注册项都支持交互终端、输入输出、调整尺寸、`Ctrl+C`、CLI 退出回到 shell 和重新启动。命令、别名和参数由各自适配器提供，例如 Hermes 以 `hermes --tui`、OpenClaw 以 `openclaw tui` 运行，Grok Build 保留 `grok` 身份。
 
-下表只列具备增强能力的 Provider。支持 CleanCode MCP 的三项也声明启动指令与原生消息能力，实际通知资格取决于本次启动的握手。
+内建 Provider 都能按本 Agent 的绑定恢复历史。支持 CleanCode MCP 的三项也声明启动指令与原生消息能力，实际通知资格取决于本次启动的握手。
 
 | Provider    | 恢复 | 身份捕获 | 状态/完成  | CleanCode MCP | 注入与回报方式                                                                                                   |
 | ----------- | ---- | -------- | ---------- | ------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -91,6 +95,18 @@ Provider contribution 只拥有对应 CLI 的检测、结构化启动参数、�
 | OpenCode    | 是   | 是       | 五态与完成 | 是            | `--session`、顶层 session/plugin chat Hook、合并 `OPENCODE_CONFIG_CONTENT`、远程 MCP 环境变量和临时 instructions |
 | Pi          | 是   | 是       | 状态与完成 | 否            | 临时 extension、已保存 session 文件的精确路径、`--session`                                                       |
 | Hermes      | 是   | 是       | 状态与完成 | 否            | 本地 TUI gateway 结构化身份与前台选择、首次输入确认、`--resume`                                                  |
+| OpenClaw    | 是   | 是       | 否         | 否            | `tui --session cleancode-<uuid>` 复用同一网关会话键                                                              |
+| Copilot     | 是   | 是       | 否         | 否            | 新建和恢复均用 `--session-id <uuid>`                                                                             |
+| Antigravity | 是   | 是       | 否         | 否            | 临时 `--settings` 的 title 命令接收当前 `conversation_id`，用 `--conversation <uuid>` 恢复                       |
+| Grok Build  | 是   | 是       | 否         | 否            | 新建用 `--session-id <uuid>`，恢复用 `--resume <uuid>`                                                           |
+| Amp         | 是   | 是       | 否         | 否            | `threads new --visibility private` 分配私有线程，`threads continue T-<uuid>` 进入或恢复                          |
+| OMP         | 是   | 是       | 否         | 否            | 新建和恢复均用 `--session-id <uuid>`                                                                             |
+
+OpenClaw、Copilot、Grok Build 和 OMP 为新对话指定独立编号。Amp 在新建时通过选定的 CLI 与账户申请私有空线程，需要可用的登录和网络。分配线程时沿用启动配置中的模型、模式与执行器选项，只从 CLI 返回的 HTTPS 或本机回环地址提取线程编号。分配失败不猜测最近线程，分配成功但交互启动失败时，服务端可能保留空线程。这五项只在前台启动被接受后保存新编号，恢复时直接使用已绑定编号。对没有身份变更回报的 CLI，仅能跟随由 CleanCode 启动的对话。启动覆盖中与受管会话选择冲突的参数会被拒绝。
+
+Antigravity 的标题命令只在这次启动生效。它通过私有临时文件报告有效编号及可选标题，过滤启动阶段的空编号和畸形报告。当前进程已报告有效编号后，再报告显式空编号才清除绑定。临时配置和回报文件在启动结束后清理。
+
+历史内容由各 CLI 保存。恢复依赖兼容的 CLI、原账号或网关以及仍可读取的记录。旧版没有绑定的 Agent 从新对话开始，不按工作目录、名称或最近使用时间猜测历史归属。
 
 Pi 的 `session_start`（兼容旧版 `session_switch/session_fork`）、消息落盘后的采样与退出事件共同跟随当前 session 文件；文件路径由 extension 的 SessionManager 提供，只检查该精确文件是否已保存，不扫描目录或读取对话正文。新 Pi 会话在首条 assistant 消息落盘前保持 unbound。Hermes 的临时 Node preload 只观察当前 TUI 启动的 `tui_gateway.entry` 私有 JSON-RPC 与 `HERMES_TUI_ACTIVE_SESSION_FILE` 前台选择文件：`session.create` 的临时 ID 通过 `stored_session_id` 映射，在成功的 `prompt.submit` 返回 `streaming` 后确认；`session.resume` 的 `resumed` 与 `session.activate` 的已保存会话直接跟随。`/branch`（`/fork`）通过成功的 `session.branch` 响应和 `session.info` 事件中的 `stored_session_id` 确认分支身份，但成功响应不等于 TUI 接受切换：只有最新分支请求的成功响应，在同一次响应的 Promise 回调阶段紧接着发出关闭对应原会话的 `session.close` 时，才确认前台切换。候选在其他请求、下一次事件循环或 gateway 清理时失效；被后续命令取消的回调、无关关闭及乱序旧响应不得改变恢复引用。关闭结果不作为切换条件，因为 TUI 发出关闭请求后立即切换。该路径不更新前台选择文件，因此桥接暂存已确认的前台分支选择，直到该文件下一次明确写入，同 ID 的重新选择也必须生效。分支失败或原选择已变化的迟到响应不得切换绑定；分支身份缺失时保持 unbound，普通 `session.info` 不单独证明草稿已保存。后台响应不得改变前台选择，不扫描 Hermes 历史数据库，也不持久化协议中的对话内容。恢复传入 `--no-restore-cwd`，保留当前 cleancode 工作区目录。
 
@@ -196,7 +212,9 @@ terminal 停止原因是与状态并列的独立事实，不能从状态反推�
 
 renderer 只按完整 runtime identity、generation 和 revision 对账。attach 响应、迟到事件、旧 launch 退出或旧 registration 回调都不得覆盖更高 revision 或更新 generation。
 
-App Shell 在窗口内为活动 Agent 控制台及 Run 热保留视图保留易失 session binding 投影。工作区返回时，只有 Agent、Provider、项目、工作区和完整 terminal identity 全部匹配且原视图租约仍有效，才在首次 render 同步提供该 binding，直接认领已有 surface；不得先创建空测量终端再等待一次 `attachAgentSession`。窗口级 runtime 订阅继续按 revision 对账隐藏 Agent，terminal 退出、挂起、失败或 identity 替换立即撤销旧视图资格；后台视图被容量或 TTL 淘汰后同时清理无消费者的 binding，下次进入走权威 attach。该投影不持久化、不成为运行时事实来源，也不改变显式重试、新对话和重启语义。
+App Shell 在窗口内为每个已连接且仍在运行的 Agent 保留一份易失的会话投影和普通屏幕阅读位置。投影不持有 xterm、视图租约或输出副本。窗口级订阅按 revision 对账，终端退出、挂起、失败或完整运行身份替换时立即撤销旧投影及其视图资格。Run 仅回收视图时，保留对应的在线会话投影。
+
+回访时校验项目、工作区、Agent、Provider 和终端所有者。首次渲染可直接认领同一运行身份的热视图。视图已回收时，用原身份向 Run 请求新视图及权威快照，省去空终端测量和重复的 `attachAgentSession`。Run 拒绝过期身份或找不到终端时，丢弃旧投影，回到正常 Agent 挂接流程一次。新视图确认前暂存键入和最新尺寸，成功后只交给对应会话。恢复失败或确认前离开时清空未确认的按键，后续重试不得重放。已确认视图离开前提交最后一批按键。投影不持久化，也不改变显式重试、新对话和重启的事实来源。
 
 ## 管理动作
 
@@ -233,6 +251,8 @@ App Shell 在窗口内为活动 Agent 控制台及 Run 热保留视图保留易�
 ## 验证矩阵
 
 新增或变更 Provider 需在 macOS、Linux 和 Windows 原生环境验证检测、参数传递、`Ctrl+C`、退出码、前台退出后 shell 可写、重复启动和应用退出后 PTY 清理。支持恢复时核对会话身份。Windows 覆盖 npm 包装、PowerShell 与 ConPTY。模拟平台不能代替这些验证。
+
+[恢复参数与隔离](../../../tests/unit/contexts/agent/agent.cli-session-identity.spec.ts)、[分配与元数据回报](../../../tests/integration/contexts/agent/agent.cli-session-identity.spec.ts)和[应用重启](../../../tests/e2e/agent-provider-history.e2e.spec.ts)分别验证引用校验、私有线程与空编号，以及六种 CLI 替身在真实终端中的独立写入和恢复。重启场景包括同一工作区内两个同类 Agent。
 
 PATH 的跨进程回归由 [`agent.terminal-provider-path.spec.ts`](../../../tests/integration/contexts/agent/agent.terminal-provider-path.spec.ts) 使用隔离登录配置、真实 Provider RPC 和 bash/zsh PTY 验证：后台先启动后检测、仅登录配置含 CLI 路径、项目工具与后续激活目录优先、刷新后补充新 CLI、显式覆盖与空值、带空格与单引号的目录，以及 CLI 退出后手动调用。跨平台继承、缺失路径和显式空值等边界由 [`agent.terminal-environment.spec.ts`](../../../tests/contract/contexts/agent/agent.terminal-environment.spec.ts) 覆盖。
 

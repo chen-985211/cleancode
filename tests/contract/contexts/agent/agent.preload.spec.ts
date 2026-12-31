@@ -24,6 +24,7 @@ vi.mock('electron', () => ({
 import '../../../../src/platform/electron-preload/preload'
 
 interface AgentActivityBridge {
+  listAgentNavigation: NonNullable<Window['cleancode']>['listAgentNavigation']
   replayAgentToolApprovals(command: {
     readonly projectDirectory: string
     readonly workspaceId: string
@@ -45,6 +46,25 @@ describe('Agent activity preload contract', () => {
     electronMocks.invoke.mockReset()
     electronMocks.on.mockReset()
     electronMocks.removeListener.mockReset()
+  })
+
+  it('requests navigation metadata for a batch of workspaces', async () => {
+    const scopes = [{ projectId: 'app', workspaceId: 'main' }]
+    const entries = [
+      {
+        ...scopes[0],
+        agentId: 'a',
+        providerId: 'codex',
+        name: 'Review',
+        conversationTitle: '真实会话标题'
+      }
+    ]
+    electronMocks.invoke.mockResolvedValue({ ok: true, value: entries })
+    await expect(api.listAgentNavigation(scopes)).resolves.toEqual(entries)
+    expect(electronMocks.invoke).toHaveBeenCalledExactlyOnceWith(
+      'cleancode:list-agent-navigation',
+      scopes
+    )
   })
 
   it('invokes the global Agent activity snapshot channel', async () => {

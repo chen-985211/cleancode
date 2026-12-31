@@ -45,7 +45,7 @@ export type AgentMcpRuntimeStatus =
 export interface AgentRuntimeSnapshot {
   readonly executionDirectory?: string
   readonly activity: { readonly status: AgentActivityStatus }
-  readonly binding: { readonly status: AgentBindingRuntimeStatus }
+  readonly binding: { readonly status: AgentBindingRuntimeStatus; readonly title?: string }
   readonly launch: {
     readonly exitCode: number | null
     readonly failureKind: 'restore' | 'start' | null

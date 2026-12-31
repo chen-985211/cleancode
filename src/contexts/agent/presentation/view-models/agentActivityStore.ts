@@ -6,6 +6,7 @@ import type {
 import type { AppNotificationIdentity } from '../../../../presentation/shared/notifications/appNotifications'
 import {
   createCanvasObjectIdentity,
+  createCanvasObjectIdentityKey,
   type CanvasObjectIdentity
 } from '../../../../shared-kernel/domain/value-objects/CanvasObjectIdentity'
 
@@ -46,11 +47,13 @@ export class AgentActivityStore {
     { readonly occurrenceId: string; readonly status: 'waiting_approval' | 'waiting_input' }
   >()
   private readonly completedIds = new Set<string>()
+  private agentCompletions: readonly { readonly key: string; readonly completedAt: number }[] = []
   private readonly listeners = new Set<() => void>()
   private readonly snapshotsBySlot = new Map<string, TerminalAgentActivitySnapshot>()
   private snapshots: readonly TerminalAgentActivitySnapshot[] = []
 
   readonly getSnapshots = (): readonly TerminalAgentActivitySnapshot[] => this.snapshots
+  readonly getAgentCompletions = () => this.agentCompletions
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -140,15 +143,32 @@ export class AgentActivityStore {
     const current = this.snapshotsBySlot.get(slotKey)
     if (current && isCompletionStale(current, completion)) return null
 
+    const source = createIdentitySource(completion.identity)
+    if (source.target.objectKind === 'agent') {
+      this.recordAgentTurn(createCanvasObjectIdentityKey(source.target), completion.completedAt)
+    }
     return {
       messageIdentity: {
         key: createCompletionNotificationKey(completion.identity),
         occurrenceId: completion.completionId,
         revision: completion.terminalRevision
       },
-      source: createIdentitySource(completion.identity),
+      source,
       type: 'turn_completed'
     }
+  }
+
+  // Output can settle in a different order across terminals. Keep only the
+  // latest accepted turn per Agent, independent of notification visibility.
+  private recordAgentTurn(key: string, completedAt: number): void {
+    const previous = this.agentCompletions.find((entry) => entry.key === key)
+    if (previous && previous.completedAt >= completedAt) return
+    const next = this.agentCompletions.filter((entry) => entry.key !== key)
+    const index = next.findIndex((entry) => entry.completedAt <= completedAt)
+    next.splice(index < 0 ? next.length : index, 0, { key, completedAt })
+    if (next.length > completedIdentityHistoryLimit) next.pop()
+    this.agentCompletions = next
+    for (const listener of this.listeners) listener()
   }
 
   private publishSnapshots(): void {

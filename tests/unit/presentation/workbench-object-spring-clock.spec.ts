@@ -56,6 +56,8 @@ describe('workbench shell frame clock', () => {
           frameTime += 50
           wallTime = frameTime + mountCost
           const pending = [...callbacks.values()]
+          // Both endpoints and their edge must observe the same completed batch of writes.
+          expect(pending.length).toBeLessThanOrEqual(1)
           callbacks.clear()
           pending.forEach((callback) => callback(frameTime))
           const firstWidth = parseFloat(

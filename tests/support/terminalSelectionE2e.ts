@@ -265,12 +265,18 @@ export async function waitForTerminalDomText(
     description: `terminal DOM output ${JSON.stringify(text)}`,
     observe: async () => {
       await ensureTerminalDomRenderer(terminal)
-      return terminal
-        .locator('.xterm-rows')
-        .textContent()
-        .catch(() => '')
+      // xterm can populate the rows while replay is still hidden. Read all
+      // three conditions in one frame before tracking selection or removal.
+      return terminal.evaluate((host, marker) => {
+        const rows = host.querySelector('.xterm-rows')
+        return {
+          ready: (host as HTMLElement).dataset.terminalContentReady === 'true',
+          visible: rows?.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+          matched: rows?.textContent?.includes(marker)
+        }
+      }, text)
     },
-    accept: (contents) => contents?.includes(text) ?? false,
+    accept: ({ ready, visible, matched }) => Boolean(ready && visible && matched),
     timeoutMs
   })
 }

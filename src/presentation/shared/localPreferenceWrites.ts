@@ -3,6 +3,7 @@ export type LocalPreference =
   | 'language'
   | 'theme'
   | 'interface'
+  | 'projectSidebar'
   | 'todo'
   | 'notifications'
   | 'shortcuts'

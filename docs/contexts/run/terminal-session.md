@@ -92,7 +92,7 @@ Run 应用层只依赖 `TerminalProcessPort`：
 - `write`：只向仍运行的 PTY 写入原始输入；已退出快照返回当前状态而不写入进程。
 - `resize`：只同步仍运行的 PTY 行列，并返回当前会话快照供调用方对账。
 - `pauseOutput` / `resumeOutput`：只用于模型背压和视图响应权交接，暂停读取 PTY 输出但不终止进程。
-- `readWorkingDirectory`：只作为工作目录事件缺失、旧 Provider 或重新可见后的低频校验手段；在 macOS 通过 `lsof`、Linux 通过 `/proc/<pid>/cwd` 尽力读取，不支持或进程消失时返回 `null`。该辅助查询超时不得断开健康的 Provider 连接，也不得单独把 terminal runtime 标记为 unavailable。
+- `readWorkingDirectory`：只作为工作目录事件缺失、旧 Provider 或普通终端重新可见后的低频校验手段。Agent 重新挂接视图时沿用模型目录，使用相对路径链接时再校验；在 macOS 通过 `lsof`、Linux 通过 `/proc/<pid>/cwd` 尽力读取，不支持或进程消失时返回 `null`。该辅助查询超时不得断开健康的 Provider 连接，也不得单独把 terminal runtime 标记为 unavailable。
 - `stop` / `disposeAll`：异步终止一个或全部受管 PTY，并等待适配器确认退出。
 
 基础设施默认在 macOS/Linux 使用用户 shell；Windows 调用方显式提供的 shell 仍然优先，未显式提供时采用 PowerShell 自动策略：优先解析可由 ConPTY 直接启动的真实 PowerShell 7 `pwsh.exe` 绝对路径，找不到时使用 `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`。解析不得把 Microsoft Store App Execution Alias stub 当作真实 executable；只有标准目录和绝对 PATH 均未发现真实文件时，才读取 alias 的 AppExecLink 目标，绝对目标直接规范化、相对目标按 alias 目录解析，并且只接受绝对、非空、不再属于 alias 的真实 `pwsh.exe`。readlink 失败或目标未通过安全校验时，才允许通过一次最长 2.5 秒、不加载 Profile 的非交互 discovery process 启动 alias 并读取 `$PSHOME`。默认 Windows shell 的 in-flight discovery 在 Provider 进程内共享，完成结果使用有界缓存且 rejection 不留存；解析为 inbox PowerShell 的结果使用较短有效期，以便从 Store 更新、PATH 变化或瞬时探测失败恢复。自动选择的 `pwsh.exe` 只有在同步 spawn 报告 `File not found` 或 `Cannot create process, error code: N` 时才单次回退 inbox PowerShell；inbox 成功后短期隔离该坏路径，避免后续 terminal 重复撞击，隔离到期后重新探测。显式 shell、ConPTY 初始化、readiness、Profile 输出和异步 exit 均不触发该回退，自动链不包含 `cmd.exe`。Windows 普通 `powershell.exe`/`pwsh.exe` terminal 使用 `-NoLogo -NoExit` 启动，不传 `-NoProfile`，Profile 仍按 PowerShell 原生规则加载；Profile 自己产生的输出沿既有 PTY 和权威模型链路呈现，不由基础设施或 renderer 过滤。Windows PTY 固定使用 node-pty 随包的 ConPTY DLL。
@@ -129,16 +129,19 @@ Run 仍是 terminal 生命周期 owner。终端自然退出、显式关闭、rep
 
 视图生命周期遵守：
 
-1. `AttachView` 暂停 PTY 输出，等待模型完成已接受写入，生成 snapshot，并把 terminal query 响应权从隐藏模型交给该视图后恢复输出。
+1. `AttachView` 暂停 PTY 输出，等待模型完成已接受写入，序列化一次当前屏幕生成 snapshot。只有持久化 checkpoint 需要另行生成排除备用屏幕的普通屏幕内容。模型把 terminal query 响应权从隐藏模型交给该视图后恢复输出。
 2. snapshot 生成和 IPC 返回期间的 live output 进入 renderer 的有界队列；renderer 先恢复 snapshot，再接续大于 snapshot sequence 的连续事件。
-3. 已完成 attach/restore 的视图离开工作区时，优先保留同一个已挂载 xterm、viewId、连续输出流和 query 响应权。Run 表现层 registry 统一拥有后台保留预算：每个窗口最多 6 个挂载或冷实例，离开视图满 5 分钟释放。容量淘汰在同一轮 React commit 交接结束后的 microtask 执行，先允许切入视图认领原租约，再将剩余后台实例裁剪到 6 个；不能在切出卸载、切入挂载之间淘汰即将复用的实例。后台挂载移入透明、inert、不可访问的等尺寸宿主，关闭光标闪烁与交互回调，以隐藏优先级消费输出，协议响应直接绑定原会话，不能使用已卸载组件的可变输入回调。命中相同完整运行身份时延续原租约，不重新 attach、不生成或重放完整 snapshot；较新视图、已知运行退出、身份替换、sequence 缺口或队列超限使旧保留失效。
-4. 淘汰时才执行 `DetachView`，它暂停输出并把响应权交还模型，不终止 PTY。确认前旧视图保持可用，确认或失败后释放注册、宿主与 renderer。在途 attach/restore 不能热保留，必须先等待恢复尾链结束再 detach；确认后，输出已收敛的实例仍可作为无租约冷缓存保留。冷创建或冷缓存命中使用新 viewId 和权威 snapshot，隐藏正文直到接续已接受输出、最终 fit、滚动定位和全视口绘制完成。热命中保留已绘制画面与原生滚动位置；尚有输出待解析或网格改变时，以接纳水位和完整绘制作为显示屏障，不重新恢复历史。持续新输出不得无限延后首帧。共享 workload 调度器在常态下优先处理焦点、可见、隐藏输出，但后台输出和 renderer 初始化连续等待 250 ms 后必须进入到期队列，按等待起点和服务次序逐个取得执行机会，不得依赖全局输出清空。每次到期回调至多推进一个输出片段或初始化任务；输出取得服务后重新计龄，初始化独立计龄。新输出通知可以重排回调，但不能重置既有工作的截止点。直接交互期间仍延后 renderer 初始化，交互结束后沿用累计等待；持有查询响应权的隐藏输出仍必须获得到期处理机会。冷缓存仅在序号、尺寸和上次权威屏幕均未变化时跳过解析，恢复时保留距末尾的行数偏移并裁剪到现有历史范围。
+3. 已完成 attach/restore 的视图离开工作区时，优先保留同一个已挂载 xterm、viewId、连续输出流和 query 响应权。普通终端与 Agent 共用 Run 表现层 registry 的窗口预算。先在同一轮 React commit 中允许切入视图认领原租约，再在 microtask 中裁剪后台实例。前台占用计入预算，只回收后台视图。保留顺序依次为切出前有焦点、可见、隐藏、已解除租约的视图。同优先级下按工作区轮流保留，平局时优先最近使用的视图。后台挂载移入透明、inert、不可访问的等尺寸宿主，关闭光标闪烁与交互回调，以隐藏优先级消费输出，协议响应直接绑定原会话，不能使用已卸载组件的可变输入回调。命中相同完整运行身份时延续原租约，不重新 attach、不生成或重放完整 snapshot；较新视图、已知运行退出、身份替换、sequence 缺口或队列超限使旧保留失效。
+   - Platform 每 5 秒向窗口发送内存压力等级与容量档位。macOS 读取内核压力，Windows 结合高低内存通知、物理内存和提交余量，Linux 结合 MemAvailable、可用的 PSI 与 cgroup v2 限额。应用工作集过大也会收紧预算。按更严重的信号立即收缩，连续 3 次好转后才放宽。窗口销毁时停止采样。
+   - `TerminalRetentionBudget` 按历史单元格、排队输出、图形缓冲和前台需求估算开销。先留在线终端及输出流，再分配 WebGL，最后考虑已解除租约的冷实例。系统正常时在预算内保留在线视图。警告时缩减预算，后台满 5 分钟优先释放图形资源。严重时回收全部后台视图。冷实例最多 6 个且 5 分钟到期。
+   - 全窗口按最多 32 份终端与 14 份图形资源计算可留给后台的名额，前台超出时后台不再占用对应名额。已使用 WebGL 的前台视图和首次初始化的视图先占用图形名额。以 DOM 画面回访的视图在即将安装 WebGL 插件时才申请名额，快速切出不会提前释放其他工作区的图形资源。连续两次发现最老输出等待至少 750 ms 时，后台临时收紧到最多 6 个、160 MiB 估算开销，连续 3 次恢复正常后放宽。信号不可用或中断 20 秒时也应用此限制及 5 分钟过期规则，不能解除已有的严重压力。
+4. 淘汰时才执行 `DetachView`，它暂停输出并把响应权交还模型，不终止 PTY。确认前旧视图保持可用，确认或失败后释放注册、宿主与 renderer。在途 attach/restore 不能热保留，必须先等待恢复尾链结束再 detach；确认后，输出已收敛的实例仍可作为无租约冷缓存保留。冷创建或冷缓存命中使用新 viewId 和权威 snapshot，隐藏正文直到接续已接受输出、最终 fit、滚动定位和全视口绘制完成。热命中保留已绘制画面与原生滚动位置；尚有输出待解析或网格改变时，以接纳水位和完整绘制作为显示屏障，不重新恢复历史。持续新输出不得无限延后首帧。选择工作区期间，目标视图可以提前处理本次回访开始时已经接收的输出。只有这部分积压临时取得首帧调度优先级，实际宿主仍隐藏，焦点输入与已到期任务优先。共享 workload 调度器在常态下优先处理焦点、可见、隐藏输出，可见 renderer 初始化在没有焦点输出和直接交互时尽早取得空闲回调。后台输出和 renderer 初始化连续等待 250 ms 后必须进入到期队列，按等待起点和服务次序逐个取得执行机会，不得依赖全局输出清空。每次到期回调至多推进一个输出片段或初始化任务；输出取得服务后重新计龄，初始化独立计龄。新输出通知可以重排回调，但不能重置既有工作的截止点。直接交互期间仍延后 renderer 初始化，交互结束后沿用累计等待；持有查询响应权的隐藏输出仍必须获得到期处理机会。冷缓存仅在序号、尺寸和上次权威屏幕均未变化时跳过解析，同一实例恢复时保留距末尾的行数偏移。重建的普通终端和 Agent 视图使用同一运行身份下保存的普通屏幕阅读位置定位，裁剪到现有历史范围。跟随最新输出和备用屏幕不套用旧行号。
 5. 缺失 sequence 或超过 1 MiB renderer 恢复队列时重新 attach；模型待解析输出达到 1 MiB 时暂停 PTY，降到 256 KiB 后恢复。
 6. `ReplaceSession`、显式关闭和统一硬清理同时释放 PTY、模型、视图租约、缓冲与恢复文件；自然退出、工作流历史保留停止和 Provider 故障只保留有界最终模型，不伪造 live 状态。
 7. `AttachView` 请求完整匹配当前运行身份、但对应 `TerminalSession` 仍处于 `idle` 启动窗口时返回 `TERMINAL_RUNTIME_NOT_READY`；renderer 可以对同一身份执行有界且可取消的重试，IPC 不为该预期生命周期收敛写 warning。尚未成功建立的 view 在该窗口 detach 时视为已经释放。
 8. `AttachView` 返回 `RUN_SCOPE_STALE` 表示请求携带的完整运行身份已经终局失效；renderer 必须立即结束本次 attach，不得用同一身份定时重试。只有 React 接收到新的 `viewIdentity` 或 generation 后才允许发起下一次 attach。该结果仍通过结构化 IPC 错误返回调用方，但属于预期的作用域收敛，不记录 warning。
 
-Provider Client 的全局普通终端输出投影只接收 block-owned terminal；agent-owned terminal 输出只进入其精确绑定的 view 和进程回调。表现层对找不到匹配运行身份的普通终端输出必须保持状态引用不变，不能把 Agent 全屏重绘暂存为普通终端启动输出，也不能触发画布节点重投影。
+Provider Client 的全局普通终端输出投影只接收 block-owned terminal；agent-owned terminal 输出只进入其精确绑定的 view 和进程回调。普通终端的文本尾部按完整运行身份投递给对应视图，重挂时读取最新值。输出本身不触发整张画布重新投影。表现层对找不到匹配运行身份的普通终端输出必须保持状态引用不变，不能把 Agent 全屏重绘暂存为普通终端启动输出，也不能触发画布节点重投影。
 
 权威 headless terminal model 同时解析标准 OSC 0/2 terminal title 和 OSC 7 工作目录，并通过可选的结构化 metadata 回调交给调用方；这些 metadata 不是可见屏幕文本，也不赋予 Run 解释 Provider session 的职责。Terminal Provider 协议 v8 引入独立 `terminal-title` 事件，v10 引入 `terminal-working-directory` 事件；当前应用兼容已认证的 v8 至 v10 Provider。工作目录事件携带完整 `TerminalRunScope` 和该 session 内单调 revision，Client 只接受当前 generation 的更新并丢弃重复、倒序和旧 generation 事件；连接或查询期间到达的新事件优先于较旧的查询结果。既有 `terminal-output` 帧只由有界增量解析器提取标准 OSC metadata 并去重，不得匹配普通输出内容、记录 title，或把 metadata 误当作 Run 会话恢复资格；具体 Provider 只能在自己的 contribution 内校验其正式 title 格式。
 

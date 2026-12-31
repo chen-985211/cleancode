@@ -467,7 +467,14 @@ export class TerminalSessionService {
   async attachView(command: AttachTerminalViewCommand): Promise<TerminalSnapshot> {
     const session = this.requireRestorableSession(command)
     const terminalModelPort = requireTerminalModelPort(this.terminalModelPort)
-    await readBestEffortWorkingDirectory(session, this.terminalProcessPort, this.terminalModelPort)
+    // Only ordinary terminals project cwd on return. Agent links revalidate it on use.
+    if (isBlockTerminalOwner(session.scope)) {
+      await readBestEffortWorkingDirectory(
+        session,
+        this.terminalProcessPort,
+        this.terminalModelPort
+      )
+    }
     return terminalModelPort.attachView({
       identity: session.scope,
       viewId: command.viewId,

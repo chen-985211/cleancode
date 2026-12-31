@@ -39,11 +39,12 @@
   initial-value: 0px;
 }
 
-.app-shell:has(.project-todo-drawer):not(:has(> .workspace-files-panel)) {
+.app-shell[data-todo-drawer-layout]:not(:has(> .workspace-files-panel)) {
   grid-template-columns: minmax(0, 1fr) var(--cc-todo-drawer-visible-width);
 }
 
-.app-shell:has(.task-surface-host:not([hidden])) > .workspace-files-panel {
+.app-shell:has(> .task-navigation-owner > .task-surface-host:not([hidden]))
+  > .workspace-files-panel {
   visibility: hidden;
 }
 

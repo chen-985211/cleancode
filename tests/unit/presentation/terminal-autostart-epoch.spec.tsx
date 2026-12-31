@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { defaultTerminalBlockSize } from '../../../src/contexts/block-graph/domain/aggregates/BlockGraph'
 import { TerminalNode } from '../../../src/presentation/app-shell/workbench/nodes/terminal/TerminalNode'
 import type { TerminalFlowNode } from '../../../src/presentation/app-shell/types/terminalFlowNode'
+import * as tooltips from '../../../src/presentation/shared/components/Tooltip'
 
 const flowGeometry = vi.hoisted(() => ({ update: vi.fn() }))
 vi.mock('@xyflow/react', () => ({
@@ -35,6 +36,31 @@ vi.mock('../../../src/presentation/app-shell/workbench/nodes/terminal/TerminalVi
 
 describe('terminal autostart runtime epoch', () => {
   afterEach(() => vi.restoreAllMocks())
+  it('keeps header controls still during motion and acts on the latest committed block', () => {
+    const renderTooltip = vi.spyOn(tooltips, 'TooltipLabel')
+    const data = createTerminalNodeData(vi.fn())
+    const { container, rerender } = renderTerminal(data)
+    expect(renderTooltip).toHaveBeenCalled()
+    renderTooltip.mockClear()
+    const block = { ...data.block, position: { x: 450, y: 520 } }
+    const onResizeBlock = vi.fn()
+    rerenderTerminal(rerender, {
+      ...data,
+      block,
+      onResizeBlock,
+      objectMotion: { id: 'move', kind: 'group-expand', offset: { x: -210, y: -340 } }
+    })
+    expect(renderTooltip).not.toHaveBeenCalled()
+    fireEvent.click(container.querySelector('.terminal-node__disclosure')!)
+    expect(onResizeBlock).toHaveBeenCalledWith(block, {
+      position: block.position,
+      size: block.size,
+      isCollapsed: true
+    })
+    rerenderTerminal(rerender, { ...data, block: { ...block, name: 'renamed' } })
+    expect(screen.getByText('renamed')).toBeInTheDocument()
+  })
+
   it('refreshes handle geometry after motion without duplicating the initial React Flow measurement', () => {
     flowGeometry.update.mockClear()
     const data = createTerminalNodeData(vi.fn())

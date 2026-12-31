@@ -1,3 +1,4 @@
+import type { ISearchOptions } from '@xterm/addon-search'
 import type { IColorProjection, ITheme } from '@xterm/xterm'
 
 import { canonicalTerminalPalettes } from '../../application/dto/TerminalPalette.generated'
@@ -9,7 +10,7 @@ export interface TerminalColorPair {
   readonly light: number
 }
 
-export function readTerminalSearchTheme(element: HTMLElement = document.documentElement): {
+function readTerminalSearchTheme(element: HTMLElement = document.documentElement): {
   readonly active: string
   readonly border: string
   readonly match: string
@@ -19,6 +20,21 @@ export function readTerminalSearchTheme(element: HTMLElement = document.document
     active: styles.getPropertyValue('--cc-terminal-search-active').trim(),
     border: styles.getPropertyValue('--cc-terminal-search-border').trim(),
     match: styles.getPropertyValue('--cc-terminal-search-match').trim()
+  }
+}
+
+export function readSearchDecorations(
+  element?: HTMLElement
+): NonNullable<ISearchOptions['decorations']> {
+  const theme = readTerminalSearchTheme(element)
+
+  return {
+    activeMatchBackground: theme.active,
+    activeMatchBorder: theme.border,
+    activeMatchColorOverviewRuler: theme.active,
+    matchBackground: theme.match,
+    matchBorder: theme.match,
+    matchOverviewRuler: theme.match
   }
 }
 

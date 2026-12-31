@@ -62,6 +62,7 @@ type CodexTelemetryFactory = (command: {
   readonly executable: string
   readonly onExecutionDirectoryChanged?: CreateAgentLaunchPlanCommand['onExecutionDirectoryChanged']
   readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+  readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
   readonly onTurnCompleted?: () => void
   readonly workspaceDirectory: string
 }) => Promise<CodexTelemetryRuntime>
@@ -227,6 +228,7 @@ class CodexTelemetryContribution implements AgentTelemetryContribution {
       executable,
       onExecutionDirectoryChanged: command.onExecutionDirectoryChanged,
       onProviderSessionIdentified: command.onProviderSessionIdentified,
+      onConversationTitle: command.onConversationTitle,
       onTurnCompleted: command.onTurnCompleted,
       workspaceDirectory: command.workspaceDirectory
     })
@@ -317,26 +319,37 @@ class CodexLaunchPlanner implements AgentLaunchPlanner {
     const resumeArgs = command.providerSessionRef
       ? this.options.resume.createResumeArgs(command.providerSessionRef)
       : []
-    const discardProviderSessionRef =
-      command.providerSessionRef !== undefined &&
-      (await this.options.inspectThread({
-        appServerArgs: [...this.options.baseArgs, ...(command.launchProfile?.arguments ?? [])],
-        environment: command.launchProfile?.environment ?? {},
-        executable,
-        threadId: resumeArgs[1]!,
-        workspaceDirectory: command.workspaceDirectory
-      })) === 'missing'
+    const ref = command.providerSessionRef
     let identify: ((threadId: string) => void) | undefined
-    const telemetry = await this.options.telemetry.prepareForExecutable(
-      {
-        ...command,
-        onProviderSessionIdentified: (ref) => {
-          command.onProviderSessionIdentified(ref)
-          identify?.(ref.value)
-        }
-      },
-      executable
-    )
+    // Both probes are launch-local. Let both settle before returning or disposing
+    // the reporter, even if the other probe fails during preparation.
+    const [inspection, preparation] = await Promise.allSettled([
+      ref &&
+        this.options.inspectThread({
+          appServerArgs: [...this.options.baseArgs, ...(command.launchProfile?.arguments ?? [])],
+          environment: command.launchProfile?.environment ?? {},
+          executable,
+          threadId: resumeArgs[1]!,
+          ...(command.onConversationTitle && {
+            onTitle: (title) => command.onConversationTitle?.(ref, title)
+          }),
+          workspaceDirectory: command.workspaceDirectory
+        }),
+      this.options.telemetry.prepareForExecutable(
+        {
+          ...command,
+          onProviderSessionIdentified: (ref) => {
+            command.onProviderSessionIdentified(ref)
+            identify?.(ref.value)
+          }
+        },
+        executable
+      )
+    ])
+    if (inspection.status === 'rejected') throw inspection.reason
+    if (preparation.status === 'rejected') throw preparation.reason
+    const discardProviderSessionRef = inspection.value === 'missing'
+    const telemetry = preparation.value
     const capability = command.cleancodeMcp
       ? await this.options.cleancodeCapability.inject({
           ...command.cleancodeMcp,
@@ -396,6 +409,7 @@ async function createCodexTelemetryRuntime(
     readonly executable: string
     readonly onExecutionDirectoryChanged?: CreateAgentLaunchPlanCommand['onExecutionDirectoryChanged']
     readonly onProviderSessionIdentified: (sessionRef: ProviderSessionRefSnapshot) => void
+    readonly onConversationTitle?: CreateAgentLaunchPlanCommand['onConversationTitle']
     readonly onTurnCompleted?: () => void
     readonly workspaceDirectory: string
   },
@@ -405,6 +419,11 @@ async function createCodexTelemetryRuntime(
 ): Promise<CodexTelemetryRuntime> {
   const reporter = await CodexThreadIdentityReporter.start({
     onExecutionDirectoryChanged: command.onExecutionDirectoryChanged,
+    onThreadTitle: (threadId, title) =>
+      command.onConversationTitle?.(
+        { formatVersion: 1, kind: 'codex-thread', value: threadId },
+        title
+      ),
     onThreadIdentified: (threadId) =>
       command.onProviderSessionIdentified({
         formatVersion: 1,

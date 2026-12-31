@@ -50,12 +50,17 @@ const running: TerminalViewState = {
   runIdentity: identity
 }
 
-function viewport(session: TerminalViewState, registry: TerminalSurfaceRegistry) {
+function viewport(
+  session: TerminalViewState,
+  registry: TerminalSurfaceRegistry,
+  subscribeOutput?: React.ComponentProps<typeof TerminalRuntimeViewport>['subscribeOutput']
+) {
   return (
     <TerminalSurfaceRegistryProvider registry={registry}>
       <TerminalRuntimeViewport
         blockName="Terminal"
         session={session}
+        subscribeOutput={subscribeOutput}
         focusRequestId={0}
         onDimensionsChange={vi.fn()}
         onInput={vi.fn()}
@@ -78,6 +83,58 @@ describe('ordinary terminal first surface initialization', () => {
   afterEach(() =>
     Object.defineProperty(navigator, 'userAgent', { configurable: true, value: originalUserAgent })
   )
+
+  it('does not reopen a live scroll bookmark when viewing the transcript of a finished run', () => {
+    const registry = new TerminalSurfaceRegistry()
+    const bookmark = vi.spyOn(registry, 'scrollBookmark')
+    const workspace = render(viewport({ ...running, status: 'exited' }, registry))
+    expect(createTerminalXtermSurface).toHaveBeenCalledOnce()
+    expect(bookmark).not.toHaveBeenCalled()
+    workspace.unmount()
+    registry.disposeAll()
+  })
+
+  it('keeps the accessible transcript intact on unrelated renders and updates it once per change', () => {
+    const registry = new TerminalSurfaceRegistry()
+    const initial = { ...idle, output: 'first line' }
+    const workspace = render(viewport(initial, registry))
+    const tail = workspace.container.querySelector('[data-terminal-output-tail]')!
+    expect(tail.textContent).toBe('first line')
+    const text = tail.firstChild
+    const observer = new MutationObserver(() => undefined)
+    observer.observe(tail, { childList: true, characterData: true, subtree: true })
+    workspace.rerender(viewport({ ...initial }, registry))
+    expect(observer.takeRecords()).toHaveLength(0)
+    workspace.rerender(viewport({ ...initial, output: 'next line' }, registry))
+    expect(tail.textContent).toBe('next line')
+    expect(tail.firstChild).toBe(text)
+    expect(observer.takeRecords()).toHaveLength(1)
+    observer.disconnect()
+    workspace.unmount()
+    registry.disposeAll()
+  })
+
+  it('updates the transcript between renders and unsubscribes when its session changes', async () => {
+    const registry = new TerminalSurfaceRegistry()
+    const stop = vi.fn()
+    const subscribe = vi.fn((_scope, accept: (text: string) => void) => {
+      accept('received off screen')
+      return stop
+    })
+    const view = render(viewport(running, registry, subscribe))
+    await act(async () => {})
+    const tail = view.container.querySelector('[data-terminal-output-tail]')!
+    expect(tail.textContent).toBe('received off screen')
+    subscribe.mock.calls[0]![1]('first frame')
+    view.rerender(viewport({ ...running }, registry, subscribe))
+    expect(tail.textContent).toBe('first frame')
+    expect(subscribe).toHaveBeenCalledTimes(1)
+    view.rerender(viewport(idle, registry, subscribe))
+    expect(stop).toHaveBeenCalledOnce()
+    expect(tail.textContent).toBe('')
+    view.unmount()
+    registry.disposeAll()
+  })
 
   it('adopts the measured idle surface for the first run and retires it only on replacement', async () => {
     let nextView = 0
@@ -137,12 +194,37 @@ describe('ordinary terminal first surface initialization', () => {
       value: { writeTerminal, detachTerminalView }
     })
     try {
-      const first = render(viewport(running, registry))
+      const onInput = vi.fn()
+      const first = render(
+        <TerminalSurfaceRegistryProvider registry={registry}>
+          <div inert>
+            <TerminalRuntimeViewport
+              blockName="Terminal"
+              session={running}
+              focusRequestId={0}
+              onPrepared={vi.fn()}
+              isInputDisabled
+              onDimensionsChange={vi.fn()}
+              onInput={onInput}
+              onRestart={vi.fn()}
+            />
+          </div>
+        </TerminalSurfaceRegistryProvider>
+      )
       const surface = vi.mocked(createTerminalXtermSurface).mock.results[0]!
         .value as TerminalSurface
       await waitFor(() => expect(surface.restore).toHaveBeenCalledOnce())
+      const reply = vi.mocked(surface.attach).mock.calls[0]![0].onInput
+      reply('\x1b[4;9R')
+      expect(writeTerminal).toHaveBeenCalledWith({
+        input: '\x1b[4;9R',
+        sessionId: identity.sessionId
+      })
+      expect(onInput).not.toHaveBeenCalled()
       surface.retain = vi.fn(() => true)
       first.unmount()
+      reply('\x1b[4;9R')
+      expect(writeTerminal).toHaveBeenCalledOnce()
       expect(surface.retain).toHaveBeenCalledOnce()
       vi.mocked(surface.retain).mock.calls[0]![0].onInput('\x1b[1;1R')
       expect(writeTerminal).toHaveBeenCalledWith({

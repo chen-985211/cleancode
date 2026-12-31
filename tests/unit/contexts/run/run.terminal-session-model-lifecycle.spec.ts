@@ -95,6 +95,25 @@ describe('terminal session model lifecycle', () => {
     ])
   })
 
+  it('restores an Agent from its live model without a cwd probe and rechecks cwd on link use', async () => {
+    const processes = new RecordingProcessPort()
+    const models = new RecordingModelPort()
+    const service = new TerminalSessionService(processes, undefined, undefined, models)
+    const owner = { id: 'agent-1', kind: 'agent' as const }
+    const session = await service.start({ ...startCommand(), owner })
+    const identity = { ...toViewIdentity(session), owner, viewId: 'agent-return' }
+    const read = vi.spyOn(processes, 'readWorkingDirectory')
+    processes.workingDirectories.set(session.id, '/work/app/new')
+
+    await service.attachView({ ...identity, onOutput: () => undefined })
+    expect(read).not.toHaveBeenCalled()
+    expect(models.attaches[0]?.identity).toMatchObject({ owner, sessionId: session.id })
+    await expect(service.getTerminalLinkContext(identity)).resolves.toMatchObject({
+      workingDirectory: '/work/app/new'
+    })
+    expect(read).toHaveBeenCalledOnce()
+  })
+
   it('coordinates view attach, detach, resize and query responses with the exact session identity', async () => {
     const processes = new RecordingProcessPort()
     const models = new RecordingModelPort()

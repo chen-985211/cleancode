@@ -53,31 +53,55 @@ export async function traceTodoDrawer(button: Locator, opening: boolean) {
     const movingFrames: { canvasRight: number; exposed: number; openerRight: number }[] = []
     let coveredCanvas = false
     const deadline = performance.now() + 5000
-    control.click()
-    while (performance.now() < deadline) {
-      await new Promise(requestAnimationFrame)
-      const drawer = document.getElementById('project-todo-drawer')
-      if (!drawer) {
-        if (!open) return { movingFrames, coveredCanvas }
-        continue
+    // This checks intermediate layout, not FPS. A suspended runner can otherwise
+    // advance the spring past the whole slide between two browser frames.
+    const requestFrame = window.requestAnimationFrame
+    let previousFrame = performance.now()
+    let motionTime = previousFrame
+    window.requestAnimationFrame = (callback) =>
+      requestFrame.call(window, (now) => {
+        if (now > previousFrame) {
+          motionTime += Math.min(now - previousFrame, 1000 / 30)
+          previousFrame = now
+        }
+        callback(motionTime)
+      })
+    function finish() {
+      if (movingFrames.length < 2) {
+        throw new Error(
+          `To-do drawer ${open ? 'opening' : 'closing'} had ${movingFrames.length} intermediate frames.`
+        )
       }
-      const seam = canvas.getBoundingClientRect().right
-      const bounds = drawer.getBoundingClientRect()
-      const exposed = bounds.right - seam
-      if (exposed > 1 && exposed < bounds.width - 1) {
-        movingFrames.push({
-          canvasRight: seam,
-          exposed,
-          openerRight: opener.getBoundingClientRect().right
-        })
-      }
-      if (drawer.contains(document.elementFromPoint(seam - 12, bounds.y + bounds.height / 2))) {
-        coveredCanvas = true
-      }
-      if (open && drawer.dataset.surfaceMotionState === 'open')
-        return { movingFrames, coveredCanvas }
+      return { movingFrames, coveredCanvas }
     }
-    throw new Error('The to-do drawer did not finish its transition.')
+    try {
+      control.click()
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame)
+        const drawer = document.getElementById('project-todo-drawer')
+        if (!drawer) {
+          if (!open) return finish()
+          continue
+        }
+        const seam = canvas.getBoundingClientRect().right
+        const bounds = drawer.getBoundingClientRect()
+        const exposed = bounds.right - seam
+        if (exposed > 1 && exposed < bounds.width - 1) {
+          movingFrames.push({
+            canvasRight: seam,
+            exposed,
+            openerRight: opener.getBoundingClientRect().right
+          })
+        }
+        if (drawer.contains(document.elementFromPoint(seam - 12, bounds.y + bounds.height / 2))) {
+          coveredCanvas = true
+        }
+        if (open && drawer.dataset.surfaceMotionState === 'open') return finish()
+      }
+      throw new Error('The to-do drawer did not finish its transition.')
+    } finally {
+      window.requestAnimationFrame = requestFrame
+    }
   }, opening)
 }
 

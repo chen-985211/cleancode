@@ -2,8 +2,15 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 
 import { usePrefersReducedMotion } from '../../../../presentation/shared/hooks/usePrefersReducedMotion'
 import { createSpringProgressMotionController } from '../../../../presentation/shared/motion/springProgressMotion'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
-export function ProjectCurrentMarker({ current }: { readonly current: boolean }) {
+export function ProjectCurrentMarker({
+  current,
+  expanded
+}: {
+  readonly current: boolean
+  readonly expanded: boolean
+}) {
   const rootRef = useRef<SVGSVGElement | null>(null)
   const hasPresentedRef = useRef(false)
   const reducedMotion = usePrefersReducedMotion()
@@ -40,15 +47,10 @@ export function ProjectCurrentMarker({ current }: { readonly current: boolean })
   }, [controller, current, reducedMotion])
 
   return (
-    <svg
+    <ProjectSidebarIcon
+      name={expanded ? 'folderOpen' : 'folder'}
       ref={markerRef}
-      className={current ? 'project-dot project-dot--active' : 'project-dot'}
-      width="7"
-      height="12"
-      viewBox="0 0 7 12"
-      aria-hidden="true"
-    >
-      <rect className="project-dot__shape" />
-    </svg>
+      className={current ? 'project-folder project-folder--active' : 'project-folder'}
+    />
   )
 }

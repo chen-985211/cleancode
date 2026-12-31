@@ -13,6 +13,7 @@ import { useAgentTerminalView } from '../../../src/presentation/app-shell/coordi
 import { useAgentSessionAttachment } from '../../../src/presentation/app-shell/coordinators/useAgentSessionAttachment'
 import { AppShellProviders } from '../../../src/presentation/app-shell/shell/AppShellProviders'
 import { ignoreAppNotifications } from '../../../src/presentation/shared/notifications/appNotifications'
+import { createDeferred } from '../../fixtures/deferred'
 import {
   createRuntimeApi,
   createWorkbenchSnapshot
@@ -46,6 +47,14 @@ vi.mock('../../../src/contexts/run/presentation/terminal-surface/terminalXtermSu
   })
 }))
 
+function renderAgentView(registry: TerminalSurfaceRegistry) {
+  return render(
+    <TerminalSurfaceRegistryProvider registry={registry}>
+      <Harness session={createSession()} />
+    </TerminalSurfaceRegistryProvider>
+  )
+}
+
 describe('Agent shared terminal view', () => {
   beforeEach(() => {
     terminalViewMockState.surfaces = []
@@ -66,11 +75,7 @@ describe('Agent shared terminal view', () => {
         detachTerminalView: vi.fn(async () => undefined)
       }
     })
-    const view = render(
-      <TerminalSurfaceRegistryProvider registry={registry}>
-        <Harness session={createSession()} />
-      </TerminalSurfaceRegistryProvider>
-    )
+    const view = renderAgentView(registry)
     const surface = terminalViewMockState.surfaces[0]!
     await waitFor(() => expect(surface.restore).toHaveBeenCalledOnce())
     const attached = vi.mocked(surface.attach).mock.calls[0]![0]
@@ -104,17 +109,24 @@ describe('Agent shared terminal view', () => {
     registry.disposeAll()
   })
 
-  it('restores the Agent binding before the first returning render without another attach round trip', async () => {
+  it.each([
+    'retained',
+    'evicted',
+    'RUN_SCOPE_STALE',
+    'TERMINAL_SESSION_NOT_FOUND',
+    'TERMINAL_MODEL_NOT_FOUND'
+  ])('handles a return to an Agent view (%s)', async (state) => {
     const registry = new TerminalSurfaceRegistry()
     const attachAgentSession = vi
       .fn()
       .mockResolvedValueOnce(createSession())
-      .mockImplementation(() => new Promise(() => {}))
+      .mockRejectedValue(new Error('runtime unavailable'))
     const attachTerminalView = vi.fn(async (command) => createSnapshot(command.viewId))
+    const resizeAgentSession = vi.fn(async () => undefined)
     Object.defineProperty(window, 'cleancode', {
       configurable: true,
       value: {
-        ...createRuntimeApi({ attachAgentSession }),
+        ...createRuntimeApi({ attachAgentSession, resizeAgentSession }),
         attachTerminalView,
         detachTerminalView: vi.fn(async () => undefined)
       }
@@ -135,10 +147,36 @@ describe('Agent shared terminal view', () => {
     )
     for (const surface of terminalViewMockState.surfaces) surface.retain = vi.fn(() => true)
     view.rerender(tree(false))
+    if (state !== 'retained') {
+      registry.forget(createSnapshotIdentity())
+      await act(async () => {})
+    }
+    const rejected = state !== 'retained' && state !== 'evicted'
+    if (rejected) {
+      attachTerminalView.mockRejectedValueOnce(new Error(state))
+    }
+    const surfacesBefore = terminalViewMockState.surfaces.length
     view.rerender(tree(true))
+    if (state === 'evicted') {
+      const surface = terminalViewMockState.surfaces.at(-1)!
+      const attachment = vi.mocked(surface.attach).mock.calls[0]![0]
+      attachment.onDimensionsChange({ columns: 88, rows: 24 })
+      await act(async () => {})
+      expect(resizeAgentSession).not.toHaveBeenCalled()
+    }
     expect(view.getByTestId('attachment-session').textContent).toBe('agent-session-1')
+    expect(terminalViewMockState.surfaces.length - surfacesBefore).toBe(
+      state === 'retained' ? 0 : 1
+    )
     expect(attachAgentSession).toHaveBeenCalledOnce()
-    expect(attachTerminalView).toHaveBeenCalledOnce()
+    await waitFor(() =>
+      expect(attachTerminalView).toHaveBeenCalledTimes(state === 'retained' ? 1 : 2)
+    )
+    if (rejected) {
+      await waitFor(() => expect(view.getByTestId('attachment-session').textContent).toBe('empty'))
+      expect(attachAgentSession).toHaveBeenCalledTimes(2)
+      expect(attachTerminalView).toHaveBeenCalledTimes(2)
+    } else expect(attachAgentSession).toHaveBeenCalledOnce()
     view.unmount()
     registry.disposeAll()
   })
@@ -156,12 +194,7 @@ describe('Agent shared terminal view', () => {
         detachTerminalView
       }
     })
-    const mount = () =>
-      render(
-        <TerminalSurfaceRegistryProvider registry={registry}>
-          <Harness session={createSession()} />
-        </TerminalSurfaceRegistryProvider>
-      )
+    const mount = () => renderAgentView(registry)
     const first = mount()
     await waitFor(() => expect(terminalViewMockState.surfaces[0]?.restore).toHaveBeenCalledOnce())
     const surface = terminalViewMockState.surfaces[0]!
@@ -187,7 +220,11 @@ describe('Agent shared terminal view', () => {
 
   it('uses the Run view protocol for restore, sequenced output, input, resize, and cleanup', async () => {
     const registry = new TerminalSurfaceRegistry(undefined, () => 'agent-view-1')
-    const attachTerminalView = vi.fn(async (command) => createSnapshot(command.viewId))
+    const attached = createDeferred<void>()
+    const attachTerminalView = vi.fn(async ({ viewId }: { viewId: string }) => {
+      await attached.promise
+      return createSnapshot(viewId)
+    })
     const detachTerminalView = vi.fn(async () => undefined)
     const openTerminalLink = vi.fn(async () => ({
       kind: 'external' as const,
@@ -207,11 +244,7 @@ describe('Agent shared terminal view', () => {
       }
     })
 
-    const view = render(
-      <TerminalSurfaceRegistryProvider registry={registry}>
-        <Harness session={createSession()} />
-      </TerminalSurfaceRegistryProvider>
-    )
+    const view = renderAgentView(registry)
 
     await waitFor(() => expect(attachTerminalView).toHaveBeenCalledTimes(1))
     const surface = terminalViewMockState.surfaces[0]!
@@ -226,13 +259,20 @@ describe('Agent shared terminal view', () => {
       viewId: 'agent-view-1',
       workspaceId: 'main'
     })
+    act(() => {
+      attachment.onInput('\x03')
+      attachment.onDimensionsChange({ columns: 88, rows: 22 })
+      attachment.onDimensionsChange({ columns: 104, rows: 31 })
+    })
+    expect(writeAgentSession).not.toHaveBeenCalled()
+    expect(resizeAgentSession).not.toHaveBeenCalled()
+    await act(async () => attached.resolve())
+    expect(resizeAgentSession).toHaveBeenCalledOnce()
     expect(surface.restore).toHaveBeenCalledWith(
       expect.objectContaining({ content: 'restored output', sequence: 4 })
     )
 
     act(() => {
-      attachment.onInput('\x03')
-      attachment.onDimensionsChange({ columns: 104, rows: 31 })
       attachment.onOpenLink('https://example.com/agent')
       registry.write({
         output: { data: 'live output', sequence: 5 },
@@ -293,6 +333,17 @@ describe('Agent shared terminal view', () => {
     expect(surface.detach).not.toHaveBeenCalled()
     expect(surface.setColorPairs).toHaveBeenLastCalledWith(undefined)
 
+    attachTerminalView.mockRejectedValueOnce(new Error('unavailable'))
+    await act(async () => {
+      attachment.onRestoreRequired()
+      attachment.onInput('during failed restore')
+    })
+    attachment.onInput('without a view')
+    await act(async () => attachment.onRestoreRequired())
+    expect(attachTerminalView).toHaveBeenCalledTimes(3)
+    expect(surface.restore).toHaveBeenCalledTimes(2)
+    expect(writeAgentSession).toHaveBeenCalledOnce()
+
     view.unmount()
     await waitFor(() => expect(detachTerminalView).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(surface.park).toHaveBeenCalledTimes(1))
@@ -311,11 +362,7 @@ describe('Agent shared terminal view', () => {
         detachTerminalView: vi.fn(async () => undefined)
       }
     })
-    const view = render(
-      <TerminalSurfaceRegistryProvider registry={registry}>
-        <Harness session={createSession()} />
-      </TerminalSurfaceRegistryProvider>
-    )
+    const view = renderAgentView(registry)
     await waitFor(() => expect(terminalViewMockState.surfaces).toHaveLength(1))
     const surface = terminalViewMockState.surfaces[0]!
     await waitFor(() => expect(surface.restore).toHaveBeenCalled())
@@ -337,6 +384,17 @@ describe('Agent shared terminal view', () => {
       expect(writeAgentSession).toHaveBeenCalledOnce()
       expect(writeAgentSession).toHaveBeenCalledWith({
         input: '\u001b[<64;10;5M\u001b[<64;10;5M\u001b[<65;10;5M',
+        sessionId: 'agent-session-1'
+      })
+      await act(async () => {
+        attachment.onInput('just before switching')
+        view.unmount()
+        attachment.onInput('after unmount')
+        await vi.advanceTimersByTimeAsync(16)
+      })
+      expect(writeAgentSession).toHaveBeenCalledTimes(2)
+      expect(writeAgentSession).toHaveBeenLastCalledWith({
+        input: 'just before switching',
         sessionId: 'agent-session-1'
       })
     } finally {
@@ -367,11 +425,7 @@ describe('Agent shared terminal view', () => {
       }
     })
 
-    const view = render(
-      <TerminalSurfaceRegistryProvider registry={registry}>
-        <Harness session={createSession()} />
-      </TerminalSurfaceRegistryProvider>
-    )
+    const view = renderAgentView(registry)
     const viewport = view.container.firstElementChild as HTMLElement
 
     await waitFor(() => expect(attachTerminalView).toHaveBeenCalledOnce())
@@ -522,7 +576,7 @@ function AttachmentHarness() {
   const dimensionsRef = useRef(null)
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
   const workspaceKey = 'project-1\0main\0agent\0agent-1'
-  const { session } = useAgentSessionAttachment({
+  const { session, onTerminalMeasured, onStaleView } = useAgentSessionAttachment({
     activeAgent: {
       agentId: 'agent-1',
       name: 'Agent 1',
@@ -535,8 +589,7 @@ function AttachmentHarness() {
     currentWorkbench: workbench,
     currentWorkspace: workbench.project.workspaces[0]!,
     currentWorkspaceKey: workspaceKey,
-    dimensionsRef,
-    measuredTerminalKey: workspaceKey
+    dimensionsRef
   })
   useAgentTerminalView({
     dimensionsRef,
@@ -544,7 +597,8 @@ function AttachmentHarness() {
     session,
     terminalElementRef,
     workspaceKey,
-    onDimensionsChange: () => {}
+    onStaleView,
+    onDimensionsChange: onTerminalMeasured
   })
   return (
     <>

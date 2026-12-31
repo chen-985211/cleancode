@@ -53,14 +53,20 @@ export function WorkspaceArchiveMotion({
   )
 
   useLayoutEffect(() => {
-    const height = content.current?.offsetHeight ?? 0
     if (!present && root.current?.contains(document.activeElement)) {
-      root.current
-        .closest('.project-card')
-        ?.querySelector<HTMLButtonElement>('.project-card__select')
-        ?.focus()
+      const project = root.current.closest('.project-card')
+      const trigger =
+        project?.querySelector<HTMLButtonElement>('.project-card__select') ??
+        project
+          ?.closest('.project-sidebar__projects')
+          ?.querySelector<HTMLButtonElement>(
+            '.project-switch [data-current] .project-switch__button'
+          )
+      trigger?.focus()
     }
     const showRow = (visible: boolean): void => {
+      // Static rows use their natural height. Read geometry only once per transition.
+      let height: number | undefined
       controller.intentChanged(root.current, {
         visible,
         reducedMotion: reduced || !initialized.current,
@@ -70,11 +76,15 @@ export function WorkspaceArchiveMotion({
         present: (element, progress, state) => {
           const layout = Math.min(1, progress / 0.6)
           const surface = Math.max(0, (progress - 0.55) / 0.45)
-          element.style.setProperty('height', state === 'open' ? 'auto' : `${height * layout}px`)
+          if (state === 'open') element.style.setProperty('height', 'auto')
+          else {
+            height ??= content.current?.offsetHeight ?? 0
+            element.style.setProperty('height', `${height * layout}px`)
+          }
           element.style.setProperty('--workspace-archive-layout', `${layout}`)
           element.style.setProperty('--workspace-archive-presence', `${surface}`)
           element.style.setProperty('--workspace-archive-shift', `${-28 * (1 - surface)}px`)
-          onLayoutChange()
+          if (initialized.current) onLayoutChange()
         }
       })
     }

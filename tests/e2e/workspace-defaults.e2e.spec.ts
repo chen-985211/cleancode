@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Locator, Page } from 'playwright'
+import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import { BlockGraph } from '../../src/contexts/block-graph/domain/aggregates/BlockGraph'
 import { createBlockTemplate } from '../../src/contexts/block-graph/domain/services/BlockTemplateProjection'
 import { FileSystemBlockTemplateRepository } from '../../src/contexts/block-graph/infrastructure/filesystem/FileSystemBlockTemplateRepository'
@@ -92,6 +93,7 @@ describe('workspace default contents e2e', () => {
     page = await resources.electronApp.firstWindow()
     resources.page = page
     await page.waitForLoadState('domcontentloaded')
+    await selectProjectStyle(page, '树状')
     await expectDesktopRuntime(page)
     await page.getByRole('button', { name: '添加项目', exact: true }).click()
     await page

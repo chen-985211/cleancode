@@ -30,7 +30,8 @@
 - [开发协作规范](engineering/development.md)规定任务分级、开工、实施、验证和交付。
 - [架构文档](engineering/architecture.md)规定分层、依赖方向与协作方式。[上下文地图](engineering/context-map.md)列出当前上下文、数据归属与跨模块调用。
 - [技术栈说明](engineering/tech-stack.md)说明框架、运行环境、依赖、打包和发布。[日志与错误规范](engineering/logging.md)规定诊断、错误传递和脱敏。
-- [测试规范](testing/testing.md)规定测试分层与验证方法，包含[界面体验验收](testing/testing.md#界面体验验收)、[画布性能验证](testing/testing.md#画布性能验证)和[桌面设置回归](testing/testing.md#桌面设置回归)。
+- [用户体验验收规范](testing/ux-acceptance.md)规定如何按改动选择场景、衡量响应与流畅度、评估资源开销和处理性能退化。
+- [测试规范](testing/testing.md)规定测试分层与验证方法，包含[异步界面验证](testing/testing.md#界面体验验收)、[画布性能验证](testing/testing.md#画布性能验证)和[桌面设置回归](testing/testing.md#桌面设置回归)。
 - [E2E 稳定性改造手册](testing/e2e-stability.md)说明场景隔离、状态等待、故障诊断和清理。
 - [终端渲染排障指南](terminal/rendering.md)保留跨 Run、Platform 与界面层的测量方法和排障经验。终端会话、工作流和端口规则分别查阅下方 Run 专文。
 

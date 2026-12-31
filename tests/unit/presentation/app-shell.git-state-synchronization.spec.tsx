@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 
 import {
   createRuntimeApi,
   createWorkbenchSnapshot
 } from '../../fixtures/presentation/appShellFixtures'
+import { createDeferred } from '../../fixtures/deferred'
+import { useProjectGitStateSynchronization } from '../../../src/presentation/app-shell/context-adapters/project/useProjectGitStateSynchronization'
 import { AppShell } from '../../../src/presentation/app-shell/shell/AppShell'
 
 describe('app shell git state synchronization', () => {
@@ -19,6 +21,36 @@ describe('app shell git state synchronization', () => {
       configurable: true,
       value: undefined
     })
+  })
+
+  it('rechecks Git when switching workspaces inside a project and rejects the previous response', async () => {
+    const initial = createWorkbenchSnapshot('/alpha', 'alpha', { gitBranch: 'main' })
+    const next = createWorkbenchSnapshot('/alpha', 'alpha', {
+      workspaceId: 'feature',
+      gitBranch: 'feature'
+    })
+    const first = createDeferred<typeof initial>()
+    const second = createDeferred<typeof initial>()
+    const synchronizeProjectGitState = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+    Object.defineProperty(window, 'cleancode', {
+      configurable: true,
+      value: createRuntimeApi({ synchronizeProjectGitState })
+    })
+    const replaceWorkbench = vi.fn()
+    const { rerender } = renderHook(
+      (currentWorkbench) =>
+        useProjectGitStateSynchronization({ currentWorkbench, replaceWorkbench }),
+      { initialProps: initial }
+    )
+    rerender(next)
+    expect(synchronizeProjectGitState).toHaveBeenCalledTimes(2)
+    await act(async () => first.resolve(initial))
+    expect(replaceWorkbench).not.toHaveBeenCalled()
+    await act(async () => second.resolve(next))
+    expect(replaceWorkbench).toHaveBeenCalledExactlyOnceWith(next)
   })
 
   it('refreshes the default workspace branch without terminating terminals', async () => {

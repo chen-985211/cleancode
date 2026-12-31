@@ -1,0 +1,117 @@
+name: Terminal view comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      BASE: 9ec0a777eec58d0327f2d769cd1277f904edf1f2
+      CLEANCODE_E2E_PREBUILT: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned baseline independently of branch history
+        shell: bash
+        run: git fetch --no-tags --depth=1 origin "$BASE"
+      - uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+          version: 10.33.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Electron
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            if node node_modules/electron/install.js; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          exit 1
+      - name: Restore prepared Windows terminal
+        id: native
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@v5
+        with:
+          path: .cache/windows-node-pty-electron
+          key: windows-node-pty-electron-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'patches/**', 'electron-builder.yml', 'scripts/prepare-native-dependencies.mjs', 'scripts/prepare-packaging.mjs', 'scripts/verify-node-pty-native.mjs', 'scripts/windows-node-pty-native-artifact.mjs') }}
+      - if: runner.os == 'Windows' && steps.native.outputs.cache-hit == 'true'
+        run: pnpm native:artifact:restore
+      - if: runner.os == 'Windows' && steps.native.outputs.cache-hit != 'true'
+        run: pnpm prepare:native
+      - if: runner.os == 'Windows'
+        run: pnpm verify:native
+      - name: Build both revisions with the same runtime
+        id: build
+        shell: bash
+        run: |
+          # Match the runtime and PTY implementation. Each renderer must use its
+          # own locked xterm patch, including the revision before the image fix.
+          git diff --exit-code "$BASE" HEAD -- package.json pnpm-workspace.yaml .npmrc 'patches/node-pty*'
+          baseline="$RUNNER_TEMP/baseline"
+          if [ "$RUNNER_OS" = "Windows" ]; then baseline="$(cygpath -u "$RUNNER_TEMP")/baseline"; fi
+          mkdir "$baseline"
+          git archive "$BASE" | (cd "$baseline" && tar -xf -)
+          (
+            cd "$baseline"
+            pnpm install --frozen-lockfile --prefer-offline
+            node node_modules/electron/install.js
+            if [ "$RUNNER_OS" = "Windows" ]; then pnpm prepare:native; fi
+            pnpm exec electron-vite build
+          )
+          pnpm build
+      - name: Native pressure readings, retention and workspace handoff
+        shell: bash
+        run: |
+          pnpm exec vitest run --config vitest.unit.config.ts \
+            tests/unit/platform/memory-pressure.spec.ts \
+            tests/unit/platform/window-memory-pressure.spec.ts \
+            tests/unit/presentation/use-branch-workspace-actions.selection.spec.tsx \
+            tests/unit/presentation/workspace-terminal-handoff.spec.tsx \
+            tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts \
+            tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts \
+            tests/unit/contexts/run/run.terminal-renderer-controller.spec.ts \
+            tests/unit/contexts/run/run.terminal-surface-registry.presentation.spec.ts \
+            tests/unit/contexts/run/run.terminal-runtime-viewport.interaction.presentation.spec.tsx \
+            tests/unit/contexts/run/run.terminal-runtime-viewport.daily-interactions.presentation.spec.tsx \
+            tests/unit/contexts/run/run.terminal-xterm-workload-target.presentation.spec.ts
+          pnpm exec vitest run --environment node tests/contract/platform/memory-pressure-preload.spec.ts
+      - name: Verify eviction, session identity and input in Electron
+        shell: bash
+        run: |
+          display=()
+          if [ "$RUNNER_OS" = "Linux" ]; then display=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          runs=1
+          if [ "$RUNNER_OS" = "Windows" ]; then runs=2; fi
+          for ((i=1; i<=runs; i++)); do
+            "${display[@]}" pnpm test:e2e tests/e2e/project-sidebar.e2e.spec.ts -t "keeps ten live views" --retry=0
+          done
+      - name: Measure paired project rotations with real PTYs
+        # Run this independent scenario even if the forced-eviction check failed.
+        # A failed assertion still fails the job.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          display=()
+          if [ "$RUNNER_OS" = "Linux" ]; then display=(xvfb-run -a -s "-screen 0 1920x1080x24"); fi
+          "${display[@]}" pnpm exec vitest run --config validation/terminal-views/measure.config.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal-views-${{ runner.os }}
+          path: test-results/terminal-view-metrics/
+          if-no-files-found: warn
+          retention-days: 14

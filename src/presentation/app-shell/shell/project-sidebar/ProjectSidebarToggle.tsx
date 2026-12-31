@@ -1,4 +1,5 @@
-import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple'
+import PanelLeftIcon from '@hugeicons/core-free-icons/PanelLeftIcon'
+import { HugeiconsIcon } from '@hugeicons/react'
 import type { Ref } from 'react'
 
 import { useI18n } from '../../../i18n/useI18n'
@@ -48,7 +49,13 @@ export function ProjectSidebarToggle({
           aria-label={t(isCollapsed ? 'sidebar.expand' : 'sidebar.collapse')}
           onClick={onToggle}
         >
-          <SidebarSimpleIcon size={16} weight="bold" aria-hidden="true" />
+          <HugeiconsIcon
+            icon={PanelLeftIcon}
+            size={16}
+            absoluteStrokeWidth
+            strokeWidth={1.25}
+            aria-hidden="true"
+          />
         </button>
       </TooltipLabel>
     </nav>

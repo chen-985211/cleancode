@@ -86,6 +86,7 @@ export function WorkbenchCanvas({
   currentWorkspace,
   notifications = ignoreAppNotifications,
   nodeStore,
+  initialNodes,
   nodeTypes,
   canvasSizeRef,
   canvasLeftInset = 0,
@@ -150,7 +151,7 @@ export function WorkbenchCanvas({
 }: WorkbenchCanvasProps) {
   const { t } = useI18n()
   const graph = currentWorkbench?.graph ?? null
-  const nodes = useWorkbenchNodes(nodeStore)
+  const nodes = useWorkbenchNodes(nodeStore, initialNodes)
   useTerminalObjectMotionWorkload(nodes, terminalZoomRasterCoordinator)
   const [navigationLayer, setNavigationLayer] = useState<HTMLDivElement | null>(null)
   const minimapNodes = useMemo(() => filterMinimapNodes(nodes), [nodes])

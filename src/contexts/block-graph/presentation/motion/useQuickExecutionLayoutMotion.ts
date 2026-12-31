@@ -33,14 +33,14 @@ export function useQuickExecutionLayoutMotion(
     const previous = entriesRef.current
     const next = new Map<HTMLElement, EntryPresentation>()
     root.style.removeProperty('min-width')
-    const bounds = root.getBoundingClientRect()
+    const elements = root.querySelectorAll<HTMLElement>(
+      '[data-quick-execution-slots="dock"] [data-quick-execution-slot]'
+    )
+    const bounds = elements.length ? root.getBoundingClientRect() : { right: 0, width: 0 }
     const right = bounds.right
     naturalWidthRef.current = bounds.width
     const animate = enabled && !reducedMotion && scopeRef.current === scope
     scopeRef.current = scope
-    const elements = root.querySelectorAll<HTMLElement>(
-      '[data-quick-execution-slots="dock"] [data-quick-execution-slot]'
-    )
     for (const element of elements) {
       const old = previous.get(element)
       const layoutX = element.getBoundingClientRect().left - right - (old?.axis.value ?? 0)

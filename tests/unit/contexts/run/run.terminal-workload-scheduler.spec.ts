@@ -1,7 +1,5 @@
 import {
-  measureTerminalOutput,
   TerminalWorkloadScheduler,
-  takeTerminalOutputBatch,
   type TerminalWorkloadSchedulerHost,
   type TerminalWorkloadTarget
 } from '../../../../src/contexts/run/presentation/terminal-surface/terminalWorkloadScheduler'
@@ -78,6 +76,7 @@ describe('terminal output scheduler', () => {
     await host.flushIdle({ didTimeout: false, timeRemaining: () => 0 })
     expect(host.drainOrder).toEqual([])
 
+    host.advanceNow(250)
     await host.flushIdle({ didTimeout: true, timeRemaining: () => 0 })
     expect(host.drainOrder).toEqual(['visible'])
 
@@ -244,6 +243,80 @@ describe('terminal output scheduler', () => {
     await host.flushIdle({ didTimeout: false, timeRemaining: () => 8 })
 
     expect(host.drainOrder).toEqual(['initialize:hidden'])
+  })
+
+  it('advances only the bounded output blocking a returning viewport, even during a sidebar slide', async () => {
+    const host = createHost()
+    const scheduler = new TerminalWorkloadScheduler({ host })
+    const visible = createTarget('returning', 'hidden', undefined, host.drainOrder)
+    const ordinary = createTarget('ordinary', 'visible', undefined, host.drainOrder)
+    const focused = createTarget('focused', 'focused', undefined, host.drainOrder)
+    let waiting = true
+    scheduler.register(ordinary.target)
+    scheduler.register(focused.target)
+    scheduler.register({ ...visible.target, blocksFirstPaint: () => waiting })
+    scheduler.beginInteraction('sidebar')
+    ordinary.enqueue()
+    visible.enqueue(2)
+    expect(host.idleTimeouts()).toEqual([250])
+    visible.setPriority('visible')
+    expect(host.idleTimeouts()).toEqual([8])
+    const timeout = { didTimeout: true, timeRemaining: () => 0 }
+    scheduler.beginInteraction('canvas')
+    await host.flushIdle(timeout)
+    scheduler.endInteraction('canvas')
+    visible.emitInput()
+    await host.flushIdle(timeout)
+    expect(host.drainOrder).toEqual([])
+    focused.enqueue()
+    await host.flushIdle(timeout)
+    await host.flushFrame(9)
+    expect(host.drainOrder).toEqual(['focused'])
+    await host.flushIdle(timeout)
+    expect(host.drainOrder).toEqual(['focused', 'returning'])
+    expect(visible.requestedBatchBytes).toEqual([2048])
+    waiting = false
+    await host.flushIdle(timeout)
+    expect(host.drainOrder).toEqual(['focused', 'returning'])
+    scheduler.dispose()
+  })
+
+  it('keeps oversized output outside the early first-paint turn', () => {
+    const host = createHost()
+    const scheduler = new TerminalWorkloadScheduler({ host })
+    const big = createTarget('big', 'visible', { bytesWritten: 2049, durationMs: 2 })
+    scheduler.register({ ...big.target, blocksFirstPaint: () => true })
+    big.enqueue()
+    expect(host.idleTimeouts()).toEqual([250])
+    scheduler.dispose()
+  })
+
+  it('gives a foreground first frame an early turn without stealing time from direct input', async () => {
+    const host = createHost()
+    const scheduler = new TerminalWorkloadScheduler({ host })
+    const returning = createTarget('returning', 'hidden', undefined, host.drainOrder)
+    scheduler.register(returning.target)
+    returning.enqueueInitialization()
+    expect(host.idleTimeouts()).toEqual([250])
+    returning.setPriority('visible')
+    expect(host.idleTimeouts()).toEqual([8])
+    host.advanceNow(3)
+    returning.setPriority('focused')
+    expect(host.idleTimeouts()).toEqual([5])
+    scheduler.beginInteraction('canvas')
+    expect(host.idleTimeouts()).toEqual([])
+    scheduler.endInteraction('canvas')
+    returning.emitInput()
+    expect(host.idleTimeouts()).toEqual([])
+    await host.flushFrame(8)
+    const background = createTarget('background', 'hidden', undefined, host.drainOrder)
+    scheduler.register(background.target)
+    background.enqueue(1)
+    await host.flushIdle({ didTimeout: true, timeRemaining: () => 0 })
+    expect(host.drainOrder).toEqual(['initialize:returning'])
+    await host.flushIdle({ didTimeout: false, timeRemaining: () => 8 })
+    expect(host.drainOrder.at(-1)).toBe('background')
+    scheduler.dispose()
   })
 
   it('stages bulk renderer initialization one visible-first task per idle slice', async () => {
@@ -477,55 +550,6 @@ describe('terminal output scheduler', () => {
 
     expect(host.pendingFrames()).toBe(0)
     expect(host.pendingIdleCallbacks()).toBe(0)
-  })
-})
-
-describe('terminal output batching', () => {
-  it('coalesces complete adjacent fragments without changing ANSI or Unicode content', () => {
-    const outputs = [
-      { sequence: 1, data: '\u001b[31m' },
-      { sequence: 2, data: '你' },
-      { sequence: 3, data: '\ud83d' },
-      { sequence: 4, data: '\ude80\u001b[0m' }
-    ].map(measureTerminalOutput)
-
-    expect(takeTerminalOutputBatch(outputs, Number.POSITIVE_INFINITY)).toEqual({
-      byteLength: new TextEncoder().encode('\u001b[31m你🚀\u001b[0m').byteLength,
-      consumedCount: 4,
-      data: '\u001b[31m你🚀\u001b[0m',
-      sequence: 4
-    })
-  })
-
-  it('never splits one source fragment when the adaptive byte budget is smaller', () => {
-    expect(
-      takeTerminalOutputBatch(
-        [
-          { sequence: 4, data: 'complete-fragment' },
-          { sequence: 5, data: 'next' }
-        ].map(measureTerminalOutput),
-        4
-      )
-    ).toEqual({
-      byteLength: 17,
-      consumedCount: 1,
-      data: 'complete-fragment',
-      sequence: 4
-    })
-  })
-
-  it('reuses the conservative byte length measured when each source fragment entered the queue', () => {
-    const first = measureTerminalOutput({ sequence: 1, data: '\ud83d' })
-    const second = measureTerminalOutput({ sequence: 2, data: '\ude80' })
-
-    expect(first.byteLength).toBe(3)
-    expect(second.byteLength).toBe(3)
-    expect(takeTerminalOutputBatch([first, second], 5)).toEqual({
-      byteLength: 3,
-      consumedCount: 1,
-      data: '\ud83d',
-      sequence: 1
-    })
   })
 })
 

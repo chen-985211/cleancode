@@ -1,10 +1,47 @@
 import { act, renderHook } from '@testing-library/react'
-import type { AnimationEvent } from 'react'
+import { useLayoutEffect, type AnimationEvent } from 'react'
 
 import type { WorkbenchObjectMotion } from '../../../src/presentation/app-shell/types/workbenchObjectMotion'
 import { useWorkbenchObjectMotionPresentation } from '../../../src/presentation/app-shell/workbench/nodes/useWorkbenchObjectMotionPresentation'
 
 describe('workbench object motion presentation', () => {
+  it('commits the new phase directly when interrupted, including drag cancellation', () => {
+    const committed: Array<WorkbenchObjectMotion['kind'] | undefined> = []
+    const initialProps: { motion?: WorkbenchObjectMotion; suspended?: boolean } = {}
+    const { rerender } = renderHook(
+      ({ motion, suspended }: typeof initialProps) => {
+        const { kind } = useWorkbenchObjectMotionPresentation(motion, undefined, suspended)
+        useLayoutEffect(() => {
+          committed.push(kind)
+        })
+      },
+      { initialProps }
+    )
+
+    rerender({ motion: createMotion('group-expand') })
+    rerender({ motion: { ...createMotion('group-collapse'), id: 'reverse' } })
+    rerender({ suspended: true })
+
+    expect(committed).toEqual([undefined, 'group-expand', 'group-collapse', undefined])
+  })
+
+  it('attaches a static workspace surface without another render and animates it on demand', () => {
+    const render = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ motion }: { motion?: WorkbenchObjectMotion }) => {
+        render()
+        return useWorkbenchObjectMotionPresentation(motion)
+      },
+      { initialProps: {} as { motion?: WorkbenchObjectMotion } }
+    )
+    const element = document.createElement('div')
+    act(() => result.current.surfaceRef(element))
+    expect(render).toHaveBeenCalledTimes(1)
+    rerender({ motion: createMotion('delete', { x: 0, y: 0 }, { from: 1, to: 0 }) })
+    expect(result.current.kind).toBe('delete')
+    expect(element.style.getPropertyValue('--workbench-object-motion-scale')).toBe('1')
+  })
+
   it('keeps a creation presentation alive when graph projection data refreshes mid-animation', () => {
     const initialProps: { readonly motion?: WorkbenchObjectMotion } = {
       motion: createMotion('create')

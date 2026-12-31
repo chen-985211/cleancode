@@ -1,3 +1,4 @@
+import { createAgentError } from '../../../application/errors/AgentErrors'
 import type {
   AgentCapabilityInjector,
   AgentFreshSessionStrategy,
@@ -26,9 +27,7 @@ interface TerminalCliAgentProviderConfig {
   readonly launch: AgentProviderLaunchConfiguration
   readonly providerId: string
   readonly requiredExecutables?: readonly string[]
-  readonly session?: Omit<DeclarativeTerminalCliSession, 'freshSession'> & {
-    readonly freshSession?: AgentFreshSessionStrategy
-  }
+  readonly session?: DeclarativeTerminalCliSession
   readonly telemetry?: AgentTelemetryContribution
 }
 
@@ -39,6 +38,13 @@ export const baselineTerminalCliCapabilities = {
   resume: false,
   sessionIdentityCapture: false,
   sessionRefCodec: false
+} as const
+
+export const resumableTerminalCliCapabilities = {
+  ...baselineTerminalCliCapabilities,
+  resume: true,
+  sessionIdentityCapture: true,
+  sessionRefCodec: true
 } as const
 
 export abstract class TerminalCliAgentProviderContribution implements AgentProviderContribution {
@@ -71,12 +77,27 @@ export abstract class TerminalCliAgentProviderContribution implements AgentProvi
       })
     this.launcher = {
       createLaunchPlan: async (launchCommand) => {
+        const profile = launchCommand.launchProfile ?? {
+          executable: command,
+          arguments: config.launch.defaultArguments,
+          environment: config.launch.defaultEnvironment
+        }
+        if (config.session?.conflictsWithSession?.(profile.arguments)) {
+          throw createAgentError(
+            'AGENT_PROVIDER_ARGUMENTS_INVALID',
+            'Provider launch arguments conflict with managed session selection.',
+            { providerId: config.providerId }
+          )
+        }
         const session = launchCommand.providerSessionRef
           ? {
               args: this.resume?.createResumeArgs(launchCommand.providerSessionRef) ?? [],
               sessionRef: undefined
             }
-          : (this.freshSession?.createFreshSession() ?? {
+          : ((await this.freshSession?.createFreshSession(
+              profile,
+              launchCommand.workspaceDirectory
+            )) ?? {
               args: [],
               sessionRef: undefined
             })
@@ -92,7 +113,7 @@ export abstract class TerminalCliAgentProviderContribution implements AgentProvi
 
         return {
           args: [
-            ...(launchCommand.launchProfile?.arguments ?? config.launch.defaultArguments),
+            ...profile.arguments,
             ...session.args,
             ...capability.args,
             ...(telemetry?.args ?? [])
@@ -101,11 +122,11 @@ export abstract class TerminalCliAgentProviderContribution implements AgentProvi
             ELECTRON_RUN_AS_NODE: '1',
             PROMPT_EOL_MARK: '',
             ...createAgentProviderLoopbackEnvironment(),
-            ...(launchCommand.launchProfile?.environment ?? config.launch.defaultEnvironment),
+            ...profile.environment,
             ...capability.env,
             ...telemetry?.env
           },
-          executable: launchCommand.launchProfile?.executable ?? command,
+          executable: profile.executable,
           ...(session.sessionRef ? { providerSessionRefOnStarted: session.sessionRef } : {})
         }
       }

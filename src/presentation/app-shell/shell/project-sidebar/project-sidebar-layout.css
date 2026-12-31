@@ -1,4 +1,17 @@
+.project-sidebar-column,
+.sidebar-popover {
+  font-family:
+    var(--cc-interface-font, system-ui), 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC',
+    'WenQuanYi Micro Hei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+}
+
 .project-sidebar-column {
+  --cc-sidebar-action-hover: color-mix(in srgb, var(--cc-foreground) 10%, transparent);
+  --cc-sidebar-foreground: var(--cc-muted-strong);
+  --cc-sidebar-selection-foreground: var(--cc-foreground);
   position: absolute;
   top: 0;
   bottom: 0;
@@ -18,6 +31,7 @@
   flex: none;
   align-items: center;
   margin-bottom: calc(-1 * var(--cc-shell-control-inset));
+  padding-left: 4.5px;
   gap: 8px;
 }
 
@@ -51,4 +65,11 @@
 
 .app-shell--sidebar-collapsed .canvas-minimap-panel {
   margin-top: calc(var(--cc-titlebar-height) + 12px);
+}
+
+:root[data-theme='dark'] .branch-selector-popover {
+  --cc-sidebar-selection: var(--cc-sidebar-hover);
+  --cc-sidebar-selection-hover: var(--cc-sidebar-hover);
+  --cc-sidebar-foreground: var(--cc-muted-strong);
+  --cc-sidebar-selection-foreground: var(--cc-foreground);
 }

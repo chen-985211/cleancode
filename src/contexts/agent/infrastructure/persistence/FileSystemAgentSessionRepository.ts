@@ -1,12 +1,17 @@
 import { createAgentError } from '../../application/errors/AgentErrors'
 import { randomUUID } from 'node:crypto'
-import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 import type { AgentSessionRepository } from '../../application/ports/AgentSessionRepository'
 import type { AgentCreationRepository } from '../../application/ports/AgentCreationRepository'
-import { toWorkspaceAgentSnapshot } from '../../application/dto/WorkspaceAgentSnapshot'
+import {
+  toWorkspaceAgentSnapshot,
+  type AgentNavigationEntry,
+  type AgentNavigationScope
+} from '../../application/dto/WorkspaceAgentSnapshot'
+import type { AgentNavigationReader } from '../../application/ports/AgentNavigationReader'
 
 import type {
   AgentWorkspaceInitializer,
@@ -18,6 +23,13 @@ import {
   type PersistedAgentSessionSnapshot
 } from '../../domain/aggregates/AgentSession'
 import type { AgentConversationScope } from '../../domain/value-objects/AgentConversationScope'
+
+import { conversationTitle } from '../../domain/value-objects/ConversationTitle'
+import {
+  sameProviderSession,
+  type ProviderSessionRef
+} from '../../domain/value-objects/ProviderSessionRef'
+import { withWindowsFileLockRetry } from './withWindowsFileLockRetry'
 
 interface AgentWorkspaceSnapshot {
   readonly creations?: readonly {
@@ -35,9 +47,14 @@ interface AgentSessionStore {
 }
 
 export class FileSystemAgentSessionRepository
-  implements AgentSessionRepository, AgentWorkspaceInitializer, AgentCreationRepository
+  implements
+    AgentSessionRepository,
+    AgentWorkspaceInitializer,
+    AgentCreationRepository,
+    AgentNavigationReader
 {
   private saveQueue = Promise.resolve()
+  private currentRead?: { stamp: string; result: Promise<AgentSessionStore> }
   private readonly registeredProviderIds: ReadonlySet<string>
 
   constructor(
@@ -48,11 +65,8 @@ export class FileSystemAgentSessionRepository
   }
 
   async find(scope: AgentConversationScope): Promise<AgentSession | null> {
-    const target = scope.toSnapshot()
-    const agents = await this.findWorkspace(target.projectId, target.workspaceId)
-    const agent = agents?.find((candidate) => candidate.id === target.agentId)
-
-    return agent ? AgentSession.fromSnapshot(agent.toSnapshot(), scope) : null
+    const { projectId, workspaceId, agentId } = scope.toSnapshot()
+    return this.readAgent(projectId, workspaceId, agentId, scope)
   }
 
   async findAgent(
@@ -60,8 +74,20 @@ export class FileSystemAgentSessionRepository
     workspaceId: string,
     agentId: string
   ): Promise<AgentSession | null> {
-    const agents = await this.findWorkspace(projectId, workspaceId)
-    return agents?.find((candidate) => candidate.id === agentId) ?? null
+    return this.readAgent(projectId, workspaceId, agentId)
+  }
+
+  private async readAgent(
+    projectId: string,
+    workspaceId: string,
+    agentId: string,
+    scope?: AgentConversationScope
+  ): Promise<AgentSession | null> {
+    const workspace = findWorkspace((await this.readStore()).workspaces, projectId, workspaceId)
+    const agent = workspace?.agents.find((candidate) => candidate.agentId === agentId)
+    return agent && this.registeredProviderIds.has(agent.providerId)
+      ? AgentSession.fromSnapshot(agent, scope)
+      : null
   }
 
   async findWorkspace(
@@ -72,6 +98,34 @@ export class FileSystemAgentSessionRepository
     const workspace = findWorkspace(store.workspaces, projectId, workspaceId)
 
     return workspace ? this.hydrateRegistered(workspace.agents) : null
+  }
+
+  async readNavigation(
+    scopes: readonly AgentNavigationScope[]
+  ): Promise<readonly AgentNavigationEntry[]> {
+    const requested = new Map<string, Set<string>>()
+    for (const { projectId, workspaceId } of scopes) {
+      const workspaces = requested.get(projectId) ?? new Set<string>()
+      workspaces.add(workspaceId)
+      requested.set(projectId, workspaces)
+    }
+    const entries: AgentNavigationEntry[] = []
+    for (const { projectId, workspaceId, agents } of (await this.readStore()).workspaces) {
+      if (!requested.get(projectId)?.has(workspaceId)) continue
+      for (const { agentId, name, providerId, conversationTitle } of agents) {
+        if (this.registeredProviderIds.has(providerId)) {
+          entries.push({
+            projectId,
+            workspaceId,
+            agentId,
+            name,
+            providerId,
+            ...(conversationTitle ? { conversationTitle } : {})
+          })
+        }
+      }
+    }
+    return entries
   }
 
   async findCreation(projectId: string, workspaceId: string, operationId: string) {
@@ -102,12 +156,26 @@ export class FileSystemAgentSessionRepository
         }
         creations.push({
           operationId: creationOperationId,
-          agent: { ...snapshot, providerSessionRef: null, executionDirectory: undefined }
+          agent: {
+            ...snapshot,
+            providerSessionRef: null,
+            conversationTitle: undefined,
+            executionDirectory: undefined
+          }
         })
       }
+      // A rename or move can have read the Agent before its title arrived.
+      // Only the dedicated update owns subsequent titles for the same binding.
+      const prior = existing?.agents.find((agent) => agent.agentId === snapshot.agentId)
+      const next =
+        prior?.conversationTitle &&
+        prior.providerId === snapshot.providerId &&
+        sameProviderSession(prior.providerSessionRef, snapshot.providerSessionRef)
+          ? { ...snapshot, conversationTitle: prior.conversationTitle }
+          : snapshot
       return replaceWorkspace(workspaces, {
         creations,
-        agents: replaceAgentSnapshot(existing?.agents ?? [], snapshot),
+        agents: replaceAgentSnapshot(existing?.agents ?? [], next),
         projectId: snapshot.projectId,
         workspaceId: snapshot.workspaceId
       })
@@ -146,6 +214,32 @@ export class FileSystemAgentSessionRepository
     return this.hydrateRegistered(resolvedSnapshots)
   }
 
+  async saveConversationTitle(
+    scope: AgentConversationScope,
+    expected: ProviderSessionRef,
+    title: string
+  ): Promise<void> {
+    const { projectId, workspaceId, agentId } = scope.toSnapshot()
+    await this.update((workspaces) => {
+      const workspace = findWorkspace(workspaces, projectId, workspaceId)
+      const current = workspace?.agents.find((agent) => agent.agentId === agentId)
+      if (
+        !workspace ||
+        !current ||
+        current.providerId !== expected.providerId ||
+        !sameProviderSession(current.providerSessionRef, expected) ||
+        current.conversationTitle === title
+      )
+        return workspaces
+      const agent = AgentSession.fromSnapshot(current)
+      agent.setConversationTitle(title)
+      return replaceWorkspace(workspaces, {
+        ...workspace,
+        agents: replaceAgentSnapshot(workspace.agents, agent.toSnapshot())
+      })
+    })
+  }
+
   async delete(scope: AgentConversationScope): Promise<void> {
     const target = scope.toSnapshot()
     await this.update((workspaces) => {
@@ -159,6 +253,7 @@ export class FileSystemAgentSessionRepository
         agents: replaceAgentSnapshot(workspace.agents, {
           ...agent,
           providerSessionRef: null,
+          conversationTitle: undefined,
           executionDirectory: undefined
         })
       })
@@ -191,17 +286,45 @@ export class FileSystemAgentSessionRepository
     const update = this.saveQueue
       .catch(() => undefined)
       .then(async () => {
-        const store = await this.readStore()
-        await this.writeStore({ version: 7, workspaces: updateWorkspaces(store.workspaces) })
+        // Mutations always start from disk and never edit a shared read snapshot.
+        const store = await this.loadStore()
+        const workspaces = updateWorkspaces(store.workspaces)
+        if (workspaces === store.workspaces) return
+        await this.writeStore({ version: 7, workspaces })
+        this.currentRead = undefined
       })
 
     this.saveQueue = update
     await update
   }
 
+  // The sidebar, workspace restore and individual attaches can all need the
+  // same file. Share only the latest validated snapshot and hydrate fresh Agents.
   private async readStore(): Promise<AgentSessionStore> {
+    let file
     try {
-      const parsed = JSON.parse(await readFile(this.filePath, 'utf8')) as Partial<
+      file = await withWindowsFileLockRetry(() => stat(this.filePath, { bigint: true }))
+    } catch (error) {
+      this.currentRead = undefined
+      if (isMissingFileError(error)) return { version: 7, workspaces: [] }
+      throw error
+    }
+    const stamp = [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs].join(':')
+    if (this.currentRead?.stamp === stamp) return this.currentRead.result
+    const result = this.loadStore()
+    this.currentRead = { stamp, result }
+    try {
+      return await result
+    } catch (error) {
+      if (this.currentRead?.result === result) this.currentRead = undefined
+      throw error
+    }
+  }
+
+  private async loadStore(): Promise<AgentSessionStore> {
+    try {
+      const contents = await withWindowsFileLockRetry(() => readFile(this.filePath, 'utf8'))
+      const parsed = JSON.parse(contents) as Partial<
         Omit<AgentSessionStore, 'version'> & { readonly version: 5 | 6 | 7 }
       >
 
@@ -255,6 +378,9 @@ export class FileSystemAgentSessionRepository
     this.providers.require(snapshot.providerId)
     return {
       ...snapshot,
+      conversationTitle: snapshot.providerSessionRef
+        ? conversationTitle(snapshot.conversationTitle)
+        : undefined,
       providerSessionRef: snapshot.providerSessionRef
         ? this.providers
             .parseSessionRef(snapshot.providerId, snapshot.providerSessionRef)
@@ -324,7 +450,7 @@ async function writeFileAtomically(filePath: string, contents: string): Promise<
     await temporaryFile.sync()
     await temporaryFile.close()
     temporaryFile = null
-    await rename(temporaryPath, filePath)
+    await withWindowsFileLockRetry(() => rename(temporaryPath, filePath))
   } catch (error) {
     await temporaryFile?.close().catch(() => undefined)
     await unlink(temporaryPath).catch(() => undefined)

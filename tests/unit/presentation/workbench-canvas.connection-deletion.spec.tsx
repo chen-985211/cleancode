@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type { Edge, ReactFlowProps } from '@xyflow/react'
 import type * as ReactFlowModule from '@xyflow/react'
 import type { MouseEvent, ReactNode } from 'react'
@@ -8,6 +8,7 @@ import { inactiveTerminalWorkflowController } from '../../../src/presentation/ap
 import { createTerminalWorkflowEdges } from '../../../src/presentation/app-shell/projections/terminalWorkflowEdges'
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import { WorkbenchCanvas } from '../../../src/presentation/app-shell/workbench/WorkbenchCanvas'
+import { useCanvasConnectionInteraction } from '../../../src/presentation/app-shell/workbench/useCanvasConnectionInteraction'
 import { createWorkbenchNodeStore } from '../../../src/presentation/app-shell/workbench/nodes/workbenchNodeStore'
 import type { WorkbenchCanvasProps } from '../../../src/presentation/app-shell/workbench/workbenchCanvasProps'
 import { createWorkbenchSnapshot } from '../../fixtures/presentation/appShellFixtures'
@@ -77,6 +78,29 @@ describe('canvas connection deletion', () => {
       expect(props.terminalWorkflow!.deleteEdges).not.toHaveBeenCalled()
     }
   )
+
+  it('does not restart a canvas render to clear an already empty connection selection', () => {
+    const graph = createProps().currentWorkbench!.graph
+    const renderCanvas = vi.fn()
+    const { rerender } = renderHook(
+      (workspaceId: string) => {
+        renderCanvas(workspaceId)
+        return useCanvasConnectionInteraction({
+          edges: [],
+          graph: { ...graph, workspaceId },
+          editingTerminalGroupId: null,
+          isBlocked: false,
+          onBeforeOpen: vi.fn(),
+          onDeleteEdges: vi.fn(),
+          onNodeClick: vi.fn()
+        })
+      },
+      { initialProps: 'main' }
+    )
+    rerender('other')
+    rerender('main')
+    expect(renderCanvas.mock.calls.flat()).toEqual(['main', 'other', 'main'])
+  })
 
   it('clears stale selection across workspaces even when connection IDs are reused', () => {
     const props = createProps()

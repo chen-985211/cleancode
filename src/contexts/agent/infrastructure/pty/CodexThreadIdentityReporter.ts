@@ -21,6 +21,7 @@ export class CodexThreadIdentityReporter {
   private constructor(
     private readonly server: Server,
     private readonly onThreadIdentified: (threadId: string) => void,
+    private readonly onThreadTitle: ((threadId: string, title: string) => void) | undefined,
     private readonly onTurnCompleted: () => void,
     private readonly onExecutionDirectoryChanged:
       ((directory: string, isCurrent?: () => boolean) => Promise<boolean>) | undefined,
@@ -35,6 +36,7 @@ export class CodexThreadIdentityReporter {
       isCurrent?: () => boolean
     ) => Promise<boolean>
     readonly onThreadIdentified: (threadId: string) => void
+    readonly onThreadTitle?: (threadId: string, title: string) => void
     readonly onTurnCompleted?: () => void
     readonly resolveThreadIdPrefix?: CodexThreadIdPrefixResolver
   }): Promise<CodexThreadIdentityReporter> {
@@ -80,6 +82,7 @@ export class CodexThreadIdentityReporter {
     reporter = new CodexThreadIdentityReporter(
       server,
       input.onThreadIdentified,
+      input.onThreadTitle,
       input.onTurnCompleted ?? (() => undefined),
       input.onExecutionDirectoryChanged,
       input.resolveThreadIdPrefix ?? (async () => null),
@@ -110,11 +113,13 @@ export class CodexThreadIdentityReporter {
           return
         }
         this.emitThreadId(threadId)
+        if (identity.title) this.onThreadTitle?.(threadId, identity.title)
       })
       .catch(() => undefined)
   }
 
   async close(): Promise<void> {
+    this.titleGeneration += 1
     await new Promise<void>((resolveClosed) => this.server.close(() => resolveClosed()))
   }
 
@@ -189,7 +194,7 @@ function readCodexThreadId(notification: CodexNotification | null): string | nul
 
 function parseCodexTerminalTitle(
   title: string
-): { readonly prefix: string; readonly threadId: string | null } | null {
+): { readonly prefix: string; readonly threadId: string | null; readonly title?: string } | null {
   if (isCodexThreadUuid(title)) {
     return { prefix: title.slice(0, 29), threadId: title }
   }
@@ -202,6 +207,7 @@ function parseCodexTerminalTitle(
   const prefix = match[2]!
   return {
     prefix,
+    title: isCodexThreadUuid(threadTitle) ? undefined : threadTitle,
     threadId: isCodexThreadUuid(threadTitle) && threadTitle.startsWith(prefix) ? threadTitle : null
   }
 }

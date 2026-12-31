@@ -1,5 +1,7 @@
 import type { TerminalOutputEvent } from '../../application/ports/TerminalProcessPort'
 import type { TerminalRunScope } from '../../domain/value-objects/TerminalRunScope'
+import { isSameRunIdentity } from './terminalSessionRuntime'
+import { findTerminalStateKeyBySession } from './terminalSessionStateSelectors'
 import { appendTerminalOutputTail } from './terminalOutputTail'
 import type { TerminalViewState } from './TerminalPresentationTypes'
 
@@ -11,26 +13,22 @@ export interface TerminalInputBuffer {
 
 export function appendTerminalOutput(
   states: Record<string, TerminalViewState>,
-  event: TerminalOutputEvent
+  event: TerminalOutputEvent,
+  key = findTerminalStateKeyBySession(states, event.sessionId)
 ): Record<string, TerminalViewState> {
-  let nextStates: Record<string, TerminalViewState> | null = null
-
-  for (const [blockId, state] of Object.entries(states)) {
-    if (
-      state.sessionId !== event.sessionId ||
-      state.runIdentity?.runId !== event.scope.runId ||
-      state.runIdentity.generation !== event.scope.generation
-    ) {
-      continue
-    }
-    nextStates ??= { ...states }
-    nextStates[blockId] = {
-      ...state,
-      output: appendTerminalOutputTail(state.output, event.data)
-    }
+  if (!key || event.scope.owner?.kind === 'agent') return states
+  const state = states[key]
+  if (
+    !state?.runIdentity ||
+    state.sessionId !== event.sessionId ||
+    !isSameRunIdentity(state.runIdentity, event.scope)
+  ) {
+    return states
   }
-
-  return nextStates ?? states
+  return {
+    ...states,
+    [key]: { ...state, output: appendTerminalOutputTail(state.output, event.data) }
+  }
 }
 
 export function bufferTerminalStartupOutput(

@@ -3,7 +3,11 @@ import { createAgentError } from '../errors/AgentErrors'
 import type { AgentSessionRepository } from '../ports/AgentSessionRepository'
 import type { AgentProviderRegistryPort } from '../ports/AgentProviderRegistryPort'
 import { AgentSession } from '../../domain/aggregates/AgentSession'
-import type { ProviderSessionRefSnapshot } from '../../domain/value-objects/ProviderSessionRef'
+import { conversationTitle } from '../../domain/value-objects/ConversationTitle'
+import {
+  sameProviderSession,
+  type ProviderSessionRefSnapshot
+} from '../../domain/value-objects/ProviderSessionRef'
 import { transitionAgentRuntime, type ManagedAgentSession } from './AgentSessionRuntimeState'
 
 export class AgentProviderSessionPersistenceCoordinator {
@@ -35,10 +39,15 @@ export class AgentProviderSessionPersistenceCoordinator {
     const identity = bindingIdentity(sessionRef?.toSnapshot() ?? null, executionDirectory)
     if (lane.latestIdentity === identity) return
 
+    const changed = !sameProviderSession(lane.latestSessionRef, sessionRef)
+    if (changed) lane.hasProviderTitle = false
     lane.latestIdentity = identity
     lane.latestSessionRef = sessionRef?.toSnapshot() ?? null
     const sequence = ++lane.latestSequence
-    transitionAgentRuntime(session, { binding: 'persisting' })
+    transitionAgentRuntime(session, {
+      binding: 'persisting',
+      conversationTitle: changed ? null : undefined
+    })
 
     const persistence = lane.tail
       .then(async () => {
@@ -69,9 +78,57 @@ export class AgentProviderSessionPersistenceCoordinator {
     void persistence.finally(() => this.pending.delete(persistence))
   }
 
+  recordTitle(
+    session: ManagedAgentSession,
+    source: ProviderSessionRefSnapshot | 'terminal',
+    value: string,
+    generation: number
+  ): void {
+    const title = conversationTitle(value)
+    if (!title || !isCurrentPersistence(session, generation)) return
+    const lane = this.resolveLane(session, generation)
+    const ref = lane.latestSessionRef
+    if (!ref) return
+    if (source === 'terminal') {
+      if (lane.hasProviderTitle) return
+    } else {
+      if (!sameProviderSession(ref, source)) return
+      lane.hasProviderTitle = true
+    }
+    if (session.runtime.binding.title === title) return
+    const expected = this.providers.parseSessionRef(session.providerId, ref)
+    transitionAgentRuntime(session, { conversationTitle: title })
+    if (!session.shouldPersist || !this.repository.saveConversationTitle) return
+
+    // Serialize behind the binding. A late label must never rebind the Agent,
+    // restore a removed Agent, or turn a successful binding into a failed one.
+    const update = lane.tail
+      .then(async () => {
+        if (
+          isCurrentPersistence(session, generation) &&
+          session.runtime.binding.title === title &&
+          sameProviderSession(lane.latestSessionRef, expected)
+        ) {
+          await this.repository.saveConversationTitle?.(session.scope, expected, title)
+        }
+      })
+      .catch(() => {
+        // A missing display label can be recovered on the next report or launch.
+      })
+    lane.tail = update
+    this.pending.add(update)
+    void update.finally(() => this.pending.delete(update))
+  }
+
   persistDirectory(session: ManagedAgentSession, directory: string, generation: number): void {
     const lane = this.resolveLane(session, generation)
     this.persist(session, lane.latestSessionRef, generation, directory)
+  }
+
+  // A replacement launch only depends on its own previous reports. Shutdown
+  // still waits for all sessions, including best-effort title updates.
+  async settleSession(session: ManagedAgentSession): Promise<void> {
+    await this.lanes.get(session)?.tail
   }
 
   async waitForIdle(): Promise<void> {
@@ -80,7 +137,7 @@ export class AgentProviderSessionPersistenceCoordinator {
 
   async discardProviderSessionRef(session: ManagedAgentSession): Promise<void> {
     this.persist(session, null, session.providerLaunchGeneration)
-    await this.lanes.get(session)?.tail
+    await this.settleSession(session)
     if (session.runtime.binding.status === 'persistence_failed') {
       throw createAgentError(
         'AGENT_SESSION_INVALID',
@@ -88,16 +145,20 @@ export class AgentProviderSessionPersistenceCoordinator {
       )
     }
     session.providerSessionRef = null
-    transitionAgentRuntime(session, { binding: 'unbound' })
+    transitionAgentRuntime(session, { binding: 'unbound', conversationTitle: null })
   }
 
   async clear(session: ManagedAgentSession): Promise<void> {
-    await this.lanes.get(session)?.tail
+    await this.settleSession(session)
     if (session.shouldPersist) await this.repository.delete(session.scope)
     this.lanes.delete(session)
     session.providerSessionRef = null
     session.executionDirectory = null
-    transitionAgentRuntime(session, { binding: 'unbound', executionDirectory: null })
+    transitionAgentRuntime(session, {
+      binding: 'unbound',
+      executionDirectory: null,
+      conversationTitle: null
+    })
   }
 
   private resolveLane(
@@ -108,6 +169,7 @@ export class AgentProviderSessionPersistenceCoordinator {
     if (existing) {
       if (existing.providerLaunchGeneration !== providerLaunchGeneration) {
         existing.providerLaunchGeneration = providerLaunchGeneration
+        existing.hasProviderTitle = false
         existing.latestSessionRef = session.providerSessionRef
         existing.latestIdentity =
           session.runtime.binding.status === 'persistence_failed'
@@ -118,6 +180,7 @@ export class AgentProviderSessionPersistenceCoordinator {
     }
 
     const lane: PersistenceLane = {
+      hasProviderTitle: false,
       latestSessionRef: session.providerSessionRef,
       latestIdentity: bindingIdentity(
         session.providerSessionRef,
@@ -133,6 +196,7 @@ export class AgentProviderSessionPersistenceCoordinator {
 }
 
 interface PersistenceLane {
+  hasProviderTitle: boolean
   latestSessionRef: ProviderSessionRefSnapshot | null
   latestIdentity: string | null
   latestSequence: number

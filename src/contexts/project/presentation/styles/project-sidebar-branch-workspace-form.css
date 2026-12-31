@@ -2,18 +2,30 @@
   z-index: 7;
 }
 
-.branch-workspace-surface {
-  position: absolute;
-  top: 100%;
-  right: 28px;
-  z-index: 58;
-  width: min(218px, calc(100% - 36px));
-  border: 1px solid var(--cc-border);
-  border-radius: calc(8px * var(--cc-corner-radius-scale));
+.branch-workspace-surface,
+.choice-select-menu.branch-workspace-base-menu {
+  border: 1px solid var(--cc-divider);
+  border-radius: calc(12px * var(--cc-corner-radius-scale));
   corner-shape: var(--cc-corner-shape);
   background: var(--cc-surface-raised);
-  padding: 6px;
-  box-shadow: var(--cc-shadow-floating);
+  box-shadow:
+    inset 0 1px var(--cc-highlight-inset),
+    var(--cc-shadow-xs),
+    var(--cc-shadow);
+  color: var(--cc-foreground);
+  font-size: calc(13px + var(--ui-step, 0px));
+}
+
+.branch-workspace-surface {
+  --field-radius: calc(8px * var(--cc-corner-radius-scale));
+  --field-motion: var(--cc-motion-duration-feedback) var(--cc-easing-standard);
+  --field-fill: color-mix(in srgb, var(--cc-foreground) 6%, var(--cc-surface-raised));
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 58;
+  width: 100%;
+  padding: 10px;
   opacity: var(--branch-workspace-motion-opacity, 1);
   transform: translate3d(
       0,
@@ -28,7 +40,7 @@
   --branch-workspace-direction: -1;
 
   top: auto;
-  bottom: 100%;
+  bottom: calc(100% + 4px);
   transform-origin: bottom right;
 }
 
@@ -40,46 +52,149 @@
 .branch-workspace-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 5px;
+  gap: 8px;
 }
 
-.branch-workspace-form input {
-  min-width: 0;
-  height: 30px;
-  border: 1px solid var(--cc-border-strong);
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  padding: 0 8px;
-  color: var(--cc-foreground);
-  font: inherit;
-  font-size: 11px;
-}
-
-.branch-workspace-form button:not([aria-haspopup]) {
-  display: inline-flex;
-  height: 30px;
+.branch-workspace-target,
+.branch-workspace-name {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: 1px solid var(--cc-border);
-  border-radius: calc(6px * var(--cc-corner-radius-scale));
-  corner-shape: var(--cc-corner-shape);
-  background: var(--cc-surface);
-  color: var(--cc-sidebar-foreground);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
+  gap: 7px;
 }
 
-.branch-workspace-form button:not(:disabled):hover {
-  border-color: var(--cc-border-strong);
-  background: var(--cc-surface-subtle);
+.branch-workspace-target {
+  min-height: 22px;
+  padding-inline: 4px;
+  font-weight: 560;
+}
+
+.branch-workspace-target svg,
+.branch-workspace-name svg {
+  flex: none;
+  color: var(--cc-muted-strong);
+}
+
+.branch-workspace-name {
+  border: 1px solid transparent;
+  border-radius: var(--field-radius);
+  corner-shape: var(--cc-corner-shape);
+  background: var(--field-fill);
+  padding-inline: 9px;
+  cursor: text;
+  transition:
+    border-color var(--field-motion),
+    box-shadow var(--field-motion),
+    background-color var(--field-motion);
+}
+
+.branch-workspace-name:focus-within {
+  border-color: var(--cc-primary-border);
+  background: var(--cc-surface);
+  box-shadow: 0 0 0 2px var(--cc-primary-wash);
+}
+
+.branch-workspace-name input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.branch-workspace-name input::placeholder {
+  color: var(--cc-muted);
+}
+
+.branch-workspace-base {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline-start: 5px;
+  color: var(--cc-muted-strong);
+  cursor: pointer;
+}
+
+.branch-workspace-base > span {
+  flex: none;
+}
+
+.branch-workspace-form button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border: 0;
+  border-radius: var(--field-radius);
+  corner-shape: var(--cc-corner-shape);
+  font: inherit;
+  transition:
+    color var(--field-motion),
+    background-color var(--field-motion),
+    box-shadow var(--field-motion);
+}
+
+.branch-workspace-base button {
+  min-height: 28px;
+  padding: 3px 8px;
+  background: var(--field-fill);
+  color: var(--cc-foreground);
+}
+
+.branch-workspace-base button:is(:hover:not(:disabled), [aria-expanded='true']) {
+  background: var(--cc-sidebar-hover);
+}
+
+.branch-workspace-target span,
+.branch-workspace-base button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-workspace-base button svg {
+  flex: none;
+  color: var(--cc-muted-strong);
+}
+
+.choice-select-menu.branch-workspace-base-menu button {
+  min-height: 30px;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.branch-workspace-form button[type='submit'] {
+  justify-content: center;
+  min-height: 32px;
+  padding: 5px 10px;
+  background: var(--cc-primary);
+  box-shadow: var(--cc-shadow-xs);
+  color: var(--cc-primary-contrast);
+  font-weight: 560;
+  opacity: 1;
+}
+
+.branch-workspace-form button[type='submit']:hover:not(:disabled) {
+  background: var(--cc-primary-hover);
+}
+
+.branch-workspace-form button[type='submit']:focus-visible {
+  outline: 2px solid var(--cc-sidebar-focus-ring);
+  outline-offset: 2px;
+}
+
+.branch-workspace-form button[type='submit']:disabled:not([aria-busy='true']) {
+  box-shadow: none;
+  background: var(--field-fill);
+  color: var(--cc-muted);
 }
 
 .branch-workspace-form button[aria-busy='true'] {
   cursor: progress;
-  opacity: 1;
 }
 
 .branch-workspace-form button[aria-busy='true'] svg {
@@ -92,45 +207,22 @@
   }
 }
 
-.branch-workspace-form input:focus-visible,
-.branch-workspace-form button[type='submit']:focus-visible {
-  border-color: var(--cc-sidebar-focus-ring);
-  outline: none;
-}
-
-.branch-workspace-base {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 4px;
-  padding-inline-start: 8px;
-  color: var(--cc-muted-strong);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.branch-workspace-base .choice-select-trigger {
-  min-width: 0;
-  min-height: 26px;
-  padding: 2px 7px;
-  border: 0;
-  background: transparent;
-  font-size: inherit;
-}
-
-.branch-workspace-form .choice-select-trigger span,
-.branch-workspace-base-menu button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .branch-workspace-surface[data-anchored] {
   position: fixed;
   top: auto;
+  left: auto;
   right: max(8px, anchor(right));
   bottom: calc(anchor(top) + 6px);
+  width: min(246px, calc(100vw - 32px));
   position-try-fallbacks: flip-block;
   position-visibility: anchors-visible;
   z-index: 1500;
+}
+
+.branch-workspace-surface[data-anchored][data-side='bottom'] {
+  left: 16px;
+  right: auto;
+  top: calc(anchor(bottom) + 6px);
+  bottom: auto;
+  transform-origin: top left;
 }

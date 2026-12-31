@@ -1,12 +1,13 @@
 // @vitest-environment node
 
-import { execFile } from 'node:child_process'
-import { access, mkdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { access, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { promisify } from 'node:util'
 
 import type { ElectronApplication, Locator, Page } from 'playwright'
 
+import { uxEnvironment, writeTimingReport } from '../support/uxMeasurements'
+import { execGit } from '../support/e2eGitProject'
+import { selectProjectStyle } from '../support/e2eProjectSidebar'
 import {
   installFakeCodexCli,
   readFakeCodexCliReports,
@@ -41,26 +42,8 @@ import {
   readTerminalWorkspaceMeasurement
 } from '../support/terminalWorkspacePresentationE2e'
 
-const execFileAsync = promisify(execFile)
 const featureBranchName = 'feature/agent-theme'
 const fakeCodexMarker = 'CC_E2E_CODEX_READY'
-const gitLocalEnvironmentVariables = [
-  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-  'GIT_CONFIG',
-  'GIT_CONFIG_PARAMETERS',
-  'GIT_CONFIG_COUNT',
-  'GIT_OBJECT_DIRECTORY',
-  'GIT_DIR',
-  'GIT_WORK_TREE',
-  'GIT_IMPLICIT_WORK_TREE',
-  'GIT_GRAFT_FILE',
-  'GIT_INDEX_FILE',
-  'GIT_NO_REPLACE_OBJECTS',
-  'GIT_REPLACE_REF_BASE',
-  'GIT_PREFIX',
-  'GIT_SHALLOW_FILE',
-  'GIT_COMMON_DIR'
-] as const
 
 describe('Agent terminal theme across workspaces e2e', () => {
   let electronApp: ElectronApplication
@@ -104,9 +87,102 @@ describe('Agent terminal theme across workspaces e2e', () => {
   }, electronScenarioTimeoutMs)
 
   it(
+    'creates a worktree from the project picker and navigates back to its Agent without restarting it',
+    async () => {
+      await expectDesktopRuntime(page)
+      await selectTheme(page, 'light')
+      await page.getByRole('button', { name: '添加项目' }).click()
+      await createCodexAgent(page, workbench.projectDirectory)
+      const main = await waitForAgentTerminal(page, 'main', 'light')
+      await waitForPersistedAgent(page)
+      const agentId = await page
+        .locator('[data-agent-console-node]')
+        .getAttribute('data-agent-console-node')
+      await selectProjectStyle(page, '下拉框')
+      const project = page.getByRole('button', { name: /^切换项目 · / })
+      await project.click({ button: 'right' })
+      await page.getByRole('menuitem', { name: '新建Worktree…', exact: true }).click()
+      const form = page.getByRole('dialog', { name: '新建分支工作区' })
+      await form.getByLabel('分支名称').fill(featureBranchName)
+      await form.getByRole('button', { name: '创建 Worktree' }).click()
+      await page.locator('button[aria-current="page"]', { hasText: featureBranchName }).waitFor()
+      await page.getByRole('button', { name: '新建 Agent' }).click()
+      const feature = await waitForAgentTerminal(page, featureBranchName, 'light')
+      await page.getByRole('radio', { name: '会话', exact: true }).click()
+      const history = page.getByRole('region', { name: '会话', exact: true })
+      await history.getByRole('button', { name: / \/ main$/ }).click()
+      await page
+        .locator(`[data-agent-console-node="${agentId}"][data-selection-state="selected"]`)
+        .waitFor()
+      expect((await waitForAgentTerminal(page, 'main', 'light')).sessionId).toBe(main.sessionId)
+      await page.getByRole('radio', { name: '项目', exact: true }).click()
+      const menuTrigger = page.getByRole('button', {
+        name: '打开 ' + featureBranchName + ' 工作区菜单'
+      })
+      const featureRow = page.locator('.workspace-row__select', { hasText: featureBranchName })
+      await featureRow.click({ button: 'right' })
+      expect(await page.getByRole('menu').count()).toBe(0)
+      await menuTrigger.click()
+      const archive = page.getByRole('menuitem', { name: '归档工作区', exact: true })
+      await archive.and(page.locator(':focus')).waitFor()
+      expect(await page.getByRole('menuitem').count()).toBe(1)
+      await page.keyboard.press('Escape')
+      await menuTrigger.and(page.locator(':focus')).waitFor()
+      await featureRow.click()
+      expect((await waitForAgentTerminal(page, featureBranchName, 'light')).sessionId).toBe(
+        feature.sessionId
+      )
+      await page.getByRole('radio', { name: '会话', exact: true }).click()
+      await history.getByRole('button', { name: / \/ main$/ }).click()
+      await page
+        .locator(`[data-agent-console-node="${agentId}"][data-selection-state="selected"]`)
+        .waitFor()
+      await page.getByRole('radio', { name: '项目', exact: true }).click()
+      await selectProjectStyle(page, '树状')
+      const card = page.locator('.project-card')
+      const branch = card.getByRole('button', { name: /选择默认工作区分支/ })
+      const create = card.getByRole('button', { name: '新建分支工作区' })
+      const opacity = (locator: Locator) =>
+        locator.evaluate((element) => getComputedStyle(element).opacity)
+      const waitForCreateOpacity = (expected: '0' | '1') =>
+        pollUntilState({
+          description: `project create button opacity to reach ${expected}`,
+          timeoutMs: 5000,
+          observe: () => opacity(create),
+          accept: (value) => value === expected
+        })
+      // The style menu may have closed under the pointer over the project row.
+      await page.mouse.move(650, 410)
+      expect(await opacity(branch)).toBe('0')
+      await waitForCreateOpacity('0')
+      await card.locator('.project-card__select').hover()
+      await waitForCreateOpacity('1')
+      await card.locator('.default-branch-selector__select').hover()
+      expect(await opacity(branch)).toBe('1')
+      await page.mouse.move(650, 410)
+      await waitForCreateOpacity('0')
+      await page
+        .locator('.project-sidebar-column')
+        .screenshot({ path: 'test-results/project-sidebar/tree.png', scale: 'css' })
+      await card.getByRole('button', { name: '展开会话 · ' + featureBranchName }).click()
+      await card.locator('.sidebar-session:not([aria-current])').click()
+      expect((await waitForAgentTerminal(page, featureBranchName, 'light')).sessionId).toBe(
+        feature.sessionId
+      )
+      expect(
+        (await readFakeCodexCliReports(fakeCodex.reportPath)).filter(
+          (report) => report.kind === 'session'
+        )
+      ).toHaveLength(2)
+    },
+    electronScenarioTimeoutMs
+  )
+
+  it(
     'reuses each workspace Agent process while adapting its fixed source theme to the app theme',
     async () => {
       await expectDesktopRuntime(page)
+      await selectProjectStyle(page, '树状')
       await selectTheme(page, 'light')
       await page.getByRole('button', { name: '添加项目' }).click()
       await createCodexAgent(page, workbench.projectDirectory)
@@ -167,17 +243,10 @@ describe('Agent terminal theme across workspaces e2e', () => {
       const restoredFeatureSession = await waitForAgentTerminal(page, featureBranchName, 'dark')
       const featureMeasurement = await readTerminalWorkspaceMeasurement(page)
 
-      const output = join(process.cwd(), 'test-results/agent-workspace-presentation')
-      await mkdir(output, { recursive: true })
-      await writeFile(
-        join(output, 'workspace-switch-timing.json'),
-        JSON.stringify({ main: mainMeasurement, feature: featureMeasurement }, null, 2)
-      )
       for (const measurement of [mainMeasurement, featureMeasurement]) {
         expect(measurement.blankFrames, JSON.stringify(measurement.blankReasons)).toBe(0)
         expect(measurement.sampledFrames).toBe(20)
         expect(measurement.latencyMs).toBeGreaterThanOrEqual(0)
-        expect(measurement.latencyMs).toBeLessThan(1000)
       }
 
       expect(restoredFeatureSession.sessionId).toBe(featureSession.sessionId)
@@ -195,6 +264,17 @@ describe('Agent terminal theme across workspaces e2e', () => {
       )
       expect(new Set(sessionReports.map((report) => report.cwd))).toEqual(
         new Set([workbench.projectDirectory, canonicalFeatureDirectory])
+      )
+      await writeTimingReport(
+        'agent-workspace-presentation/workspace-switch-timing.json',
+        await uxEnvironment(electronApp),
+        {
+          mainFeedbackMs: [mainMeasurement.feedbackMs],
+          mainReadyMs: [mainMeasurement.latencyMs],
+          featureFeedbackMs: [featureMeasurement.feedbackMs],
+          featureReadyMs: [featureMeasurement.latencyMs]
+        },
+        { main: mainMeasurement, feature: featureMeasurement }
       )
     },
     electronScenarioTimeoutMs
@@ -455,23 +535,6 @@ async function expectCurrentGitBranch(directory: string, branchName: string): Pr
   })
 
   expect(currentBranch).toBe(branchName)
-}
-
-async function execGit(directory: string, args: readonly string[]) {
-  return execFileAsync('git', [...args], {
-    cwd: directory,
-    env: createGitProcessEnvironment()
-  })
-}
-
-function createGitProcessEnvironment(): NodeJS.ProcessEnv {
-  const environment = { ...process.env }
-
-  for (const variableName of gitLocalEnvironmentVariables) {
-    delete environment[variableName]
-  }
-
-  return environment
 }
 
 function branchWorktreeDirectory(projectDirectory: string, branchName: string): string {

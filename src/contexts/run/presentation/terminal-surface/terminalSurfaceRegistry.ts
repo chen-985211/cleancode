@@ -1,56 +1,27 @@
-import type { TerminalFilePreviewSource } from './terminalFilePreviewSource'
 import { TerminalSurfaceRetention } from './terminalSurfaceRetention'
-import type { TerminalSnapshot } from '../../application/dto/TerminalModelSnapshot'
+import { terminalViewCost, type TerminalMemoryPressure } from './terminalRetentionBudget'
 import type { TerminalRunIdentity } from '../../application/dto/TerminalRunEvent'
-import type {
-  SequencedTerminalOutput,
-  TerminalViewOutputEvent
-} from '../../application/ports/TerminalModelPort'
+import type { TerminalViewOutputEvent } from '../../application/ports/TerminalModelPort'
 import type { TerminalScrollbackRows } from '../../application/dto/TerminalRuntimeSettings'
-import type { TerminalDimensions } from '../view-models/TerminalPresentationTypes'
-import type { TerminalColorPair } from './terminalTheme'
-import type { TerminalRendererState } from './terminalRendererController'
-import type {
-  TerminalZoomRasterCoordinator,
-  TerminalZoomRasterPriority
-} from './terminalZoomRasterCoordinator'
-import type { TerminalRasterScale } from './terminalZoomRasterPolicy'
+import type { TerminalZoomRasterCoordinator } from './terminalZoomRasterCoordinator'
 import {
   TerminalWorkloadScheduler,
-  type TerminalWorkloadDiagnostics,
-  type TerminalWorkloadTarget
+  type TerminalWorkloadDiagnostics
 } from './terminalWorkloadScheduler'
-/*
- * The registry owns a local scheduler only for isolated surfaces and tests. AppShell injects the
- * window-wide scheduler so Terminal and Agent views share one frame budget.
- */
+import type { TerminalSurface, TerminalSurfaceDiagnostics } from './terminalSurfaceTypes'
+import type { TerminalDimensions } from '../view-models/TerminalPresentationTypes'
+import type { TerminalScrollBookmark } from './terminalSurfacePresentation'
 
-export interface TerminalSurfaceAttachment {
-  readonly preview?: TerminalFilePreviewSource
-  readonly resume?: boolean
-  readonly element: HTMLDivElement
-  readonly isResizeSuspended: boolean
-  readonly onDimensionsChange: (dimensions: TerminalDimensions) => void
-  readonly onInput: (input: string) => void
-  readonly onOpenLink: (target: string) => void
-  readonly onOpenSearch: () => void
-  readonly onRestoreRequired: () => void
-  readonly onSearchResultsChange: (results: TerminalSearchResults) => void
-}
-
-export interface TerminalSearchResults {
-  readonly resultIndex: number
-  readonly resultCount: number
-}
-
-export type TerminalSearchDirection = 'incremental' | 'next' | 'previous'
-
-export type TerminalRestoreResult = 'ready' | 'retry'
-
-interface TerminalSurfaceDiagnostics {
-  readonly pendingOutputBytes: number
-  readonly rendererState: TerminalRendererState
-}
+export type {
+  TerminalSurface,
+  TerminalSurfaceAttachment,
+  TerminalSearchResults,
+  TerminalSearchDirection,
+  TerminalRestoreResult,
+  TerminalSurfaceRasterTarget,
+  TerminalSurfaceWorkloadTarget,
+  TerminalSurfaceRetentionHandlers
+} from './terminalSurfaceTypes'
 
 export interface TerminalSurfaceRegistryDiagnostics
   extends TerminalSurfaceDiagnostics, TerminalWorkloadDiagnostics {
@@ -62,74 +33,48 @@ export interface TerminalSurfaceRegistryDiagnostics
   readonly webglSurfaceCount: number
 }
 
-export interface TerminalSurfaceRasterTarget {
-  getRasterPriority(): TerminalZoomRasterPriority
-  getRasterScale(): TerminalRasterScale
-  getRasterCost(scale: TerminalRasterScale): number
-  onRasterCostChange?(listener: () => void): () => void
-  onRasterPriorityChange?(listener: () => void): () => void
-  refreshRasterAlignment?(): void
-  setRasterScale(scale: TerminalRasterScale): void
-}
-
-export type TerminalSurfaceWorkloadTarget = Omit<TerminalWorkloadTarget, 'id'>
-
-export interface TerminalSurfaceRetentionHandlers {
-  readonly onInput: (input: string) => void
-  readonly onRestoreRequired: () => void
-}
-
-export interface TerminalSurface {
-  readonly rasterTarget?: TerminalSurfaceRasterTarget
-  readonly workloadTarget?: TerminalSurfaceWorkloadTarget
-  attach(attachment: TerminalSurfaceAttachment): void
-  detach(element: HTMLDivElement): void
-  dispose(): void
-  park(): void
-  retain?(handlers: TerminalSurfaceRetentionHandlers): boolean
-  clearSearch(): void
-  find(query: string, direction: TerminalSearchDirection): void
-  focus(): void
-  getDiagnostics(): TerminalSurfaceDiagnostics
-  getTextBeforeCursor?(maximumLength?: number): string
-  isBracketedPasteMode(): boolean
-  isOutputSettled(): boolean
-  onOutputSettled(listener: () => void): () => void
-  restore(snapshot: TerminalSnapshot): Promise<TerminalRestoreResult>
-  setColorPairs?(pairs?: readonly TerminalColorPair[]): void
-  setScrollbackRows(rows: TerminalScrollbackRows): void
-  setResizeSuspended(isResizeSuspended: boolean): void
-  write(output: SequencedTerminalOutput): void
-}
-
 export interface TerminalSurfaceLease {
   readonly viewId: string
   readonly surface: TerminalSurface
   readonly retained?: boolean
-}
-
-interface RetainedSurfaceLease {
-  readonly surface: TerminalSurface
-  readonly viewId?: string
-  dispose(): void
-  setScrollbackRows(rows: TerminalScrollbackRows): void
+  readonly sessionDimensions?: TerminalDimensions
 }
 
 type TerminalSurfaceFactory = () => TerminalSurface
 type TerminalViewIdFactory = () => string
 
+/*
+ * The registry owns a local scheduler only for isolated surfaces and tests. AppShell injects the
+ * window-wide scheduler so Terminal and Agent views share one frame budget.
+ */
 export class TerminalSurfaceRegistry {
-  private readonly retentionListeners = new Set<() => void>()
-  private readonly retention = new TerminalSurfaceRetention<RetainedSurfaceLease>(() => {
-    for (const listener of this.retentionListeners) listener()
+  private readonly retention = new TerminalSurfaceRetention((promoting) => {
+    let count = 0
+    let bytes = 0
+    let graphicsCount = 0
+    for (const view of this.views.values()) {
+      if (view.retained) continue
+      count++
+      const cost = terminalViewCost(view.surface, view.surface === promoting)
+      bytes += cost.full
+      if (cost.graphics) graphicsCount++
+    }
+    return { count, bytes, graphicsCount }
   })
   private isDisposed = false
+  private readonly bookmarks = new Map<
+    string,
+    { readonly identityKey: string; readonly position: TerminalScrollBookmark }
+  >()
   private readonly views = new Map<
     string,
     {
       readonly identityKey: string
       readonly ownerKey: string
+      readonly workspaceKey: string
       retentionAllowed: boolean
+      retained: boolean
+      sessionDimensions?: TerminalDimensions
       readonly surface: TerminalSurface
       readonly unregisterOutputStateObservers: () => void
       readonly unregisterWorkloadTarget: () => void
@@ -157,10 +102,20 @@ export class TerminalSurfaceRegistry {
     if (!factory) throw new Error('A terminal surface factory is required for a terminal view.')
 
     const identityKey = createTerminalSurfaceKey(identity)
-    const ownerKey = [identity.projectId, identity.workspaceId, identity.blockId].join('\0')
+    const workspaceKey = [identity.projectId, identity.workspaceId].join('\0')
+    const ownerKey = terminalOwnerKey(identity)
     const retained = this.retention.take(identityKey, ownerKey)
-    if (retained?.viewId && this.views.has(retained.viewId)) {
-      return { viewId: retained.viewId, surface: retained.surface, retained: true }
+    if (retained?.viewId) {
+      const view = this.views.get(retained.viewId)
+      if (view) {
+        view.retained = false
+        return {
+          viewId: retained.viewId,
+          surface: retained.surface,
+          retained: true,
+          sessionDimensions: view.sessionDimensions
+        }
+      }
     }
     const viewId = this.createUniqueViewId()
     for (const view of this.views.values()) {
@@ -182,14 +137,67 @@ export class TerminalSurfaceRegistry {
     this.views.set(viewId, {
       identityKey,
       ownerKey,
+      workspaceKey,
       retentionAllowed: true,
+      retained: false,
       surface,
       unregisterOutputStateObservers,
       unregisterWorkloadTarget,
       unregisterRasterTarget
     })
+    this.retention.scheduleTrim()
     this.notifyOutputStateChange()
     return { viewId, surface }
+  }
+
+  hasLiveView(identity: TerminalRunIdentity): boolean {
+    const key = createTerminalSurfaceKey(identity)
+    for (const view of this.views.values()) {
+      if (view.retentionAllowed && view.identityKey === key) return true
+    }
+    return false
+  }
+
+  /** Only the geometry and reading position outlive an evicted shell renderer. */
+  scrollBookmark(identity: TerminalRunIdentity): TerminalScrollBookmark {
+    const owner = terminalOwnerKey(identity)
+    const identityKey = createTerminalSurfaceKey(identity)
+    const saved = this.bookmarks.get(owner)
+    if (saved?.identityKey === identityKey) return saved.position
+    const position: TerminalScrollBookmark = {}
+    this.bookmarks.set(owner, { identityKey, position })
+    return position
+  }
+
+  viewportForReturn(identity: TerminalRunIdentity) {
+    const saved = this.bookmarks.get(terminalOwnerKey(identity))
+    return saved?.identityKey === createTerminalSurfaceKey(identity)
+      ? saved.position.viewport
+      : undefined
+  }
+
+  /** Overlap the existing scheduler’s first-paint turns with workspace selection. */
+  readonly prepareWorkspaceReturn = (
+    projectId: string,
+    workspaceId: string,
+    lifetime: AbortSignal
+  ) => {
+    const key = [projectId, workspaceId].join('\0')
+    const waits: Promise<void>[] = []
+    const signal = AbortSignal.any([lifetime, AbortSignal.timeout(80)])
+    for (const view of this.views.values()) {
+      if (!view.retained || !view.retentionAllowed || view.workspaceKey !== key) continue
+      const wait = view.surface.prepareReturn?.(signal)
+      if (wait) waits.push(wait)
+    }
+    if (waits.length) return Promise.all(waits).then(() => undefined)
+    return undefined
+  }
+
+  updateMemoryPressure(pressure: TerminalMemoryPressure): void {
+    if (this.isDisposed) return
+    const { oldestPendingOutputAgeMs } = this.workloadScheduler.getDiagnostics()
+    this.retention.updateMemoryPressure(pressure, oldestPendingOutputAgeMs)
   }
 
   write(event: TerminalViewOutputEvent): void {
@@ -199,34 +207,30 @@ export class TerminalSurfaceRegistry {
     view.surface.write(event.output)
   }
 
-  hasRetained(identity: TerminalRunIdentity): boolean {
-    const entry = this.retention.peek(createTerminalSurfaceKey(identity))
-    return Boolean(entry?.viewId && this.views.get(entry.viewId)?.retentionAllowed)
-  }
-
-  onRetentionChange(listener: () => void): () => void {
-    this.retentionListeners.add(listener)
-    return () => this.retentionListeners.delete(listener)
-  }
-
   /** Keep the exact attached stream; only eviction hands query ownership back to Run. */
   retain(
     viewId: string,
     handlers: {
       readonly detach: () => Promise<unknown>
       readonly onInput: (input: string) => void
+      readonly sessionDimensions?: TerminalDimensions
     }
   ): boolean {
     const view = this.views.get(viewId)
-    if (!view || !view.retentionAllowed || this.isDisposed) return false
+    if (!view || !view.retentionAllowed || view.retained || this.isDisposed) return false
+    const priority = view.surface.rasterTarget?.getRasterPriority() ?? 'visible'
     if (
       !view.surface.retain?.({
         onInput: handlers.onInput,
-        onRestoreRequired: () => this.retention.evict(view.identityKey)
+        onRestoreRequired: () => this.retention.evict(view.identityKey, viewId)
       })
     )
       return false
+    view.retained = true
+    view.sessionDimensions = handlers.sessionDimensions
     this.retention.put(view.identityKey, view.ownerKey, {
+      workspaceKey: view.workspaceKey,
+      priority,
       surface: view.surface,
       viewId,
       setScrollbackRows: () => undefined, // Still registered in views, so updated there.
@@ -258,6 +262,8 @@ export class TerminalSurfaceRegistry {
     ) {
       view.surface.park()
       this.retention.put(view.identityKey, view.ownerKey, {
+        workspaceKey: view.workspaceKey,
+        priority: 'detached',
         surface: view.surface,
         dispose: () => view.surface.dispose(),
         setScrollbackRows: (rows) => view.surface.setScrollbackRows(rows)
@@ -268,6 +274,8 @@ export class TerminalSurfaceRegistry {
 
   forget(identity: TerminalRunIdentity): void {
     const identityKey = createTerminalSurfaceKey(identity)
+    const owner = terminalOwnerKey(identity)
+    if (this.bookmarks.get(owner)?.identityKey === identityKey) this.bookmarks.delete(owner)
     this.retention.evict(identityKey)
     for (const view of this.views.values()) {
       if (view.identityKey === identityKey) view.retentionAllowed = false
@@ -276,6 +284,7 @@ export class TerminalSurfaceRegistry {
 
   disposeAll(): void {
     this.isDisposed = true
+    this.bookmarks.clear()
     this.retention.dispose()
     for (const view of this.views.values()) {
       view.unregisterOutputStateObservers()
@@ -357,6 +366,10 @@ export class TerminalSurfaceRegistry {
   private notifyOutputStateChange(): void {
     for (const listener of this.outputStateListeners) listener()
   }
+}
+
+function terminalOwnerKey(identity: TerminalRunIdentity): string {
+  return [identity.projectId, identity.workspaceId, identity.blockId].join('\0')
 }
 
 export function createTerminalSurfaceKey(

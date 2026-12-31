@@ -24,6 +24,8 @@ import { resolveWindowFrameOptions, shouldRemoveDefaultWindowMenu } from './wind
 import { bindDesktopWindowState } from './desktopWindowControls'
 import { bindWindowsSnapLayout } from './windowsSnapLayout'
 import { trackWorkspaceFileWindow } from './workspaceFileWindowLifecycle'
+import { bindWindowMemoryPressure } from './resource-pressure/windowMemoryPressure'
+import { readMemoryPressure } from './resource-pressure/readMemoryPressure'
 
 const mainModuleDirectory = dirname(fileURLToPath(import.meta.url))
 
@@ -95,6 +97,11 @@ export function createMainWindow(input: {
     target: mainWindow
   })
   bindElectronPageZoomStartup(mainWindow.webContents)
+  bindWindowMemoryPressure(
+    mainWindow.webContents,
+    readMemoryPressure,
+    () => app.getAppMetrics().reduce((sum, entry) => sum + entry.memory.workingSetSize, 0) * 1024
+  )
   bindBackgroundClose(mainWindow, input.appIconPath)
   trackWorkspaceFileWindow(mainWindow)
   bindElectronExternalNavigationPolicy({

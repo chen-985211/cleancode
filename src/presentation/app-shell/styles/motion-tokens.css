@@ -1,0 +1,54 @@
+:root {
+  --cc-motion-duration-instant: 0ms;
+  --cc-motion-duration-press: 100ms;
+  --cc-motion-duration-feedback: 150ms;
+  --cc-motion-duration-surface: 180ms;
+  --cc-motion-duration-settings-open: 240ms;
+  --cc-motion-duration-settings-pane: 140ms;
+  --cc-motion-duration-todo-disclosure: 260ms;
+  --cc-motion-duration-todo-confirm: 360ms;
+  /* Critically damped step response, sampled every 5% and normalized at rest. */
+  --cc-easing-todo-confirm: linear(
+    0,
+    0.0557,
+    0.1756,
+    0.3137,
+    0.4469,
+    0.5645,
+    0.6633,
+    0.7434,
+    0.8069,
+    0.8562,
+    0.8941,
+    0.9228,
+    0.9444,
+    0.9605,
+    0.9724,
+    0.9812,
+    0.9876,
+    0.9923,
+    0.9957,
+    0.9982,
+    1
+  );
+  --cc-easing-todo-disclosure: cubic-bezier(0.3, 0.15, 0.06, 1);
+  --cc-motion-delay-brand-reveal: 280ms;
+  --cc-motion-duration-brand-reveal: 700ms;
+  --cc-motion-delay-brand-sweep: 1480ms;
+  --cc-motion-duration-brand-sweep: 2300ms;
+  --cc-motion-duration-loading-shimmer-wave: 1600ms;
+  --cc-motion-duration-spinner: 900ms;
+  --cc-motion-duration-terminal-blink: 1000ms;
+  --cc-easing-terminal-blink: step-end;
+  --cc-motion-duration-terminal-complete: 200ms;
+  --cc-motion-duration-terminal-tint: 120ms;
+  --cc-motion-duration-terminal-wash: 400ms;
+  --cc-motion-duration-terminal-glyph-enter: 240ms;
+  --cc-motion-duration-terminal-glyph-exit: 160ms;
+  --cc-easing-terminal-feedback: cubic-bezier(0.23, 1, 0.32, 1);
+  --cc-easing-standard: ease;
+  --cc-easing-enter: ease-out;
+  --cc-easing-exit: ease-in;
+  --cc-easing-brand-sweep: cubic-bezier(0.65, 0, 0.35, 1);
+  --cc-easing-loading-shimmer-wave: ease-in-out;
+}

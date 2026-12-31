@@ -72,6 +72,7 @@ export function createAgentIpcHandlersInput(input: {
   readonly inspectAgentProvider?: AgentIpcHandlersInput['inspectAgentProvider']
   readonly getAgentProviderPreferences?: AgentIpcHandlersInput['getAgentProviderPreferences']
   readonly listAgentActivities?: AgentIpcHandlersInput['listAgentActivities']
+  readonly listAgentNavigation?: AgentIpcHandlersInput['listAgentNavigation']
   readonly listAgentProviders?: AgentIpcHandlersInput['listAgentProviders']
   readonly ipcMain: IpcMainLike
   readonly rejectAgentTool?: AgentIpcHandlersInput['rejectAgentTool']
@@ -114,6 +115,7 @@ export function createAgentIpcHandlersInput(input: {
       input.getAgentProviderPreferences ?? (async () => createAgentProviderPreferences()),
     ipcMain: input.ipcMain,
     listAgentActivities: input.listAgentActivities ?? (() => []),
+    listAgentNavigation: input.listAgentNavigation ?? (async () => []),
     listAgentProviders:
       input.listAgentProviders ??
       (() => [

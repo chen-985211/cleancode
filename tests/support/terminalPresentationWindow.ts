@@ -36,6 +36,9 @@ export function useTerminalPresentationWindow() {
   }
 
   return {
+    get application() {
+      return fixture.application
+    },
     get page() {
       return fixture.page
     },

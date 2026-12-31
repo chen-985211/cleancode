@@ -18,12 +18,14 @@ describe('Pi and Hermes session bridges', () => {
       const directory = await mkdtemp(join(tmpdir(), 'pi-session-test-'))
       const artifacts = new AgentLaunchArtifactScope()
       const identified = vi.fn()
+      const title = vi.fn()
       const cleared = vi.fn()
       try {
         const provider = new PiAgentProviderContribution()
         const plan = await provider.launcher.createLaunchPlan({
           artifacts,
           onProviderSessionIdentified: identified,
+          onConversationTitle: title,
           onProviderSessionCleared: cleared,
           workspaceDirectory: directory
         })
@@ -39,7 +41,8 @@ import { writeFileSync } from 'node:fs';
 const handlers = new Map();
 extension({ on: (name, handler) => handlers.set(name, handler) });
 let file = ${JSON.stringify(join(directory, 'first.jsonl'))};
-const ctx = { sessionManager: { getSessionFile: () => file } };
+let name;
+const ctx = { sessionManager: { getSessionFile: () => file, getSessionName: () => name } };
 handlers.get('session_start')({}, ctx);
 writeFileSync(file, '{}');
 handlers.get('agent_end')({}, ctx);
@@ -52,18 +55,27 @@ if (mode === 'first-message') {
   writeFileSync(file, '{}');
   await new Promise(resolve => setImmediate(resolve));
 }
+name = '重命名的 Pi 主题';
+handlers.get('session_info_changed')?.({name}, ctx);
 handlers.get('session_shutdown')({}, ctx);
 `
         )
         await run(process.execPath, [script])
         await artifacts.dispose()
-        if (mode === 'empty') expect(cleared).toHaveBeenCalled()
-        else
+        if (mode === 'empty') {
+          expect(cleared).toHaveBeenCalled()
+          expect(title).not.toHaveBeenCalled()
+        } else {
+          expect(title).toHaveBeenLastCalledWith(
+            { formatVersion: 1, kind: 'pi-session', value: join(directory, 'second.jsonl') },
+            '重命名的 Pi 主题'
+          )
           expect(identified).toHaveBeenLastCalledWith({
             formatVersion: 1,
             kind: 'pi-session',
             value: join(directory, 'second.jsonl')
           })
+        }
       } finally {
         await artifacts.dispose()
         await rm(directory, { force: true, recursive: true })
@@ -86,11 +98,13 @@ handlers.get('session_shutdown')({}, ctx);
     const directory = await mkdtemp(join(tmpdir(), 'hermes-session-test-'))
     const artifacts = new AgentLaunchArtifactScope()
     const identified = vi.fn()
+    const title = vi.fn()
     const cleared = vi.fn()
     try {
       const plan = await new HermesAgentProviderContribution().launcher.createLaunchPlan({
         artifacts,
         onProviderSessionIdentified: identified,
+        onConversationTitle: title,
         onProviderSessionCleared: cleared,
         workspaceDirectory: directory
       })
@@ -113,6 +127,10 @@ createInterface({ input: process.stdin }).on('line', line => {
  else if (q.method === 'session.activate') result = { session_id: 'eeee1234', session_key: '20260908_123457_b1b2c3', message_count: 2 };
  else result = { status: 'streaming' };
  const error = (mode === 'failed-resume' && q.method === 'session.resume') || mode === 'rejected-prompt' && q.method === 'prompt.submit';
+ if (mode === 'resume' && q.method === 'session.resume') {
+    console.log(JSON.stringify({ method: 'event', params: { type: 'session.info', session_id: 'eeee1234',
+      payload: { stored_session_id: '20260908_123457_b1b2c3', title: '恢复的 Hermes 主题' } } }));
+ }
  const response = JSON.stringify({ jsonrpc: '2.0', id: q.id, ...(error ? { error: { code: 4007 } } : { result }) }) + '\\n';
  if (mode === 'fragmented') {
    process.stdout.write(response.slice(0, 17));
@@ -165,6 +183,12 @@ start();
         timeout: 10000
       })
       await artifacts.dispose()
+      if (mode === 'resume') {
+        expect(title).toHaveBeenLastCalledWith(
+          { formatVersion: 1, kind: 'hermes-session', value: '20260908_123457_b1b2c3' },
+          '恢复的 Hermes 主题'
+        )
+      }
       if (['empty', 'new-after-prompt', 'rejected-prompt'].includes(mode)) {
         if (mode !== 'new-after-prompt') expect(identified).not.toHaveBeenCalled()
         expect(cleared).toHaveBeenCalled()

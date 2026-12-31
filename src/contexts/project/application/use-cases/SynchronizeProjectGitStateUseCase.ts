@@ -1,6 +1,8 @@
 import { createProjectError } from '../errors/ProjectErrors'
+import { projectGitNavigation } from '../services/projectGitNavigation'
 import { Project } from '../../domain/aggregates/Project'
 
+import type { GitBranchNavigationSnapshot } from '../dto/GitBranchNavigationSnapshot'
 import type { ProjectSnapshot } from '../dto/ProjectSnapshot'
 import type { GitWorkspacePort } from '../ports/GitWorkspacePort'
 import type { ProjectRepository } from '../ports/ProjectRepository'
@@ -23,6 +25,12 @@ export interface SynchronizeProjectGitStateCommand {
   readonly projectDirectory: string
 }
 
+interface SynchronizedGitState {
+  readonly project: ProjectSnapshot
+  readonly changed: boolean
+  readonly navigation: GitBranchNavigationSnapshot
+}
+
 export class SynchronizeProjectGitStateUseCase {
   constructor(
     private readonly projectRepository: ProjectRepository,
@@ -33,6 +41,11 @@ export class SynchronizeProjectGitStateUseCase {
   ) {}
 
   async execute(command: SynchronizeProjectGitStateCommand): Promise<ProjectSnapshot | null> {
+    const result = await this.executeWithNavigation(command)
+    return result.changed ? result.project : null
+  }
+
+  executeWithNavigation(command: SynchronizeProjectGitStateCommand): Promise<SynchronizedGitState> {
     return this.transactionCoordinator.run(command.projectDirectory, () =>
       this.executeTransaction(command)
     )
@@ -40,7 +53,7 @@ export class SynchronizeProjectGitStateUseCase {
 
   private async executeTransaction(
     command: SynchronizeProjectGitStateCommand
-  ): Promise<ProjectSnapshot | null> {
+  ): Promise<SynchronizedGitState> {
     const projectSnapshot = await this.projectRepository.findByDirectory(command.projectDirectory)
 
     if (!projectSnapshot) {
@@ -51,11 +64,12 @@ export class SynchronizeProjectGitStateUseCase {
     const inspection = await this.gitWorkspacePort.inspectRepository(project.directory)
     const synchronizedProject = synchronizeProjectGitBinding(project, inspection)
     const synchronizedSnapshot = synchronizedProject.toSnapshot()
+    const navigation = projectGitNavigation(synchronizedSnapshot, inspection)
 
     if (areProjectSnapshotsEqual(projectSnapshot, synchronizedSnapshot)) {
       this.workspaceAgentLifecyclePort.resolveProjectQuarantines(project.directory)
       this.workspaceRunLifecyclePort.resolveProjectQuarantines(project.directory)
-      return null
+      return { project: synchronizedSnapshot, changed: false, navigation }
     }
 
     await saveSynchronizedProject({
@@ -69,6 +83,6 @@ export class SynchronizeProjectGitStateUseCase {
       workspaceRunLifecyclePort: this.workspaceRunLifecyclePort
     })
 
-    return synchronizedSnapshot
+    return { project: synchronizedSnapshot, changed: true, navigation }
   }
 }

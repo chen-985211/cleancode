@@ -43,7 +43,7 @@ describe('built-in Agent Provider catalog', () => {
 
   it.each([
     ['hermes', 'hermes', ['--tui']],
-    ['openclaw', 'openclaw', ['tui']]
+    ['openclaw', 'openclaw', ['tui', '--session', expect.stringMatching(/^cleancode-/)]]
   ] as const)('uses the adapted interactive launch for %s', async (id, executable, args) => {
     const contribution = createBuiltinAgentProviderContributions().find(
       (candidate) => candidate.descriptor.id === id

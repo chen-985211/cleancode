@@ -1,5 +1,5 @@
 import { useDiagramAgent } from '../diagram/diagramRecipients'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isSerializedAppError } from '../../../../../shared-kernel/application/errors/AppError'
 
 import type { AgentProviderIcon as AgentProviderIconDescriptor } from '../../../../../contexts/agent/application/ports/AgentProviderContribution'
@@ -59,7 +59,6 @@ export function AgentConsole({
     providerCatalog.descriptor?.displayName ?? formatProviderDisplayName(activeAgent.providerId)
   const supportsMcp =
     providerCatalog.descriptor !== null && providerCatalog.descriptor.capabilities.cleancodeMcp
-  const [measuredTerminalKey, setMeasuredTerminalKey] = useState<string | null>(null)
   const [isMcpCapabilityUpdating, setIsMcpCapabilityUpdating] = useState(false)
   const currentWorkspaceKey = createWorkspaceKey(
     currentWorkbench,
@@ -71,18 +70,10 @@ export function AgentConsole({
   const dimensionsRef = useRef<AgentTerminalMeasurement | null>(null)
   const isMountedRef = useRef(true)
   const terminalElementRef = useRef<HTMLDivElement | null>(null)
-  const recordTerminalDimensions = useCallback(
-    (dimensions: AgentTerminalMeasurement['dimensions']) => {
-      if (!currentWorkspaceKey) return
-      dimensionsRef.current = { dimensions, workspaceKey: currentWorkspaceKey }
-      setMeasuredTerminalKey((currentKey) =>
-        currentKey === currentWorkspaceKey ? currentKey : currentWorkspaceKey
-      )
-    },
-    [currentWorkspaceKey]
-  )
   const {
     applyRuntimeChange,
+    onStaleView,
+    onTerminalMeasured,
     operation: attachOperation,
     replaceSession,
     requestRestart,
@@ -95,8 +86,7 @@ export function AgentConsole({
     currentWorkbench,
     currentWorkspace,
     currentWorkspaceKey,
-    dimensionsRef,
-    measuredTerminalKey
+    dimensionsRef
   })
   const providerFeedback = deriveAgentProviderFeedback({
     attachment: attachOperation,
@@ -114,7 +104,8 @@ export function AgentConsole({
     imagePasteLabel: providerCatalog.descriptor?.capabilities.imagePasteLabel,
     dimensionsRef,
     enabled: true,
-    onDimensionsChange: recordTerminalDimensions,
+    onDimensionsChange: onTerminalMeasured,
+    onStaleView,
     session: displayedSession,
     terminalElementRef,
     workspaceKey: currentWorkspaceKey

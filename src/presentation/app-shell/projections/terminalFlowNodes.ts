@@ -230,6 +230,7 @@ function createTerminalFlowNode({
   workflowBuildPresentation
 }: CreateTerminalFlowNodeInput): TerminalFlowNode {
   const buildInitialPosition = workflowBuildPresentation?.initialPositionsByBlockId?.get(block.id)
+  const size = terminalBlockVisibleSize(block)
   const objectPresence = resolveWorkflowBuildObjectPresence(workflowBuildPresentation, block.id, {
     enteringIds: workflowBuildPresentation?.enteringTerminalBlockIds,
     pendingIds: workflowBuildPresentation?.pendingTerminalBlockIds
@@ -241,10 +242,9 @@ function createTerminalFlowNode({
     position: buildInitialPosition ?? block.position,
     selectable: false,
     selected: isSelected,
-    style: {
-      width: terminalBlockVisibleSize(block).width,
-      height: terminalBlockVisibleSize(block).height
-    },
+    initialWidth: size.width,
+    initialHeight: size.height,
+    style: size,
     className: undefined,
     data: {
       identity: createCanvasObjectIdentity({
@@ -318,10 +318,9 @@ function createTerminalGroupFlowNode({
     position: group.position,
     selectable: false,
     selected: selectedTerminalGroupId === group.id,
-    style: {
-      width: size.width,
-      height: size.height
-    },
+    initialWidth: size.width,
+    initialHeight: size.height,
+    style: size,
     className: undefined,
     data: {
       identity: createCanvasObjectIdentity({

@@ -67,6 +67,8 @@ Project 领域错误由 `ProjectDomainError` 拥有，应用与 GitHub/文件系
 
 Issue 创建、重试和恢复都遵循同一选择边界：创建用例不得持久化导航选择，返回的目标工作台投影只用于加载目标内容。用户在等待期间选择其他项目或工作区时，创建仍完成登记，但不发起迟到导航。显式工作区切换按请求顺序完成工作区选择、工作台加载与当前项目保存；即使目标仍是界面上显示的当前工作区，只要另一次切换尚未完成，也必须提交这次新选择。
 
+显式切换时重新读取并校验项目，工作区选择未变化时省去重复写入。画布和 Agent 按目标工作区读取。切换已打开的项目时，只允许复用该项目目录、项目 ID 和工作区 Git 绑定均匹配的分支导航结果。首次加载和项目变更重新查询，移除项目时释放对应记录。切入目标工作区后立即同步真实 Git 状态，分支列表或 worktree 锁变化也要刷新导航。复用只用于显示，checkout、归档等操作仍独立校验真实 Git 状态。
+
 ## 工作区文件
 
 Project 从项目登记簿和当前工作区解析真实目录。文件列表、搜索与正文均读取该目录中的磁盘内容。相对路径在主进程内校验，目录遍历排除 Git 内部元数据和符号链接。名称筛选对工作区执行有界搜索，跳过依赖目录。依赖目录仍可手动展开。用户更换筛选条件或关闭侧栏时，主进程停止该窗口的旧搜索。
@@ -177,6 +179,8 @@ Issue 仓库配置与工作区引用是 Project 快照的可选字段；缺少�
 默认内容与初始化记录使用独立的 `workspace-initialization.json` schema v2；读取 v1 时将单个 `providerId` 转为数量 1，空值转为空列表。底层仓储读取不重写文件，应用层清理或下次保存时升级 v2，既有初始化请求项及创建凭据保持原身份。缺失按无默认内容处理，畸形或未知版本拒绝读取且不覆盖。Project 元数据与初始化记录均使用临时文件、文件同步和原子重命名。BlockGraph 拥有的冻结模板保存在独立私有模板库中，不把模板正文复制到 Project。
 
 初始化用例由 [`PrepareWorkspaceInitializationUseCase`](../../../src/contexts/project/application/use-cases/PrepareWorkspaceInitializationUseCase.ts) 和 [`InitializeWorkspaceContentUseCase`](../../../src/contexts/project/application/use-cases/InitializeWorkspaceContentUseCase.ts) 实现，跨上下文适配在 [`workspaceInitializationRuntime`](../../../src/platform/electron-main/workspaceInitializationRuntime.ts) 中装配。
+
+侧栏的样式、项目置顶顺序、最近访问的项目和会话排列顺序属于本机展示偏好。会话沿用已有顺序，之后仅按 Agent 的新一轮完成情况前移。排序偏好只保存最近 100 个会话身份，不保存完成事件、时间或对话内容。三种样式的项目集合都来自同一份已加载的登记列表，本机偏好不筛减项目。展示时按已加载的项目、工作区和 Agent 身份匹配。置顶和置顶组内拖动不改变 `ProjectRegistry` 的登记顺序或当前工作区。未置顶项目排序仍通过登记簿提交。
 
 项目启动恢复由 `RestoreRememberedProjectsUseCase` 编排，`ProjectRegistry.recoverCurrentProject` 决定保留当前可加载项目、回退首个可加载登记项或清空选择。Project 拥有 `RememberedProjectLoadPort`，Platform 适配器只加载其他上下文内容并组装工作台投影。外部加载不持有登记簿事务；最终使用与显式选择共用的协调器重新读取登记簿，保留期间发生的新选择，并过滤已经移除的项目。只读项目查询通过 `FindProjectByDirectoryUseCase` 返回 DTO，不创建项目或修改登记簿。
 

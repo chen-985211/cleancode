@@ -148,6 +148,8 @@ export function restoreCanvasViewport({
   isRestoringViewportRef,
   projectCanvasViewport
 }: RestoreCanvasViewportInput): void {
+  // The first restore initializes the pan/zoom surface even at default coordinates.
+  const reuseIfUnchanged = restoredGraphIdRef.current !== null
   restoredGraphIdRef.current = graphId
   isRestoringViewportRef.current = true
   projectCanvasViewport(viewport)
@@ -155,6 +157,7 @@ export function restoreCanvasViewport({
   void transitionWorkbenchViewport(instance, {
     intent: { type: 'instant' },
     type: 'set-viewport',
+    reuseIfUnchanged,
     viewport
   }).finally(() => {
     window.setTimeout(() => {

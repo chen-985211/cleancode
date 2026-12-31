@@ -11,6 +11,7 @@ import type {
 import type { DiagramApi } from './contexts/canvas-diagram/application/CanvasDiagrams'
 import type { CanvasImageApi } from './contexts/canvas-image/application/CanvasImages'
 import type { DesktopWindowControlsApi } from './platform/ipc/desktopWindowControls'
+import type { MemoryPressure } from './platform/ipc/memoryPressure'
 import type { WorkspaceFileExitApi } from './platform/ipc/workspaceFileChannels'
 
 import type {
@@ -27,7 +28,11 @@ import type {
   AgentToolApprovalRequest
 } from './contexts/agent/application/dto/AgentSessionProtocol'
 import type { WorkspaceBaseBranches } from './contexts/project/application/dto/WorkspaceBaseBranches'
-import type { WorkspaceAgentSnapshot } from './contexts/agent/application/dto/WorkspaceAgentSnapshot'
+import type {
+  AgentNavigationEntry,
+  AgentNavigationScope,
+  WorkspaceAgentSnapshot
+} from './contexts/agent/application/dto/WorkspaceAgentSnapshot'
 import type {
   AgentPeerCanvasRequest,
   AgentPeerCanvasResponse
@@ -169,6 +174,7 @@ declare global {
       getPathForFile(file: File): string
       readonly desktopWindowControls?: DesktopWindowControlsApi
       getWindowFullScreenState(): Promise<boolean>
+      onMemoryPressure(listener: (pressure: MemoryPressure) => void): () => void
       onWindowFullScreenStateChange(listener: (isFullScreen: boolean) => void): () => void
       onApplicationQuitRequested(listener: (request: ApplicationQuitRequest) => void): () => void
       listWorkbenches(): Promise<WorkbenchSnapshot[]>
@@ -254,6 +260,9 @@ declare global {
         readonly refresh?: boolean
       }): Promise<readonly CreatableAgentProviderSnapshot[]>
       listAgentActivities(): Promise<readonly TerminalAgentActivitySnapshot[]>
+      listAgentNavigation(
+        scopes: readonly AgentNavigationScope[]
+      ): Promise<readonly AgentNavigationEntry[]>
       listAgentProviders(): Promise<readonly AgentProviderDescriptor[]>
       attachAgentSession(command: {
         readonly agentId: string

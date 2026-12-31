@@ -1,4 +1,3 @@
-import { FoldersIcon } from '@phosphor-icons/react/dist/csr/Folders'
 import { useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import type { useBranchWorkspaceForm } from '../view-models/useBranchWorkspaceForm'
@@ -6,10 +5,13 @@ import { ChoiceSelect } from '../../../../presentation/shared/components/ChoiceS
 import { WorkbenchIcon } from '../../../../presentation/shared/components/WorkbenchIcons'
 import { useI18n } from '../../../../presentation/i18n/useI18n'
 import { useBranchWorkspaceFormSpring } from '../motion/useBranchWorkspaceFormSpring'
+import { ProjectSidebarIcon } from './ProjectSidebarIcon'
 
 export function BranchWorkspaceForm({
   id,
+  projectName,
   anchorName,
+  anchorSide = 'top',
   form: {
     base,
     branchName,
@@ -24,7 +26,9 @@ export function BranchWorkspaceForm({
   }
 }: {
   id: string
+  projectName?: string
   anchorName?: string
+  anchorSide?: 'top' | 'bottom'
   form: ReturnType<typeof useBranchWorkspaceForm>
 }) {
   const { t } = useI18n()
@@ -40,7 +44,7 @@ export function BranchWorkspaceForm({
       const viewport = list.getBoundingClientRect()
       const below = viewport.top + list.clientHeight - anchor.bottom
       const above = anchor.top - viewport.top
-      surface.dataset.side = below < surface.offsetHeight && above > below ? 'top' : 'bottom'
+      surface.dataset.side = below < surface.offsetHeight + 4 && above > below ? 'top' : 'bottom'
     }
     placeForm()
     const observer = new ResizeObserver(placeForm)
@@ -64,7 +68,7 @@ export function BranchWorkspaceForm({
     <div
       id={id}
       data-anchored={anchorName ? true : undefined}
-      data-side={anchorName ? 'top' : undefined}
+      data-side={anchorName ? anchorSide : undefined}
       data-shortcut-capture={anchorName ? '' : undefined}
       style={anchorName ? { positionAnchor: anchorName } : undefined}
       onKeyDown={(event) => {
@@ -84,16 +88,29 @@ export function BranchWorkspaceForm({
       ref={surfaceRef}
       role="dialog"
       aria-label={t('sidebar.newBranchWorkspace')}
+      aria-describedby={projectName ? id + '-project' : undefined}
       {...presence.surfaceProps}
     >
       <form className="branch-workspace-form" ref={formRef} onSubmit={submit}>
-        <input
-          aria-label={t('branchWorkspace.branchName')}
-          value={branchName}
-          disabled={isSubmitting}
-          onChange={(event) => setBranchName(event.target.value)}
-          placeholder={t('branchWorkspace.newBranchPlaceholder')}
-        />
+        {projectName && (
+          <div className="branch-workspace-target" id={id + '-project'}>
+            <ProjectSidebarIcon name="folderOpen" />
+            <span>{projectName}</span>
+          </div>
+        )}
+        <label className="branch-workspace-name">
+          <ProjectSidebarIcon name="branch" size={15} />
+          <input
+            aria-label={t('branchWorkspace.branchName')}
+            value={branchName}
+            disabled={isSubmitting}
+            spellCheck={false}
+            autoComplete="off"
+            autoCapitalize="none"
+            onChange={(event) => setBranchName(event.target.value)}
+            placeholder={t('branchWorkspace.newBranchPlaceholder')}
+          />
+        </label>
         <label className="branch-workspace-base">
           <span>{t('branchWorkspace.basedOn')}</span>
           {base.failed ? (
@@ -103,6 +120,8 @@ export function BranchWorkspaceForm({
           ) : (
             <ChoiceSelect
               active={isOpen && !isSubmitting && options.length > 0}
+              align="end"
+              menuWidth={224}
               label={t('branchWorkspace.baseBranch')}
               value={
                 base.value ||
@@ -122,7 +141,7 @@ export function BranchWorkspaceForm({
           {isSubmitting ? (
             <WorkbenchIcon role="loading" size={13} />
           ) : (
-            <FoldersIcon size={13} weight="bold" aria-hidden="true" />
+            <ProjectSidebarIcon name="add" size={15} />
           )}
           <span>
             {t(

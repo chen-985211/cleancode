@@ -79,6 +79,7 @@ export async function recoverAgentMcpLaunch(
     candidate.runtime = createInitialAgentRuntime({
       executionDirectory: current.executionDirectory,
       binding: current.runtime.binding.status,
+      conversationTitle: current.runtime.binding.title,
       mcp: 'initializing'
     })
     current.callbacks = { ...current.callbacks, onRuntimeChanged: undefined }

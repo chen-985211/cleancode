@@ -173,15 +173,21 @@ Provider launch replacement 不会重置 surface 或终端模型。只有 Agent 
 
 共享 surface 在冷 attach、重放和 sequence 缺口恢复期间用 xterm 内层的 `opacity: 0` 隐藏正文，保留外层布局、字宽测量和渲染优先级。快照解析结束并不代表可见帧完成：必须先接续恢复期间已接受的输出，完成 fit 和滚动定位，等待 renderer 初始化或 DOM 降级结束，收到覆盖全部可见行的 `onRender` 后再于下一帧显示。热命中直接保留已绘制画面；若输出或尺寸需要收敛，完整 `onRender` 当帧即可显示，无需再增加一帧等待。重复输出调度不得反复取消已经等待显示的帧；detach、下一次 restore 和尺寸变化必须使旧回调失效。不要使用固定延迟猜测渲染完成。
 
-窗口级 registry 以同一个预算最多保留 6 个后台挂载或冷 surface，每个最多保留 5 分钟。容量裁剪在同一轮 commit 的挂载交接结束后执行，避免切出的一组终端把即将切入的一组提前淘汰。热保留把 xterm 移入透明、inert、等尺寸的已连接宿主，关闭光标闪烁和交互入口，保持隐藏优先级输出调度及唯一 query 响应租约。切回在 layout effect 中重新绑定宿主，延续 viewId、buffer 和已绘制画面，不请求 snapshot；尺寸变化或尚未消费的输出通过绘制屏障收敛。淘汰才 detach，并在确认后释放 renderer、宿主和注册。隐藏流缺口/超限触发淘汰；未完成 attach/restore 的视图使用原来的有序 detach 与冷缓存路径。
+窗口级 registry 统一管理普通终端和 Agent 的[后台保留预算](../contexts/run/terminal-session.md)。排查重载时先区分会话重连、视图重新 attach 和仅释放 WebGL 三种情况。容量裁剪在同一轮 commit 的挂载交接结束后执行，避免切出的一组终端把即将切入的一组提前淘汰。超出容量时优先保留有焦点和可见的视图，同优先级在工作区间轮流分配。热保留把 xterm 移入透明、inert、等尺寸的已连接宿主，关闭光标闪烁和交互入口，保持隐藏优先级输出调度及唯一 query 响应租约。切回在 layout effect 中重新绑定宿主，延续 viewId、buffer 和已绘制画面，不请求 snapshot；尺寸变化或尚未消费的输出通过绘制屏障收敛。淘汰才 detach，并在确认后释放 renderer、宿主和注册。隐藏流缺口/超限触发淘汰；未完成 attach/restore 的视图使用原来的有序 detach 与冷缓存路径。
+
+回访闪空时，先看项目选中反馈、目标画布提交和终端首个完整帧的先后顺序。热视图可在选择期间用已有租约追赶输出。视图已回收时，等选择成功后，按原运行身份和上次测得的内容区尺寸在不可交互的宿主中恢复。核对尺寸时别重复扣除内边距。交接前不能改 PTY 尺寸、抢焦点或把协议响应发给前台会话。连续选择应取消过期交接。超时只结束等待，目标视图仍须完成绘制才能显示正文。
+
+后台图形预算不足时，仅卸载对应的 WebGL addon，xterm 继续在原网格接收输出。切回后直接显示 DOM 画面，持续停留 300 ms 后交给窗口调度器恢复加速。切回首帧按实际使用的图形资源计算预算。调度器在插件就绪且提升仍有效时才同步腾出名额并安装插件，避免在快速轮换时反复销毁和创建上下文。恢复时用固定版本 xterm 的同步重绘在替换 DOM 的同一帧填满画布。遇到 DEC 2026 同步输出时保留上一帧，等 xterm 提交画面后再请求加速。临时 DOM 字宽不能触发 PTY resize，恢复加速或确定使用 DOM 后才重新 fit。图片模式和真实的上下文丢失仍使用 DOM 降级。
 
 真实 Electron 验证位于 `tests/integration/contexts/run/run.terminal-surface-presentation.spec.ts`：使用生产 surface 和 registry，给历史与目标画面不同颜色，读取第一张可见 WebGL 帧逐行像素，覆盖冷创建、缓存复用、尺寸改变与 generation 替换，并验证历史阅读位置与 DOM renderer 降级。热路径重复切换并逐帧检查无空白、无恢复、原租约和首帧像素，记录首帧延迟分布；隐藏新输出与 CSI 查询使用同一实例验证。完整 worktree E2E 另外记录真实点击到终端可见的耗时与切入后的空白帧，验证真实 PTY 下的唯一响应者。计时与截图写入 `test-results/terminal-surface-presentation/`；局部挂载耗时不能冒充完整工作区耗时。单元测试补充恢复水位、持续输出、迟到回调、缓存上限、过期及 detach 交接顺序。
 
-Agent 路径还必须覆盖 session binding 在 surface 之前的生命周期：仅向 surface 测试预先传入 session，会漏掉真实 AgentConsole 重挂载时先等待测量和异步 attach 的空白窗口。`tests/integration/contexts/agent/agent.workspace-presentation.spec.ts` 使用生产 AgentConsole、AppShellProviders 和 CSS，在 StrictMode 下对两个各含 6 个 Agent 的工作区反复切换，连续检查 20 帧的全部终端、原 DOM 身份、无新增 attach/snapshot，以及 WebGL 逐行像素和 DOM 降级正文。`agent-terminal-theme-workspaces.e2e.spec.ts` 再验证真实应用、IPC 与 Agent PTY 的返回路径；普通终端和 Agent 共用 20 帧观测，不能首帧 ready 后就停止检测。Agent 计时与截图写入 `test-results/agent-workspace-presentation/`，首次帧延迟和整段观测时长分别记录。
+Agent 路径还必须覆盖 session binding 在 surface 之前的生命周期：仅向 surface 测试预先传入 session，会漏掉真实 AgentConsole 重挂载时先等待测量和异步 attach 的空白窗口。`tests/integration/contexts/agent/agent.workspace-presentation.spec.ts` 使用生产 AgentConsole、AppShellProviders 和 CSS，在 StrictMode 下对两个各含 6 个 Agent 的工作区反复切换，再用每组 8 个 Agent 验证图形资源降级与恢复，连续检查 20 帧的全部终端、原 DOM 身份、无新增 attach/snapshot，以及 WebGL 逐行像素和 DOM 降级正文。`agent-terminal-theme-workspaces.e2e.spec.ts` 再验证真实应用、IPC 与 Agent PTY 的返回路径；普通终端和 Agent 共用 20 帧观测，不能首帧 ready 后就停止检测。Agent 在普通缓冲区上翻时，离开前记住阅读行号和相邻两行的数值指纹，不保存正文。回收后优先检查原位置。若后台输出挤掉了更早的行，向上查找最近的匹配。原文不在缓冲区时按原行号限制到现有范围。跟随末尾和备用屏幕不使用该定位。显式回收后检查短历史与滚动缓冲区已满两种场景，确认仍保留的阅读内容回到首行，且只请求新的视图快照。Agent 复用视图时以原网格为基准，恢复视图时以 Run 快照为基准，等实际 renderer 就绪、快照回放完成后再 fit。最终行列相同不发 resize，避免在 DOM 临时尺寸和 WebGL 实际尺寸之间来回变化，触发 TUI 重绘并覆盖后台输出。Agent 计时与截图写入 `test-results/agent-workspace-presentation/`，首次帧延迟和整段观测时长分别记录。
 
-持续输出排障必须同时观察首帧初始化和隐藏 parser 的进展。共享 workload 调度器常态保留焦点优先；后台输出与初始化等待 250 ms 后按各自等待起点进入到期队列，一次仅处理一个片段或任务。新通知不得后移绝对截止点或反复取消已到期的回调，输出执行后重置自己的等待年龄，不能让一直有输出的目标永久占据到期队列。直接交互期间不强制初始化 WebGL，结束后继续累计等待；隐藏查询解析仍可到期推进。`run.terminal-workload-scheduler.spec.ts` 覆盖各输出优先级、6 个隐藏响应者、交互期、混合任务和每毫秒到达的输出通知；`run.terminal-surface-presentation.spec.ts` 在真实 Electron 中注入持续积压的竞争目标，检查 WebGL/DOM 首帧完整，以及隐藏 CSI 查询唯一响应、输出可见和原租约复用。竞争目标保持有输出，不以停止生产者作为通过条件。
+持续输出排障必须同时观察首帧初始化和隐藏 parser 的进展。可见终端在没有直接交互和焦点输出时，按首次等待起点为 renderer 初始化申请 8 ms 内的空闲回调。该预算用于争取一次调度机会，不保证首帧在 8 ms 内完成。共享 workload 调度器常态保留焦点优先；后台输出与初始化等待 250 ms 后按各自等待起点进入到期队列，一次仅处理一个片段或任务。新通知不得后移绝对截止点或反复取消已到期的回调，输出执行后重置自己的等待年龄，不能让一直有输出的目标永久占据到期队列。直接交互期间不强制初始化 WebGL，结束后继续累计等待；隐藏查询解析仍可到期推进。`run.terminal-workload-scheduler.spec.ts` 覆盖各输出优先级、6 个隐藏响应者、交互期、混合任务和每毫秒到达的输出通知；`run.terminal-surface-presentation.spec.ts` 在真实 Electron 中注入持续积压的竞争目标，检查 WebGL/DOM 首帧完整，以及隐藏 CSI 查询唯一响应、输出可见和原租约复用。竞争目标保持有输出，不以停止生产者作为通过条件。
 
-只有侧栏正在开合且没有待处理的焦点输出时，可见终端可以利用有余量的 idle 回调处理一小批日志。调度器用剩余时间与该终端的实测吞吐量估算字节预算，首次采样前按每毫秒 1 KiB 估算。队首输出能整块放入预算的终端参与本轮调度。较大的队首保留原有等待时间，在侧栏运动结束或到期轮转时整块写入，其他终端的小批输出仍可推进。键盘输入、画布或对象的直接交互继续优先，隐藏输出使用已有的到期轮转。
+切回时如果已有输出阻挡首帧，调度器按挂载时记录的序号判断进度。可见终端的队首片段不超过 2 KiB 时，争取在 8 ms 内获得一次空闲回调，每次只处理一个终端、最多 2 KiB，不分割源片段。达到挂载时序号后恢复常规优先级，新输出不能延长这次优先权。焦点输出、直接输入、画布手势和已等满 250 ms 的任务优先。回调执行前重新检查，提前唤醒不代表其他任务也已到期。
+
+对常规输出，只有侧栏正在开合且没有待处理的焦点输出时，可见终端可以利用有余量的 idle 回调处理一小批日志。调度器用剩余时间与该终端的实测吞吐量估算字节预算，首次采样前按每毫秒 1 KiB 估算。队首输出能整块放入预算的终端参与本轮调度。较大的队首保留原有等待时间，在侧栏运动结束或到期轮转时整块写入，其他终端的小批输出仍可推进。键盘输入、画布或对象的直接交互继续优先，隐藏输出使用已有的到期轮转。
 
 ## 普通终端的 worktree 重挂载
 
@@ -220,6 +226,10 @@ xterm 6 的用户滚动由 `.xterm-scrollable-element` 和内部 scroll model �
 2. WebGL context loss 时立即 dispose addon、把 renderer 状态切回 `dom`，并 refresh 当前行区间。
 3. 降级不得 reset xterm、重新 attach view、替换 session、重放 snapshot 或清空搜索和粘贴状态。
 4. surface 使用 `data-terminal-renderer` 暴露当前 `dom` / `webgl` 状态，并在异步 addon 激活完成后把 `data-terminal-renderer-ready` 置为 `true`；registry 诊断同时统计两类 surface，便于测试和故障定位。
+
+Agent 回访需要重建视图时，快照读取与渲染器初始化可以并行。等 WebGL 就绪或确定回退到 DOM 后再向 xterm 写入快照，避免临时 DOM 渲染器重复测量整屏字符。等待期间若视图解绑或销毁，则取消本次回放。窗口内仅复用加载成功的 WebGL 模块，每个终端使用独立的 addon 和上下文。
+
+多项目轮换时，还要检查浏览器是否报告 WebGL 上下文过多。移除画布后，浏览器仍可能持有它的上下文，挤掉后台正在复用的终端。Run 先取消监听，销毁视图时由 xterm 一并卸载 addon，避免单独卸载触发临时 DOM 重建。切回 DOM 时单独卸载 addon。两种情况下都只主动释放本次卸载移除的画布上仍有效的 WebGL 上下文。热保留和重新挂载继续使用原上下文。隔离窗口测试会持有旧画布的引用，验证资源释放不依赖垃圾回收。
 
 终端和组合的展开、折叠、重排也属于渲染交互窗口。App Shell 将对象动效的开始和完成交给现有 Run workload/raster 调度器；多个成员、反向动效及画布手势重叠时，最后一个活动来源结束后才能恢复 idle 初始化和位图调整。动画期间继续使用已有 DOM/WebGL 视图，不重新挂载已展开过的终端；网格 fit 暂停中间尺寸更新，结束后合并同步最终尺寸，不改变权威会话或输出序列。首次 WebGL context 创建不能插进展开动画的逐帧工作。首次展开先让外壳与折叠控件绘制，确认外壳已有可见尺寸变化后，再在下一次绘制后的任务中挂载其余工具栏和终端正文，不以固定等待猜测反馈已发生；在挂载前反向收起或卸载会取消该任务。空闲测量 surface 在同一源主题下交给首次运行继续使用，不因拿到 session ID 再创建一个 xterm；无运行身份的测量阶段不恢复临时输出或伪造 `80×24` 空 snapshot，保持首次有效网格，首次正式 attach 才恢复权威 snapshot，后续输出仍只进入精确 viewId。真正替换会话、改变源主题或卸载仍释放旧 surface，重开会话继续重置搜索、粘贴和焦点状态。性能回归应分别记录首次展开、再次展开、折叠和整组操作，同时检查点击到外壳反馈的延迟、首次创建次数和逐帧间隔，不能用动画帧间隔代替点击响应时间，也不能只观察结束截图。
 
@@ -265,11 +275,15 @@ localY = (clientY - rect.top) / scaleY - topPadding
 
 ### 内嵌图片与代码预览
 
-`TerminalFilePreviews` 从当前 xterm buffer 读取可见逻辑行，拼接软换行，按出现位置和路径跟踪图片。每个视图最多保留可见范围内最后 8 个图片候选，同时处理 2 个。第一次成功解码图片后，该 surface 切换至 DOM renderer，以便 `TerminalPreviewLayout` 在路径行下方给缩略图留出空间，同步移动选区、搜索标记与输入层。实际字符、PTY 行列与快照内容保持原样。
+`TerminalFilePreviews` 在快照恢复到阅读位置后，按可见逻辑行中的出现位置和路径读取图片。每个视图最多保留最后 8 个可见候选，同时处理 2 个。首帧前已确认不可用的图片不占位。仍在排队或加载的图片与已解码的图片使用相同的预览高度，由当前屏幕宽高决定。缩略图在这个区域内等比显示。只有当前视图获准读取且解码成功后，才挂载可交互的图片。
+
+需要逐行移动时，surface 在同一帧切到 DOM 渲染并填充文字，`TerminalPreviewLayout` 同步选区、搜索标记与输入层。DOM 与 WebGL 按同一个设备像素网格计算 CSS 字符格宽高，FitAddon 不从取整后的整屏尺寸反推格宽。切换渲染器不会触发额外的 PTY resize。实际窗口或字体变化仍重新测量。更新 xterm 补丁时，须核对源码和两个打包入口，并用 `run.terminal-webgl-raster.spec.ts` 对照不同像素比下两个渲染器的字符格。
 
 `readTerminalImages` 读取 xterm 字符格保存的 OSC 8 链接，按真实目标识别图片。仅将本地 `file:` 地址转换成路径，交给既有 Run 预览授权。纯文本路径按软换行和有限的相邻行线索拼接，按末字符定位缩略图。悬浮预览复用同一位置的图片资源。xterm 6 的公开链接事件只在交互时触发，内嵌识别依赖内部字符属性和链接服务。升级时需验证这些字段及原生链接的命中优先级。恢复后若快照只保留文字，则仅使用文字线索。
 
-排障时先核对当前视图与工作区授权，再检查逻辑行、图片位置和下方文本的命中行。用 `run.terminal-previews.spec.ts` 检查缩放、拖选、滚动、缓冲区切换和悬停，用 `agent-terminal-previews.e2e.spec.ts` 验证真实 Agent PTY 到 Electron 的读取与搜索链路。
+切出项目时，同一运行身份的滚动书签只记录可见图片的位置与路径指纹、手动滚动的额外像素偏移。切回时，先恢复终端行，图片在同一缓冲区匹配后再应用手动偏移。新视图重新申请文件预览，读取或解码失败时释放占位。书签不保存路径原文、图片内容或对象 URL。
+
+排障时先核对当前视图与工作区授权，再检查逻辑行、图片位置和下方文本的命中行。首开和回访都要从文字首次可见起逐帧比较同一行相对终端顶部的位置，记录是否再次隐藏、PTY 列数是否变化。回访同时对照切出前的位置。用 `run.terminal-previews.spec.ts` 检查缩放、拖选、滚动、缓冲区切换和悬停，用 `agent-terminal-previews.e2e.spec.ts` 验证真实 Agent PTY 到 Electron 的读取与搜索链路。
 
 ## 关键证据
 

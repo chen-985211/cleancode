@@ -1,4 +1,6 @@
+import { isRecord, readAgentNavigationScopes, readRequiredString } from './agentIpcValidation'
 import { createIpcError } from '../ipc/IpcError'
+import type { ListAgentNavigationUseCase } from '../../contexts/agent/application/use-cases/ListAgentNavigationUseCase'
 import type {
   AgentGraphUpdatedEvent,
   AgentRuntimeChangedEvent,
@@ -77,6 +79,7 @@ export interface AgentIpcHandlersInput {
   readonly inspectAgentProvider: (providerId: string) => Promise<AgentProviderAvailability>
   readonly getAgentProviderPreferences: () => Promise<AgentProviderPreferencesSnapshot>
   readonly listAgentActivities: () => readonly TerminalAgentActivitySnapshot[]
+  readonly listAgentNavigation: ListAgentNavigationUseCase['execute']
   readonly listAgentProviders: () => readonly AgentProviderDescriptor[]
   readonly ipcMain: IpcMainLike
   readonly logger: Logger
@@ -189,6 +192,14 @@ export function registerAgentIpcHandlers(input: AgentIpcHandlersInput): () => vo
     scope: 'agent'
   })
 
+  registerIpcHandler({
+    channel: 'cleancode:list-agent-navigation',
+    ipcMain: input.ipcMain,
+    logger: input.logger,
+    operation: 'listAgentNavigation',
+    scope: 'agent',
+    handler: (scopes) => input.listAgentNavigation(readAgentNavigationScopes(scopes))
+  })
   registerIpcHandler<void, readonly TerminalAgentActivitySnapshot[]>({
     channel: 'cleancode:list-agent-activities',
     handler: () => input.listAgentActivities(),
@@ -543,14 +554,6 @@ function readAgentInitialPosition(value: unknown): { readonly x: number; readonl
   )
 }
 
-function readRequiredString(value: unknown, fieldName: string): string {
-  if (typeof value === 'string' && value.trim() === value && value.length > 0) return value
-  throw createIpcError(
-    'INVALID_IPC_COMMAND',
-    `Invalid IPC command: ${fieldName} must be a non-empty string.`
-  )
-}
-
 function readDiscoveryOptions(value: unknown): { readonly refresh?: boolean } {
   if (value === undefined) return {}
   if (!isRecord(value) || (value.refresh !== undefined && typeof value.refresh !== 'boolean')) {
@@ -673,8 +676,4 @@ function readIpcSender(event: unknown): IpcSender {
   }
 
   return sender as unknown as IpcSender
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

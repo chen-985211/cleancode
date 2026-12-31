@@ -17,6 +17,26 @@ describe('Agent layout coordination', () => {
     vi.unstubAllGlobals()
   })
 
+  it('preserves empty drag protection when switching between idle workspaces', () => {
+    const { result, rerender } = renderHook(
+      (currentWorkspaceId: string) =>
+        useAgentLayoutCoordination({
+          clearTerminalGroupDropPreview: vi.fn(),
+          currentProjectId: 'project',
+          currentWorkspaceId,
+          moveWorkbenchNode: vi.fn(),
+          moveWorkspaceAgent: vi.fn(),
+          nodeStore: createWorkbenchNodeStore(),
+          reactFlowInstanceRef: { current: null },
+          setCurrentGraph: vi.fn()
+        }),
+      { initialProps: 'main' }
+    )
+    const empty = result.current.protectedLayoutNodeIds
+    rerender('other')
+    expect(result.current.protectedLayoutNodeIds).toBe(empty)
+  })
+
   it.each(['terminal', 'terminalGroup'] as const)(
     'passes through an uncommitted %s move',
     async (type) => {
@@ -144,9 +164,11 @@ describe('Agent layout coordination', () => {
       })
     )
 
-    await expect(result.current.onNodeDragStop({} as MouseEvent, movedAgentNode)).rejects.toThrow(
-      'layout commit failed'
-    )
+    await act(async () => {
+      await expect(result.current.onNodeDragStop({} as MouseEvent, movedAgentNode)).rejects.toThrow(
+        'layout commit failed'
+      )
+    })
 
     expect(nodeStore.getNodes()[0]?.position).toEqual(agent.layout.position)
   })

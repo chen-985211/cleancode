@@ -31,6 +31,7 @@ export class OpenCodeEventReporter implements AgentRuntimeArtifact {
     readonly onNativeMessageEndpoint?: (url: string, token: string) => void
     readonly expectedSessionId?: string
     readonly onActivityChanged: (activity: AgentActivityStatus) => void
+    readonly onConversationTitle?: (sessionId: string, title: string) => void
     readonly onSessionIdentified: (
       sessionId: string,
       confirmedBy: OpenCodeSessionConfirmation
@@ -144,6 +145,7 @@ async function acceptPayload(
   state: ReporterState,
   callbacks: {
     readonly onActivityChanged: (activity: AgentActivityStatus) => void
+    readonly onConversationTitle?: (sessionId: string, title: string) => void
     readonly onSessionIdentified: (
       sessionId: string,
       confirmedBy: OpenCodeSessionConfirmation
@@ -154,6 +156,7 @@ async function acceptPayload(
 
   if (
     payload.event.type === 'session.created' ||
+    payload.event.type === 'session.updated' ||
     payload.event.type === 'cleancode.session.activated'
   ) {
     const info = payload.event.properties.info
@@ -164,13 +167,18 @@ async function acceptPayload(
     ) {
       return
     }
+    const updateOnly = payload.event.type === 'session.updated'
+    if (updateOnly && state.activeSessionId !== info.id) return
     state.activeSessionId = info.id
-    if (state.lastReportedSessionId !== info.id) {
+    if (!updateOnly && state.lastReportedSessionId !== info.id) {
       state.lastReportedSessionId = info.id
       callbacks.onSessionIdentified(
         info.id,
         payload.event.type === 'session.created' ? 'session-created-event' : 'chat-message-hook'
       )
+    }
+    if (typeof info.title === 'string' && !/^New session(?: - \d{4}-|$)/i.test(info.title)) {
+      callbacks.onConversationTitle?.(info.id, info.title)
     }
     if (payload.event.type === 'session.created') callbacks.onActivityChanged('idle')
     return

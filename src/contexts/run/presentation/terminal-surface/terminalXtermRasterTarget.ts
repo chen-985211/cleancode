@@ -74,6 +74,13 @@ export class TerminalXtermRasterTarget {
     }
   }
 
+  sizeForRetention(element: HTMLDivElement): Pick<RasterGeometry, 'width' | 'height'> {
+    // Match the last painted viewport. Measuring each outgoing terminal after
+    // moving the previous one would force a layout for every background host.
+    if (element === this.element && this.rasterGeometry) return this.rasterGeometry
+    return { width: element.clientWidth, height: element.clientHeight }
+  }
+
   detach(element: HTMLDivElement | null, retainGeometry = false): void {
     if (this.element !== element) return
     if (!element) {

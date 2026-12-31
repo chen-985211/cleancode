@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useRef, useState, type ComponentProps } from 'react'
 import { ListChecksIcon } from '@phosphor-icons/react/dist/csr/ListChecks'
 import { AppShellSidebar } from './AppShellSidebar'
 import { IssueMenuSelect } from '../../../../contexts/project/presentation/components/IssueMenuSelect'
@@ -9,12 +9,23 @@ import type { ProjectSnapshot } from '../../../../contexts/project/application/d
 import { useI18n } from '../../../i18n/useI18n'
 import { useInterruptibleSurfaceFocusRestore } from '../../../shared/hooks/useInterruptibleSurfaceFocusRestore'
 import { TaskSurface } from './TaskSurface'
+import type { AgentRemoval } from '../../projections/agentRemoval'
+import { useSidebarSessions } from './useSidebarSessions'
+import type { AgentActivityNavigationTarget } from '../../types/agentActivityNavigation'
 
 export function AppShellProjectArea({
+  pendingAgentRemovals,
+  selectedAgentId = null,
+  onAgentActivityNavigate,
+  onReturnToCanvas,
   onCreateIssueWorkspace,
   onProjectChanged,
   ...props
 }: ComponentProps<typeof AppShellSidebar> & {
+  readonly pendingAgentRemovals?: readonly AgentRemoval[]
+  readonly selectedAgentId?: string | null
+  readonly onAgentActivityNavigate?: (target: AgentActivityNavigationTarget) => void
+  readonly onReturnToCanvas?: () => void
   readonly onCreateIssueWorkspace: (
     workbench: WorkbenchSnapshot,
     command: StartIssueWorkspaceCommand
@@ -27,6 +38,25 @@ export function AppShellProjectArea({
   const surfaceRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const focus = useInterruptibleSurfaceFocusRestore(surfaceRef, triggerRef)
+  const { cancelFocusRestore } = focus
+  const leaveTasks = useCallback(() => {
+    cancelFocusRestore()
+    setOpen(false)
+  }, [cancelFocusRestore, setOpen])
+  const openSession = useCallback(
+    (target: AgentActivityNavigationTarget) => {
+      leaveTasks()
+      onAgentActivityNavigate?.(target)
+    },
+    [leaveTasks, onAgentActivityNavigate]
+  )
+  const sessions = useSidebarSessions(
+    props.workbenches,
+    props.currentWorkbench,
+    selectedAgentId,
+    openSession,
+    pendingAgentRemovals
+  )
   const selected =
     props.workbenches.find((item) => item.project.id === taskProjectId) ??
     props.currentWorkbench ??
@@ -45,10 +75,17 @@ export function AppShellProjectArea({
     >
       <AppShellSidebar
         {...props}
-        onSelectWorkspace={(...args) => {
-          focus.cancelFocusRestore()
-          setOpen(false)
-          props.onSelectWorkspace(...args)
+        sessions={sessions}
+        tasksOpen={open}
+        onSelectWorkspace={(item, id) => {
+          leaveTasks()
+          if (
+            props.currentWorkbench?.project.id === item.project.id &&
+            props.currentWorkbench.graph.workspaceId === id
+          ) {
+            onReturnToCanvas?.()
+          }
+          return props.onSelectWorkspace(item, id)
         }}
         navigation={
           props.isDesktopRuntime ? (

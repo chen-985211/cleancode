@@ -20,7 +20,7 @@ describe('app shell workspace branches', () => {
     })
   })
 
-  it('switches branch workspaces through the desktop runtime API', async () => {
+  it.each(['label', 'icon'])('opens a workspace without Agents from its %s', async (target) => {
     const workbench = createWorkbenchSnapshot('/tmp/alpha-project', 'alpha-project', {
       workspaces: [
         {
@@ -65,7 +65,12 @@ describe('app shell workspace branches', () => {
     render(<AppShell />)
     const projectCard = await screen.findByRole('group', { name: '项目 alpha-project' })
 
-    fireEvent.click(within(projectCard).getByRole('button', { name: 'feature/sidebar 独立工作区' }))
+    const workspace = within(projectCard).getByRole('button', {
+      name: 'feature/sidebar 独立工作区'
+    })
+    const icon = workspace.querySelector('.workspace-row__branch')
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
+    fireEvent.click(target === 'icon' ? icon! : workspace)
 
     await waitFor(() =>
       expect(switchBranchWorkspace).toHaveBeenCalledWith({
@@ -149,7 +154,7 @@ describe('app shell workspace branches', () => {
 
     expect(worktreeWorkspaceButton).toBeEnabled()
     expect(worktreeWorkspaceButton).toHaveAccessibleName('feature/worktree 独立工作区')
-    expect(worktreeWorkspaceButton.querySelectorAll('svg')).toHaveLength(1)
+    expect(worktreeWorkspaceButton.querySelectorAll('.workspace-row__branch')).toHaveLength(1)
     expect(within(worktreeWorkspaceButton).queryByText('worktree')).not.toBeInTheDocument()
 
     const branchTrigger = within(projectCard).getByRole('button', {

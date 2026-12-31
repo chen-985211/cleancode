@@ -38,8 +38,22 @@ export class GitCliWorkspaceAdapter implements GitWorkspacePort, CurrentGitBranc
       }
     }
 
-    const currentBranch = await getCurrentBranch(directory)
-    const { branches, worktrees } = await getLocalBranchInspections(directory, currentBranch)
+    const [currentBranch, output, worktreeOutput, topLevel] = await Promise.all([
+      getCurrentBranch(directory),
+      runGit(directory, ['branch', '--format=%(refname:short)%09%(worktreepath)']),
+      runGit(directory, ['worktree', 'list', '--porcelain', '-z']),
+      runGit(directory, ['rev-parse', '--show-toplevel'])
+    ])
+    const currentDirectory = await realpath(topLevel.trim())
+    const worktrees = parseWorktreePorcelain(worktreeOutput).map((worktree) => ({
+      ...worktree,
+      isCurrent: worktree.directory === currentDirectory
+    }))
+
+    const branches = output
+      .split('\n')
+      .map((line) => parseBranchInspectionLine(line, currentBranch, worktrees))
+      .filter((branch): branch is GitBranchInspection => Boolean(branch))
 
     return {
       isGitRepository: true,
@@ -99,29 +113,6 @@ async function getCurrentBranch(directory: string): Promise<string | null> {
   const branch = output.trim()
 
   return branch ? branch : null
-}
-
-async function getLocalBranchInspections(
-  directory: string,
-  currentBranch: string | null
-): Promise<{ branches: GitBranchInspection[]; worktrees: GitWorktreeInspection[] }> {
-  const [output, worktreeOutput] = await Promise.all([
-    runGit(directory, ['branch', '--format=%(refname:short)%09%(worktreepath)']),
-    runGit(directory, ['worktree', 'list', '--porcelain', '-z'])
-  ])
-  const currentDirectory = await realpath(
-    (await runGit(directory, ['rev-parse', '--show-toplevel'])).trim()
-  )
-  const worktrees = parseWorktreePorcelain(worktreeOutput).map((worktree) => ({
-    ...worktree,
-    isCurrent: worktree.directory === currentDirectory
-  }))
-
-  const branches = output
-    .split('\n')
-    .map((line) => parseBranchInspectionLine(line, currentBranch, worktrees))
-    .filter((branch): branch is GitBranchInspection => Boolean(branch))
-  return { branches, worktrees }
 }
 
 function parseBranchInspectionLine(

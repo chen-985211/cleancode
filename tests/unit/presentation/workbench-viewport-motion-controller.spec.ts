@@ -425,6 +425,33 @@ describe('workbench viewport motion controller', () => {
     expect(controller.readTargetZoom(instance.value)).toBe(1.17)
   })
 
+  it('skips an unchanged camera only when restoring an initialized canvas', async () => {
+    const canvas = document.createElement('div')
+    canvas.className = 'react-flow'
+    const width = vi.fn(() => 1200)
+    Object.defineProperty(canvas, 'clientWidth', { get: width })
+    document.body.append(canvas)
+    const controller = createWorkbenchViewportMotionController(new TestFrameScheduler())
+    const instance = createViewportInstance()
+    const completion = vi.fn()
+    controller.subscribe(instance.value, completion)
+    try {
+      const viewport = { x: -12, y: 43, zoom: 0.92 }
+      const command = { intent: { type: 'instant' }, type: 'set-viewport', viewport } as const
+      await expect(controller.transition(instance.value, command)).resolves.toBe(true)
+      const restore = { ...command, reuseIfUnchanged: true }
+      await expect(controller.transition(instance.value, restore)).resolves.toBe(true)
+      expect(instance.viewport).toEqual(viewport)
+      expect(width).not.toHaveBeenCalled()
+      expect(instance.value.setViewport).toHaveBeenCalledTimes(1)
+      expect(completion).toHaveBeenCalledTimes(2)
+      await expect(controller.transition(instance.value, command)).resolves.toBe(true)
+      expect(instance.value.setViewport).toHaveBeenCalledTimes(2)
+    } finally {
+      canvas.remove()
+    }
+  })
+
   it('lets an instant workspace restore supersede a spring without a late completion', async () => {
     const frames = new TestFrameScheduler()
     const controller = createWorkbenchViewportMotionController(frames)

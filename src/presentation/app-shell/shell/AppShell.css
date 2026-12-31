@@ -21,6 +21,7 @@
 @import '../../../contexts/project/presentation/styles/project-sidebar-branch-workspace-form.css';
 @import '../../../contexts/project/presentation/styles/project-sidebar-archive.css';
 @import '../../../contexts/project/presentation/styles/project-sidebar-project-removal.css';
+@import '../../../contexts/project/presentation/styles/project-sidebar-navigation.css';
 @import '../workbench/workbench-canvas.css';
 @import '../../../contexts/project/presentation/styles/workspace-external-open.css';
 @import '../workbench/minimap/canvas-minimap.css';

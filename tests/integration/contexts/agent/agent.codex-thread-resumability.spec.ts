@@ -55,7 +55,10 @@ describe('Codex persisted thread inspection', () => {
   )
 
   it.each([
-    { response: { result: { thread: { id: threadId } } }, expected: 'available' },
+    {
+      response: { result: { thread: { id: threadId, name: '会话标题', preview: 'not a title' } } },
+      expected: 'available'
+    },
     {
       response: { error: { code: -32600, message: `thread not loaded: ${threadId}` } },
       expected: 'missing'
@@ -73,7 +76,10 @@ describe('Codex persisted thread inspection', () => {
       response: { error: { code: -32603, message: `thread not loaded: ${threadId}` } },
       expected: 'unavailable'
     },
-    { response: { result: { thread: { id: 'another-thread' } } }, expected: 'unavailable' },
+    {
+      response: { result: { thread: { id: 'another-thread', name: '不相关的会话' } } },
+      expected: 'unavailable'
+    },
     { response: { result: {} }, expected: 'unavailable' }
   ])(
     'classifies a metadata-only read as $expected for $response',
@@ -111,7 +117,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 }).on('close', () => process.stdout.write('EOF_CLOSED\\n'))
 `
       )
+      const onTitle = vi.fn()
       query = inspectCodexThreadResumability({
+        onTitle,
         appServerArgs: [script, ...providerArgs],
         environment: {
           CODEX_HOME: directory,
@@ -123,6 +131,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
         workspaceDirectory: directory
       })
       expect(await query).toBe(expected)
+      expect(onTitle.mock.calls).toEqual(expected === 'available' ? [['会话标题']] : [])
       const observation = JSON.parse(await readFile(report, 'utf8')) as { cwd: string; pid: number }
       expect(observation).toMatchObject({
         args: [...providerArgs, 'app-server'],

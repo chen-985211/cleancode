@@ -31,7 +31,6 @@ describe('anchored sidebar surfaces', () => {
 
 function BranchSelectorHarness({ open }: { readonly open: boolean }) {
   const anchorRef = useRef<HTMLDivElement>(null)
-  const popoverRef = useRef<HTMLDivElement>(null)
 
   return (
     <>
@@ -50,7 +49,7 @@ function BranchSelectorHarness({ open }: { readonly open: boolean }) {
             worktreeDirectory: '/tmp/alpha'
           }
         ]}
-        popoverRef={popoverRef}
+        onClose={vi.fn()}
         searchQuery=""
         onChooseBranch={vi.fn()}
         onSearchQueryChange={vi.fn()}

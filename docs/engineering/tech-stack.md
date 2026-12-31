@@ -195,7 +195,7 @@ Project 保存 `workspace-initialization.json`，版本与迁移见[项目状态
 - `check:test-stability`：使用 TypeScript AST 阻止 Electron E2E 固定等待、原始 timer sleep、直接 `expect.poll` / `vi.waitUntil`、自动重试和捕获后重复场景动作；Node 侧状态轮询统一由测试支撑收口并保留最后观测诊断。
 - `check:docs`：检查本地文档链接、Markdown 锚点、`docs` 目录归属和文档中心索引覆盖。
 
-本地 TDD 收尾使用 `pnpm verify:quick`（兼容 `pnpm pre-commit`）。格式和 ESLint 检查改动文件，类型和未使用代码检查覆盖全项目。`pnpm check:harness` 集中执行项目规则，也由 CI 的 `pnpm check:quality` 调用。专项测试按改动与显式文件路径选择，选择依据见[开发协作规范](development.md#质量门禁规则)。CI 对每个 Pull Request 和 `main` 完整运行三平台静态检查、所有低层测试和 E2E 分片。每个平台的 `pnpm build` 只在 E2E build job 执行一次，原生产物由同平台消费者复用。Vitest JSON 耗时报告和栅格阶段计时通过 `pnpm report:test-timings` 汇总。CI 保留首轮结果，不以 retry 隐藏失败。
+本地 TDD 收尾使用 `pnpm verify:quick`（兼容 `pnpm pre-commit`）。格式和 ESLint 检查改动文件，类型和未使用代码检查覆盖全项目。`pnpm check:harness` 集中执行项目规则，也由 CI 的 `pnpm check:quality` 调用。专项测试按改动与显式文件路径选择，选择依据见[开发协作规范](development.md#质量门禁规则)。CI 对每个 Pull Request 和 `main` 完整运行三平台静态检查、所有低层测试和 E2E 分片。Linux 和 Windows 的原生 integration 按历史耗时分配到各自的两个独立 runner，macOS 使用三个独立 runner，每片内串行。每个平台的 `pnpm build` 只在 E2E build job 执行一次，原生产物由同平台消费者复用。Vitest JSON 耗时报告和栅格阶段计时通过 `pnpm report:test-timings` 汇总。CI 保留首轮结果，不以 retry 隐藏失败。
 
 ## 候选技术与触发条件
 
