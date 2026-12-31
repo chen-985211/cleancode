@@ -44,7 +44,7 @@ jobs:
     with:
       platform_id: macos
       runner: macos-15
-      shards: '[1, 2, 3, 4]'
+      shards: '[1, 2, 3]'
 
   build_windows:
     name: Electron / windows

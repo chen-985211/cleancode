@@ -1,8 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 
-import baseline from '../../fixtures/e2eDurations.json'
-import { assignTestShards } from '../../support/testShardAssignment'
+import { assignTestShards, testShardDurations } from '../../support/testShardAssignment'
 
 describe('test shard assignment', () => {
   it.each([1, 2, 3, 4, 6, 8])('covers every discovered file once with %s shards', (count) => {
@@ -38,8 +37,35 @@ describe('test shard assignment', () => {
     expect(() => assignTestShards(['a', 'a'], {}, 2)).toThrow('stable identity')
   })
 
+  it('leaves contract and mixed runs on the Vitest sharding strategy', () => {
+    const contract = 'tests/contract/one.spec.ts'
+    const integration = 'tests/integration/two.spec.ts'
+    expect(testShardDurations([contract], 'linux')).toBeUndefined()
+    expect(testShardDurations([integration, contract], 'windows')).toBeUndefined()
+    expect(testShardDurations(['tests/e2e/new.spec.ts', integration], 'macos')).toBeUndefined()
+  })
+
+  it.each(['linux', 'macos', 'windows'] as const)(
+    'includes nested integration tests exactly once and uses integration weights on %s',
+    async (platform) => {
+      const files = (
+        await readdir(join(process.cwd(), 'tests', 'integration'), { recursive: true })
+      )
+        .filter((file) => /\.spec\.tsx?$/.test(file))
+        .map((file) => posix.join('tests', 'integration', file.replaceAll('\\', '/')))
+      files.push('tests/integration/contexts/future-feature.spec.ts')
+      const weights = testShardDurations(files, platform)!
+      expect(Object.keys(weights).some((name) => files.includes(name))).toBe(true)
+      const shards = assignTestShards(files, weights, 2)
+      for (const shard of shards) expect(shard).not.toHaveLength(0)
+      expect(shards.flat().sort()).toEqual([...files].sort())
+      expect(assignTestShards([...files].reverse(), weights, 2)).toEqual(shards)
+    }
+  )
+
   it.each([
     { platform: 'linux', count: 4 },
+    { platform: 'macos', count: 3 },
     { platform: 'macos', count: 4 },
     { platform: 'windows', count: 6 }
   ] as const)(
@@ -49,7 +75,9 @@ describe('test shard assignment', () => {
         .filter((file) => file.endsWith('.spec.ts'))
         .map((file) => posix.join('tests', 'e2e', file))
       files.push('tests/e2e/future-feature.e2e.spec.ts')
-      const shards = assignTestShards(files, baseline.durationMs[platform], count)
+      const weights = testShardDurations(files, platform)!
+      expect(Object.keys(weights).some((name) => files.includes(name))).toBe(true)
+      const shards = assignTestShards(files, weights, count)
       expect(shards).toHaveLength(count)
       for (const shard of shards) expect(shard).not.toHaveLength(0)
       expect(shards.flat().sort()).toEqual([...files].sort())

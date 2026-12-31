@@ -121,7 +121,11 @@ jobs:
           - id: linux
             os: ubuntu-24.04
             shard: 1
-            total: 1
+            total: 2
+          - id: linux
+            os: ubuntu-24.04
+            shard: 2
+            total: 2
           - id: macos
             os: macos-15
             shard: 1
