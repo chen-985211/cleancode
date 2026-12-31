@@ -512,8 +512,6 @@
   --cc-sidebar-selection-hover: light-dark(#d7d7dc, #3b3b42);
   --cc-sidebar-stroke: light-dark(rgb(22 24 31 / 4%), rgb(255 255 255 / 7%));
   --cc-sidebar-shadow: light-dark(rgb(15 18 28 / 5%), rgb(0 0 0 / 17%));
-  --cc-segment-track: light-dark(#ededf0, #19191c);
-  --cc-segment-thumb: light-dark(var(--cc-sidebar-selection), #232327);
 }
 
 :root {

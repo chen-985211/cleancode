@@ -268,7 +268,7 @@
 }
 
 .project-switch__button[aria-pressed='true'] {
-  color: var(--cc-segment-active-text);
+  color: var(--cc-sidebar-selection-foreground);
 }
 
 .project-switch__button:not([aria-pressed='true']):is(

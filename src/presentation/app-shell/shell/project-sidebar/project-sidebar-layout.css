@@ -12,9 +12,6 @@
   --cc-sidebar-action-hover: color-mix(in srgb, var(--cc-foreground) 10%, transparent);
   --cc-sidebar-foreground: var(--cc-muted-strong);
   --cc-sidebar-selection-foreground: var(--cc-foreground);
-  --cc-segment-text: var(--cc-muted-strong);
-  --cc-segment-active-text: var(--cc-foreground);
-  --cc-segment-hover-text: var(--cc-foreground);
   position: absolute;
   top: 0;
   bottom: 0;

@@ -76,6 +76,43 @@ it.each(['light', 'dark'] as const)(
   30_000
 )
 
+it.each(['light', 'dark'] as const)(
+  'matches the theme chooser palette without recoloring the current project in %s',
+  async (theme) => {
+    const { page } = await mountSidebar(2, '标签', theme)
+    const bar = page.locator('#project-sidebar .elastic-segment')
+    await page.mouse.move(600, 400)
+    const colors = await bar.evaluate((el) => {
+      const palette = getComputedStyle(document.documentElement)
+      const material = el.querySelector('.elastic-segment__material')!
+      // Normalize computed rgb() and theme hex colors through the same browser parser.
+      const parser = new OffscreenCanvas(1, 1).getContext('2d')!
+      const color = (value: string) => {
+        parser.fillStyle = value
+        return parser.fillStyle
+      }
+      return {
+        actual: [
+          getComputedStyle(el).backgroundColor,
+          getComputedStyle(material, '::before').backgroundColor,
+          getComputedStyle(el.querySelector('button')!).color,
+          getComputedStyle(material).color
+        ].map(color),
+        expected: ['track', 'thumb', 'text', 'active-text'].map((role) =>
+          color(palette.getPropertyValue('--cc-segment-' + role))
+        )
+      }
+    })
+    expect(colors.actual).toEqual(colors.expected)
+    const current = page.locator('.project-switch__button[aria-pressed="true"]')
+    const other = page.locator('.project-switch__button[aria-pressed="false"]')
+    const text = (tab: Locator) => tab.evaluate((el) => getComputedStyle(el).color)
+    await other.hover()
+    await other.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    expect(await text(current)).toEqual(await text(other))
+  }
+)
+
 it('scrolls overflowing projects inside the sidebar', async () => {
   const { page, application } = await mountSidebar(9)
 
