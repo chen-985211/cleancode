@@ -119,7 +119,9 @@ describe('application update Electron UI', () => {
         })
         const gearBounds = (await gear.boundingBox())!
         expect(gearBounds).toMatchObject({ width: 32, height: 32 })
-        const gearGlyph = (await gear.locator('svg').boundingBox())!
+        const settingsIcon = gear.locator('svg')
+        expect(await settingsIcon.getAttribute('data-icon-glyph')).toBe('gear-six')
+        const gearGlyph = (await settingsIcon.boundingBox())!
         expect(gearGlyph).toMatchObject({ width: 16, height: 16 })
         expect(gearGlyph.x - gearBounds.x).toBe(8)
         expect(gearGlyph.y - gearBounds.y).toBe(8)
