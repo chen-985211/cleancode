@@ -13,6 +13,8 @@ export const enAgentMessages = {
   'agent.rename': 'Rename',
   'agent.saveName': 'Save Agent name',
   'agent.remove': 'Remove',
+  'agent.removalFailed': 'Could not remove “{agentName}”',
+  'agent.removalFailedDescription': 'Please try again in a moment.',
   'agent.multipleNoticeTitle': 'Agents share this workspace',
   'agent.multipleNotice':
     'Multiple Agents may edit the same files. Keep an eye on uncommitted changes.',

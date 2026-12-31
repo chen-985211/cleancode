@@ -5,7 +5,6 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type Dispatch,
   type SetStateAction
 } from 'react'
@@ -13,9 +12,11 @@ import type { WorkspaceAgentSnapshot } from '../../../contexts/agent/application
 import type { AgentGraphUpdatedEvent } from '../../../contexts/agent/application/dto/AgentSessionProtocol'
 import type { TerminalWorkflowNodeState } from '../../../contexts/run/presentation/view-models/TerminalPresentationTypes'
 
+import { isAgentRemovalPending, type AgentRemoval } from '../projections/agentRemoval'
 import { createAgentConsoleFlowNode } from '../projections/agentConsoleFlowNode'
 import { createAgentApprovalNodeIntents } from '../projections/agentApprovalPresentation'
 import { createTerminalFlowNodes } from '../projections/terminalFlowNodes'
+import type { AgentConsoleFlowNode } from '../types/agentConsoleFlowNode'
 import type { WorkbenchFlowNode } from '../types/workbenchFlowNode'
 import type { WorkbenchNodeLayoutInput } from '../types/workbenchNodeLayout'
 import type { WorkbenchObjectMotion } from '../types/workbenchObjectMotion'
@@ -62,6 +63,7 @@ interface UseWorkbenchFlowNodesInput {
   } | null
   readonly workflowNodeStates?: Readonly<Record<string, TerminalWorkflowNodeState>>
   readonly terminalWorkflowBuildPresentation?: TerminalWorkflowBuildPresentation | null
+  readonly pendingAgentRemovals?: readonly AgentRemoval[]
   readonly onRemoveAgent: (agent: WorkspaceAgentSnapshot) => Promise<void>
   readonly onMcpCapabilityChange: ChangeAgentMcpCapability
   readonly onRenameAgent: (agent: WorkspaceAgentSnapshot, name: string) => Promise<void>
@@ -96,29 +98,13 @@ export function useWorkbenchFlowNodes({
   launchCommandEditRequest,
   workflowNodeStates,
   terminalWorkflowBuildPresentation,
+  pendingAgentRemovals,
   onRemoveAgent,
   onMcpCapabilityChange,
   onRenameAgent,
   onResizeAgent,
   onSelectAgent
 }: UseWorkbenchFlowNodesInput): WorkbenchFlowNode[] {
-  // Agent disposal can publish its final runtime event before the graph loses the node.
-  const [pendingAgentRemovals, setPendingAgentRemovals] = useState<
-    Pick<WorkspaceAgentSnapshot, 'agentId' | 'projectId' | 'workspaceId'>[]
-  >([])
-  const removeAgent = useCallback(
-    async (agent: WorkspaceAgentSnapshot) => {
-      const { agentId, projectId, workspaceId } = agent
-      const request = { agentId, projectId, workspaceId }
-      setPendingAgentRemovals((pending) => [...pending, request])
-      try {
-        await onRemoveAgent(agent)
-      } finally {
-        setPendingAgentRemovals((pending) => pending.filter((entry) => entry !== request))
-      }
-    },
-    [onRemoveAgent]
-  )
   const previousGraphKeyRef = useRef<string | null>(null)
   const activeObjectEntrancesRef = useRef(new Map<string, WorkbenchObjectMotion>())
   const exitingObjectNodesRef = useRef(new Map<string, WorkbenchFlowNode>())
@@ -158,6 +144,16 @@ export function useWorkbenchFlowNodes({
       if (exitingNode?.data.objectMotion?.id !== motionId) return
 
       exitingObjectNodesRef.current.delete(nodeId)
+      if (exitingNode.type === 'agentConsole' && exitingNode.data.isRemovalPending) {
+        setNodes((nodes) =>
+          nodes.map((node) =>
+            node.type === 'agentConsole' && node.data.objectMotion?.id === motionId
+              ? parkRemovingAgent(node)
+              : node
+          )
+        )
+        return
+      }
       if (
         exitingNode.data.objectMotion.kind === 'group-collapse' &&
         exitingNode.type === 'terminal'
@@ -212,23 +208,20 @@ export function useWorkbenchFlowNodes({
       (node) => node.type !== 'terminal' || !collapsedGraphMemberIds.has(node.id)
     )
     const agents = resolveWorkspaceAgents(currentWorkbench)
+    const available = pendingAgentRemovals?.length
+      ? agents.filter((agent) => !isAgentRemovalPending(pendingAgentRemovals, agent))
+      : agents
     const nextNodes = [
-      ...agents.map((agent) =>
+      ...available.map((agent) =>
         createAgentConsoleFlowNode({
           agent,
           approvalController: agentToolApprovals,
           currentWorkbench,
           currentWorkspace: currentWorkspace ?? null,
-          isRemovalPending: pendingAgentRemovals.some(
-            (entry) =>
-              entry.agentId === agent.agentId &&
-              entry.projectId === agent.projectId &&
-              entry.workspaceId === agent.workspaceId
-          ),
           isSelected: selectedAgentId === agent.agentId,
           onGraphUpdated: onAgentGraphUpdated,
           onMcpCapabilityChange,
-          onRemove: removeAgent,
+          onRemove: onRemoveAgent,
           onRename: onRenameAgent,
           onResize: onResizeAgent,
           onSelect: onSelectAgent
@@ -264,7 +257,7 @@ export function useWorkbenchFlowNodes({
     workflowNodeStates,
     terminalWorkflowBuildPresentation,
     pendingAgentRemovals,
-    removeAgent,
+    onRemoveAgent,
     onMcpCapabilityChange,
     onRenameAgent,
     onResizeAgent,
@@ -299,6 +292,16 @@ export function useWorkbenchFlowNodes({
         })
       }
 
+      const reducedMotion = prefersReducedMotion()
+      const parkedAgents: AgentConsoleFlowNode[] = []
+      const visibleNodes = currentNodes.filter((node) => {
+        if (node.type !== 'agentConsole') return true
+        const parked = node.data.isRemovalPending && !node.data.objectMotion
+        if (!parked && !reducedMotion) return true
+        if (isContinuingGraph && isAgentRemovalPending(pendingAgentRemovals, node.data.agent))
+          parkedAgents.push(parked ? node : parkRemovingAgent(node))
+        return false
+      })
       const motionProjection = projectWorkbenchObjectMotion({
         canvasArrangementMotion,
         createMotionId: (kind, nodeId) => {
@@ -306,11 +309,11 @@ export function useWorkbenchFlowNodes({
           nextObjectMotionIdRef.current += 1
           return motionId
         },
-        currentNodes,
+        currentNodes: visibleNodes,
         isCanvasArrangementPending: canvasArrangementMotion !== null,
         isContinuingGraph,
         nextNodes,
-        reducedMotion: prefersReducedMotion()
+        reducedMotion
       })
       motionProjection.nodes.forEach((node) => {
         if (node.data.objectMotion) {
@@ -344,6 +347,9 @@ export function useWorkbenchFlowNodes({
           ...node,
           data: {
             ...node.data,
+            ...(node.type === 'agentConsole'
+              ? { isRemovalPending: isAgentRemovalPending(pendingAgentRemovals, node.data.agent) }
+              : {}),
             onObjectMotionComplete: (motionId) => completeObjectMotion(node.id, motionId)
           }
         } as WorkbenchFlowNode)
@@ -368,6 +374,7 @@ export function useWorkbenchFlowNodes({
       const nodesWithExits = [
         ...nodesWithEntrances,
         ...exitingObjectNodesRef.current.values(),
+        ...parkedAgents,
         ...parkedCollapsedMemberNodesRef.current.values()
       ]
 
@@ -399,6 +406,7 @@ export function useWorkbenchFlowNodes({
     )
   }, [
     source,
+    pendingAgentRemovals,
     setNodeTemplates,
     canvasArrangementMotion,
     completeObjectMotion,
@@ -455,4 +463,23 @@ function resolveWorkspaceAgents(
   workbench: WorkbenchSnapshot | null
 ): readonly WorkspaceAgentSnapshot[] {
   return workbench?.agents ?? []
+}
+
+// Retain the original terminal attachment until deletion settles. It must not
+// handle input, cover another node or need a new session if removal fails.
+function parkRemovingAgent(node: AgentConsoleFlowNode): AgentConsoleFlowNode {
+  return {
+    ...node,
+    style: { ...node.style, visibility: 'hidden', pointerEvents: 'none' },
+    draggable: false,
+    selected: false,
+    focusable: false,
+    data: {
+      ...node.data,
+      isRemovalPending: true,
+      isContextSelected: false,
+      objectMotion: undefined,
+      onObjectMotionComplete: undefined
+    }
+  }
 }

@@ -21,6 +21,7 @@ import { createCanvasObjectIdentityKey } from '../../../../shared-kernel/domain/
 import type { WorkbenchSnapshot } from '../../types/workbenchSnapshot'
 import type { AgentActivityNavigationTarget } from '../../types/agentActivityNavigation'
 
+import { isAgentRemovalPending, type AgentRemoval } from '../../projections/agentRemoval'
 import { AgentSessionBindingContext } from '../../coordinators/agentSessionBindingContext'
 
 const emptySnapshot = () => undefined
@@ -86,7 +87,8 @@ export function useSidebarSessions(
   workbenches: readonly WorkbenchSnapshot[],
   current: WorkbenchSnapshot | null,
   selectedAgentId: string | null,
-  navigate?: (target: AgentActivityNavigationTarget) => void
+  navigate?: (target: AgentActivityNavigationTarget) => void,
+  pendingAgentRemovals?: readonly AgentRemoval[]
 ): SidebarSessions {
   const catalog = useAgentProviderCatalog()
   const activity = useContext(AgentActivityStoreContext)
@@ -114,13 +116,21 @@ export function useSidebarSessions(
         .filter((workspace) => workspace.workspaceId !== graph.workspaceId)
         .map(({ workspaceId }) => ({ projectId: project.id, workspaceId }))
     )
-    return inactive.length ? JSON.stringify(inactive) : ''
-  }, [projects, read])
+    if (!inactive.length) return ''
+    // Leaving a workspace during removal can start a read before deletion commits.
+    // Refresh only when a pending identity belongs to one of the queried workspaces.
+    const removing = pendingAgentRemovals?.filter((agent) =>
+      inactive.some(
+        (scope) => agent.projectId === scope.projectId && agent.workspaceId === scope.workspaceId
+      )
+    )
+    return JSON.stringify({ inactive, removing: removing?.length ? removing : undefined })
+  }, [projects, read, pendingAgentRemovals])
   if (result && result.query !== query) setResult(null)
   useEffect(() => {
     if (!query || !read) return
     let canceled = false
-    void read(JSON.parse(query) as AgentNavigationScope[]).then(
+    void read((JSON.parse(query) as { inactive: AgentNavigationScope[] }).inactive).then(
       (entries) => {
         if (!canceled) setResult({ query, entries, failed: false })
       },
@@ -145,13 +155,15 @@ export function useSidebarSessions(
   const byScope = useMemo(() => {
     const entries = new Map<string, NavigationRow[]>()
     for (const agent of inactive ?? []) {
+      // Do not cache a pending removal as a fallback for a later inactive read.
+      if (isAgentRemovalPending(pendingAgentRemovals, agent)) continue
       const key = JSON.stringify([agent.projectId, agent.workspaceId])
       const group = entries.get(key) ?? []
       group.push({ ...agent, order: group.length })
       entries.set(key, group)
     }
     return entries
-  }, [inactive])
+  }, [inactive, pendingAgentRemovals])
   const visible = useMemo(
     () =>
       projects.flatMap(({ project, graph, agents }) =>
@@ -168,7 +180,7 @@ export function useSidebarSessions(
   // When no Agent is selected the active canvas does not affect this list.
   const currentProjectId = selectedAgentId ? current?.project.id : undefined
   const currentWorkspaceId = selectedAgentId ? current?.graph.workspaceId : undefined
-  const targets = useMemo(
+  const listed = useMemo(
     () =>
       rows.map((row) => {
         const { projectId, workspaceId, agentId: objectId } = row
@@ -179,9 +191,17 @@ export function useSidebarSessions(
   )
   useLayoutEffect(() => {
     bindings?.retainListedTitles(
-      new Map(targets.map(({ key, row }) => [key, row.conversationTitle]))
+      new Map(listed.map(({ key, row }) => [key, row.conversationTitle]))
     )
-  }, [bindings, targets])
+  }, [bindings, listed])
+  // Keep the live title until the workspace snapshot confirms the deletion.
+  const targets = useMemo(
+    () =>
+      pendingAgentRemovals?.length
+        ? listed.filter(({ row }) => !isAgentRemovalPending(pendingAgentRemovals, row))
+        : listed,
+    [listed, pendingAgentRemovals]
+  )
   const completedKeys = useMemo(() => {
     if (!completions?.length) return []
     const listed = new Set(targets.map(({ key }) => key))

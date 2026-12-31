@@ -14,6 +14,14 @@ export function preserveWorkbenchNodeTransientLayout(
       return nextNode
     }
 
+    // A pending removal owns its exit/hidden style. Never copy it onto a restored Agent.
+    if (
+      currentNode.type === 'agentConsole' &&
+      nextNode.type === 'agentConsole' &&
+      (currentNode.data.isRemovalPending || nextNode.data.isRemovalPending)
+    ) {
+      return nextNode
+    }
     if (protectedNodeIds.has(nextNode.id))
       return preserveProtectedLayoutBaseline(nextNode, currentNode)
     if (hasPersistedLayoutChanged(currentNode, nextNode)) {

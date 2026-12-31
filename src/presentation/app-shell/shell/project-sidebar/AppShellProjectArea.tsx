@@ -9,10 +9,12 @@ import type { ProjectSnapshot } from '../../../../contexts/project/application/d
 import { useI18n } from '../../../i18n/useI18n'
 import { useInterruptibleSurfaceFocusRestore } from '../../../shared/hooks/useInterruptibleSurfaceFocusRestore'
 import { TaskSurface } from './TaskSurface'
+import type { AgentRemoval } from '../../projections/agentRemoval'
 import { useSidebarSessions } from './useSidebarSessions'
 import type { AgentActivityNavigationTarget } from '../../types/agentActivityNavigation'
 
 export function AppShellProjectArea({
+  pendingAgentRemovals,
   selectedAgentId = null,
   onAgentActivityNavigate,
   onReturnToCanvas,
@@ -20,6 +22,7 @@ export function AppShellProjectArea({
   onProjectChanged,
   ...props
 }: ComponentProps<typeof AppShellSidebar> & {
+  readonly pendingAgentRemovals?: readonly AgentRemoval[]
   readonly selectedAgentId?: string | null
   readonly onAgentActivityNavigate?: (target: AgentActivityNavigationTarget) => void
   readonly onReturnToCanvas?: () => void
@@ -51,7 +54,8 @@ export function AppShellProjectArea({
     props.workbenches,
     props.currentWorkbench,
     selectedAgentId,
-    openSession
+    openSession,
+    pendingAgentRemovals
   )
   const selected =
     props.workbenches.find((item) => item.project.id === taskProjectId) ??

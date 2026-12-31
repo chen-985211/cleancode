@@ -5,6 +5,7 @@ import {
   type WorkspaceAgentSnapshot
 } from '../../../contexts/agent/application/dto/WorkspaceAgentSnapshot'
 import type { ChangeAgentMcpCapability } from '../types/agentConsoleFlowNode'
+import { isAgentRemovalPending, type AgentRemoval } from '../projections/agentRemoval'
 import { toAgentFlowNodeId } from '../projections/agentConsoleFlowNode'
 import { findCurrentWorkspace } from '../context-adapters/project/findCurrentWorkspace'
 import type { WorkbenchNodeLayoutInput } from '../types/workbenchNodeLayout'
@@ -72,22 +73,6 @@ export function useWorkspaceAgentActions({
       cancelScheduledCreationFocusRef.current = null
     }
   }, [workspaceScopeKey])
-
-  const setWorkspaceAgents = useCallback(
-    (projectId: string, workspaceId: string, agents: readonly WorkspaceAgentSnapshot[]): void => {
-      const update = (workbench: WorkbenchSnapshot): WorkbenchSnapshot =>
-        workbench.project.id === projectId &&
-        findCurrentWorkspace(workbench)?.workspaceId === workspaceId
-          ? { ...workbench, agents }
-          : workbench
-      setCurrentWorkbench((workbench) => (workbench ? update(workbench) : workbench))
-      setWorkbenches((entries) => entries.map(update))
-      setSelectedAgentId((agentId) =>
-        agentId && agents.some((agent) => agent.agentId === agentId) ? agentId : null
-      )
-    },
-    [setCurrentWorkbench, setSelectedAgentId, setWorkbenches]
-  )
 
   const createWorkspaceAgent = useCallback(
     async (providerId?: string, requestedAgentId?: string) => {
@@ -309,18 +294,58 @@ export function useWorkspaceAgentActions({
     [updateWorkspaceAgentLayout]
   )
 
+  // Both menus can fire before React commits. Reserve the scoped identity synchronously.
+  const removals = useRef<readonly AgentRemoval[]>([])
+  const [pendingAgentRemovals, setPendingAgentRemovals] = useState(removals.current)
   const removeWorkspaceAgent = useCallback(
     async (agent: WorkspaceAgentSnapshot) => {
-      const remaining = await window.cleancode?.removeWorkspaceAgent({
-        agentId: agent.agentId,
-        projectId: agent.projectId,
-        workspaceId: agent.workspaceId
-      })
-      if (remaining) {
-        setWorkspaceAgents(agent.projectId, agent.workspaceId, remaining)
+      const { agentId, projectId, workspaceId } = agent
+      if (
+        workspaceScopeKeyRef.current !== `${projectId}\0${workspaceId}` ||
+        isAgentRemovalPending(removals.current, agent)
+      )
+        return
+      const request = { agentId, projectId, workspaceId }
+      removals.current = [...removals.current, request]
+      setPendingAgentRemovals(removals.current)
+      setSelectedAgentId((id) => (id === agentId ? null : id))
+      try {
+        const remaining = await window.cleancode?.removeWorkspaceAgent(request)
+        if (!remaining || remaining.some((entry) => entry.agentId === agentId)) {
+          reportFailure()
+          return
+        }
+        // The response may predate a create, rename or another removal in this workspace.
+        const apply = (workbench: WorkbenchSnapshot): WorkbenchSnapshot => {
+          if (
+            workbench.project.id !== projectId ||
+            workbench.graph.workspaceId !== workspaceId ||
+            !workbench.agents?.some((entry) => entry.agentId === agentId)
+          )
+            return workbench
+          return {
+            ...workbench,
+            agents: workbench.agents.filter((entry) => entry.agentId !== agentId)
+          }
+        }
+        setCurrentWorkbench((current) => current && apply(current))
+        setWorkbenches((entries) => entries.map(apply))
+      } catch {
+        reportFailure()
+      } finally {
+        removals.current = removals.current.filter((entry) => entry !== request)
+        setPendingAgentRemovals(removals.current)
+      }
+
+      function reportFailure() {
+        notify({
+          kind: 'error',
+          title: t('agent.removalFailed', { agentName: agent.name }),
+          message: t('agent.removalFailedDescription')
+        })
       }
     },
-    [setWorkspaceAgents]
+    [notify, setCurrentWorkbench, setSelectedAgentId, setWorkbenches, t]
   )
 
   const createAgentManually = useCallback(
@@ -334,6 +359,7 @@ export function useWorkspaceAgentActions({
     createWorkspaceAgent: createAgentManually,
     isCreatingAgent,
     moveWorkspaceAgent,
+    pendingAgentRemovals,
     removeWorkspaceAgent,
     renameWorkspaceAgent,
     resizeWorkspaceAgent,

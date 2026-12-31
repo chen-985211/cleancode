@@ -5,6 +5,7 @@ import type { BlockGraphSnapshot } from '../../../src/contexts/block-graph/appli
 import type { WorkbenchFlowNode } from '../../../src/presentation/app-shell/types/workbenchFlowNode'
 import type { WorkbenchSnapshot } from '../../../src/presentation/app-shell/types/workbenchSnapshot'
 import { useWorkbenchFlowNodes } from '../../../src/presentation/app-shell/coordinators/useWorkbenchFlowNodes'
+import { motionPreferenceStore } from '../../../src/presentation/shared/motion/motionPreference'
 import {
   useWorkbenchNodes,
   useWorkspaceNodeStore
@@ -30,6 +31,7 @@ describe('workbench flow node presence lifecycle', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   it('commits the destination nodes together with the workspace on every visit', () => {
@@ -90,32 +92,115 @@ describe('workbench flow node presence lifecycle', () => {
     await waitFor(() => expect(controls.getNodes().some((node) => node.id === id)).toBe(false))
   })
 
-  it('restores the live Agent view when removal fails', async () => {
-    let rejectRemoval!: (reason: Error) => void
-    const pendingRemoval = new Promise<void>((_, reject) => {
-      rejectRemoval = reject
-    })
+  it('restores the live Agent view when removal fails', () => {
+    vi.spyOn(motionPreferenceStore, 'getSnapshot').mockReturnValue(true)
     const onReady = vi.fn<(controls: HarnessControls) => void>()
-    render(<Harness onReady={onReady} onRemoveAgent={() => pendingRemoval} />)
-    const getAgent = () =>
+    const { rerender } = render(<Harness onReady={onReady} />)
+    const agent = () =>
       onReady.mock.calls
-        .at(-1)?.[0]
+        .at(-1)![0]
         .getNodes()
-        .find((node) => node.type === 'agentConsole')
-    await waitFor(() => expect(getAgent()).toBeDefined())
-    const node = getAgent()!
-    let result!: Promise<void>
-    act(() => {
-      result = node.data.onRemove(node.data.agent)
-    })
-    await waitFor(() => expect(getAgent()?.data.isRemovalPending).toBe(true))
-    await act(async () => {
-      rejectRemoval(new Error('Removal failed'))
-      await expect(result).rejects.toThrow('Removal failed')
-    })
-    await waitFor(() => expect(getAgent()?.data.isRemovalPending).toBe(false))
-    expect(getAgent()?.data.objectMotion).toBeUndefined()
+        .find((n) => n.type === 'agentConsole')
+    const original = agent()!
+    rerender(<Harness onReady={onReady} pending />)
+    expect(agent()?.data.objectMotion).toBeUndefined()
+    expect(agent()?.style).toMatchObject({ visibility: 'hidden', pointerEvents: 'none' })
+    expect(agent()?.focusable).toBe(false)
+    rerender(<Harness onReady={onReady} />)
+    expect(agent()?.style).toEqual(original.style)
+    expect(agent()?.data.agent).toBe(original.data.agent)
+    expect(agent()?.data.isRemovalPending).toBeFalsy()
   })
+
+  it.each(['projectId', 'workspaceId'] as const)(
+    'scopes a pending removal by %s even when the Agent id matches',
+    (key) => {
+      const onReady = vi.fn<(controls: HarnessControls) => void>()
+      const { rerender } = render(<Harness onReady={onReady} />)
+      const agent = () =>
+        onReady.mock.calls
+          .at(-1)![0]
+          .getNodes()
+          .find((n) => n.type === 'agentConsole')
+      rerender(<Harness onReady={onReady} pending />)
+      const exiting = agent()!
+      const other = {
+        ...initialWorkbench,
+        agents: [{ ...initialWorkbench.agents![0]!, [key]: 'other' }],
+        graph: { ...initialGraph, [key]: 'other' }
+      }
+      rerender(<Harness onReady={onReady} pending destination={other} />)
+      act(() => exiting.data.onObjectMotionComplete?.(exiting.data.objectMotion!.id))
+      expect(agent()?.data.agent[key]).toBe('other')
+      expect(agent()?.data.isRemovalPending).toBeFalsy()
+      expect(agent()?.style?.visibility).not.toBe('hidden')
+      rerender(<Harness onReady={onReady} pending />)
+      expect(agent()).toBeUndefined()
+      rerender(<Harness onReady={onReady} />)
+      expect(agent()?.data.agent[key]).toBe(initialGraph[key])
+    }
+  )
+
+  it.each(['during', 'after'])(
+    'restores the same Agent if removal fails %s its exit',
+    async (phase) => {
+      const onReady = vi.fn<(controls: HarnessControls) => void>()
+      const { rerender } = render(<Harness onReady={onReady} />)
+      const getAgent = () =>
+        onReady.mock.calls
+          .at(-1)?.[0]
+          .getNodes()
+          .find((node) => node.type === 'agentConsole')
+      await waitFor(() => expect(getAgent()).toBeDefined())
+      const before = getAgent()!
+      rerender(<Harness onReady={onReady} pending />)
+      const exiting = getAgent()!
+      expect(exiting.data.isRemovalPending).toBe(true)
+      expect(exiting.data.objectMotion?.kind).toBe('delete')
+      expect(exiting.draggable).toBe(false)
+      const finish = () => exiting.data.onObjectMotionComplete?.(exiting.data.objectMotion!.id)
+      if (phase === 'after') {
+        act(finish)
+        expect(getAgent()?.data.objectMotion).toBeUndefined()
+        expect(getAgent()?.data.isRemovalPending).toBe(true)
+        expect(getAgent()?.style).toMatchObject({ visibility: 'hidden', pointerEvents: 'none' })
+        expect(getAgent()?.focusable).toBe(false)
+      }
+      rerender(<Harness onReady={onReady} />)
+      act(finish)
+      expect(getAgent()?.position).toEqual(before.position)
+      expect(getAgent()?.style).toEqual(before.style)
+      expect(getAgent()?.data.agent).toEqual(before.data.agent)
+      expect(getAgent()?.data.isRemovalPending).toBeFalsy()
+      expect(getAgent()?.data.objectMotion?.kind).not.toBe('delete')
+      expect(getAgent()?.draggable).not.toBe(false)
+    }
+  )
+
+  it.each(['during', 'after'])(
+    'exits just once when confirmation arrives %s the motion',
+    async (phase) => {
+      const onReady = vi.fn<(controls: HarnessControls) => void>()
+      const { rerender } = render(<Harness onReady={onReady} />)
+      const getAgent = () =>
+        onReady.mock.calls
+          .at(-1)?.[0]
+          .getNodes()
+          .find((node) => node.type === 'agentConsole')
+      await waitFor(() => expect(getAgent()).toBeDefined())
+      rerender(<Harness onReady={onReady} pending />)
+      const exiting = getAgent()!
+      expect(exiting.data.objectMotion?.kind).toBe('delete')
+      const finish = () => exiting.data.onObjectMotionComplete?.(exiting.data.objectMotion!.id)
+      if (phase === 'after') act(finish)
+      rerender(<Harness onReady={onReady} destination={{ ...initialWorkbench, agents: [] }} />)
+      if (phase === 'during') {
+        expect(getAgent()?.data.objectMotion?.id).toBe(exiting.data.objectMotion?.id)
+        act(finish)
+      }
+      expect(getAgent()).toBeUndefined()
+    }
+  )
 })
 
 interface HarnessControls {
@@ -128,12 +213,12 @@ function Harness({
   onReady,
   destination,
   onFrame,
-  onRemoveAgent = noopAsync
+  pending = false
 }: {
   readonly onReady: (controls: HarnessControls) => void
   readonly destination?: WorkbenchSnapshot
   readonly onFrame?: (workspaceId: string, ids: string[]) => void
-  readonly onRemoveAgent?: () => Promise<void>
+  readonly pending?: boolean
 }) {
   const [localGraph, setGraph] = useState(initialGraph)
   const [localWorkbench, setWorkbench] = useState(initialWorkbench)
@@ -152,7 +237,8 @@ function Harness({
     isTerminalGroupSelectionMode: false,
     onAgentGraphUpdated: noop,
     onMcpCapabilityChange: noopOptionalAsync,
-    onRemoveAgent,
+    onRemoveAgent: noopAsync,
+    pendingAgentRemovals: pending ? initialWorkbench.agents : undefined,
     onRenameAgent: noopAsync,
     onResizeAgent: noopAsync,
     onSelectAgent: noop,

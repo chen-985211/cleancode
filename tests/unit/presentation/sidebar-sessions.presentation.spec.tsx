@@ -46,6 +46,39 @@ describe('sidebar session projection', () => {
     window.cleancode = original
   })
 
+  it('hides only the requested session and ignores stale reads after switching workspaces', async () => {
+    const mainAgent = active.agents[0]!
+    const inactive = {
+      ...active,
+      graph: { ...active.graph, workspaceId: 'side' },
+      agents: [{ ...mainAgent, ...entry }]
+    }
+    const stale = createDeferred<(typeof entry)[]>()
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce([entry])
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue([])
+    Object.assign(window, { cleancode: { listAgentNavigation: read } })
+    const { result, rerender } = renderHook(
+      ({ workbench, pending }) =>
+        useSidebarSessions([workbench], workbench, null, undefined, pending ? [mainAgent] : []),
+      { initialProps: { workbench: active, pending: false } }
+    )
+    const names = () => result.current.items.map((item) => item.name)
+    await waitFor(() => expect(names()).toEqual(['Active', 'Inactive']))
+    rerender({ workbench: active, pending: true })
+    expect(names()).toEqual(['Inactive'])
+    expect(read).toHaveBeenCalledOnce()
+    rerender({ workbench: inactive, pending: true })
+    expect(names()).toEqual(['Inactive'])
+    rerender({ workbench: inactive, pending: false })
+    await act(async () => stale.resolve([mainAgent]))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(names()).toEqual(['Inactive'])
+    expect(read).toHaveBeenCalledTimes(3)
+  })
+
   it('matches completed turns to the exact workspace without navigating or querying again', async () => {
     const store = new AgentActivityStore()
     const read = vi.fn().mockResolvedValue([entry])
@@ -123,8 +156,10 @@ describe('sidebar session projection', () => {
       const store = new AgentSessionBindingStore({ forget: vi.fn() })
       const agent = { ...active.agents[0]!, name: '手动名称', conversationTitle: '旧会话' }
       const workbench = { ...fixture, agents: [agent] }
+      let pending = false
       const { result, rerender } = renderHook(
-        (current: typeof fixture) => useSidebarSessions([current], current, null),
+        (current: typeof fixture) =>
+          useSidebarSessions([current], current, null, undefined, pending ? [agent] : []),
         {
           initialProps: workbench as typeof fixture,
           wrapper: ({ children }) => (
@@ -166,6 +201,12 @@ describe('sidebar session projection', () => {
         })
       )
       expect(store.read(workspaceKey, agent)).toBeNull()
+      expect(result.current.items[0]!.name).toBe(title ?? agent.name)
+      pending = true
+      rerender(workbench)
+      expect(result.current.items).toHaveLength(0)
+      pending = false
+      rerender(workbench)
       expect(result.current.items[0]!.name).toBe(title ?? agent.name)
       rerender({ ...fixture, agents: [{ ...agent, conversationTitle: '重新读取的标题' }] })
       expect(result.current.items[0]!.name).toBe('重新读取的标题')
