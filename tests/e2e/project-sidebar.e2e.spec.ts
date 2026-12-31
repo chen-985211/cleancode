@@ -89,9 +89,11 @@ describe('sidebar project navigation', () => {
     async () => {
       resources.workbench = await createE2eWorkbench('cleancode-project-sidebar')
       let page = await reopen()
+      const style = page.getByRole('button', { name: '项目样式', exact: true })
+      await style.click()
+      await page.getByRole('menuitemradio', { name: '标签', checked: true }).press('Escape')
       await selectTheme(page, 'light')
       for (const name of ['cleancode', longName, 'cli', 'alma']) await addProject(name)
-      const style = page.getByRole('button', { name: '项目样式', exact: true })
       await style.press('ArrowDown')
       const focused = page.locator(':focus')
       await page.getByRole('menuitemradio', { name: '标签', checked: true }).and(focused).waitFor()
