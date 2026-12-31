@@ -56,10 +56,13 @@ describe('test shard assignment', () => {
       files.push('tests/integration/contexts/future-feature.spec.ts')
       const weights = testShardDurations(files, platform)!
       expect(Object.keys(weights).some((name) => files.includes(name))).toBe(true)
-      const shards = assignTestShards(files, weights, 2)
-      for (const shard of shards) expect(shard).not.toHaveLength(0)
-      expect(shards.flat().sort()).toEqual([...files].sort())
-      expect(assignTestShards([...files].reverse(), weights, 2)).toEqual(shards)
+      for (const count of platform === 'macos' ? [2, 3] : [2]) {
+        const shards = assignTestShards(files, weights, count)
+        expect(shards).toHaveLength(count)
+        for (const shard of shards) expect(shard).not.toHaveLength(0)
+        expect(shards.flat().sort()).toEqual([...files].sort())
+        expect(assignTestShards([...files].reverse(), weights, count)).toEqual(shards)
+      }
     }
   )
 
