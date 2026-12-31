@@ -1,27 +1,6 @@
 name: Terminal view comparison
 
 on:
-  push:
-    branches: [feat/sidebar-project-sessions]
-    paths:
-      - '.github/workflows/terminal-view-measurements.yml'
-      - 'validation/terminal-views/**'
-      - 'src/contexts/run/presentation/terminal-surface/**'
-      - 'src/platform/electron-main/resource-pressure/**'
-      - 'src/presentation/app-shell/coordinators/useBranchWorkspaceActions.ts'
-      - 'src/presentation/app-shell/shell/WorkspaceTerminalHandoff.tsx'
-      - 'tests/unit/platform/memory-pressure.spec.ts'
-      - 'tests/unit/platform/window-memory-pressure.spec.ts'
-      - 'tests/unit/presentation/use-branch-workspace-actions.selection.spec.tsx'
-      - 'tests/unit/presentation/workspace-terminal-handoff.spec.tsx'
-      - 'tests/unit/contexts/run/run.terminal-runtime-viewport.*.presentation.spec.tsx'
-      - 'tests/unit/contexts/run/run.terminal-xterm-workload-target.presentation.spec.ts'
-      - 'tests/unit/contexts/run/run.terminal-renderer-controller.spec.ts'
-      - 'tests/unit/contexts/run/run.terminal-surface-registry.presentation.spec.ts'
-      - 'tests/unit/contexts/run/run.terminal-retention-pressure.presentation.spec.ts'
-      - 'tests/unit/contexts/run/run.terminal-workload-scheduler.spec.ts'
-      - 'tests/contract/platform/memory-pressure-preload.spec.ts'
-      - 'tests/e2e/project-sidebar.e2e.spec.ts'
   workflow_dispatch:
 
 permissions:
